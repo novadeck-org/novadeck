@@ -47,6 +47,7 @@ const linkOf = ({
   since,
   waiting,
   pool,
+  poolProblem,
   blocking,
 }: Machine): MachineLink => ({
   id,
@@ -56,7 +57,7 @@ const linkOf = ({
   state,
   since,
   ...(waiting !== undefined && { waiting }),
-  ...(pool !== undefined && { pool }),
+  ...(pool !== undefined && { pool: poolProblem ?? pool }),
   ...(blocking !== undefined && { blocking }),
 })
 

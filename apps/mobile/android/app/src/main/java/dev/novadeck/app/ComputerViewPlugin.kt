@@ -73,9 +73,9 @@ class ComputerViewPlugin : Plugin(), ComputerViews.Listener {
     private fun id(call: PluginCall): String = checkNotNull(call.getString("id")) { "No id" }
 
     private fun answer(outcome: AddOutcome): JSObject = when (outcome) {
+        is AddOutcome.Replace -> JSObject().put("outcome", "replace").put("id", outcome.id)
         AddOutcome.Cancelled -> JSObject().put("outcome", "cancelled")
         is AddOutcome.Opened -> JSObject().put("outcome", "opened").put("id", outcome.id)
-            .put("origin", outcome.origin).put("already", outcome.already)
         is AddOutcome.Refused -> JSObject().put("outcome", "refused").put("why", outcome.why)
             .apply { outcome.host?.let { put("host", it) } }
     }
@@ -114,35 +114,33 @@ class ComputerViewPlugin : Plugin(), ComputerViews.Listener {
     }
 
     @PluginMethod
-    fun close(call: PluginCall) = onMain(call) {
-        it.close(id(call))
-        call.resolve()
+    fun cancelReplacement(call: PluginCall) = onMain(call) { it.cancelReplacement(); call.resolve() }
+
+    @PluginMethod
+    fun unpair(call: PluginCall) = onMain(call) { views ->
+        views.unpair(id(call), call.getBoolean("replace") == true) { told ->
+            call.resolve(JSObject().put("told", told))
+        }
     }
 
     @PluginMethod
-    fun clear(call: PluginCall) = onMain(call) { call.resolve(JSObject().put("gone", it.clear(id(call)))) }
+    fun finish(call: PluginCall) = onMain(call) {
+        call.resolve(answer(it.finish(call.getBoolean("replace") == true)))
+    }
 
     @PluginMethod
     fun list(call: PluginCall) = onMain(call) { views ->
         views.ready()
-        val computers = JSArray()
-        for (row in views.keeper.listed()) computers.put(
-            JSObject().put("id", row.id).put("origin", row.origin).put("name", row.name)
-                .put("added", row.added).put("state", row.state),
-        )
-        val listed = JSObject().put("computers", computers)
+        val listed = JSObject().put("unconfirmed", views.keeper.computers.unconfirmed)
+        views.keeper.current()?.let { row ->
+            listed.put("pool", JSObject().put("id", row.id).put("state", row.state))
+        }
         when (views.keeper.blocked) {
             Blocked.UpdateWebView -> listed.put("blocked", "updateWebView")
             Blocked.Locked -> listed.put("blocked", "locked")
             null -> Unit
         }
         call.resolve(listed)
-    }
-
-    @PluginMethod
-    fun rename(call: PluginCall) = onMain(call) {
-        it.keeper.rename(id(call), checkNotNull(call.getString("name")) { "No name" })
-        call.resolve()
     }
 
     @PluginMethod

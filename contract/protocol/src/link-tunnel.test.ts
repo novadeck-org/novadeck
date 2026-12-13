@@ -184,9 +184,8 @@ describe("revision 50 pool readers", () => {
     expect(contract.link.tunnel["~orpc"].meta).toMatchObject({ since: 50, scope: "link" })
     const revisions = linkTunnelInput.meta()?.[sinceMark] as Record<string, number>
     expect(revisions.surrender).toBe(53)
-    expect(Object.values(revisions).filter((revision) => revision !== 53)).toEqual(
-      Array(12).fill(52),
-    )
+    expect(revisions).toMatchObject({ linkIntent: 54, linkRetry: 54, confirmJoin: 54 })
+    expect(Object.values(revisions).filter((revision) => revision < 53)).toEqual(Array(12).fill(52))
     for (const call of calls) {
       expect(linkTunnelInput.safeParse(call), call.kind).toMatchObject({ success: true })
       expect(linkTunnelInput.safeParse({ ...call, unexpected: true }).success).toBe(false)

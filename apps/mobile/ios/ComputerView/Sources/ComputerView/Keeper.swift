@@ -122,7 +122,7 @@ public final class Keeper {
             id = newId()
             try marker.write(id)
         }
-        if loaded.deviceId == nil, loaded.rows.isEmpty, loaded.stores.isEmpty {
+        if loaded.deviceId == nil, loaded.pool == nil, loaded.stores.isEmpty {
             try save(loaded.with { $0.deviceId = id })
             return .first
         }
@@ -130,14 +130,15 @@ public final class Keeper {
             loaded.with {
                 $0.deviceId = id
                 // A row that was being removed is gone for good; its store is in the records.
-                $0.rows = loaded.rows.filter { !$0.disabled }.map { row in
-                    row.with {
+                $0.pool = loaded.pool.flatMap { row in
+                    guard !row.disabled else { return nil }
+                    return row.with {
                         $0.storeId = nil
                         $0.pairAgain = true
                         $0.permanent = true
                     }
                 }
-                $0.deletions = unique(loaded.deletions + loaded.rows.compactMap(\.storeId))
+                $0.deletions = unique(loaded.deletions + [loaded.pool?.storeId].compactMap { $0 })
             })
         return .restore
     }
@@ -155,14 +156,14 @@ public final class Keeper {
     /// cleared once WebKit no longer lists its store. Only ids in the registry are ever named.
     public func settle(listed: Set<String>) throws -> [String] {
         guard blocked == nil, started != nil else { return [] }
-        let held = Set(computers.rows.compactMap(\.storeId))
-        let orphans = computers.stores.filter { !held.contains($0) && !computers.deletions.contains($0) }
+        let held = computers.pool?.storeId
+        let orphans = computers.stores.filter { held != $0 && !computers.deletions.contains($0) }
         let recorded = computers.deletions + orphans
         let gone = Set(recorded.filter { !listed.contains($0) && !opened.contains($0) })
         let next = computers.with {
             $0.deletions = recorded.filter { !gone.contains($0) }
             $0.stores = computers.stores.filter { !gone.contains($0) }
-            $0.rows = computers.rows.filter { row in !(row.disabled && row.storeId.map(gone.contains) == true) }
+            if let row = computers.pool, row.disabled, row.storeId.map(gone.contains) == true { $0.pool = nil }
         }
         if next != computers { try save(next) }
         return next.deletions.filter { !opened.contains($0) && computers.stores.contains($0) }
@@ -201,24 +202,21 @@ public final class Keeper {
         opened.insert(store)
     }
 
-    /// The rows the person sees: every one not being removed, in the order they were added.
+    public var current: Row? {
+        guard let row = computers.pool, !row.disabled else { return nil }
+        return row
+    }
+
     public func listed() -> [Row] {
-        computers.rows.filter { !$0.disabled }
+        [current].compactMap { $0 }
     }
 
     /// Whether a row may open now: nothing blocks the app, the row isn't being removed, and its
     /// store is one the registry records and no deletion waits on. A list that names any other
     /// store was damaged or edited, and opening it would make a store nobody wrote down.
     public func mayOpen(_ row: Row) -> Bool {
-        guard blocked == nil, started != nil, !row.disabled, let store = row.storeId else { return false }
+        guard blocked == nil, started != nil, current?.id == row.id, let store = row.storeId, current?.storeId == store else { return false }
         return computers.stores.contains(store) && !computers.deletions.contains(store)
-    }
-
-    private func freeName() -> String {
-        let taken = Set(listed().map(\.name))
-        var number = 1
-        while taken.contains("Computer \(number)") { number += 1 }
-        return "Computer \(number)"
     }
 
     /// The row a link's computer opens in, saved before anything loads, so a key the loader
@@ -232,17 +230,18 @@ public final class Keeper {
     /// is still the app's, no row holds it, and the next start deletes it.
     public func add(origin: String) throws -> Added {
         guard blocked == nil, started != nil else { throw KeeperError.blocked }
-        let row = listed().first { $0.origin == origin }
+        let row = current
+        guard !computers.unconfirmed, row == nil || row?.origin == origin else { throw KeeperError.blocked }
         if let row, row.permanent, !row.pairAgain { return Added(row: row, already: true) }
         if let row, row.storeId != nil { return Added(row: row, already: false) }
         let store = newId()
         let next =
             row?.with { $0.storeId = store }
-            ?? Row(id: newId(), name: freeName(), origin: origin, storeId: store, permanent: false, added: now())
+            ?? Row(id: newId(), name: "Novadeck", origin: origin, storeId: store, permanent: false, added: now())
         try save(computers.with { $0.stores = computers.stores + [store] })
         try save(
             computers.with {
-                $0.rows = row == nil ? computers.rows + [next] : computers.rows.map { $0.id == next.id ? next : $0 }
+                $0.pool = next
             })
         return Added(row: next, already: false)
     }
@@ -272,29 +271,34 @@ public final class Keeper {
         return true
     }
 
-    /// Remove: one write disables the row and records its store for deletion, so it can't be
-    /// opened again even after a crash. The caller closes the row's view first, and settles
-    /// after; `awaits` then says whether the store is still to go.
+    /// Record the warning and retire the store together, before loading the sign-out page.
+    /// After a crash the next start still reports that the old pool may not have heard.
+    public func beginUnpair(_ id: String) throws -> Row {
+        guard let row = current, row.id == id, blocked == nil else { throw KeeperError.blocked }
+        try retire(row, warn: true)
+        return row
+    }
+
+    private func retire(_ row: Row, warn: Bool) throws {
+        try save(computers.with { next in
+            next.pool = row.storeId == nil ? nil : row.with { $0.disabled = true }
+            if let store = row.storeId { next.deletions = unique(computers.deletions + [store]) }
+            next.unconfirmed = computers.unconfirmed || warn
+        })
+    }
+
+    public func acknowledge() throws {
+        if computers.unconfirmed { try save(computers.with { $0.unconfirmed = false }) }
+    }
+
     public func remove(_ id: String) throws {
-        guard let row = computers.row(id) else { return }
-        guard let store = row.storeId else {
-            try save(computers.with { $0.rows = computers.rows.filter { $0.id != id } })
-            return
-        }
-        guard !row.disabled else { return }
-        try save(
-            computers.withRow(id) { $0.disabled = true }.with { $0.deletions = unique($0.deletions + [store]) })
+        guard let row = computers.row(id), !row.disabled else { return }
+        try retire(row, warn: false)
     }
 
     /// Whether a removed computer's store is still to be deleted: at the next start, then.
     public func awaits(_ id: String) -> Bool {
         computers.row(id) != nil
-    }
-
-    public func rename(_ id: String, to name: String) throws {
-        let trimmed = String(name.trimmingCharacters(in: .whitespacesAndNewlines).prefix(60))
-        guard !trimmed.isEmpty, computers.row(id) != nil else { return }
-        try save(computers.withRow(id) { $0.name = trimmed })
     }
 
     /// Remembers what the person answered our own prompt, for the things it asked about.

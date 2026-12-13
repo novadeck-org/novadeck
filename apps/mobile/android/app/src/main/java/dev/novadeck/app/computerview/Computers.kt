@@ -6,6 +6,10 @@ import org.json.JSONObject
 /** What the person answered when a computer's page asked for the camera or the microphone. */
 enum class Answer { Unset, Granted, Denied }
 
+/** Only a never-paired row can conclude there was nothing to revoke. */
+internal fun Row.resolvedBy(result: String): Boolean =
+    result == "1 told" || (result == "1 empty" && !permanent && !pairAgain)
+
 /** A row of the native list. */
 data class Row(
     val id: String,
@@ -43,13 +47,14 @@ val Row.state: String
 data class StoreMeta(val id: String, val confirmed: Boolean)
 
 /**
- * Everything the app keeps: the list of computers, the deletion records, the ledger of stores in
+ * Everything the app keeps: one pool, the deletion records, the ledger of stores in
  * the order they were made, the spare store, and the id of the device the list belongs to. It
  * holds no key and no pairing link, so a backup may carry it.
  */
 data class Computers(
     val deviceId: String? = null,
-    val rows: List<Row> = emptyList(),
+    val pool: Row? = null,
+    val unconfirmed: Boolean = false,
     /** Store ids recorded for deletion, each until WebView no longer lists it. */
     val deletions: List<String> = emptyList(),
     /** Every store made and not yet confirmed gone, in creation order. */
@@ -57,27 +62,23 @@ data class Computers(
     /** The store made ahead of time for the next pairing. */
     val spare: String? = null,
 ) {
-    fun row(id: String): Row? = rows.firstOrNull { it.id == id }
+    fun row(id: String): Row? = pool?.takeIf { it.id == id }
 
     fun withRow(id: String, change: (Row) -> Row): Computers =
-        copy(rows = rows.map { if (it.id == id) change(it) else it })
+        if (pool?.id == id) copy(pool = change(pool)) else this
 
     fun toJson(): String =
         JSONObject()
             .put("deviceId", deviceId ?: "")
-            .put(
-                "rows",
-                JSONArray().also { list ->
-                    for (row in rows) list.put(
-                        JSONObject()
-                            .put("id", row.id).put("name", row.name).put("origin", row.origin)
-                            .put("storeId", row.storeId ?: "").put("permanent", row.permanent)
-                            .put("disabled", row.disabled).put("pairAgain", row.pairAgain)
-                            .put("camera", row.camera.name).put("mic", row.mic.name)
-                            .put("added", row.added),
-                    )
-                },
-            )
+            .put("unconfirmed", unconfirmed)
+            .put("pool", pool?.let { row ->
+                JSONObject()
+                    .put("id", row.id).put("name", row.name).put("origin", row.origin)
+                    .put("storeId", row.storeId ?: "").put("permanent", row.permanent)
+                    .put("disabled", row.disabled).put("pairAgain", row.pairAgain)
+                    .put("camera", row.camera.name).put("mic", row.mic.name)
+                    .put("added", row.added)
+            } ?: JSONObject.NULL)
             .put("deletions", JSONArray(deletions))
             .put(
                 "stores",
@@ -92,15 +93,15 @@ data class Computers(
         private fun answer(name: String): Answer = Answer.entries.firstOrNull { it.name == name } ?: Answer.Unset
 
         fun fromJson(text: String): Computers {
-            // Every list ever saved has all three. A file without them isn't one.
             val json = JSONObject(text)
-            val rows = json.getJSONArray("rows")
+            val pool = json.get("pool")
             val deletions = json.getJSONArray("deletions")
             val stores = json.getJSONArray("stores")
             return Computers(
                 deviceId = json.optString("deviceId").ifEmpty { null },
-                rows = (0 until rows.length()).map { index ->
-                    val row = rows.getJSONObject(index)
+                unconfirmed = json.getBoolean("unconfirmed"),
+                pool = if (pool == JSONObject.NULL) null else {
+                    val row = pool as JSONObject
                     Row(
                         id = row.getString("id"),
                         name = row.getString("name"),

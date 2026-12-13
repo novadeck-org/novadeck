@@ -3,7 +3,7 @@ import { z } from "zod"
 import { id, name } from "./fields.js"
 import { openEnum } from "./open.js"
 import { poolKeyResult } from "./pool-device.js"
-import { poolRecoverySince } from "./pool-fields.js"
+import { poolLinkSince, poolRecoverySince } from "./pool-fields.js"
 import { serverState } from "./server.js"
 
 // Machines: other runners this one is linked to, each over one connection both call on
@@ -95,6 +95,14 @@ export const machine = z.strictObject({
   server: serverState.nullable().optional(),
   // Since 52: pool access is distinct from the ordinary messaging link's state.
   pool: machinePool.optional(),
+  // Older desktops see the existing conflict state for a rejected join.
+  poolProblem: openEnum(
+    ["link-again", "sharing-settings", "member-limit", "admission-full", "conflict"],
+    {
+      since: poolLinkSince,
+      unknown: { fallback: "conflict" },
+    },
+  ).optional(),
   blocking: runnerRef.optional(),
 })
 

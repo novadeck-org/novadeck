@@ -25,6 +25,9 @@ const fakePage = (
   command: string | null = "novadeck-server",
 ) => {
   const unchecked = createStore(false)
+  const targetName = createStore<string | undefined>(undefined)
+  const moved = createStore(false)
+  const pairFailed = createStore(false)
   const state = createStore<PageState>(initial)
   const closed = createStore<SignInClosed | null>(initial === "sign-in-closed" ? why : null)
   const session = createStore(0)
@@ -37,10 +40,17 @@ const fakePage = (
     retry: vi.fn<() => void>(),
     signOut: vi.fn<() => Promise<void>>(async () => {}),
     ...(tunnel && {
-      tunnel: { pair: vi.fn<() => void>(), unheard: createStore(false), unchecked },
+      tunnel: {
+        pair: vi.fn<() => void>(),
+        pairFailed,
+        unheard: createStore(false),
+        unchecked,
+        targetName,
+        moved,
+      },
     }),
   }
-  return { page, state, session, unchecked }
+  return { page, state, session, unchecked, targetName, moved, pairFailed }
 }
 
 const show = (
@@ -153,7 +163,7 @@ describe("the page's gate", () => {
         "This server hasn't answered since its update restarted it. Check its service there: journalctl --user -u novadeck-server.",
       )
     } finally {
-      forgetServerUpdatePresses()
+      act(() => forgetServerUpdatePresses())
       vi.useRealTimers()
     }
   })
@@ -195,18 +205,33 @@ describe("the page's gate", () => {
   })
 
   context("a phone's page over the tunnel", () => {
-    it("pairs with a code from the computer, or a QR code scanned at the relay's loader", () => {
+    it("pairs only through the loader, leaving manual codes on the web page", () => {
       const { page } = show("needs-sign-in", undefined, true)
       expect(text()).toContain("Pair this phone")
-      // A browser's ways to a code are a server's: none of them pairs a phone.
       expect(text()).not.toContain("Sign in a browser")
       expect(text()).not.toContain("novadeck-server sign-in")
-      type(field()!, "k7qm2d9xpr4thv8n")
-      act(() => button("Pair")!.click())
-      expect(page.signIn).toHaveBeenCalledWith("K7QM-2D9X-PR4T-HV8N")
-      act(() => button("Scan a QR code")!.click())
+      expect(field()).toBeNull()
+      act(() => button("Pair this phone")!.click())
       expect(page.tunnel!.pair).toHaveBeenCalledOnce()
+      expect(page.signIn).not.toHaveBeenCalled()
     })
+
+    it.each(["needs-sign-in", "signed-out-here"] as const)(
+      "keeps Pair available with an inline error on %s",
+      (state) => {
+        const { pairFailed } = show(state, undefined, true)
+        act(() => pairFailed.update(() => true))
+        expect(document.querySelector('[role="alert"]')?.textContent).toContain(
+          "Couldn't open pairing",
+        )
+        expect(button(state === "needs-sign-in" ? "Pair this phone" : "Pair again")?.disabled).toBe(
+          false,
+        )
+        expect(text()).not.toContain("Can't reach your computer")
+        act(() => pairFailed.update(() => false))
+        expect(text()).not.toContain("Couldn't open pairing")
+      },
+    )
 
     it("names your computer, not the relay's address, where it can't be reached", () => {
       show("unreachable", undefined, true)
@@ -276,7 +301,48 @@ describe("the page's gate", () => {
       const { page } = show("signed-out-here", undefined, true)
       expect(text()).toContain("This phone was signed out")
       act(() => button("Pair again")!.click())
-      expect(page.signInAgain).toHaveBeenCalledOnce()
+      expect(page.tunnel!.pair).toHaveBeenCalledOnce()
+      expect(page.signInAgain).not.toHaveBeenCalled()
+    })
+
+    it("names an offline target only while the guest reports that exact pin", () => {
+      const { targetName } = show("unreachable", undefined, true)
+      expect(text()).not.toContain("Open Novadeck on")
+      act(() => targetName.update(() => "Work laptop"))
+      expect(text()).toContain("Open Novadeck on Work laptop to reach it.")
+      act(() => targetName.update(() => "Studio"))
+      expect(text()).toContain("Open Novadeck on Studio to reach it.")
+      expect(text()).not.toContain("Work laptop")
+      act(() => targetName.update(() => undefined))
+      expect(text()).not.toContain("Open Novadeck on")
+      expect(text()).not.toContain("Studio")
+      expect(text()).toContain("If it's asleep, wake it.")
+    })
+
+    it("keeps sign-out usable after native confirmation is handed off or cancelled", async () => {
+      const { page } = show("unreachable", undefined, true)
+      act(() => button("Sign out this phone")!.click())
+      expect(page.signOut).toHaveBeenCalledOnce()
+      await act(async () => {})
+      expect(button("Sign out this phone")!.disabled).toBe(false)
+      expect(button("Try now")!.disabled).toBe(false)
+      act(() => button("Sign out this phone")!.click())
+      await act(async () => {})
+      expect(page.signOut).toHaveBeenCalledTimes(2)
+      expect(text()).not.toContain("Couldn't sign out")
+    })
+
+    it("shows moved advice only after authenticated retirement and offers pairing from any machine", () => {
+      const { page, moved } = show("signed-out-here", undefined, true)
+      expect(text()).not.toContain("now part of your Novadeck")
+      act(() => moved.update(() => true))
+      expect(text()).toContain(
+        "This computer is now part of your Novadeck. Pair this phone again from any of your machines.",
+      )
+      expect(field()).toBeNull()
+      act(() => button("Pair again")!.click())
+      expect(page.tunnel!.pair).toHaveBeenCalledOnce()
+      expect(page.signOut).not.toHaveBeenCalled()
     })
   })
 })

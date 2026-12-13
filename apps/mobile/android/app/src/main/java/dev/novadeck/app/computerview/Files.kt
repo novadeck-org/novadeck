@@ -1,5 +1,6 @@
 package dev.novadeck.app.computerview
 
+import org.json.JSONException
 import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
@@ -47,6 +48,9 @@ class ListOnDisk(private val folder: File, private val trouble: (ListTrouble) ->
         val text = from.readText()
         return try {
             Computers.fromJson(text)
+        } catch (_: JSONException) {
+            // Android's JSONException is checked. The JVM test library's is not.
+            null
         } catch (_: RuntimeException) {
             null
         }

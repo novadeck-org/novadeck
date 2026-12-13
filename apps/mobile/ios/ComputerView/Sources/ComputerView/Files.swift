@@ -37,6 +37,21 @@ public struct ListOnDisk: ListFile {
         return try? JSONDecoder().decode(Computers.self, from: data)
     }
 
+    // Pre-pool WebKit stores have bare UUIDs. Recover only the identifiers
+    // recorded by the old app, never its rows or pairing information.
+    private func retiredStores(in url: URL) throws -> [String] {
+        guard exists(url) else { return [] }
+        let data = try Data(contentsOf: url)
+        guard let old = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+            old["rows"] is [Any], old["unconfirmed"] == nil else { return [] }
+        return ["stores", "deletions"].flatMap { key in
+            (old[key] as? [Any] ?? []).compactMap { value -> String? in
+                guard let id = value as? String else { return nil }
+                return UUID(uuidString: id)?.uuidString.lowercased()
+            }
+        }
+    }
+
     public func load() throws -> Computers {
         guard exists(file) || exists(before) else { return Computers() }
         if let list = try read(file) { return list }
@@ -51,7 +66,9 @@ public struct ListOnDisk: ListFile {
         // There is no knowing which store was whose, so each computer is added again. The other
         // choices are an app that never starts or one that guesses.
         trouble(.startedOver)
-        return Computers()
+        let old = try retiredStores(in: file) + retiredStores(in: before)
+        let retired = Set(old).sorted()
+        return Computers(deletions: retired, stores: retired)
     }
 
     public func save(_ computers: Computers) throws {

@@ -200,6 +200,22 @@ describe("session-bound removal previews", () => {
 })
 
 describe("confirmed split candidate exchange", () => {
+  it("prepares both sides of the displayed split in one confirmation", async () => {
+    const app = setup()
+    const node = app.nodes.get(1)!
+    const plan = node.removePlan("owner-1", runner(3), true)
+    expect(plan).toMatchObject({
+      phones: 3,
+      keep: [{ id: runner(1) }, { id: runner(2) }],
+      cut: [{ id: runner(4) }],
+    })
+    const ready = node.prepareConfirmed("owner-1", plan.tx, runner(3))
+    await app.drain()
+    await ready
+    await node.removePool("owner-1", runner(3), plan.tx)
+    expect(app.starts).toHaveLength(1)
+    expect(app.starts[0]?.plan.proposal.action).toBe("split")
+  })
   it("collects fresh local public keys in separate calls and starts both split outputs once", async () => {
     const app = setup()
     const node = app.nodes.get(1)!

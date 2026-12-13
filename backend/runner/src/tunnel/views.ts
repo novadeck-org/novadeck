@@ -15,7 +15,7 @@ export class PoolViews {
 
   constructor(
     private readonly eligible: (session: Session) => boolean,
-    private readonly snapshot: (owner: boolean) => PoolView,
+    private readonly snapshot: (owner: boolean, revision: number) => PoolView,
   ) {}
 
   private authorize(session: Session) {
@@ -28,7 +28,7 @@ export class PoolViews {
   }
 
   read(session: Session): PoolView {
-    return this.snapshot("owner" in this.authorize(session))
+    return this.snapshot("owner" in this.authorize(session), session.callerRevision ?? 0)
   }
 
   watch(session: Session, signal?: AbortSignal): AsyncGenerator<PoolView> {
@@ -81,7 +81,7 @@ export class PoolViews {
           continue
         }
         dirty = false
-        const view = this.snapshot("owner" in principal)
+        const view = this.snapshot("owner" in principal, session.callerRevision ?? 0)
         const text = JSON.stringify(view)
         if (previous === text) continue
         // A terminal decision belongs to this watch only if it finished after

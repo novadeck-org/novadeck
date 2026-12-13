@@ -430,7 +430,8 @@ export const notes: Record<string, Note> = {
   "apps/try": { purpose: "The visitor build of the demo, which the website embeds." },
   "apps/previews": { purpose: "The content preview: the demo with its debug panel." },
   "apps/mobile": {
-    purpose: "The mobile app's shell: three screens over the phone's native `ComputerView`.",
+    purpose:
+      "The phone's shell pairs one pool and opens its page through the native `ComputerView`.",
     entries: [
       { file: "apps/mobile/src/computers/plugin.ts", text: "export type ComputerViewPlugin" },
       { file: "apps/mobile/src/shell/shell.ts", text: "export const startShell" },

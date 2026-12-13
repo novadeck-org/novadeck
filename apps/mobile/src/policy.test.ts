@@ -84,10 +84,10 @@ describe("the built shell", () => {
     expect(addresses.filter((address) => !address?.startsWith("./assets/"))).toEqual([])
   })
 
-  it("leaves out the made-up list that stands in for native code in a browser", () => {
+  it("leaves out the fake registry that stands in for native code in a browser", () => {
     const scripts = readdirSync(join(out, "assets")).filter((file) => file.endsWith(".js"))
     expect(scripts.length).toBeGreaterThan(0)
     for (const file of scripts)
-      expect(readFileSync(join(out, "assets", file), "utf8")).not.toContain("Old desktop")
+      expect(readFileSync(join(out, "assets", file), "utf8")).not.toContain("demo-pool")
   })
 })

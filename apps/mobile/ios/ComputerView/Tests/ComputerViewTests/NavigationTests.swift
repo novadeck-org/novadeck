@@ -155,4 +155,60 @@ final class NavigationTests: XCTestCase {
             "about:blank",
         ] { XCTAssertNil(navigation.mark(own: own, url: url), url) }
     }
+
+    func test_only_a_live_main_frame_can_request_confirmation() {
+        let page = PoolChannel(signingOut: false)
+        XCTAssertNil(page.receive("1 unpair", main: false, sameOrigin: true, live: true, atSignOut: false))
+        XCTAssertNil(page.receive("1 unpair", main: true, sameOrigin: false, live: true, atSignOut: false))
+        XCTAssertNil(page.receive("1 pair", main: true, sameOrigin: true, live: false, atSignOut: false))
+        XCTAssertNil(page.receive("1 signOut", main: true, sameOrigin: true, live: true, atSignOut: true))
+        XCTAssertEqual(page.receive("1 unpair", main: true, sameOrigin: true, live: true, atSignOut: false), "1 ok")
+        XCTAssertNil(page.receive("1 pair", main: true, sameOrigin: true, live: true, atSignOut: false))
+    }
+
+    func test_only_the_pool_page_can_report_a_terminal_close() {
+        for text in ["1 signedOut moved", "1 signedOut revoked"] {
+            let page = PoolChannel(signingOut: false)
+            XCTAssertNil(page.receive("1 signedOut", main: true, sameOrigin: true, live: true, atSignOut: false))
+            XCTAssertNil(page.receive("1 signedOut offline", main: true, sameOrigin: true, live: true, atSignOut: false))
+            XCTAssertNil(page.receive(text, main: false, sameOrigin: true, live: true, atSignOut: false))
+            XCTAssertNil(page.receive(text, main: true, sameOrigin: false, live: true, atSignOut: false))
+            XCTAssertNil(page.receive(text, main: true, sameOrigin: true, live: false, atSignOut: false))
+            let dedicated = PoolChannel(signingOut: true)
+            XCTAssertNil(dedicated.receive(text, main: true, sameOrigin: true, live: true, atSignOut: true))
+            XCTAssertEqual(page.receive(text, main: true, sameOrigin: true, live: true, atSignOut: false), "1 ok")
+            XCTAssertNil(page.receive(text, main: true, sameOrigin: true, live: true, atSignOut: false))
+        }
+    }
+
+    func test_a_reload_cannot_report_success() {
+        let page = PoolChannel(signingOut: true)
+        XCTAssertFalse(page.interrupted())
+        XCTAssertEqual(page.receive("1 signOut", main: true, sameOrigin: true, live: true, atSignOut: true), "1 authorized")
+        XCTAssertTrue(page.interrupted())
+        XCTAssertNil(page.receive("1 told", main: true, sameOrigin: true, live: true, atSignOut: true))
+    }
+
+    func test_an_empty_result_requires_live_authorization_and_cannot_repeat() {
+        let page = PoolChannel(signingOut: true)
+        XCTAssertNil(PoolChannel(signingOut: false).receive("1 empty", main: true, sameOrigin: true, live: true, atSignOut: true))
+        XCTAssertNil(page.receive("1 empty", main: true, sameOrigin: true, live: true, atSignOut: true))
+        XCTAssertEqual(page.receive("1 signOut", main: true, sameOrigin: true, live: true, atSignOut: true), "1 authorized")
+        XCTAssertNil(page.receive("1 empty", main: true, sameOrigin: true, live: true, atSignOut: false))
+        XCTAssertEqual(page.receive("1 empty", main: true, sameOrigin: true, live: true, atSignOut: true), "1 ok")
+        XCTAssertNil(page.receive("1 told", main: true, sameOrigin: true, live: true, atSignOut: true))
+    }
+
+    func test_only_a_dedicated_view_can_authorize_one_sign_out_and_report_one_result() {
+        let page = PoolChannel(signingOut: true)
+        XCTAssertNil(page.receive("1 told", main: true, sameOrigin: true, live: true, atSignOut: true))
+        XCTAssertNil(page.receive("1 signOut", main: true, sameOrigin: true, live: true, atSignOut: false))
+        XCTAssertEqual(page.receive("1 signOut", main: true, sameOrigin: true, live: true, atSignOut: true), "1 authorized")
+        XCTAssertNil(page.receive("1 signOut", main: true, sameOrigin: true, live: true, atSignOut: true))
+        XCTAssertNil(page.receive("1 told", main: false, sameOrigin: true, live: true, atSignOut: true))
+        XCTAssertNil(page.receive("1 told", main: true, sameOrigin: false, live: true, atSignOut: true))
+        XCTAssertNil(page.receive("1 told", main: true, sameOrigin: true, live: false, atSignOut: true))
+        XCTAssertEqual(page.receive("1 unconfirmed", main: true, sameOrigin: true, live: true, atSignOut: true), "1 ok")
+        XCTAssertNil(page.receive("1 told", main: true, sameOrigin: true, live: true, atSignOut: true))
+    }
 }

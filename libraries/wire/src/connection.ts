@@ -1,7 +1,14 @@
 import type { AnyContractRouter, ContractRouterClient } from "@orpc/contract"
 
 import type { Channel } from "./channel.js"
-import { hasCode, normalize, serverWindow, WireError, type Incompatibility } from "./errors.js"
+import {
+  hasCode,
+  normalize,
+  refusalOf,
+  serverWindow,
+  WireError,
+  type Incompatibility,
+} from "./errors.js"
 import type { ServerIdentity, WireContract } from "./handshake.js"
 import { gated, type Outputs } from "./since.js"
 import { sleep } from "./sleep.js"
@@ -61,7 +68,7 @@ export type ConnectOptions<C extends AnyContractRouter & WireContract> = {
    */
   readonly retryDelay?: (attempt: number, error: WireError) => number
   /**
-   * Milliseconds a connection may take to open and complete its handshake, counted once the
+   * Milliseconds a connection may take to open, handshake and accept the channel, once the
    * transport is ready (`Transport.prepare`). The transport is told through its signal, and
    * must give up when it aborts.
    */
@@ -164,14 +171,38 @@ class Connection<C extends AnyContractRouter & WireContract> implements Wire<C> 
 
   private async handshake(): Promise<HeldSession<C>> {
     const { transport, timeoutMs = 10_000 } = this.options
-    let signal = this.stopping.signal
+    const attempt = new AbortController()
+    const signal = AbortSignal.any([this.stopping.signal, attempt.signal])
     let channel: Channel | undefined
-    try {
+    let deadline: ReturnType<typeof setTimeout> | undefined
+    let abort: (() => void) | undefined
+    let rejection: WireError | undefined
+    const stopped = new Promise<never>((_resolve, reject) => {
+      abort = () => {
+        channel?.close()
+        reject(signal.reason)
+      }
+      signal.addEventListener("abort", abort, { once: true })
+      if (signal.aborted) abort()
+    })
+    const opening = async (): Promise<HeldSession<C>> => {
       // What the transport readies first (a ticket asked for) is on its own time, not the
-      // handshake's.
+      // handshake's. Even an uncooperative prepare cannot hold a cancelled connection open.
       await transport.prepare?.(signal)
-      signal = AbortSignal.any([this.stopping.signal, AbortSignal.timeout(timeoutMs)])
+      signal.throwIfAborted()
+      deadline = setTimeout(
+        () => attempt.abort(new DOMException("The handshake timed out.", "TimeoutError")),
+        timeoutMs,
+      )
       channel = await transport.connect(signal)
+      if (signal.aborted) {
+        channel.close()
+        signal.throwIfAborted()
+      }
+      void channel.closed.then(() =>
+        attempt.abort(rejection ?? new WireError("DISCONNECTED", "The connection was lost.")),
+      )
+      if (!channel.open) throw new WireError("DISCONNECTED", "The connection was lost.")
       const client = createWireClient<C>(channel)
       const { contract, revision, oldestServer } = this.options
       // Every contract a connection serves has the wire's handshake.
@@ -187,8 +218,20 @@ class Connection<C extends AnyContractRouter & WireContract> implements Wire<C> 
         )
         .catch((error: unknown) => {
           const failure = asWireError(error)
+          if (hasCode(failure, "UNAUTHORIZED") && transport.unauthorized && channel) {
+            rejection = new WireError("DISCONNECTED", "The channel needs fresh credentials.", {
+              cause: failure,
+            })
+            try {
+              transport.unauthorized(channel, refusalOf(failure))
+            } catch {
+              // A notification cannot replace the original authenticated refusal.
+            }
+            throw rejection
+          }
           throw hasCode(failure, "INCOMPATIBLE_PROTOCOL") ? refused(failure, revision) : failure
         })
+      signal.throwIfAborted()
       const server = opened.protocolVersion
       if (server < oldestServer) {
         const data: Incompatibility = { behind: "server", server, client: revision }
@@ -202,12 +245,21 @@ class Connection<C extends AnyContractRouter & WireContract> implements Wire<C> 
         epoch: opened.epoch,
         revision: server,
         ...(opened.server !== undefined && { server: opened.server }),
+        ...(opened.device !== undefined && { deviceId: opened.device.id }),
       }
-      transport.opened?.(channel, answer)
+      await transport.opened?.(channel, answer)
+      signal.throwIfAborted()
+      if (!channel.open) throw new WireError("DISCONNECTED", "The connection was lost.")
       return { client: gated(client, contract, server, this.options.outputs), ...answer, channel }
+    }
+    try {
+      return await Promise.race([opening(), stopped])
     } catch (error) {
       channel?.close()
       throw asWireError(error)
+    } finally {
+      clearTimeout(deadline)
+      if (abort) signal.removeEventListener("abort", abort)
     }
   }
 

@@ -1,5 +1,5 @@
 {
-  "revision": 53,
+  "revision": 54,
   "oldestClient": 11,
   "oldestRunner": 12,
   "errors": {
@@ -10645,6 +10645,15 @@
                   "additionalProperties": false
                 },
                 "direct": {"type":"boolean"},
+                "through": {
+                  "type": "string",
+                  "allOf": [
+                    {
+                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                    },
+                    {"pattern":"^[0-9a-f-]{36}$"}
+                  ]
+                },
                 "pool": {
                   "type": "string",
                   "enum": [
@@ -10678,6 +10687,37 @@
                 }
               },
               "required": ["runner","direct","pool"],
+              "additionalProperties": false
+            }
+          },
+          "confirmations": {
+            "maxItems": 64,
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "peer": {
+                  "type": "string",
+                  "allOf": [
+                    {
+                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                    },
+                    {"pattern":"^[0-9a-f-]{36}$"}
+                  ]
+                },
+                "joining": {
+                  "type": "string",
+                  "allOf": [
+                    {
+                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                    },
+                    {"pattern":"^[0-9a-f-]{36}$"}
+                  ]
+                },
+                "tx": {"type":"string","pattern":"^[A-Za-z0-9_-]{21}[AQgw]$"},
+                "phones": {"type":"integer","minimum":1,"maximum":64}
+              },
+              "required": ["peer","joining","tx","phones"],
               "additionalProperties": false
             }
           },
@@ -11097,6 +11137,15 @@
                   "additionalProperties": false
                 },
                 "direct": {"type":"boolean"},
+                "through": {
+                  "type": "string",
+                  "allOf": [
+                    {
+                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                    },
+                    {"pattern":"^[0-9a-f-]{36}$"}
+                  ]
+                },
                 "pool": {
                   "type": "string",
                   "enum": [
@@ -11130,6 +11179,37 @@
                 }
               },
               "required": ["runner","direct","pool"],
+              "additionalProperties": false
+            }
+          },
+          "confirmations": {
+            "maxItems": 64,
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "peer": {
+                  "type": "string",
+                  "allOf": [
+                    {
+                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                    },
+                    {"pattern":"^[0-9a-f-]{36}$"}
+                  ]
+                },
+                "joining": {
+                  "type": "string",
+                  "allOf": [
+                    {
+                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                    },
+                    {"pattern":"^[0-9a-f-]{36}$"}
+                  ]
+                },
+                "tx": {"type":"string","pattern":"^[A-Za-z0-9_-]{21}[AQgw]$"},
+                "phones": {"type":"integer","minimum":1,"maximum":64}
+              },
+              "required": ["peer","joining","tx","phones"],
               "additionalProperties": false
             }
           },
@@ -11662,6 +11742,11 @@
               ],
               "x-open": {"since":52,"unknown":{"fallback":"pending"}}
             },
+            "poolProblem": {
+              "type": "string",
+              "enum": ["link-again","sharing-settings","member-limit","admission-full","conflict"],
+              "x-open": {"since":54,"unknown":{"fallback":"conflict"}}
+            },
             "blocking": {
               "type": "object",
               "properties": {
@@ -11840,6 +11925,11 @@
                 "conflict"
               ],
               "x-open": {"since":52,"unknown":{"fallback":"pending"}}
+            },
+            "poolProblem": {
+              "type": "string",
+              "enum": ["link-again","sharing-settings","member-limit","admission-full","conflict"],
+              "x-open": {"since":54,"unknown":{"fallback":"conflict"}}
             },
             "blocking": {
               "type": "object",
@@ -12048,6 +12138,11 @@
             ],
             "x-open": {"since":52,"unknown":{"fallback":"pending"}}
           },
+          "poolProblem": {
+            "type": "string",
+            "enum": ["link-again","sharing-settings","member-limit","admission-full","conflict"],
+            "x-open": {"since":54,"unknown":{"fallback":"conflict"}}
+          },
           "blocking": {
             "type": "object",
             "properties": {
@@ -12137,7 +12232,30 @@
               "required": ["id","name"],
               "additionalProperties": false
             }
-          }
+          },
+          "keep": {
+            "minItems": 1,
+            "maxItems": 65,
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "allOf": [
+                    {
+                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                    },
+                    {"pattern":"^[0-9a-f-]{36}$"}
+                  ]
+                },
+                "name": {"type":"string","minLength":1,"maxLength":64}
+              },
+              "required": ["id","name"],
+              "additionalProperties": false
+            }
+          },
+          "phones": {"type":"integer","minimum":0,"maximum":64}
         },
         "required": ["tx","cut","away"],
         "additionalProperties": false
@@ -12160,6 +12278,137 @@
           "tx": {"type":"string","pattern":"^[A-Za-z0-9_-]{21}[AQgw]$"}
         },
         "required": ["id","tx"],
+        "additionalProperties": false
+      },
+      "output": {"x-optional":true}
+    },
+    "machines.linkPlan": {
+      "since": 54,
+      "input": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "allOf": [
+              {
+                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+              },
+              {"pattern":"^[0-9a-f-]{36}$"}
+            ]
+          }
+        },
+        "required": ["id"],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "request": {
+            "type": "object",
+            "properties": {
+              "tx": {"type":"string","pattern":"^[A-Za-z0-9_-]{21}[AQgw]$"},
+              "digest": {"type":"string","pattern":"^[A-Za-z0-9_-]{42}[AEIMQUYcgkosw048]$"},
+              "sponsor": {
+                "type": "string",
+                "allOf": [
+                  {
+                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                  },
+                  {"pattern":"^[0-9a-f-]{36}$"}
+                ]
+              },
+              "edge": {"type":"string","pattern":"^[A-Za-z0-9_-]{21}[AQgw]$"},
+              "issuer": {
+                "type": "string",
+                "allOf": [
+                  {
+                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                  },
+                  {"pattern":"^[0-9a-f-]{36}$"}
+                ]
+              },
+              "redeemer": {
+                "type": "string",
+                "allOf": [
+                  {
+                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                  },
+                  {"pattern":"^[0-9a-f-]{36}$"}
+                ]
+              },
+              "joining": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "allOf": [
+                      {
+                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                      },
+                      {"pattern":"^[0-9a-f-]{36}$"}
+                    ]
+                  },
+                  "name": {"type":"string","minLength":1,"maxLength":64}
+                },
+                "required": ["id","name"],
+                "additionalProperties": false
+              },
+              "member": {"type":"string","pattern":"^[A-Za-z0-9_-]{21}[AQgw]$"},
+              "slot": {"type":"string","pattern":"^[a-z2-7]{26}$"},
+              "version": {"type":"string","pattern":"^[A-Za-z0-9_-]{21}[AQgw]$"},
+              "roster": {
+                "minItems": 2,
+                "maxItems": 65,
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "allOf": [
+                        {
+                          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                        },
+                        {"pattern":"^[0-9a-f-]{36}$"}
+                      ]
+                    },
+                    "name": {"type":"string","minLength":1,"maxLength":64}
+                  },
+                  "required": ["id","name"],
+                  "additionalProperties": false
+                }
+              }
+            },
+            "required": [
+              "tx",
+              "digest",
+              "sponsor",
+              "edge",
+              "issuer",
+              "redeemer",
+              "joining",
+              "member",
+              "slot",
+              "version",
+              "roster"
+            ],
+            "additionalProperties": false
+          },
+          "phones": {"type":"integer","exclusiveMinimum":0,"maximum":64}
+        },
+        "required": ["request","phones"],
+        "additionalProperties": false
+      }
+    },
+    "machines.confirmLink": {
+      "since": 54,
+      "input": {
+        "type": "object",
+        "properties": {
+          "tx": {"type":"string","pattern":"^[A-Za-z0-9_-]{21}[AQgw]$"},
+          "digest": {"type":"string","pattern":"^[A-Za-z0-9_-]{42}[AEIMQUYcgkosw048]$"}
+        },
+        "required": ["tx","digest"],
         "additionalProperties": false
       },
       "output": {"x-optional":true}
@@ -12483,6 +12732,11 @@
               "conflict"
             ],
             "x-open": {"since":52,"unknown":{"fallback":"pending"}}
+          },
+          "poolProblem": {
+            "type": "string",
+            "enum": ["link-again","sharing-settings","member-limit","admission-full","conflict"],
+            "x-open": {"since":54,"unknown":{"fallback":"conflict"}}
           },
           "blocking": {
             "type": "object",
@@ -13570,6 +13824,56 @@
           {
             "type": "object",
             "properties": {
+              "kind": {"type":"string","const":"linkIntent"},
+              "edge": {"type":"string","pattern":"^[A-Za-z0-9_-]{21}[AQgw]$"},
+              "issuer": {
+                "type": "string",
+                "allOf": [
+                  {
+                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                  },
+                  {"pattern":"^[0-9a-f-]{36}$"}
+                ]
+              },
+              "redeemer": {
+                "type": "string",
+                "allOf": [
+                  {
+                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                  },
+                  {"pattern":"^[0-9a-f-]{36}$"}
+                ]
+              },
+              "configured": {"type":"boolean"},
+              "members": {"type":"integer","minimum":1,"maximum":65}
+            },
+            "required": ["kind","edge","issuer","redeemer","configured","members"],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "kind": {"type":"string","const":"linkRetry"},
+              "edge": {"type":"string","pattern":"^[A-Za-z0-9_-]{21}[AQgw]$"}
+            },
+            "required": ["kind","edge"],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "kind": {"type":"string","const":"confirmJoin"},
+              "edge": {"type":"string","pattern":"^[A-Za-z0-9_-]{21}[AQgw]$"},
+              "tx": {"type":"string","pattern":"^[A-Za-z0-9_-]{21}[AQgw]$"},
+              "digest": {"type":"string","pattern":"^[A-Za-z0-9_-]{42}[AEIMQUYcgkosw048]$"},
+              "attempt": {"type":"string","pattern":"^[A-Za-z0-9_-]{21}[AQgw]$"}
+            },
+            "required": ["kind","edge","tx","digest","attempt"],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
               "kind": {"type":"string","const":"askJoin"},
               "edge": {"type":"string","pattern":"^[A-Za-z0-9_-]{21}[AQgw]$"}
             },
@@ -13580,6 +13884,15 @@
             "type": "object",
             "properties": {
               "kind": {"type":"string","const":"joinRequest"},
+              "linked": {
+                "type": "object",
+                "properties": {
+                  "attempt": {"type":"string","pattern":"^[A-Za-z0-9_-]{21}[AQgw]$"},
+                  "phones": {"type":"integer","minimum":0,"maximum":64}
+                },
+                "required": ["attempt","phones"],
+                "additionalProperties": false
+              },
               "surrender": {"type":"boolean","const":true},
               "edge": {"type":"string","pattern":"^[A-Za-z0-9_-]{21}[AQgw]$"},
               "issuer": {
@@ -13729,7 +14042,8 @@
                   "roster"
                 ],
                 "additionalProperties": false
-              }
+              },
+              "attempt": {"type":"string","pattern":"^[A-Za-z0-9_-]{21}[AQgw]$"}
             },
             "required": ["kind","request"],
             "additionalProperties": false
@@ -13947,6 +14261,9 @@
           "handoff": 52,
           "receipt": 52,
           "release": 52,
+          "linkIntent": 54,
+          "linkRetry": 54,
+          "confirmJoin": 54,
           "askJoin": 52,
           "joinRequest": 52,
           "surrender": 53,
@@ -13967,6 +14284,9 @@
               "stale",
               "conflict",
               "full",
+              "member-limit",
+              "link-again",
+              "sharing-settings",
               "merge-required",
               "outdated",
               "insecure-link",

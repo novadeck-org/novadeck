@@ -14,6 +14,7 @@ import {
 import {
   dropHash,
   joinPool,
+  PoolGraphError,
   proposalDigest,
   snapshotOf,
   type PoolPlan,
@@ -184,6 +185,107 @@ const setup = () => {
     },
   }
 }
+
+describe("linked proposal refusals", () => {
+  // Machine 1 redeemed machine 4's invite but already belongs to a larger
+  // group, so 4 sends the reverse request and 1 checks its proposal.
+  const linked = () => {
+    const app = setup()
+    const problems = new Map<number, string | undefined>()
+    const options = (value: number): AdmissionOptions => ({
+      ...app.options(value),
+      automatic: () => true,
+      peer: (peerId) => {
+        const peer = app.peers.get(value)?.get(peerId)
+        return peer && { ...peer, revision: 54 }
+      },
+      problem: (_, reason) => problems.set(value, reason),
+    })
+    for (const n of [1, 4]) app.nodes.set(n, new PoolAdmissions(options(n)))
+    return { ...app, problems, options }
+  }
+  for (const [result, row] of [
+    ["full", "member-limit"],
+    ["outdated", "outdated"],
+    ["merge-required", "merge-required"],
+    ["conflict", "conflict"],
+  ] as const)
+    it(`returns ${result} to the joiner without acknowledging a proposal that failed`, async () => {
+      const app = linked()
+      app.nodes.set(
+        1,
+        new PoolAdmissions({
+          ...app.options(1),
+          propose: async () => {
+            throw new PoolGraphError(result)
+          },
+        }),
+      )
+      await app.nodes.get(1)!.connect(runner(4))
+      await app.drain()
+      expect(app.errors).toEqual([])
+      expect(app.sent.map((m) => m.input.kind)).toEqual(["linkIntent", "joinRequest"])
+      expect(app.problems.get(1)).toBe(row)
+      expect(app.problems.get(4)).toBe(row)
+      expect(app.nodes.get(4)!.view(true, (peerId) => peerId, unconfigured).requests).toMatchObject(
+        [{ phase: "withdrawn" }],
+      )
+      expect(app.started).toEqual([])
+    })
+  it("distinguishes a full admission queue from a full relay or member limit", async () => {
+    const app = linked()
+    const options = app.options(4)
+    app.nodes.set(
+      4,
+      new PoolAdmissions({
+        ...options,
+        send: async (to, input) =>
+          input.kind === "joinRequest" ? { result: "full" } : options.send(to, input),
+      }),
+    )
+    await app.nodes.get(1)!.connect(runner(4))
+    await app.drain()
+    expect(app.problems.get(4)).toBe("admission-full")
+    expect(app.nodes.get(4)!.view(true, (peerId) => peerId, unconfigured).requests).toMatchObject([
+      { phase: "withdrawn" },
+    ])
+  })
+  it("returns link-again when only the invite issuer has an exclusion", async () => {
+    const app = linked()
+    app.nodes.set(4, new PoolAdmissions({ ...app.options(4), automatic: () => false }))
+    await app.nodes.get(1)!.connect(runner(4))
+    await app.drain()
+    expect(app.problems.get(1)).toBe("link-again")
+    expect(app.sent.map((m) => m.input.kind)).toEqual(["linkIntent"])
+  })
+  it("preserves an attempt while a temporary unavailable path recovers", async () => {
+    const app = linked()
+    const options = app.options(1)
+    let away = true
+    app.nodes.set(
+      1,
+      new PoolAdmissions({
+        ...options,
+        propose: async (peer, input) => {
+          if (away) throw new PoolGraphError("pending")
+          return options.propose(peer, input)
+        },
+      }),
+    )
+    app.changeLocal({ phones: 1 })
+    await app.nodes.get(1)!.connect(runner(4))
+    await app.drain()
+    expect(app.problems.get(4)).toBeUndefined()
+    expect(app.nodes.get(4)!.view(true, (peerId) => peerId, unconfigured).requests).toMatchObject([
+      { phase: "requested" },
+    ])
+    away = false
+    await app.nodes.get(1)!.connect(runner(4))
+    await app.drain()
+    expect(app.errors).toEqual([])
+    expect(app.nodes.get(4)!.confirmations()).toHaveLength(1)
+  })
+})
 
 describe("the read-only pool admission view", () => {
   const name = (runnerId: string): string => `name-${runnerId.slice(-1)}`

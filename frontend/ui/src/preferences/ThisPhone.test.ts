@@ -50,6 +50,15 @@ describe("This phone", () => {
     await act(async () => done())
   })
 
+  it("allows another sign-out when native takes over and the person cancels", async () => {
+    const phone = show()
+    await act(async () => button().click())
+    expect(button().disabled).toBe(false)
+    expect(button().textContent).toBe("Sign out this phone")
+    await act(async () => button().click())
+    expect(phone.signOut).toHaveBeenCalledTimes(2)
+  })
+
   it("says so where the phone couldn't sign out, and takes another try", async () => {
     const signOut = vi
       .fn<() => Promise<void>>()
@@ -61,7 +70,7 @@ describe("This phone", () => {
       expect(text()).toContain("Couldn't sign out this phone. Storage is blocked. Try again."),
     )
     expect(button().disabled).toBe(false)
-    act(() => button().click())
+    await act(async () => button().click())
     expect(signOut).toHaveBeenCalledTimes(2)
   })
 })

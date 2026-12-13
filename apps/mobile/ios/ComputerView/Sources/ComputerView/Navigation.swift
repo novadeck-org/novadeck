@@ -61,3 +61,41 @@ public struct Navigation {
         return nil
     }
 }
+
+/// Created for one view. Only native confirmation can create the sign-out variant.
+final class PoolChannel {
+    private let signingOut: Bool
+    private var authorized = false
+    private var finished = false
+    private(set) var document = 0
+
+    init(signingOut: Bool) { self.signingOut = signingOut }
+
+    // A new document must never inherit the previous document's authorization.
+    func interrupted() -> Bool {
+        document += 1
+        guard authorized else { return false }
+        finished = true
+        return true
+    }
+
+    func receive(_ text: String, main: Bool, sameOrigin: Bool, live: Bool, atSignOut: Bool) -> String? {
+        guard main, sameOrigin, live, !finished else { return nil }
+        if !signingOut {
+            switch text {
+            case "1 pair", "1 unpair", "1 signedOut moved", "1 signedOut revoked": break
+            default: return nil
+            }
+        } else {
+            guard atSignOut else { return nil }
+            if !authorized {
+                guard text == "1 signOut" else { return nil }
+                authorized = true
+                return "1 authorized"
+            }
+            guard text == "1 told" || text == "1 empty" || text == "1 unconfirmed" else { return nil }
+        }
+        finished = true
+        return "1 ok"
+    }
+}

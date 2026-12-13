@@ -149,4 +149,55 @@ class NavigationTest {
             "about:blank",
         )) assertNull(url, navigation.mark(own, url))
     }
+
+    @Test
+    fun `only a live main frame can request a native confirmation`() {
+        val page = PoolChannel(false)
+        assertNull(page.receive("1 unpair", false, true, true, false))
+        assertNull(page.receive("1 unpair", true, false, true, false))
+        assertNull(page.receive("1 unpair", true, true, false, false))
+        assertNull(page.receive("2 pair", true, true, true, false))
+        assertNull(page.receive("1 signOut", true, true, true, true))
+        assertEquals("1 ok", page.receive("1 unpair", true, true, true, false))
+        assertNull(page.receive("1 pair", true, true, true, false))
+    }
+
+    @Test
+    fun onlyThePoolPageCanReportATerminalClose() {
+        for (text in listOf("1 signedOut moved", "1 signedOut revoked")) {
+            val page = PoolChannel(false)
+            assertNull(page.receive("1 signedOut", true, true, true, false))
+            assertNull(page.receive("1 signedOut offline", true, true, true, false))
+            assertNull(page.receive(text, false, true, true, false))
+            assertNull(page.receive(text, true, false, true, false))
+            assertNull(page.receive(text, true, true, false, false))
+            assertNull(PoolChannel(true).receive(text, true, true, true, true))
+            assertEquals("1 ok", page.receive(text, true, true, true, false))
+            assertNull(page.receive(text, true, true, true, false))
+        }
+    }
+
+    @Test
+    fun aReloadCannotReportSuccess() {
+        val page = PoolChannel(true)
+        assertEquals(false, page.interrupted())
+        assertEquals("1 authorized", page.receive("1 signOut", true, true, true, true))
+        assertEquals(true, page.interrupted())
+        assertNull(page.receive("1 told", true, true, true, true))
+    }
+
+    @Test
+    fun `only a dedicated view can authorize one sign-out and report its result once`() {
+        val page = PoolChannel(true)
+        assertNull(page.receive("1 told", true, true, true, true))
+        assertNull(page.receive("1 signOut", true, true, true, false))
+        assertEquals("1 authorized", page.receive("1 signOut", true, true, true, true))
+        assertNull(page.receive("1 signOut", true, true, true, true))
+        assertNull(page.receive("1 told", true, false, true, true))
+        assertNull(page.receive("1 told", false, true, true, true))
+        assertNull(page.receive("1 told", true, true, false, true))
+        assertNull(page.receive("1 told", true, true, true, false))
+        assertEquals("1 ok", page.receive("1 unconfirmed", true, true, true, true))
+        assertNull(page.receive("1 told", true, true, true, true))
+    }
 }

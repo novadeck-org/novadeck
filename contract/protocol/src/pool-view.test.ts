@@ -67,7 +67,11 @@ const largest = (name: string): PoolView => {
 
 describe("authoritative pool snapshots", () => {
   it("exports both procedures at revision 53 without changing the compatibility window", () => {
-    expect(compatibility).toMatchObject({ revision: 53, oldestClient: 11, oldestRunner: 12 })
+    expect(compatibility).toMatchObject({ revision: 54, oldestClient: 11, oldestRunner: 12 })
+    for (const method of ["linkPlan", "confirmLink"]) {
+      expect(serves(contract, ["machines", method], 53)).toBe(false)
+      expect(serves(contract, ["machines", method], 54)).toBe(true)
+    }
     for (const method of ["pool", "watchPool"]) {
       expect(serves(contract, ["machines", method], 52)).toBe(false)
       expect(serves(contract, ["machines", method], 53)).toBe(true)
@@ -88,6 +92,13 @@ describe("authoritative pool snapshots", () => {
 
   it("fits maximum roster, requests, current changes and recent outcomes with multibyte names", () => {
     const view = largest("\u0800".repeat(64))
+    view.confirmations = Array.from({ length: 64 }, (_, i) => ({
+      peer: ref(i + 2).id,
+      joining: ref(i + 2).id,
+      tx: token(i + 1),
+      phones: 64,
+    }))
+    for (const row of view.members.slice(2)) row.through = ref(2).id
     expect(poolView.safeParse(view).success).toBe(true)
     const bytes = new TextEncoder().encode(JSON.stringify(view)).length
     expect(bytes).toBeLessThanOrEqual(maxPoolViewBytes)

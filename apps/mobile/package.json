@@ -2,7 +2,7 @@
   "name": "@novadeck/mobile",
   "version": "0.0.0",
   "private": true,
-  "description": "The mobile app: a native shell that lists your computers, around each computer's own page.",
+  "description": "The mobile app pairs one phone with one pool of machines and opens its page.",
   "license": "GPL-3.0-or-later",
   "type": "module",
   "scripts": {

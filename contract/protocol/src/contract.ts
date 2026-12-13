@@ -86,10 +86,11 @@ import {
 } from "./machines.js"
 import { linkThreadId, messageId, terminalMessages, terminalRings, threadId } from "./messages.js"
 import { linkDeviceInput } from "./pool-device.js"
-import { poolHash, poolId, poolRecoverySince, poolRunnerId } from "./pool-fields.js"
+import { poolHash, poolId, poolLinkSince, poolRecoverySince, poolRunnerId } from "./pool-fields.js"
 import {
   linkDropInput,
   poolAdmission,
+  poolLinkPlan,
   poolForgetPlan,
   poolJoinPlan,
   poolRemovePlan,
@@ -1398,7 +1399,16 @@ export const contract = {
       .meta({ since: poolRecoverySince })
       .input(z.strictObject({ id: poolRunnerId, tx: poolId }))
       .output(z.void()),
-    // An ordinary machine link never authorizes pool admission. Each side consents separately.
+    // Only the current session can confirm the exact sign-outs it reviewed.
+    linkPlan: procedure
+      .meta({ since: poolLinkSince })
+      .input(z.strictObject({ id: poolRunnerId }))
+      .output(poolLinkPlan),
+    confirmLink: procedure
+      .meta({ since: poolLinkSince })
+      .input(z.strictObject({ tx: poolId, digest: poolHash }))
+      .output(z.void()),
+    // Explicit two-sided admission for older peers.
     joinPlan: procedure
       .meta({ since: poolRecoverySince, scope: "owner" })
       .input(z.strictObject({ id: poolRunnerId }))

@@ -9,15 +9,16 @@ import { formatCode, isComplete } from "./sign-in-code"
 
 // A store that never changes, for a page not over the tunnel, so the hooks keep their order.
 const never = { subscribe: () => () => {}, getSnapshot: () => false }
+const unnamed = { subscribe: () => () => {}, getSnapshot: (): string | undefined => undefined }
 
 // What a browser's page shows before the app (architecture/multi-runner-3b-ui.md, "Signing in a
 // phone or browser"), in the welcome dialog's look (welcome.css, sign-in.css): the left side says
 // what this is and which address it is; the right side changes with the page's state. It reads
-// that state and calls the page's actions, and nothing else. It names the address only, never the
-// machine: anyone who finds the address sees this screen.
+// that state and calls the page's actions. The web page names only its public address; a phone
+// may name the exact pin its guest already knows.
 
 // Over the tunnel (architecture/tunnel-design.md, §6) the page is a phone's, reaching its one
-// computer through a relay: it pairs with a QR code or a fresh code from that computer, and says
+// computer through a relay. The loader owns fresh pairing, and an unnamed phone target is
 // "your computer" where a server's page names the server.
 
 // The address the browser shows, which is the server it signs in to.
@@ -65,16 +66,15 @@ const Ways = ({ command }: { readonly command: string | null }): React.JSX.Eleme
   </div>
 )
 
-// Over the tunnel, under the form: the relay's loader pairs from a new QR code or link.
+// The relay's loader owns the link key and code for every fresh pairing.
 const Pair = ({ pair }: { readonly pair: () => void }): React.JSX.Element => (
   <div className="flex flex-col gap-3">
-    <p className="sign-in-or m-0 text-caption">No code yet?</p>
     <button type="button" className="button min-h-10 justify-center gap-1.5" onClick={pair}>
       <QrCode size={14} aria-hidden="true" />
-      Scan a QR code
+      Pair this phone
     </button>
     <p className="modal-description m-0 text-control">
-      Make a new QR code on your computer, then scan it with this phone.
+      Make a new QR code or pairing link in Novadeck on your computer.
     </p>
   </div>
 )
@@ -128,12 +128,16 @@ const Unreachable = ({
     (tunnel?.unchecked ?? never).subscribe,
     (tunnel?.unchecked ?? never).getSnapshot,
   )
+  const targetName = useSyncExternalStore(
+    (tunnel?.targetName ?? unnamed).subscribe,
+    (tunnel?.targetName ?? unnamed).getSnapshot,
+  )
   const signOut = (): void => {
     setBusy(true)
     setFailure(null)
     page.signOut().then(
-      // The page leaves for its pairing screen: nothing here to undo.
-      () => {},
+      // Native confirmation can be cancelled while this screen stays open.
+      () => setBusy(false),
       (error: unknown) => {
         const reason =
           error instanceof Error && error.message.trim() ? ` ${error.message.trim()}` : ""
@@ -187,7 +191,11 @@ const Unreachable = ({
             from your computer.
           </>
         ) : tunnel ? (
-          "If it's asleep, wake it. Novadeck has to be running on it."
+          targetName ? (
+            `Open Novadeck on ${targetName} to reach it.`
+          ) : (
+            "If it's asleep, wake it. Novadeck has to be running on it."
+          )
         ) : (
           "If it just restarted, give it a moment."
         )}
@@ -269,13 +277,9 @@ const CodeForm = ({
         </p>
       )}
       {checking ? (
-        <div
-          className="sign-in-wait my-1.5"
-          role="progressbar"
-          aria-label={page.tunnel ? "Pairing" : "Signing in"}
-        />
+        <div className="sign-in-wait my-1.5" role="progressbar" aria-label="Signing in" />
       ) : (
-        <Go label={page.tunnel ? "Pair" : "Sign in"} disabled={!isComplete(code)} />
+        <Go label="Sign in" disabled={!isComplete(code)} />
       )}
     </form>
   )
@@ -302,6 +306,10 @@ const Side = ({
     (tunnel?.unheard ?? never).subscribe,
     (tunnel?.unheard ?? never).getSnapshot,
   )
+  const moved = useSyncExternalStore(
+    (tunnel?.moved ?? never).subscribe,
+    (tunnel?.moved ?? never).getSnapshot,
+  )
   const command = useSyncExternalStore(page.command.subscribe, page.command.getSnapshot)
   const ways = tunnel ? <Pair pair={tunnel.pair} /> : <Ways command={command} />
   switch (state) {
@@ -325,7 +333,7 @@ const Side = ({
                 ? "Checking with your computer."
                 : "Checking with the server."
               : tunnel
-                ? "Type the code that came with your computer's new QR code."
+                ? "Pair with a new QR code or pairing link from your computer."
                 : "Type the code you made, or open the link that came with it."}
           </p>
           {unheard && state !== "signing-in" && (
@@ -334,8 +342,18 @@ const Side = ({
               there.
             </p>
           )}
-          <CodeForm page={page} state={state} code={code} setCode={setCode} />
-          {state !== "signing-in" && ways}
+          {tunnel ? (
+            state === "signing-in" ? (
+              <div className="sign-in-wait my-1.5" role="progressbar" aria-label="Pairing" />
+            ) : (
+              ways
+            )
+          ) : (
+            <>
+              <CodeForm page={page} state={state} code={code} setCode={setCode} />
+              {state !== "signing-in" && ways}
+            </>
+          )}
         </>
       )
     case "signed-out-here":
@@ -346,11 +364,16 @@ const Side = ({
           </h1>
           <p className="modal-description m-0 -mt-1.5 mb-1 text-body" role="status">
             {tunnel
-              ? "This phone was signed out from another device. Pairing again takes a new code."
+              ? moved
+                ? "This computer is now part of your Novadeck. Pair this phone again from any of your machines."
+                : "This phone was signed out from another device. Pairing again takes a new code."
               : "This browser was signed out from another device. Signing in again takes a new code."}
           </p>
-          <Go label={tunnel ? "Pair again" : "Sign in again"} onClick={page.signInAgain} />
-          {ways}
+          <Go
+            label={tunnel ? "Pair again" : "Sign in again"}
+            onClick={tunnel?.pair ?? page.signInAgain}
+          />
+          {!tunnel && ways}
         </>
       )
     // A sign-in this browser holds, being checked (at start, or reconnecting): nothing to type.
@@ -453,6 +476,8 @@ export const SignInScreen = ({
   readonly address?: string
 }): React.JSX.Element => {
   const [code, setCode] = useState("")
+  const pairFailed = page.tunnel?.pairFailed ?? never
+  const showPairError = useSyncExternalStore(pairFailed.subscribe, pairFailed.getSnapshot)
   return (
     <main className="sign-in relative isolate flex min-h-dvh items-center justify-center overflow-hidden p-4">
       <NovaPattern
@@ -498,6 +523,11 @@ export const SignInScreen = ({
             code={code}
             setCode={setCode}
           />
+          {showPairError && (
+            <p className="modal-description m-0 text-control" data-tone="danger" role="alert">
+              Couldn't open pairing. Try again.
+            </p>
+          )}
         </div>
       </div>
     </main>

@@ -27,6 +27,8 @@ import android.webkit.WebViewClient
 import androidx.appcompat.app.AlertDialog
 import androidx.webkit.ProfileStore
 import androidx.webkit.WebViewCompat
+import androidx.webkit.WebViewFeature
+import androidx.webkit.WebMessageCompat
 import dev.novadeck.app.R
 import java.io.ByteArrayInputStream
 
@@ -37,9 +39,8 @@ internal enum class End { Load, Process, OffOrigin }
  * One computer's page: a web view of its own, in that computer's store, that stays on that
  * computer's origin (mobile-rfc §3).
  *
- * Nothing here gives the page a way to native code, and native code runs nothing in the page and
- * reads nothing it keeps. All it learns is the top-level URL, a failed load, and the page's
- * process dying. It logs nothing: a pairing link's code rides in a URL.
+ * Only the fixed, main-frame pool messages leave the page. No script is injected,
+ * nothing in its store is read and no link is logged.
  */
 @SuppressLint("SetJavaScriptEnabled")
 internal class Page(
@@ -47,8 +48,10 @@ internal class Page(
     val id: String,
     val origin: String,
     storeId: String,
+    val signingOut: Boolean,
 ) {
     val webView = WebView(views.activity)
+    private val channel = PoolChannel(signingOut)
     var closed = false
         private set
     private val latched = mutableSetOf<Mark>()
@@ -75,6 +78,31 @@ internal class Page(
             setGeolocationEnabled(false)
             // How the computer's page knows it's in the app.
             userAgentString = "$userAgentString NovadeckApp/1"
+        }
+        if (WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) {
+            WebViewCompat.addWebMessageListener(webView, "novadeck", setOf(origin)) { view, message, source, main, reply ->
+                fun respond(answer: String) {
+                    try {
+                        reply.postMessage(answer)
+                    } catch (_: IllegalStateException) {
+                        // An action may already have retired the sending view.
+                        if (views.isLive(this)) views.ended(this, End.Load)
+                    }
+                }
+                if (closed || view !== webView || message.type != WebMessageCompat.TYPE_STRING) {
+                    return@addWebMessageListener respond("1 refused")
+                }
+                val text = message.data ?: return@addWebMessageListener respond("1 refused")
+                val url = view.url ?: return@addWebMessageListener respond("1 refused")
+                val request = channel.request(
+                    text, main, views.navigation.onOrigin(origin, source.toString()),
+                    views.isLive(this) && views.navigation.onOrigin(origin, url), url == "$origin/?signOut", url,
+                ) ?: return@addWebMessageListener respond("1 refused")
+                view.post {
+                    val current = if (views.isLive(this)) view.url else null
+                    respond(request(current) { views.requested(this, it) })
+                }
+            }
         }
         webView.webViewClient = Client()
         webView.webChromeClient = Chrome()
@@ -116,7 +144,8 @@ internal class Page(
 
     /** The last guard: the top-level URL is always on the computer's own origin. */
     private fun guardTop(url: String?) {
-        if (closed || url == null || views.navigation.onOrigin(origin, url)) return
+        if (closed || url == null) return
+        if (views.navigation.onOrigin(origin, url) && (!signingOut || url == "$origin/?signOut")) return
         webView.stopLoading()
         views.ended(this, End.OffOrigin)
     }
@@ -128,6 +157,7 @@ internal class Page(
             if (!request.isForMainFrame) return true
             val url = request.url.toString()
             val verdict = views.navigation.verdict(origin, url, request.hasGesture())
+            if (signingOut && url != "$origin/?signOut") return true
             if (verdict == Verdict.Browser) openInBrowser(request.url)
             return verdict != Verdict.Stay
         }
@@ -139,7 +169,10 @@ internal class Page(
             return WebResourceResponse("text/plain", "utf-8", 403, "Blocked", emptyMap(), ByteArrayInputStream(ByteArray(0)))
         }
 
-        override fun onPageStarted(view: WebView, url: String?, favicon: Bitmap?) = guardTop(url)
+        override fun onPageStarted(view: WebView, url: String?, favicon: Bitmap?) {
+            if (channel.interrupted()) views.ended(this@Page, End.Load)
+            else guardTop(url)
+        }
 
         override fun onPageFinished(view: WebView, url: String?) = mark(view.url)
 
@@ -183,7 +216,7 @@ internal class Page(
             val mic = PermissionRequest.RESOURCE_AUDIO_CAPTURE in wanted
             val media = setOf(PermissionRequest.RESOURCE_VIDEO_CAPTURE, PermissionRequest.RESOURCE_AUDIO_CAPTURE)
             val row = views.keeper.computers.row(id)
-            val mayAsk = !closed && row != null && wanted.isNotEmpty() && media.containsAll(wanted) &&
+            val mayAsk = !closed && !signingOut && row != null && wanted.isNotEmpty() && media.containsAll(wanted) &&
                 views.navigation.onOrigin(origin, request.origin.toString())
             when (if (mayAsk && row != null) decide(row, camera, mic) else Decision.Deny) {
                 Decision.Deny -> request.deny()

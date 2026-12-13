@@ -10,6 +10,7 @@ import {
 import { z } from "zod"
 
 import type { Queries } from "../workspaces/queries.js"
+import { PoolAutoJoins } from "./auto-joins.js"
 import { checkSnapshot, snapshotOf, type PoolRoute, type PoolSnapshot } from "./graph.js"
 import {
   completePool,
@@ -239,6 +240,7 @@ export class PoolJournal {
   install(snapshot: PoolSnapshot | undefined): void {
     const checked = snapshot === undefined ? undefined : checkSnapshot(snapshot)
     this.atomic(() => {
+      if (checked !== undefined) new PoolAutoJoins(this.queries).installed(checked)
       const slot = checked?.roster.head?.slot
       if (slot !== undefined) {
         const held = this.queries.all`

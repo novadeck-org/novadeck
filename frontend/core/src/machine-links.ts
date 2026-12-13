@@ -40,6 +40,10 @@ export type MachinePoolState =
   | "merge-required"
   | "update-relay"
   | "slot-full"
+  | "link-again"
+  | "sharing-settings"
+  | "member-limit"
+  | "admission-full"
   | "conflict"
 export type PoolRemovePlan = {
   readonly tx: string

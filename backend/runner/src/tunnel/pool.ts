@@ -1,6 +1,7 @@
 import {
   isPoolCandidate,
   poolDeviceRevoke,
+  poolLinkSince,
   poolRecoverySince,
   poolSurrenderSince,
   type LinkDropInput,
@@ -23,8 +24,10 @@ import type { Devices } from "../devices/devices.js"
 import { readPoolDevice } from "../devices/pool.js"
 import { DomainError } from "../errors.js"
 import { credentialId, type Links, type LinkSession } from "../links/links.js"
+import { projectWord } from "../messaging/addresses.js"
 import type { WorkspaceStore } from "../workspaces/store.js"
 import { PoolAdmissions, isAdmissionInput, type AdmissionPeer } from "./admission.js"
+import { PoolAutoJoins } from "./auto-joins.js"
 import { PoolCapabilities } from "./capabilities.js"
 import { PoolChanges } from "./change.js"
 import { PoolDelivery } from "./delivery.js"
@@ -80,6 +83,13 @@ const conflict = (): never => {
 const forbidden = (): never => {
   throw new DomainError("FORBIDDEN", "This request needs the current authorized pool connection.")
 }
+type LinkAttempt = {
+  session: LinkSession
+  version: string
+  timer?: NodeJS.Timeout
+  due?: boolean
+  refusal?: { reason: string; delay: number }
+}
 class EdgeRefusal extends Error {}
 const missing = { result: "pending" } as const
 const outdated = { result: "outdated" } as const
@@ -104,6 +114,9 @@ export class Pool implements PoolHost {
   private readonly here: string
   private readonly sessions = new Map<string, WeakRef<Session>>()
   private readonly probes = new Map<string, Probe>()
+  private readonly barriers: PoolAutoJoins
+  private readonly problems = new Map<string, Machine["pool"] | Machine["poolProblem"]>()
+  private readonly attempts = new Map<string, LinkAttempt>()
   private addingEdge = false
   private readonly retries = new Map<
     string,
@@ -126,9 +139,11 @@ export class Pool implements PoolHost {
     const here = (this.here = self.id)
     this.views = new PoolViews(
       (session) => devices.approvalEligible(session),
-      (owner) => this.snapshot(owner),
+      (owner, revision) => this.snapshot(owner, revision >= poolLinkSince),
     )
     this.unsubscribe = journal.subscribe(() => this.views.changed())
+    this.barriers = new PoolAutoJoins(store.queries)
+    journal.atomic(() => this.barriers.restore())
     this.capabilities = new PoolCapabilities(store.queries, here)
     journal.prune({ orphans: true })
     const restored = journal.current()
@@ -233,6 +248,38 @@ export class Pool implements PoolHost {
         )
       },
       peer: (id) => this.peer(id),
+      automatic: (peer) => this.automatic(peer),
+      problem: (id, value) => {
+        if (this.problems.get(id) === value) return
+        if (value) {
+          this.problems.set(id, value)
+          const session = links.poolSession(id)
+          if (session) {
+            const previous = this.attempts.get(id)
+            clearTimeout(previous?.timer)
+            const held: LinkAttempt = { session, version: journal.current()?.roster.version ?? "" }
+            this.attempts.set(id, held)
+            if (
+              this.peer(id)?.redeemer === here &&
+              value !== "link-again" &&
+              value !== "sharing-settings"
+            ) {
+              // A remote change can clear a refusal without a new session.
+              // Back off in case the issuer's nudge never arrives.
+              const prior = previous?.refusal
+              const delay =
+                prior?.reason === value
+                  ? Math.min(prior.delay * 2, 900_000)
+                  : value === "admission-full"
+                    ? 15_000
+                    : 90_000
+              held.refusal = { reason: value, delay }
+              this.retryLink(id, held, delay)
+            }
+          }
+        } else this.problems.delete(id)
+        this.changed()
+      },
       candidate: (peer) => {
         const snapshot = current()
         const keys = snapshot.roster.head
@@ -367,6 +414,7 @@ export class Pool implements PoolHost {
     )
     this.changes.recover()
     this.routes.recover()
+    if (options.adoption && links.runners().length) this.schedule()
   }
 
   private join(
@@ -588,6 +636,14 @@ export class Pool implements PoolHost {
   }
 
   private minimum(input: LinkTunnelInput): number {
+    if (
+      input.kind === "linkIntent" ||
+      input.kind === "linkRetry" ||
+      input.kind === "confirmJoin" ||
+      (input.kind === "joinRequest" && input.linked) ||
+      (input.kind === "preview" && input.attempt)
+    )
+      return poolLinkSince
     if (
       input.kind === "surrender" ||
       ("surrender" in input && input.surrender) ||
@@ -920,6 +976,7 @@ export class Pool implements PoolHost {
     const output = plan.after.find((s) => includes(s, this.here))
     const old = previous.roster.head?.slot
     const replacement = old !== output?.roster.head?.slot
+    this.barriers.decision(plan.before, plan.after, plan.proposal.action)
     this.routes.retain(work, this.peers(work))
     if (old && replacement) {
       if (isSurrender(plan)) devices.surrenderKeys(old, store.tunnel.get()?.origin ?? null)
@@ -946,6 +1003,8 @@ export class Pool implements PoolHost {
           .run`DELETE FROM tunnel_pending WHERE peer=${id} AND slot=${old} AND kind='enrol'`
       }
     journal.install(output)
+    void store.queries
+      .run`DELETE FROM settings WHERE key GLOB 'pool.word.*' AND substr(key,11) NOT IN (SELECT member FROM tunnel_members)`
     if (replacement) {
       const active = output && memberOf(output, this.here)?.member
       void store.queries.run`DELETE FROM tunnel_candidates WHERE member IS NOT ${active ?? null}`
@@ -1383,8 +1442,43 @@ export class Pool implements PoolHost {
     )
       return forbidden()
     try {
+      if (input.kind === "linkRetry") {
+        // This is a hint to repeat our own negotiation on the same live
+        // credential. It carries no authorization or membership data.
+        const peer = this.peer(id)
+        if (
+          !peer?.securePair ||
+          peer.edge !== input.edge ||
+          peer.issuer !== id ||
+          peer.redeemer !== this.here
+        )
+          return forbidden()
+        const attempt = this.attempts.get(id)
+        if (
+          !attempt?.refusal ||
+          !this.problems.has(id) ||
+          attempt.session !== links.poolSession(id) ||
+          !this.automatic(peer)
+        )
+          return { result: "stale" }
+        clearTimeout(attempt.timer)
+        attempt.due = true
+        this.schedule()
+        return { result: "kept" }
+      }
       if (isAdmissionInput(input)) {
+        if (
+          this.options.adoption &&
+          (!this.options.enabled() || this.locked()) &&
+          (input.kind === "linkIntent" || (input.kind === "joinRequest" && input.linked))
+        )
+          return missing
         if (!this.options.adoption || !this.options.enabled() || this.locked()) return outdated
+        if (
+          (input.kind === "linkIntent" || (input.kind === "joinRequest" && input.linked)) &&
+          this.barriers.unreadable
+        )
+          return { result: "sharing-settings" }
         return this.admissions.receive(id, input)
       }
       if ((input.kind === "offer" || input.kind === "drop") && !this.memberSession(id)) {
@@ -1621,9 +1715,55 @@ export class Pool implements PoolHost {
     this.schedule()
   }
 
+  /** Indirect machines have no ordinary link row. Keep their local display
+   * words under the membership id, outside the roster used for votes. */
+  private words(roster: PoolRoster): Map<string, string> {
+    const { queries } = this.options.store
+    const saved = queries.all`SELECT key,value FROM settings WHERE key GLOB 'pool.word.*'`
+    const words = new Map(saved.map(({ key, value }) => [String(key), String(value)]))
+    return new Map(
+      roster.members.flatMap((m) => {
+        const word = words.get("pool.word." + m.member)
+        return word ? [[m.runnerId, word] as const] : []
+      }),
+    )
+  }
+
+  rename(session: Session, id: string, word: string): Machine {
+    const { links, journal, store } = this.options
+    if ((session.callerRevision ?? 0) < poolLinkSince || links.runners().includes(id))
+      return links.rename(id, word)
+    const view = this.views.read(session)
+    const row = view.members.find((m) => m.runner.id === id)
+    const roster = journal.current()?.roster
+    const member = roster?.members.find((m) => m.runnerId === id)
+    if (!row?.through || !roster?.head || !member)
+      throw new DomainError("NOT_FOUND", "This runner isn't linked to that machine.")
+    const next = projectWord(word)
+    if (!next) throw new DomainError("CONFLICT", "A machine's word needs a letter or a digit.")
+    if (
+      store.links.words().has(next) ||
+      view.members.some((m) => m.runner.id !== id && projectWord(m.runner.name) === next)
+    )
+      throw new DomainError("CONFLICT", `Another machine here goes by "${next}".`)
+    const key = "pool.word." + member.member
+    void store.queries
+      .run`INSERT INTO settings (key,value) VALUES (${key},${next}) ON CONFLICT(key) DO UPDATE SET value=excluded.value`
+    this.views.changed()
+    return {
+      id,
+      name: member.name,
+      word: next,
+      url: null,
+      since: roster.head.born,
+      state: row.pool === "ready" ? "connected" : "unreachable",
+      pool: row.pool,
+    }
+  }
+
   /** Read committed state only. Starting a preview, materializing a roster or
    * marking an approval as seen must always take an explicit call. */
-  private snapshot(owner: boolean): PoolView {
+  private snapshot(owner: boolean, linked: boolean): PoolView {
     const { self, journal, store, tunnel } = this.options
     const current = journal.current()
     const roster = current?.roster
@@ -1632,19 +1772,29 @@ export class Pool implements PoolHost {
         ? edgesOf(roster).flatMap(({ a, b }) => (a === self.id ? [b] : b === self.id ? [a] : []))
         : [],
     )
+    const words = linked && roster ? this.words(roster) : undefined
     const blocking = this.newer() ? self : this.blocked
     const locked = blocking === undefined && !!journal.locked()
     const member = (runner: RunnerRef): PoolView["members"][number] => {
-      const row = { runner, direct: direct.has(runner.id) }
+      const hop =
+        linked && roster && !direct.has(runner.id) && runner.id !== self.id
+          ? this.capabilities.branch(roster, runner.id).parent
+          : undefined
+      const word = hop && words?.get(runner.id)
+      const row = {
+        runner: word ? { ...runner, name: word } : runner,
+        direct: direct.has(runner.id),
+        ...(hop && { through: hop }),
+      }
       if (blocking) return { ...row, pool: "outdated", blocking }
       if (locked) return { ...row, pool: "pending" }
       if (runner.id === self.id) return { ...row, pool: tunnel.hosting() }
       if (!roster) return { ...row, pool: "pending" }
       if (row.direct) return { ...row, pool: this.peerStatus(runner.id, roster) }
       // A reported host is reachable only through its verified branch in this roster.
-      const hop = this.capabilities.branch(roster, runner.id).parent
+      const parent = hop ?? this.capabilities.branch(roster, runner.id).parent
       const hosting = this.reports.get(roster, runner.id) ?? "pending"
-      const ready = hosting !== "ready" || (hop && this.exchange.ready(hop))
+      const ready = hosting !== "ready" || (parent && this.exchange.ready(parent))
       return { ...row, pool: ready ? hosting : "pending" }
     }
     // A configured founder can predate the first pool write. Give that singleton
@@ -1665,23 +1815,61 @@ export class Pool implements PoolHost {
         : initial
           ? [member(self)]
           : [],
+      ...(linked && this.options.adoption && { confirmations: this.admissions.confirmations() }),
       ...this.admissions.view(owner, (id) => store.links.find(id)?.name ?? id, current),
       ...poolOutcomes(store.queries, journal, self.id, this.uncertain),
     })
   }
 
-  private status(id: string): Pick<Machine, "pool" | "blocking"> {
+  private status(id: string): Pick<Machine, "pool" | "poolProblem" | "blocking"> {
     if (this.newer()) return { pool: "outdated", blocking: this.options.self }
     if (!this.options.adoption && !this.shared()) return {}
     if (this.blocked) return { pool: "outdated", blocking: this.blocked }
-    return { pool: this.peerStatus(id, this.options.journal.current()?.roster) }
+    const roster = this.options.journal.current()?.roster
+    const candidate = this.options.adoption && !roster?.members.some((m) => m.runnerId === id)
+    if (candidate) {
+      const record = this.options.store.links.find(id)
+      if (record?.securePair && this.barriers.unreadable)
+        return { pool: "conflict", poolProblem: "sharing-settings" }
+      if (
+        this.cut(id) ||
+        (record?.securePair && !this.barriers.allowed(id, credentialId(record.reach)))
+      )
+        return { pool: "conflict", poolProblem: "link-again" }
+    }
+    const pool = this.peerStatus(id, roster)
+    if (candidate && pool === "pending") {
+      const problem = this.problems.get(id)
+      if (
+        problem === "sharing-settings" ||
+        problem === "link-again" ||
+        problem === "member-limit" ||
+        problem === "admission-full"
+      )
+        return { pool: "conflict", poolProblem: problem }
+      if (problem) return { pool: problem }
+    }
+    if (pool === "pending" && roster && !roster.members.some((member) => member.runnerId === id)) {
+      // A new admission needs the destination tree. Show the first known
+      // unavailable branch while a member is away instead of prompting again.
+      const waiting = roster.members.find(
+        (member) =>
+          member.runnerId !== this.here &&
+          this.capabilities.branch(roster, member.runnerId).parent === member.runnerId &&
+          !this.memberSession(member.runnerId),
+      )
+      if (waiting) return { pool, blocking: { id: waiting.runnerId, name: waiting.name } }
+    }
+    return { pool }
   }
 
   private peerStatus(id: string, roster?: PoolRoster): NonNullable<Machine["pool"]> {
     const session = this.options.links.session(id)
     if (!session) return "pending"
-    if (!this.peer(id)) return "insecure-link"
+    if (!this.peer(id)?.securePair) return "insecure-link"
     if (session.revision < poolRecoverySince || this.retries.get(id)?.refused) return "outdated"
+    if (this.options.adoption && !roster?.members.some((m) => m.runnerId === id))
+      return session.revision < poolLinkSince ? "outdated" : "pending"
     const hosting = roster && this.reports.get(roster, id)
     if (hosting === "slot-full" || hosting === "update-relay") return hosting
     return hosting === "ready" && this.exchange.ready(id) ? "ready" : "pending"
@@ -1785,6 +1973,77 @@ export class Pool implements PoolHost {
     }
   }
 
+  private automatic(peer: AdmissionPeer): boolean {
+    return (
+      this.options.adoption &&
+      this.options.enabled() &&
+      !this.closed &&
+      !this.departed() &&
+      !this.cut(peer.runnerId) &&
+      this.barriers.allowed(peer.runnerId, peer.edge)
+    )
+  }
+
+  private retryLink(id: string, attempt: LinkAttempt, delay: number): void {
+    attempt.timer = setTimeout(() => {
+      if (this.attempts.get(id) !== attempt) return
+      attempt.due = true
+      this.schedule()
+    }, delay).unref()
+  }
+
+  /** One negotiation per current link. Retry lost requests, stale previews
+   * and peers that were not yet ready when the link came up. */
+  private connectLinks(base: PoolSnapshot | undefined): void {
+    if (!this.options.adoption) return
+    const { links } = this.options
+    const version = base?.roster.version ?? ""
+    for (const [id, retry] of this.attempts) {
+      const sameSession = links.poolSession(id) === retry.session
+      const member = base && includes(base, id)
+      if (sameSession && !member && retry.version !== version && this.problems.has(id)) {
+        const peer = this.peer(id)
+        if (
+          peer?.issuer === this.here &&
+          peer.securePair &&
+          peer.revision >= poolLinkSince &&
+          this.automatic(peer)
+        )
+          void this.send(id, { kind: "linkRetry", edge: peer.edge })
+      }
+      if (!sameSession || retry.version !== version || member) {
+        clearTimeout(retry.timer)
+        this.attempts.delete(id)
+        this.problems.delete(id)
+      }
+    }
+    if (this.locked() || this.starting || this.blocked || !this.options.enabled()) return
+    for (const id of links.runners()) {
+      const previous = this.attempts.get(id)
+      if ((previous && !previous.due) || (base && includes(base, id))) continue
+      const peer = this.peer(id)
+      if (
+        !peer ||
+        !peer.securePair ||
+        peer.revision < poolLinkSince ||
+        peer.redeemer !== this.here ||
+        !this.automatic(peer)
+      )
+        continue
+      const session = links.poolSession(id)
+      if (!session) continue
+      const attempt: LinkAttempt = {
+        session,
+        version,
+        ...(previous?.refusal && { refusal: previous.refusal }),
+      }
+      this.attempts.set(id, attempt)
+      this.retryLink(id, attempt, 15_000)
+      if (this.problems.delete(id)) this.changed()
+      void this.admissions.connect(id).catch(() => this.views.changed())
+    }
+  }
+
   hostingChanged(): void {
     this.views.changed()
     if (!this.closed && this.shared()) this.schedule()
@@ -1820,6 +2079,7 @@ export class Pool implements PoolHost {
       for (const work of this.options.journal.outstanding()) {
         if (work.revision <= poolSurrenderSince) this.changes.kick(work.tx)
       }
+      this.connectLinks(current)
       if (!current) return
       if (current.roster.members.length > 1) this.connectMembers(current)
       if (current.roster.members.length > 1)
@@ -1912,6 +2172,8 @@ export class Pool implements PoolHost {
     for (const retry of this.retries.values()) clearTimeout(retry.timer)
     this.expiry.clear()
     this.retries.clear()
+    for (const attempt of this.attempts.values()) clearTimeout(attempt.timer)
+    this.attempts.clear()
     this.probes.clear()
     this.deliverySessions.clear()
     this.exchange.close()

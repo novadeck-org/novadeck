@@ -844,6 +844,35 @@ tell each other their agents and projects, and carry their agents' messages (ste
   and calls `machines.approve({ tx, digest, allow })`. Both decisions bind
   the exact link and roster. A new plan needs new approvals. A configured
   machine cannot give up its slot at revision 52.
+- **Link admission (revision 54).** With adoption enabled, the runner that
+  redeemed the invite sends `linkIntent` on a verified link, including after
+  reconnect or upgrade. Both ends check the original credential, issuer and
+  redeemer. Two unconfigured machines wait until one enables access. A
+  configured singleton joins a larger group. Between two configured
+  singletons the redeemer joins the issuer. Two groups cannot merge.
+  A revision 53 endpoint keeps explicit admission. Other members receive
+  the existing admission and vote messages.
+  If a join would sign phones out, `machines.watchPool()` lists a
+  `confirmations` entry for that peer on each endpoint. Fetch
+  `machines.linkPlan({ id })` for the resulting roster and affected phone
+  count. Only an owner can confirm the displayed `{ tx, digest }` with
+  `machines.confirmLink`, using the same session that fetched the plan.
+  This applies at both ends. A signed-in device can link machines without
+  signing phones out.
+  A changed credential, roster or affected key set needs a fresh review.
+  A join with no sign-outs proceeds without a prompt. A removal fences
+  surviving links across the cut, including after restart. Linking again
+  with a new invite supplies a new credential. Until then the machine row
+  reports `pool: "conflict"` with `poolProblem: "link-again"`. A sponsor
+  checks the proposal before acknowledging a linked request. Other
+  `poolProblem` values distinguish a roster at its `member-limit` and a busy
+  admission queue (`admission-full`). Only the relay reports `slot-full`.
+  A runner that cannot read its exclusions reports `sharing-settings`
+  and keeps automatic sharing off. A fresh credential cannot repair that.
+  When the issuer's roster changes it sends `linkRetry` on a held link.
+  The redeemer checks the live credential and repeats its own negotiation.
+  It also retries after 90 seconds (15 for a full queue), doubling the
+  interval up to 15 minutes. Exclusions and unreadable settings stay put.
 - **Who may call what.** `link.*` are marked `scope: "link"` in the contract, which
   `contract.json` keeps and the compatibility check reads with runners at both ends. The
   runner's `permits` serves them to a linked runner alone, which may call nothing else, and
@@ -862,6 +891,7 @@ tell each other their agents and projects, and carry their agents' messages (ste
   `machines.watchPool()`. Each returns the entire committed roster, including
   this runner and indirect members, with readiness and pending admissions.
   The watch starts with a fresh snapshot and replaces it on each change.
+  At revision 54, an indirect member names its first hop by runner id in `through`.
   Only the owner sees outgoing requests. A directly signed-in device may
   read the view. A ticket or a credential minted through another runner
   cannot. Reading grants no consent. Use the same session to fetch the
@@ -870,7 +900,8 @@ tell each other their agents and projects, and carry their agents' messages (ste
   to other runners. `lastChange` keeps the last finished outcome across
   reconnects. A missing request or a disconnected watch proves nothing.
 - **Pool removal (revision 52).** `machines.removePlan({ id })` returns the
-  transaction, the machines beyond the cut and those away. A split needs
+  transaction, the machines beyond the cut and those away. Since revision 54
+  a split also gives `keep` and `phones` for the side that pairs again. A split needs
   `machines.removePool({ id, tx })` against the same preview. The initiating
   side takes a fresh slot and the far side keeps its phones. Ordinary removal
   still works where no split is needed. A retired link can finish its exact

@@ -39,6 +39,8 @@ const calls = () => {
     remove: vi.fn<Calls["remove"]>(async () => {}),
     removePlan: vi.fn<Calls["removePlan"]>(async () => ({ tx, cut: [], away: [] })),
     removePool: vi.fn<Calls["removePool"]>(async () => {}),
+    linkPlan: vi.fn<Calls["linkPlan"]>(),
+    confirmLink: vi.fn<Calls["confirmLink"]>(),
     joinPlan: vi.fn<Calls["joinPlan"]>(async () => ({
       tx,
       slot: "a".repeat(26),
@@ -276,6 +278,15 @@ describe("pool plans and confirmations", () => {
       expect(links.links.list.getSnapshot()).toEqual([
         { ...vps, pool: "outdated", blocking: invite.runner },
       ]),
+    )
+    const problems = ["link-again", "sharing-settings", "member-limit", "admission-full"] as const
+    watched.push(
+      problems.map((poolProblem) => ({ ...vps, id: poolProblem, pool: "conflict", poolProblem })),
+    )
+    await vi.waitFor(() =>
+      expect(links.links.list.getSnapshot()).toEqual(
+        problems.map((pool) => ({ ...vps, id: pool, pool })),
+      ),
     )
     const removal = { tx, pending: roster, cut: [] }
     expect(

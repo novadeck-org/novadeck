@@ -9,6 +9,8 @@ export type Answer = {
   readonly revision: number
   /** Who the server is; none from one that doesn't say. */
   readonly server?: ServerIdentity
+  /** The device admitted by this handshake; absent for owners and trusted transports. */
+  readonly deviceId?: string
 }
 
 /** How a client reaches a server. See `websocket`, `messagePort` and `brokeredPort`. */
@@ -29,10 +31,19 @@ export type Transport = {
   connect(signal: AbortSignal): Promise<Channel>
   /**
    * Told of each channel's handshake once the server answered it, before the session is used:
-   * throws to refuse the session (a `WireError`, whose code the connection reports), as when
-   * another server answered than the one expected.
+   * may finish synchronously or await transport acceptance within the handshake deadline.
+   * Throw or reject to refuse the session (a `WireError` retains its code), as when another
+   * server answered than expected. Cancellation or channel closure stops the attempt without
+   * waiting for this hook, so a late completion must not activate a replacement channel.
    */
-  opened?(channel: Channel, answer: Answer): void
+  opened?(channel: Channel, answer: Answer): void | Promise<void>
+  /**
+   * A wire handshake rejected this channel's credential. Receives the server's refusal reason
+   * when provided, before the channel closes. Opting in reports DISCONNECTED with the
+   * refusal as its cause, so prepare may obtain fresh proof on a retry. Acceptance-hook
+   * failures never invoke this notification.
+   */
+  unauthorized?(channel: Channel, reason?: string): void
 }
 
 /**

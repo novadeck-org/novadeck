@@ -4,6 +4,8 @@ import WebKit
 
 /// How an Add ended.
 public enum AddOutcome: Equatable {
+    case replace(id: String)
+    case cancelled
     case opened(id: String, origin: String, already: Bool)
 
     /// `why` is `notALink` or `otherRelay`; `host` is all of another relay's link that leaves here.
@@ -21,7 +23,7 @@ public enum Told: Equatable {
     case paired(id: String)
     case reachedApp(id: String)
 
-    /// `why` is `back`, `unpaired` or `removed`.
+    /// `why` is `pair`, `unpair`, `unpaired`, `moved` or `revoked`.
     case closed(id: String, why: String)
 
     /// `kind` is `load` or `process`.
@@ -31,10 +33,7 @@ public enum Told: Equatable {
 /// The computers and the one page that is open: what the `ComputerView` plugin's calls do, in
 /// plain Swift with no Capacitor in it (mobile-rfc §3).
 ///
-/// A computer's page is shown in a native screen of its own, over the shell: a strip with the
-/// computer's name and host from the native list, and the page below it. Nothing of the shell's
-/// web UI is ever drawn over or around a computer's page.
-///
+/// One pool page fills the screen over the shell.
 /// The screen goes up and comes down at once, as a child of the view controller it covers. No
 /// step here waits for an animation to end, so a page that fails the moment it opens, or a
 /// second tap, finds the screen wholly up or wholly gone.
@@ -48,6 +47,7 @@ public final class ComputerViews {
     private let stores = WebKitStores()
 
     private var page: Page?
+    private lazy var actions = PoolActions(keeper: keeper, stores: stores)
     private var screen: Screen?
     private var slot: PasteSlot?
     /// The last link refused as another relay's, kept here alone until the person opens it.
@@ -136,6 +136,7 @@ public final class ComputerViews {
     /// loads. The code goes to the computer's own loader, in the URL of a fresh view's first
     /// load, and nowhere else: not to the shell, not to a log, not to storage.
     func add(_ text: String?) throws -> AddOutcome {
+        guard page == nil, !actions.busy else { return .cancelled }
         refused = nil
         switch text.map(relay.invite) ?? .notALink {
         case .notALink:
@@ -145,12 +146,27 @@ public final class ComputerViews {
                 .flatMap { relay.schemeOf($0.absoluteString) == "https" ? $0 : nil }
             return .refused(why: "otherRelay", host: host)
         case .link(let origin, let fragment):
-            let added = try keeper.add(origin: origin)
-            // `?add` tells the loader the app already asked the person, so it asks for no tap of
-            // its own. A computer listed and paired opens as it is, the link unused.
-            guard show(added.row, path: added.already ? "/" : "/?add#\(fragment)") else { throw KeeperError.blocked }
-            return .opened(id: added.row.id, origin: added.row.origin, already: added.already)
+            if let row = keeper.current, row.origin != origin {
+                actions.replace(origin: origin, fragment: fragment)
+                return .replace(id: row.id)
+            }
+            return try openLink(origin, fragment)
         }
+    }
+
+    private func openLink(_ origin: String, _ fragment: String) throws -> AddOutcome {
+        let added = try keeper.add(origin: origin)
+        guard show(added.row, path: added.already ? "/" : "/?add#\(fragment)") else { throw KeeperError.blocked }
+        return .opened(id: added.row.id, origin: added.row.origin, already: added.already)
+    }
+
+    public func cancelReplacement() {
+        actions.cancelReplacement()
+    }
+
+    public func finish(replace: Bool) throws -> AddOutcome {
+        guard let link = try actions.finish(replace: replace) else { return .cancelled }
+        return try openLink(link.origin, link.fragment)
     }
 
     /// Opens the link last refused as another relay's in the phone's browser, once. False when
@@ -164,34 +180,52 @@ public final class ComputerViews {
 
     /// Opens a listed computer's page, in a fresh view. False when it can't open.
     public func open(_ id: String) -> Bool {
-        guard let row = keeper.computers.row(id), keeper.mayOpen(row) else { return false }
+        guard !actions.busy, let row = keeper.computers.row(id), keeper.mayOpen(row) else { return false }
         return show(row, path: "/")
     }
 
-    /// Closes the computer's page if it's the one open. The shell asked, so it isn't told.
-    public func close(_ id: String) {
-        if page?.id == id { hide() }
+    public func unpair(_ id: String, replace: Bool, then: @escaping @MainActor (Bool) -> Void) throws {
+        guard page == nil else { throw KeeperError.blocked }
+        guard let row = try actions.unpair(id, replace: replace, then: then),
+            show(row, path: "/?signOut"), let opened = page
+        else {
+            actions.complete("1 unconfirmed", hide: hide)
+            return
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 30) { [weak self, weak opened] in
+            guard let self, let opened, opened === self.page else { return }
+            self.actions.complete("1 unconfirmed", hide: self.hide)
+        }
     }
 
-    /// Remove. The page closes first; then the removal is recorded, and only then tried. `then`
-    /// hears whether the store is gone already; if not, it goes at the next start.
-    public func clear(_ id: String, then: @escaping @MainActor (Result<Bool, Error>) -> Void) {
-        if let open = page, open.id == id { leave(open, why: "removed") }
-        do {
-            try keeper.remove(id)
-        } catch {
-            return then(.failure(error))
+    func isLive(_ from: Page) -> Bool { page === from && !from.closed }
+
+    func requested(_ from: Page, text: String) -> Bool {
+        guard isLive(from) else { return false }
+        switch text {
+        case "1 pair": leave(from, why: "pair")
+        case "1 unpair": leave(from, why: "unpair")
+        case "1 signedOut moved", "1 signedOut revoked":
+            hide()
+            do {
+                try keeper.remove(from.id)
+                tell(.closed(id: from.id, why: text == "1 signedOut moved" ? "moved" : "revoked"))
+                keeper.settle(with: stores) { _ in }
+            } catch {
+                tell(.failed(id: from.id, kind: "load"))
+                return false
+            }
+        case "1 told", "1 empty", "1 unconfirmed":
+            return actions.complete(text, hide: hide)
+        default: return false
         }
-        keeper.settle(with: stores) { [self] error in
-            if let error { return then(.failure(error)) }
-            then(.success(!keeper.awaits(id)))
-        }
+        return true
     }
 
     // MARK: - What a page tells
 
     func marked(_ from: Page, _ mark: Mark) {
-        guard from === page else { return }
+        guard from === page, !from.signingOut else { return }
         switch mark {
         case .paired:
             if kept(from, { try keeper.paired(from.id) }) { tell(.paired(id: from.id)) }
@@ -230,6 +264,10 @@ public final class ComputerViews {
     func ended(_ from: Page, _ why: End) {
         later { [self] in
             guard from === page else { return }
+            if from.signingOut {
+                actions.complete("1 unconfirmed", hide: hide)
+                return
+            }
             hide()
             tell(.failed(id: from.id, kind: why == .process ? "process" : "load"))
         }
@@ -264,14 +302,13 @@ public final class ComputerViews {
 
     private func show(_ row: Row, path: String) -> Bool {
         hide()
-        guard let store = row.storeId, let uuid = UUID(uuidString: store), let url = URL(string: row.origin + path),
+        guard relay.computerOrigin(row.origin) == row.origin,
+            let store = row.storeId, let uuid = UUID(uuidString: store), let url = URL(string: row.origin + path),
             let under = host(), let ground = under.view
         else { return false }
         keeper.opening(store)
-        let opened = Page(views: self, id: row.id, origin: row.origin, store: uuid)
-        let made = Screen(name: row.name, host: Address(row.origin)?.host ?? "", page: opened.webView) { [weak self, weak opened] in
-            if let self, let opened { self.leave(opened, why: "back") }
-        }
+        let opened = Page(views: self, id: row.id, origin: row.origin, store: uuid, signingOut: actions.signingOut)
+        let made = Screen(page: opened.webView)
         page = opened
         screen = made
         // The shell gives up the keyboard, if it had it.

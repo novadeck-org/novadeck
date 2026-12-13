@@ -32,19 +32,9 @@ public struct Row: Equatable, Codable {
         self.added = added
     }
 
-    // A list an older build wrote lacks what a newer one adds: every later field has a default.
-    public init(from decoder: Decoder) throws {
-        let values = try decoder.container(keyedBy: CodingKeys.self)
-        id = try values.decode(String.self, forKey: .id)
-        name = try values.decode(String.self, forKey: .name)
-        origin = try values.decode(String.self, forKey: .origin)
-        storeId = try values.decodeIfPresent(String.self, forKey: .storeId)
-        permanent = try values.decode(Bool.self, forKey: .permanent)
-        disabled = try values.decodeIfPresent(Bool.self, forKey: .disabled) ?? false
-        pairAgain = try values.decodeIfPresent(Bool.self, forKey: .pairAgain) ?? false
-        camera = try values.decodeIfPresent(Answer.self, forKey: .camera) ?? .unset
-        mic = try values.decodeIfPresent(Answer.self, forKey: .mic) ?? .unset
-        added = try values.decodeIfPresent(Int64.self, forKey: .added) ?? 0
+    /// Only a never-paired row can conclude there was nothing to revoke.
+    func resolved(by result: String) -> Bool {
+        result == "1 told" || (result == "1 empty" && !permanent && !pairAgain)
     }
 
     /// The same row with something changed.
@@ -62,12 +52,13 @@ public struct Row: Equatable, Codable {
     }
 }
 
-/// Everything the app keeps: the list of computers, the deletion records, the registry of the
+/// Everything the app keeps: one pool, the deletion records, the registry of the
 /// stores it made, and the id of the device the list belongs to. It holds no key and no pairing
 /// link, so a backup may carry it.
 public struct Computers: Equatable, Codable {
     public var deviceId: String?
-    public var rows: [Row] = []
+    public var pool: Row?
+    public var unconfirmed = false
     /// Store ids recorded for deletion, each until WebKit no longer lists it.
     public var deletions: [String] = []
     /// The ownership registry: every store the app made and hasn't seen gone, in the order they
@@ -76,9 +67,9 @@ public struct Computers: Equatable, Codable {
     /// it is ever deleted.
     public var stores: [String] = []
 
-    public init(deviceId: String? = nil, rows: [Row] = [], deletions: [String] = [], stores: [String] = []) {
+    public init(deviceId: String? = nil, pool: Row? = nil, deletions: [String] = [], stores: [String] = []) {
         self.deviceId = deviceId
-        self.rows = rows
+        self.pool = pool
         self.deletions = deletions
         self.stores = stores
     }
@@ -86,14 +77,14 @@ public struct Computers: Equatable, Codable {
     public init(from decoder: Decoder) throws {
         let values = try decoder.container(keyedBy: CodingKeys.self)
         deviceId = try values.decodeIfPresent(String.self, forKey: .deviceId)
-        // Every list ever saved has all three. A file without them isn't one.
-        rows = try values.decode([Row].self, forKey: .rows)
+        pool = try values.decodeIfPresent(Row.self, forKey: .pool)
+        unconfirmed = try values.decode(Bool.self, forKey: .unconfirmed)
         deletions = try values.decode([String].self, forKey: .deletions)
         stores = try values.decode([String].self, forKey: .stores)
     }
 
     public func row(_ id: String) -> Row? {
-        rows.first { $0.id == id }
+        pool?.id == id ? pool : nil
     }
 
     public func with(_ change: (inout Computers) -> Void) -> Computers {
@@ -103,6 +94,7 @@ public struct Computers: Equatable, Codable {
     }
 
     public func withRow(_ id: String, _ change: (inout Row) -> Void) -> Computers {
-        with { $0.rows = rows.map { $0.id == id ? $0.with(change) : $0 } }
+        guard let row = row(id) else { return self }
+        return with { $0.pool = row.with(change) }
     }
 }

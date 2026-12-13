@@ -141,7 +141,7 @@ class Keeper(
         if (listed != null && listed == found) return Start.Match
         // The marker first, then the list: an interruption between them is finished next time.
         val id = found ?: newId().also(marker::write)
-        if (listed == null && computers.rows.isEmpty() && computers.stores.isEmpty()) {
+        if (listed == null && computers.pool == null && computers.stores.isEmpty()) {
             save(computers.copy(deviceId = id))
             return Start.First
         }
@@ -149,9 +149,9 @@ class Keeper(
             computers.copy(
                 deviceId = id,
                 // A row that was being removed goes now: its store is retired with the rest.
-                rows = computers.rows.filterNot { it.disabled }
-                    .map { it.copy(storeId = null, pairAgain = true, permanent = true) },
-                deletions = (computers.deletions + computers.rows.mapNotNull { it.storeId } + listOfNotNull(computers.spare))
+                pool = computers.pool?.takeUnless { it.disabled }
+                    ?.let { it.copy(storeId = null, pairAgain = true, permanent = true) },
+                deletions = (computers.deletions + listOfNotNull(computers.pool?.storeId) + listOfNotNull(computers.spare))
                     .distinct(),
                 spare = null,
             ),
@@ -196,8 +196,8 @@ class Keeper(
         save(
             computers.copy(
                 stores = computers.stores.filterNot { it.id in gone },
-                rows = computers.rows.filterNot { it.disabled && it.storeId in gone }
-                    .map { if (it.storeId in gone) it.copy(storeId = null, pairAgain = true) else it },
+                pool = computers.pool?.takeUnless { it.disabled && it.storeId in gone }
+                    ?.let { if (it.storeId in gone) it.copy(storeId = null, pairAgain = true) else it },
                 deletions = computers.deletions - gone,
                 spare = computers.spare.takeUnless { it in gone },
             ),
@@ -238,7 +238,7 @@ class Keeper(
                 computers.copy(
                     deletions = computers.deletions - id,
                     stores = computers.stores.filterNot { it.id == id },
-                    rows = computers.rows.filterNot { it.disabled && it.storeId == id },
+                    pool = computers.pool?.takeUnless { it.disabled && it.storeId == id },
                 ),
             )
         }
@@ -246,28 +246,25 @@ class Keeper(
 
     /** A store of the app's own that nothing records is deleted like a removed one. */
     private fun reconcile() {
-        val known = (computers.rows.mapNotNull { it.storeId } + computers.deletions + computers.stores.map { it.id }).toSet()
+        val known = (listOfNotNull(computers.pool?.storeId) + computers.deletions + computers.stores.map { it.id }).toSet()
         val orphans = profiles.names().filter { it.startsWith(storePrefix) && it !in known }
         if (orphans.isEmpty()) return
         save(computers.copy(deletions = computers.deletions + orphans))
         retryDeletions()
     }
 
-    /** The rows the person sees: every one not being removed, in the order they were added. */
-    fun listed(): List<Row> = computers.rows.filterNot { it.disabled }
+    fun current(): Row? = computers.pool?.takeUnless { it.disabled }
+
+    fun listed(): List<Row> = listOfNotNull(current())
 
     /**
      * Whether a row may open now: nothing blocks the app, the row isn't being removed, and it
      * has a store the ledger records and WebView lists, so opening it makes nothing.
      */
     fun mayOpen(row: Row): Boolean =
-        blocked == null && !row.disabled && row.storeId != null &&
+        blocked == null && current()?.id == row.id && row.storeId != null &&
+            current()?.storeId == row.storeId && row.storeId !in computers.deletions &&
             computers.stores.any { it.id == row.storeId } && row.storeId in profiles.names()
-
-    private fun freeName(): String {
-        val taken = listed().map { it.name }.toSet()
-        return generateSequence(1) { it + 1 }.map { "Computer $it" }.first { it !in taken }
-    }
 
     /**
      * The row a link's computer opens in, saved before anything loads, so a key the loader makes
@@ -277,15 +274,16 @@ class Keeper(
      */
     fun add(origin: String): Added {
         check(blocked == null) { "No computer may open" }
-        val row = listed().firstOrNull { it.origin == origin }
+        val row = current()
+        check(!computers.unconfirmed && (row == null || row.origin == origin)) { "Unpair first" }
         if (row != null && row.permanent && !row.pairAgain) return Added(row, already = true)
         if (row != null && row.storeId != null) return Added(row, already = false)
         val store = takeSpare()
         val next = row?.copy(storeId = store)
-            ?: Row(id = newId(), name = freeName(), origin = origin, storeId = store, permanent = false, added = now())
+            ?: Row(id = newId(), name = "Novadeck", origin = origin, storeId = store, permanent = false, added = now())
         save(
             computers.copy(
-                rows = if (row == null) computers.rows + next else computers.rows.map { if (it.id == next.id) next else it },
+                pool = next,
                 spare = null,
             ),
         )
@@ -318,28 +316,33 @@ class Keeper(
         return true
     }
 
-    /**
-     * Remove: one write disables the row and records its store for deletion, so it can't be opened
-     * again even after a crash. Then the delete is tried. Returns whether the store is gone
-     * already; if not, it goes at the next cold start. The caller closes the row's view first.
-     */
-    fun remove(id: String): Boolean {
-        val row = computers.row(id) ?: return true
-        val store = row.storeId
-        if (store == null) {
-            save(computers.copy(rows = computers.rows - row))
-            return true
-        }
-        if (!row.disabled)
-            save(computers.withRow(id) { it.copy(disabled = true) }.let { it.copy(deletions = (it.deletions + store).distinct()) })
-        retryDeletions()
-        return store !in computers.deletions
+    /** Commit before opening the sign-out view. If the process dies, the next start
+     * retires this store and still warns that the old pool may not have heard. */
+    fun beginUnpair(id: String): Row {
+        val row = checkNotNull(current()?.takeIf { it.id == id && blocked == null })
+        retire(row, warn = true)
+        return row
     }
 
-    fun rename(id: String, name: String) {
-        val trimmed = name.trim().take(60)
-        if (trimmed.isEmpty() || computers.row(id) == null) return
-        save(computers.withRow(id) { it.copy(name = trimmed) })
+    private fun retire(row: Row, warn: Boolean) {
+        save(computers.copy(
+            pool = if (row.storeId == null) null else row.copy(disabled = true),
+            deletions = (computers.deletions + listOfNotNull(row.storeId)).distinct(),
+            unconfirmed = computers.unconfirmed || warn,
+        ))
+    }
+
+    fun acknowledge() {
+        if (computers.unconfirmed) save(computers.copy(unconfirmed = false))
+    }
+
+    /** The caller closes the view first. Deferred deletes stay in the ledger even
+     * when another pool takes the row before WebView releases the old store. */
+    fun remove(id: String): Boolean {
+        val row = computers.row(id) ?: return true
+        if (!row.disabled) retire(row, warn = false)
+        retryDeletions()
+        return row.storeId !in computers.deletions
     }
 
     /** Remembers what the person answered our own prompt, for the things it asked about. */

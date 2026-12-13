@@ -24,6 +24,23 @@ Preserve authentication, authorization, and input validation. When changing a
 boundary, describe its access rules and test allowed and denied cases. Document
 project-specific trust boundaries here as they emerge.
 
+## Mobile pairing
+
+The phone keeps one pool in a dedicated web data store. Only the bundled shell
+uses Capacitor. It cannot reach the network. Native code checks the relay and
+slot before a pairing link reaches the pool's loader. The shell never gets the
+link, the device key or the roster.
+
+Only the live pool view's main frame at its exact origin can request Pair or
+Unpair through the fixed `novadeck` handler. A separate local confirmation
+precedes replacement or sign-out. Only the dedicated view opened after that
+confirmation at `/?signOut` can ask for one authorization and report one
+result. The ordinary page is trusted to report `moved` or `revoked` only after
+the client authenticates that terminal close and forgets the key. These two
+reports retire the local store. A URL alone confers no authority. The app records retirement before
+loading that view. Interruption leaves the old store inaccessible and a warning
+to sign the phone out from a machine. See [the mobile app](apps/mobile/README.md).
+
 ## Desktop Appearance
 
 The desktop host takes one report from its page about how it looks, on the

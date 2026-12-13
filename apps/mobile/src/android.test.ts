@@ -41,16 +41,49 @@ describe("the Android app's sources", () => {
     expect(computerView.length).toBeGreaterThan(5)
   })
 
-  // The scaffold has no channel at all. When the one closed channel arrives (§3.1), its single
-  // `addWebMessageListener` is the only line this may then let through.
-  it("give a page no way into native code, and run nothing in a page", () => {
+  it("allows only the fixed pool listener, with the live origin and main frame checked", () => {
+    const page = join(main, "java/dev/novadeck/app/computerview/Page.kt")
+    const listeners = sources.flatMap((file) => code(file).match(/addWebMessageListener\(/g) ?? [])
+    expect(listeners).toHaveLength(1)
+    expect(code(page)).toContain(
+      'WebViewCompat.addWebMessageListener(webView, "novadeck", setOf(origin))',
+    )
+    expect(code(page)).toContain("text, main, views.navigation.onOrigin(origin, source.toString())")
+    expect(code(page)).toContain("views.isLive(this) && views.navigation.onOrigin(origin, url)")
+  })
+
+  it("answers refused requests without waiting for a WebView action", () => {
+    const page = code(join(main, "java/dev/novadeck/app/computerview/Page.kt"))
+    const request = page.slice(
+      page.indexOf("val request = channel.request("),
+      page.indexOf("view.post {"),
+    )
+    expect(request.trim()).toMatch(/\) \?: return@addWebMessageListener respond\("1 refused"\)$/)
+    expect(page).toMatch(
+      /fun respond\(answer: String\)\s*\{\s*try\s*\{\s*reply\.postMessage\(answer\)/,
+    )
+  })
+
+  it("ends only the current sign-out on WebView failure and schedules its 30 second timeout", () => {
+    const views = code(join(main, "java/dev/novadeck/app/computerview/ComputerViews.kt")).replace(
+      /\s+/g,
+      " ",
+    )
+    expect(views).toContain(
+      'show(row, "/?signOut") check(checkNotNull(page).webView.postDelayed({ timeout() }, 30_000))',
+    )
+    expect(views.slice(views.indexOf("fun ended("))).toContain(
+      'if (from !== page) return@post if (from.signingOut) { actions.complete("1 unconfirmed") return@post',
+    )
+  })
+
+  it("never injects script into a page or gives it a generic bridge", () => {
     const forbidden = [
       "addJavascriptInterface",
       "evaluateJavascript",
       "evaluateJavaScript",
       "loadDataWithBaseURL",
       "loadData(",
-      "addWebMessageListener",
       "addDocumentStartJavaScript",
       "createWebMessageChannel",
       "postWebMessage",

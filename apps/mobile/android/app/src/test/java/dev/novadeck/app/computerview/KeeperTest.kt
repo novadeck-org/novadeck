@@ -167,16 +167,15 @@ class KeeperTest {
 
     @Test
     fun `a restore drops a row that was being removed, with the rest of what it retires`() {
-        val kept = paired(g, "key of G")
         val going = paired(h, "key of H")
         val process = phone.start()
         process.write(going.storeId!!, "more of H")
         assertFalse(process.keeper.remove(going.id))
         phone.marker = MarkerRead.Absent
         val restored = phone.start()
-        assertEquals(listOf(kept.id), restored.keeper.computers.rows.map { it.id })
+        assertNull(restored.keeper.computers.pool)
         phone.start()
-        assertEquals(listOf(kept.id), phone.list!!.rows.map { it.id })
+        assertNull(phone.list!!.pool)
         assertEquals(emptyList<String>(), phone.list!!.deletions)
     }
 
@@ -233,7 +232,7 @@ class KeeperTest {
         val spare = process.keeper.computers.spare!!
         val before = phone.log.size
         val added = process.keeper.add(g)
-        assertEquals(Added(Row("id3", "Computer 1", g, spare, permanent = false, added = 3_000), already = false), added)
+        assertEquals(Added(Row("id3", "Novadeck", g, spare, permanent = false, added = 3_000), already = false), added)
         val next = process.keeper.computers.spare!!
         assertNotEquals(spare, next)
         // The row, then the record of the next spare, then that spare itself.
@@ -260,15 +259,14 @@ class KeeperTest {
     }
 
     @Test
-    fun `each computer gets the first name not in use`() {
+    fun `a new pool cannot open without unpairing the current pool first`() {
         val process = phone.start()
-        val first = process.keeper.add(g).row
-        assertEquals("Computer 2", process.keeper.add(h).row.name)
-        process.keeper.remove(first.id)
-        assertEquals("Computer 1", process.keeper.add(g).row.name)
+        val row = process.keeper.add(g).row
+        assertThrows(IllegalStateException::class.java) { process.keeper.add(h) }
+        assertEquals(row, process.keeper.current())
+        assertThrows(IllegalStateException::class.java) { process.keeper.beginUnpair("stale") }
+        assertEquals(row, process.keeper.current())
     }
-
-    // The ledger and its repair (what M1 found).
 
     @Test
     fun `a store is confirmed once WebView lists it in a later process`() {
@@ -297,8 +295,9 @@ class KeeperTest {
     fun `two stores lost in a row are made again in the order they were first made`() {
         val first = phone.start()
         val one = first.keeper.add(g).row
-        val two = first.keeper.add(h).row
         first.write(one.storeId!!, "key of G")
+        first.keeper.remove(one.id)
+        val two = first.keeper.add(h).row
         first.write(two.storeId!!, "key of H")
         val second = phone.start()
         assertEquals(setOf("key of G"), second.dataOf(one.storeId))
@@ -350,7 +349,7 @@ class KeeperTest {
         val before = phone.log.size
         assertTrue(process.keeper.remove(row.id))
         assertEquals(listOf("save", "delete ${row.storeId}", "save"), phone.log.drop(before))
-        assertEquals(emptyList<Row>(), process.keeper.computers.rows)
+        assertNull(process.keeper.computers.pool)
         assertEquals(emptyList<String>(), process.keeper.computers.deletions)
         assertFalse(row.storeId in process.keeper.computers.stores.map { it.id })
     }
@@ -369,7 +368,7 @@ class KeeperTest {
         process.flush()
         val next = phone.start()
         assertFalse(row.storeId in next.names())
-        assertEquals(emptyList<Row>(), next.keeper.computers.rows)
+        assertNull(next.keeper.computers.pool)
         assertEquals(emptyList<String>(), next.keeper.computers.deletions)
     }
 
@@ -380,7 +379,7 @@ class KeeperTest {
         phone.list = phone.list!!.withRow(row.id) { it.copy(disabled = true) }.let { it.copy(deletions = listOf(row.storeId!!)) }
         val next = phone.start()
         assertFalse(row.storeId in next.names())
-        assertEquals(emptyList<Row>(), next.keeper.computers.rows)
+        assertNull(next.keeper.computers.pool)
     }
 
     @Test
@@ -399,13 +398,22 @@ class KeeperTest {
     }
 
     @Test
-    fun `removing a second computer leaves the first one's store alone`() {
-        val kept = paired(g, "key of G")
-        val removed = paired(h, "key of H")
-        val process = phone.start()
-        assertTrue(process.keeper.remove(removed.id))
-        assertEquals(setOf("key of G"), process.dataOf(kept.storeId!!))
-        assertEquals(listOf(kept), process.keeper.listed())
+    fun `a crash during sign-out keeps the old store retired and its warning until acknowledged`() {
+        val old = paired(g, "key of G")
+        val keeper = phone.start().keeper
+        assertEquals(old, keeper.beginUnpair(old.id))
+        assertFalse(keeper.mayOpen(old))
+        assertTrue(old.storeId in keeper.computers.deletions)
+        val next = phone.start().keeper
+        assertNull(next.current())
+        assertTrue(next.computers.unconfirmed)
+        assertThrows(IllegalStateException::class.java) { next.add(h) }
+        next.acknowledge()
+        val replacement = next.add(h).row
+        assertFalse(next.computers.unconfirmed)
+        assertNotEquals(old.storeId, replacement.storeId)
+        next.remove(old.id)
+        assertEquals(replacement, next.current())
     }
 
     @Test
@@ -464,37 +472,26 @@ class KeeperTest {
         assertEquals(emptyList<String>(), phone.log.drop(before))
     }
 
-    // Names and permission answers.
-
-    @Test
-    fun `a name is trimmed and capped, and an empty one changes nothing`() {
-        val process = phone.start()
-        val row = process.keeper.add(g).row
-        process.keeper.rename(row.id, "  Studio  ")
-        assertEquals("Studio", process.keeper.listed().single().name)
-        process.keeper.rename(row.id, "   ")
-        assertEquals("Studio", process.keeper.listed().single().name)
-        process.keeper.rename(row.id, "x".repeat(200))
-        assertEquals(60, process.keeper.listed().single().name.length)
-    }
+    // Permission answers.
 
     @Test
     fun `an answer is remembered per computer, for what was asked`() {
         val process = phone.start()
         val one = process.keeper.add(g).row
-        val two = process.keeper.add(h).row
         assertEquals(Decision.Ask, decide(one, camera = true, mic = false))
         process.keeper.remember(one.id, camera = true, mic = false, allow = true)
         val answered = process.keeper.computers.row(one.id)!!
         assertEquals(Decision.Grant, decide(answered, camera = true, mic = false))
         assertEquals(Decision.Ask, decide(answered, camera = false, mic = true))
         assertEquals(Decision.Ask, decide(answered, camera = true, mic = true))
-        assertEquals(Decision.Ask, decide(process.keeper.computers.row(two.id)!!, camera = true, mic = false))
         process.keeper.remember(one.id, camera = false, mic = true, allow = false)
         val refused = process.keeper.computers.row(one.id)!!
         assertEquals(Decision.Deny, decide(refused, camera = false, mic = true))
         assertEquals(Decision.Deny, decide(refused, camera = true, mic = true))
         assertEquals(Decision.Grant, decide(refused, camera = true, mic = false))
+        process.keeper.remove(one.id)
+        val two = process.keeper.add(h).row
+        assertEquals(Decision.Ask, decide(two, camera = true, mic = false))
     }
 
     @Test

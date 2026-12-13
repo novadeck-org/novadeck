@@ -1,6 +1,9 @@
+import { firedFacts } from "@novadeck/harness-core/decode"
 import type { HarnessEvent } from "@novadeck/harness-core/events"
+import type { Report } from "@novadeck/harness-core/report"
 import { afterEach, describe, expect, it, vi } from "vitest"
 
+import { harnesses } from "../harnesses/registry.js"
 import { GivenBack } from "./given-back.js"
 
 const started = (
@@ -33,6 +36,58 @@ const stopped = (words: string | null) => {
 afterEach(() => vi.useRealTimers())
 
 describe("given-back messages", () => {
+  // Claude Code 2.1.346 on Windows. The shell fired before Escape, the
+  // relay started after it, and the report waited for Stop to return the paste.
+  const words = "Queued beta\nsecond line\nthird line\nfourth line\nfifth line"
+  const pasted = (text: string) => {
+    const report: Report = {
+      terminalId: "t",
+      token: "x",
+      agent: "claude",
+      event: "UserPromptSubmit",
+      seq: 150,
+      firedAt: 50,
+      instance: "1",
+      env: { cursor: false },
+      payload: {
+        session_id: "00000000-0000-4000-8000-000000000001",
+        prompt: `<pasted_content id="2207">\n${text}\n</pasted_content id="2207">`,
+      },
+    }
+    return firedFacts(harnesses.claude.decode(report), report)
+  }
+
+  it("drops the late hook for a queued paste after Stop returns the five lines", async () => {
+    vi.useFakeTimers({ now: 100 })
+    const given = new GivenBack()
+    const end = given.begin("t", 100)
+    vi.setSystemTime(150)
+    const late = given.late("t", pasted(words))
+    vi.setSystemTime(200)
+    end(words)
+    expect(await late).toBe(true)
+    expect(await given.late("t", [prompt(210, words)])).toBe(false)
+  })
+
+  it("keeps a different paste and a fresh send of the same words", async () => {
+    const given = stopped(words)
+    expect(await given.late("t", pasted(words + " more"))).toBe(false)
+    given.sent("t", words)
+    expect(await given.late("t", pasted(words))).toBe(false)
+  })
+
+  it("leaves literal paste tags intact and requires a complete matching wrapper", async () => {
+    const literal = '<pasted_content id="1">\nhello\n</pasted_content id="1">'
+    const given = stopped(literal)
+    expect(await given.late("t", [prompt(150, literal)])).toBe(true)
+    const plain = stopped("hello")
+    expect(
+      await plain.late("t", [
+        prompt(150, literal.replace('/pasted_content id="1"', '/pasted_content id="2"')),
+      ]),
+    ).toBe(false)
+  })
+
   it("drops the turn a hook fires for a message the Stop gave back, as the Stop ends", async () => {
     const given = stopped("Queued beta\n[Novadeck: automatic notice, abc123]")
     expect(await given.late("t", [prompt(150, "Queued beta")])).toBe(true)

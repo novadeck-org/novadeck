@@ -49,6 +49,7 @@ export const poolView = z
         z.strictObject({
           runner: ref,
           direct: z.boolean(),
+          through: poolRunnerId.optional(),
           pool: machinePool,
           blocking: ref.optional(),
         }),
@@ -58,6 +59,17 @@ export const poolView = z
         (items) => ordered(items, (item) => item.runner.id),
         "Members must be UUID-sorted and distinct.",
       ),
+    confirmations: z
+      .array(
+        z.strictObject({
+          peer: poolRunnerId,
+          joining: poolRunnerId,
+          tx: poolId,
+          phones: z.number().int().min(1).max(64),
+        }),
+      )
+      .max(64)
+      .optional(),
     requests: z
       .array(
         z.strictObject({

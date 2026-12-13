@@ -15,17 +15,8 @@ final class FilesTests: XCTestCase {
 
     private let computers = Computers(
         deviceId: "device",
-        rows: [
-            Row(id: "a", name: "Studio", origin: "https://gggggggggggggggggggggggggg.novadeck.link", storeId: "store-a", permanent: true, added: 1_700_000_000_000)
-                .with { $0.camera = .granted },
-            Row(id: "b", name: "Laptop", origin: "https://hhhhhhhhhhhhhhhhhhhhhhhhhh.novadeck.link", storeId: nil, permanent: true)
-                .with {
-                    $0.pairAgain = true
-                    $0.mic = .denied
-                },
-            Row(id: "c", name: "Gone", origin: "https://iiiiiiiiiiiiiiiiiiiiiiiiii.novadeck.link", storeId: "store-c", permanent: false)
-                .with { $0.disabled = true },
-        ],
+        pool: Row(id: "a", name: "Novadeck", origin: "https://gggggggggggggggggggggggggg.novadeck.link", storeId: "store-a", permanent: true, added: 1_700_000_000_000)
+            .with { $0.camera = .granted },
         deletions: ["store-c"],
         stores: ["store-a", "store-c"])
 
@@ -36,6 +27,29 @@ final class FilesTests: XCTestCase {
     func test_the_list_comes_back_from_its_file_as_it_was_saved() throws {
         try ListOnDisk(folder: folder).save(computers)
         XCTAssertEqual(try ListOnDisk(folder: folder).load(), computers)
+    }
+
+    func test_a_legacy_registry_and_its_backup_start_at_pair() throws {
+        let old = #"{"deviceId":"old","rows":[{"id":"a"}],"stores":[],"deletions":[]}"#
+        try write(old, to: "computers.json")
+        try write(old, to: "computers.json.bak")
+        let list = ListOnDisk(folder: folder)
+        XCTAssertEqual(try list.load(), Computers())
+        try list.save(computers)
+        XCTAssertEqual(try list.load(), computers)
+    }
+
+    func test_legacy_stores_and_deletions_are_only_carried_forward_for_cleanup() throws {
+        let a = "aaaaaaaa-aaaa-4aaa-aaaa-aaaaaaaaaaaa"
+        let b = "bbbbbbbb-bbbb-4bbb-bbbb-bbbbbbbbbbbb"
+        let c = "cccccccc-cccc-4ccc-cccc-cccccccccccc"
+        try write(#"{"rows":[{"id":"old"}],"stores":["\#(a.uppercased())",null,"other"],"deletions":["\#(b)"]}"#, to: "computers.json")
+        try write(#"{"rows":[],"stores":["\#(c)","\#(a)"]}"#, to: "computers.json.bak")
+        let list = ListOnDisk(folder: folder)
+        let cleanup = try list.load()
+        XCTAssertEqual(cleanup, Computers(deletions: [a, b, c], stores: [a, b, c]))
+        try list.save(cleanup)
+        XCTAssertEqual(try list.load(), cleanup)
     }
 
     func test_a_save_leaves_the_list_written_whole_and_the_one_before_beside_it() throws {
@@ -53,10 +67,10 @@ final class FilesTests: XCTestCase {
         try ListOnDisk(folder: folder).save(computers)
         let json = try JSONSerialization.jsonObject(with: Data(contentsOf: folder.appendingPathComponent("computers.json")))
         let list = try XCTUnwrap(json as? [String: Any])
-        XCTAssertEqual(list.keys.sorted(), ["deletions", "deviceId", "rows", "stores"])
-        let rows = try XCTUnwrap(list["rows"] as? [[String: Any]])
+        XCTAssertEqual(list.keys.sorted(), ["deletions", "deviceId", "pool", "stores", "unconfirmed"])
+        let pool = try XCTUnwrap(list["pool"] as? [String: Any])
         XCTAssertEqual(
-            Set(rows.flatMap(\.keys)),
+            Set(pool.keys),
             ["id", "name", "origin", "storeId", "permanent", "disabled", "pairAgain", "camera", "mic", "added"])
     }
 
