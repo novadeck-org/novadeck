@@ -7,7 +7,7 @@ import { unboundNote } from "../messaging/peers.js"
 import { refusalOfText, type SendAnswer } from "../messaging/sending.js"
 import { unansweredCalls } from "../shell/reports.js"
 import type { Call } from "../shell/reports.js"
-import { approvalWhy } from "./approvals.js"
+import { approvalWhy, confirmingOf, raiseHint } from "./approvals.js"
 import { callerOf } from "./callers.js"
 import { bareHandle, mention } from "./handles.js"
 import {
@@ -68,8 +68,8 @@ export type TeamChangeAnswer =
   | ({
       readonly ok: true
       readonly asked: true
-      /** Asked again while the person's answer waited: they are asked to confirm now. */
-      readonly confirming?: true
+      /** Asked again while the person's answer waited: they are asked to confirm now. `allowed`: they already allowed it lately. */
+      readonly confirming?: true | "allowed"
     } & Named)
   | ({
       readonly ok: true
@@ -321,13 +321,16 @@ export class Teams {
    * Whether the caller asked again for what still waits on the person in their Inbox: raised
    * then to the dialog that asks them at once, as they told it yes in its terminal.
    */
-  private again(caller: Record, target: Party, action: ApprovalAction, why?: string): boolean {
-    return (
-      this.host
-        .approvals()
-        .again({ from: caller.summary.id, terminalId: target.summary.id, action, why }) !==
-      undefined
-    )
+  private again(
+    caller: Record,
+    target: Party,
+    action: ApprovalAction,
+    why?: string,
+  ): true | "allowed" | undefined {
+    const again = this.host
+      .approvals()
+      .again({ from: caller.summary.id, terminalId: target.summary.id, action, why })
+    return again === undefined ? undefined : confirmingOf(again)
   }
 
   /** Why the person can't be asked about `target` now, as a refusal; undefined when they can. */
@@ -335,7 +338,8 @@ export class Teams {
     if (!this.host.approvals().refusal(caller.summary.id, target.summary.id)) return undefined
     return refused(
       `Your other request about ${mention(handle)} is still waiting for the user's answer, so ` +
-        "nothing changed. Try again once it is answered.",
+        "nothing changed. Try again once it is answered." +
+        raiseHint,
     )
   }
 
@@ -410,8 +414,8 @@ export class Teams {
       }
     }
     const action = { type: "join" as const, ...(message !== undefined && { message }) }
-    if (this.again(caller, lead, action, why))
-      return { ok: true, asked: true, confirming: true, ...named }
+    const again = this.again(caller, lead, action, why)
+    if (again) return { ok: true, asked: true, confirming: again, ...named }
     const unaskable = this.unaskable(caller, handle, lead)
     if (unaskable) return unaskable
     this.ask({
@@ -469,8 +473,8 @@ export class Teams {
       left(false)
       return { ok: true, left: true, ...named }
     }
-    if (this.again(caller, lead, { type: "leave" }, why))
-      return { ok: true, asked: true, confirming: true, ...named }
+    const again = this.again(caller, lead, { type: "leave" }, why)
+    if (again) return { ok: true, asked: true, confirming: again, ...named }
     const unaskable = this.unaskable(caller, handle, lead)
     if (unaskable) return unaskable
     const own = this.leads.identity(caller)
@@ -581,8 +585,8 @@ export class Teams {
         ...(under && { under }),
       }
     }
-    if (this.again(caller, heir, { type: "hand" }, why))
-      return { ok: true, asked: true, confirming: true, ...named }
+    const again = this.again(caller, heir, { type: "hand" }, why)
+    if (again) return { ok: true, asked: true, confirming: again, ...named }
     const unaskable = this.unaskable(caller, handle, heir)
     if (unaskable) return unaskable
     const own = this.leads.identity(caller)

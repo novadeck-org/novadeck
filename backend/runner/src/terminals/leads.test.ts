@@ -4,7 +4,7 @@ import { afterEach, beforeEach, vi } from "vitest"
 import { Messaging } from "../messaging/messaging.js"
 import type { PeerAnswer } from "../messaging/sending.js"
 import { describe, expect, it } from "../test.js"
-import { Approvals } from "./approvals.js"
+import { Approvals, raiseHint } from "./approvals.js"
 import type { Bindings } from "./binding/facts.js"
 import { Leads, leadNotice, type LeadsHost } from "./leads.js"
 import type { Record } from "./record.js"
@@ -395,7 +395,8 @@ describe("an agent asking to lead another terminal's agent", () => {
     )
     await expect(run.lead("owl", "moth")).resolves.toEqual({
       ok: false,
-      reason: "Your other request about @moth is still waiting for the user's approval.",
+      reason:
+        "Your other request about @moth is still waiting for the user's approval." + raiseHint,
     })
     const asked = person(run.approvals)
     await settle()
@@ -1507,7 +1508,8 @@ describe("teams with agents that sleep", () => {
     expect(await run.leave("moth")).toEqual({
       ok: false,
       reason:
-        "Your other request about @fox is still waiting for the user's answer, so nothing changed. Try again once it is answered.",
+        "Your other request about @fox is still waiting for the user's answer, so nothing changed. Try again once it is answered." +
+        raiseHint,
     })
   })
 })

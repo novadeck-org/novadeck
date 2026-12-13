@@ -6,7 +6,12 @@ import { z } from "zod"
 import { keysOfBranch } from "../checkouts/home.js"
 import { noticeText } from "../messaging/notice-format.js"
 import { unansweredCalls, type Call } from "../shell/reports.js"
-import { approvalWhy, type ApprovalOutcome } from "../terminals/approvals.js"
+import {
+  approvalWhy,
+  confirmingOf,
+  raiseHint,
+  type ApprovalOutcome,
+} from "../terminals/approvals.js"
 import { callerOf } from "../terminals/callers.js"
 import { bareHandle, mention } from "../terminals/handles.js"
 import type { LeadsHost } from "../terminals/leads.js"
@@ -212,8 +217,8 @@ export type WorktreeAnswer =
       readonly already?: true
       /** take_worktree: the person was asked; the worktree isn't yours yet. */
       readonly asked?: true
-      /** take_worktree: asked again while the person's answer waited; they confirm it now. */
-      readonly confirming?: true
+      /** take_worktree: asked again while the person's answer waited; they confirm it now. `allowed`: they already allowed it lately. */
+      readonly confirming?: true | "allowed"
       /** take_worktree: another terminal owned it; it is yours now, and the handle of its former owner. */
       readonly from?: string
       /** The handle of the terminal asked about, or given to. */
@@ -430,21 +435,20 @@ export class WorktreeCalls {
     const ownerId = row.terminalId!
     const { path, branch } = row
     // Asked again while it waits in the Inbox: the person told it yes, so they confirm now.
-    if (
-      this.host.approvals().again({
-        from: call.terminalId,
-        terminalId: ownerId,
-        action: { type: "take", path, branch },
-        why,
-      }) !== undefined
-    ) {
+    const again = this.host.approvals().again({
+      from: call.terminalId,
+      terminalId: ownerId,
+      action: { type: "take", path, branch },
+      why,
+    })
+    if (again !== undefined) {
       const owner = this.ownerOf(ownerId)
       return {
         ok: true,
         path,
         branch,
         asked: true,
-        confirming: true,
+        confirming: confirmingOf(again),
         ...(owner && { owner: owner.summary.handle }),
       }
     }
@@ -452,7 +456,8 @@ export class WorktreeCalls {
     if (waiting)
       return refused(
         "Your other request about that worktree's owner is still waiting for the user's " +
-          "answer, so nothing changed. Try again once it is answered.",
+          "answer, so nothing changed. Try again once it is answered." +
+          raiseHint,
       )
     const owner = this.ownerOf(ownerId)
     const tell = (id: string, text: string) =>

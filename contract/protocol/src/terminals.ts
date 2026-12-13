@@ -305,13 +305,13 @@ const approvalAction = openUnion(
 // Where an approval waits on the person (since revision 56): `ask`, an Inbox entry they answer
 // when they choose, as the agent's first call makes it; `confirm`, a dialog that asks them at
 // once, as the agent calling again for the same thing while it waits raises it to, once the
-// person told it yes in its terminal. Missing, as from a runner before 50: `confirm`.
+// person told it yes in its terminal. Missing, as from a runner before 56: `confirm`.
 export const approvalStage = z.enum(["ask", "confirm"])
 
 // `terminals.approvals` items: an agent in terminal `from` asked, through Novadeck's MCP
 // server, to do `action` to `terminalId`, a terminal of its session that runs an agent, so
 // the client asks the person first and answers with `answerApproval`. `why` is the agent's
-// own reason, as it gave it; `at` when it asked, on the runner's clock (both since 50). The
+// own reason, as it gave it; `at` when it asked, on the runner's clock (both since 56). The
 // same `requestId` comes again with `stage` `confirm` once raised. `withdrawn` takes back a
 // request the runner no longer waits for, as either terminal closed.
 export const approval = z.discriminatedUnion("type", [

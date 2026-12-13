@@ -35,6 +35,8 @@ export type ApprovalView = {
   readonly action: ApprovalAction
   readonly asker: Party | undefined
   readonly target: Party | undefined
+  // The agent's reason, in its own words, when it gave one.
+  readonly why?: string | undefined
 }
 
 // The approval with the terminals it names, found in any session of any project.
@@ -48,6 +50,7 @@ export const approvalView = (approval: Approval, workspace: Workspace): Approval
     action: approval.action,
     asker: find(approval.from),
     target: find(approval.terminalId),
+    ...(approval.why !== undefined && { why: approval.why }),
   }
 }
 
@@ -59,7 +62,8 @@ export const sameApprovalView = (a: ApprovalView | null, b: ApprovalView | null)
     a.requestId === b.requestId &&
     a.action === b.action &&
     a.asker === b.asker &&
-    a.target === b.target)
+    a.target === b.target &&
+    a.why === b.why)
 
 // The agent a terminal runs, as people call it: the harness's name; none for a plain program.
 const agentOf = (terminal: Party): string | undefined =>

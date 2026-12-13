@@ -1,4 +1,5 @@
 import { noticeText } from "../messaging/notice-format.js"
+import { raiseHint } from "./approvals.js"
 import { mention } from "./handles.js"
 import { quotedText } from "./troubles.js"
 
@@ -35,4 +36,5 @@ export const runNotice = {
 /** What an agent hears when it asked to run a command and the person has not answered yet. */
 export const waitingToRun =
   "Your request to run another command is still waiting for the user's answer, so nothing " +
-  "opened. Try again once it is answered."
+  "opened. Try again once it is answered." +
+  raiseHint

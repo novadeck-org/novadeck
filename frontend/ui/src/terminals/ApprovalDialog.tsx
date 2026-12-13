@@ -7,6 +7,7 @@ import {
   approvalTitle,
   type ApprovalView,
 } from "@novadeck/requests/approval-view"
+import { visibleText } from "@novadeck/requests/visible-text"
 import { ConfirmDialog } from "@novadeck/toolkit/ConfirmDialog"
 import { useState } from "react"
 
@@ -18,6 +19,25 @@ const drawTerminal = (terminal: TerminalMetadata): React.ReactNode => (
 )
 
 export { approvalView, sameApprovalView, type ApprovalView } from "@novadeck/requests/approval-view"
+
+// The agent's reason, in its words, over what the request carries: the brief, introduction,
+// worktree or command.
+const reasonAndBody = (
+  view: ApprovalView,
+  seen: { readonly id: string; readonly mark: (id: string) => void },
+): React.ReactNode => (
+  <>
+    {view.why !== undefined && (
+      <p
+        aria-label="The agent's reason"
+        className="approval-why m-0 max-h-[min(160px,30vh)] overflow-auto whitespace-pre-wrap break-words text-caption"
+      >
+        {visibleText(view.why)}
+      </p>
+    )}
+    {approvalBody(view, seen)}
+  </>
+)
 
 // How long after a request shows that answering yes is held back, so keys typed ahead can't take it.
 const armMs = 1000
@@ -63,7 +83,7 @@ export const ApprovalDialog = ({
       bar={(view) => approvalBar(view, drawTerminal)}
       title={approvalTitle}
       description={approvalDescription}
-      body={(view) => approvalBody(view, { id: seen, mark: setSeen })}
+      body={(view) => reasonAndBody(view, { id: seen, mark: setSeen })}
       confirmDisabled={
         ((lead || take || join || leave || hand) && !(approval?.asker && approval.target)) ||
         (run && approval?.requestId !== seen)

@@ -101,8 +101,8 @@ type ClosedShown = { readonly name: string }
 type Opened = {
   /** The person was asked to approve the command; the terminal opens only if they do. */
   readonly asked?: true
-  /** Asked again while their answer waited: they are asked to confirm now. */
-  readonly confirming?: true
+  /** Asked again while their answer waited: they are asked to confirm now. `allowed`: they already allowed it lately. */
+  readonly confirming?: true | "allowed"
   readonly handle?: string
   readonly title?: string
   readonly command?: string
@@ -137,8 +137,8 @@ type Closed = {
   readonly self?: true
   /** The person was asked, in their Inbox; the terminal is still open. */
   readonly asked?: true
-  /** Asked again while their answer waited: they are asked to confirm now. */
-  readonly confirming?: true
+  /** Asked again while their answer waited: they are asked to confirm now. `allowed`: they already allowed it lately. */
+  readonly confirming?: true | "allowed"
   readonly gone?: readonly Gone[]
   readonly others?: number
   readonly coming?: readonly OnTheWay[]
@@ -484,18 +484,24 @@ const whyProperty = {
 }
 
 // What a call that asked the user answers, `what` saying what it would do ("close @fox"): asked
-// in their Inbox, or, asked again while that waited, asked to confirm now.
-const askedText = (what: string, confirming: boolean | undefined): string =>
-  confirming
-    ? "Asked the user to confirm now that you may " +
+// in their Inbox, or, asked again while that waited, asked to confirm now, or, asked again once
+// they allowed it, allowed already.
+const askedText = (what: string, confirming: true | "allowed" | undefined): string =>
+  confirming === "allowed"
+    ? "The user already allowed you to " +
       what +
-      ". It happens only if they confirm, and Novadeck tells you either way, as a message " +
-      "once your turn ends."
-    : "Asked the user, in their Inbox, to let you " +
-      what +
-      ". It happens only if they approve, and Novadeck tells you either way, as a message " +
-      "once your turn ends. If they tell you yes here instead, call this again the same way: " +
-      "Novadeck then asks them to confirm."
+      ", a moment ago in their Inbox, so nothing more was asked or done now: Novadeck's message " +
+      "tells you how it went. Call this again only to do it once more."
+    : confirming
+      ? "Asked the user to confirm now that you may " +
+        what +
+        ". It happens only if they confirm, and Novadeck tells you either way, as a message " +
+        "once your turn ends."
+      : "Asked the user, in their Inbox, to let you " +
+        what +
+        ". It happens only if they approve, and Novadeck tells you either way, as a message " +
+        "once your turn ends. If they tell you yes here instead, call this again the same way: " +
+        "Novadeck then asks them to confirm."
 
 // What an opened terminal's answer says, which an agent's opening adds its task to.
 const openedText = (answer: Opened): string =>
@@ -503,7 +509,10 @@ const openedText = (answer: Opened): string =>
     ? askedText(
         "run " + answer.command + " in a new terminal in " + answer.cwd,
         answer.confirming,
-      ) + " Nothing opened yet; their answer names the new terminal's handle."
+      ) +
+      (answer.confirming === "allowed"
+        ? ""
+        : " Nothing opened yet; their answer names the new terminal's handle.")
     : "Opened a new terminal" +
       (answer.handle ? ", " + mention(answer.handle) + titled(answer.title) + "," : "") +
       (answer.command ? " running " + answer.command : "") +
@@ -953,8 +962,8 @@ const leadTerminal: Tool<{
   readonly ran?: string
   /** The lead formed at once, with what became of the brief. */
   readonly led?: true
-  /** Asked again while the user's answer waited: they are asked to confirm now. */
-  readonly confirming?: true
+  /** Asked again while the user's answer waited: they are asked to confirm now. `allowed`: they already allowed it lately. */
+  readonly confirming?: true | "allowed"
   readonly brief?: string
 }> = {
   name: "lead",
@@ -1026,9 +1035,11 @@ const leadTerminal: Tool<{
             (answer.ran ? ", which runs " + answer.ran : ""),
           answer.confirming,
         ) +
-        (answer.confirming
-          ? " The brief you first asked with is the one sent once you lead it: the user read that one."
-          : " Your brief is sent once you lead it."),
+        (answer.confirming === "allowed"
+          ? ""
+          : answer.confirming
+            ? " The brief you first asked with is the one sent once you lead it: the user read that one."
+            : " Your brief is sent once you lead it."),
   failed: "Novadeck couldn't ask the user to let you lead the terminal.",
 }
 
@@ -1070,8 +1081,8 @@ type TeamChange = {
   readonly title: string
   readonly ran?: string
   readonly asked?: true
-  /** Asked again while the user's answer waited: they are asked to confirm now. */
-  readonly confirming?: true
+  /** Asked again while the user's answer waited: they are asked to confirm now. `allowed`: they already allowed it lately. */
+  readonly confirming?: true | "allowed"
   readonly joined?: true
   readonly introduction?: string
   readonly left?: true
@@ -1128,7 +1139,7 @@ const join: Tool<TeamChange> = {
         "comes first. Report back to it with send when you are done or stuck." +
         (answer.introduction ? " " + answer.introduction : "")
       : askedText("join the team of " + teamTerminal(answer), answer.confirming) +
-        (answer.confirming
+        (answer.confirming === true
           ? " The introduction you first asked with is the one sent: the user read that one."
           : ""),
   failed: "Novadeck couldn't join the terminal's team.",
@@ -1894,8 +1905,8 @@ type Worktree = {
   readonly titleOnYes?: true
   readonly already?: true
   readonly asked?: true
-  /** Asked again while the user's answer waited: they are asked to confirm now. */
-  readonly confirming?: true
+  /** Asked again while the user's answer waited: they are asked to confirm now. `allowed`: they already allowed it lately. */
+  readonly confirming?: true | "allowed"
   readonly owner?: string
   /** take_worktree, at once: the handle of the terminal that owned it. */
   readonly from?: string

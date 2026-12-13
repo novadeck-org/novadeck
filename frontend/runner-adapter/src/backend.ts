@@ -1683,7 +1683,7 @@ export const runnerSlice = (
   // The requests the person answered whose answer is still on its way: the runner may send one
   // again meanwhile, raised as its agent asked again, which is answered already.
   const answering = new Set<string>()
-  const answerApproval = (requestId: string, approved: boolean): void => {
+  const answerApproval = (requestId: string, approved: boolean, failed?: () => void): void => {
     const shown = approvals.getSnapshot().find((each) => each.requestId === requestId)
     approvals.update((waiting) => waiting.filter((each) => each.requestId !== requestId))
     answering.add(requestId)
@@ -1699,10 +1699,12 @@ export const runnerSlice = (
         if (error instanceof Cancelled) return
         reportCaught(error)
         // Refused, and still waiting on the person: it is theirs to answer again.
-        if (shown && lastStatus?.state === "connected")
+        if (shown && lastStatus?.state === "connected") {
           approvals.update((waiting) =>
             waiting.some((each) => each.requestId === requestId) ? waiting : [...waiting, shown],
           )
+          failed?.()
+        }
       })
   }
   const inbox = createRunnerInbox(
@@ -2648,7 +2650,7 @@ export const runnerSlice = (
       // The dialog's answer: the Inbox entry it resolves says how it ended.
       answer: (requestId, approved) => {
         inbox.approved(requestId, approved)
-        answerApproval(requestId, approved)
+        answerApproval(requestId, approved, () => inbox.approved(requestId, approved, true))
       },
     },
     releaseLead: ({ terminalId }) => {

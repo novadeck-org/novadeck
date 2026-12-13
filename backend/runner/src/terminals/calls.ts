@@ -16,7 +16,7 @@ import { openCallMs, unansweredCalls, type Call } from "../shell/reports.js"
 import type { Shipping } from "../shipping/service.js"
 import { list, shorten } from "../text.js"
 import { WorktreeCalls, type WorktreeCallsHost } from "../worktrees/calls.js"
-import { closeWay, type ApprovalOutcome } from "./approvals.js"
+import { closeWay, confirmingOf, type ApprovalOutcome } from "./approvals.js"
 import { callerOf } from "./callers.js"
 import {
   allowClose,
@@ -347,16 +347,23 @@ export class Calls {
     // or asked.
     const asks = request.command !== undefined
     // Asked again while it waits in the Inbox: the person told it yes, so they confirm now.
-    if (
-      request.command !== undefined &&
-      this.host.approvals().again({
-        from: call.terminalId,
-        terminalId: call.terminalId,
-        action: { type: "run", command: request.command, cwd },
-        why: request.why,
-      }) !== undefined
-    )
-      return { ok: true, asked: true, confirming: true, cwd, command: request.command }
+    const again =
+      request.command === undefined
+        ? undefined
+        : this.host.approvals().again({
+            from: call.terminalId,
+            terminalId: call.terminalId,
+            action: { type: "run", command: request.command, cwd },
+            why: request.why,
+          })
+    if (again !== undefined && request.command !== undefined)
+      return {
+        ok: true,
+        asked: true,
+        confirming: confirmingOf(again),
+        cwd,
+        command: request.command,
+      }
     if (asks && this.host.approvals().refusal(call.terminalId, call.terminalId))
       return refused(waitingToRun)
     let started: { command?: string | undefined; prompted: boolean; nonce?: string }
@@ -716,7 +723,7 @@ export class Calls {
       return {
         ok: true,
         asked: true,
-        confirming: true,
+        confirming: confirmingOf(again),
         handle: target.handle,
         title: closing.summary.title,
         ...(target.agent !== null && { ran: agentLabelOf(target.agent, closing.summary.nova) }),

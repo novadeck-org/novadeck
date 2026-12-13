@@ -82,8 +82,8 @@ export type OpenAnswer =
       readonly ok: true
       /** The person was asked to approve the command; the terminal opens only if they do. */
       readonly asked: true
-      /** Asked again while their answer waited: they are asked to confirm now. */
-      readonly confirming?: true
+      /** Asked again while their answer waited: they are asked to confirm now. `allowed`: they already allowed it lately. */
+      readonly confirming?: true | "allowed"
       readonly cwd: string
       readonly command: string
     }

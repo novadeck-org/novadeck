@@ -1,7 +1,8 @@
 import type { Approval } from "@novadeck/protocol"
+import { onTestFinished, vi } from "vitest"
 
 import { describe, expect, it } from "../test.js"
-import { closeWay, Approvals, type ApprovalOutcome } from "./approvals.js"
+import { allowedMs, closeWay, Approvals, type ApprovalOutcome } from "./approvals.js"
 
 const request = {
   from: "caller",
@@ -402,6 +403,51 @@ describe("an agent asking again for what waits in the Inbox", () => {
     expect(approvals.again({ ...taker, action: { ...take, path: "/wt/b" } })).toBeUndefined()
     // The branch isn't what makes it the same worktree.
     expect(approvals.again({ ...taker, action: { ...take, branch: "other" } })).toBe("raised")
+    approvals.finish()
+    await client.done
+  })
+
+  it("answers 'allowed' once for one the person allowed in the Inbox, then asks afresh", async () => {
+    const approvals = new Approvals()
+    const client = collect(approvals.follow("owner"))
+    approvals.request(request, () => undefined)
+    await tick()
+    approvals.answer({ requestId: client.items[0]!.requestId, approved: true }, "owner")
+    // The person also told the agent yes in its terminal: nothing is asked a second time.
+    expect(approvals.again(again)).toBe("allowed")
+    expect(approvals.refusal("caller", "target")).toBeUndefined()
+    // Asked once more, it is a new request.
+    expect(approvals.again(again)).toBeUndefined()
+    approvals.finish()
+    await client.done
+  })
+
+  it("asks afresh for one the person declined, for another act, or once the asker closed", async () => {
+    const approvals = new Approvals()
+    const client = collect(approvals.follow("owner"))
+    approvals.request(request, () => undefined)
+    approvals.request({ ...request, from: "other" }, () => undefined)
+    await tick()
+    approvals.answer({ requestId: client.items[0]!.requestId, approved: false }, "owner")
+    approvals.answer({ requestId: client.items[1]!.requestId, approved: true }, "owner")
+    expect(approvals.again(again)).toBeUndefined()
+    expect(approvals.again({ ...again, from: "other", action: { type: "leave" } })).toBeUndefined()
+    approvals.withdraw("other")
+    expect(approvals.again({ ...again, from: "other" })).toBeUndefined()
+    approvals.finish()
+    await client.done
+  })
+
+  it("forgets what the person allowed after a few minutes", async () => {
+    const now = vi.spyOn(Date, "now").mockReturnValue(1_000)
+    onTestFinished(() => void now.mockRestore())
+    const approvals = new Approvals()
+    const client = collect(approvals.follow("owner"))
+    approvals.request(request, () => undefined)
+    await tick()
+    approvals.answer({ requestId: client.items[0]!.requestId, approved: true }, "owner")
+    now.mockReturnValue(1_000 + allowedMs)
+    expect(approvals.again(again)).toBeUndefined()
     approvals.finish()
     await client.done
   })

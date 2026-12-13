@@ -944,6 +944,19 @@ describe("Novadeck's MCP server in a Novadeck terminal", () => {
         "It happens only if they confirm, and Novadeck tells you either way, as a message once " +
         "your turn ends.",
     )
+    const allowed = await said({
+      ok: true,
+      asked: true,
+      confirming: "allowed",
+      handle: "fox",
+      title: "api-server",
+      ran: "Codex",
+    })
+    expect(allowed.content[0]?.text).toBe(
+      "The user already allowed you to close @fox · api-server, which runs Codex, a moment ago " +
+        "in their Inbox, so nothing more was asked or done now: Novadeck's message tells you how " +
+        "it went. Call this again only to do it once more.",
+    )
     await expect(said({ ok: false, reason: "moth is your own terminal." })).resolves.toEqual({
       content: [{ type: "text", text: "moth is your own terminal." }],
       isError: true,

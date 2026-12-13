@@ -48,7 +48,9 @@ describe("what an agent is told about a close that waits for the person", () => 
   it("refuses a request while one already waits", () => {
     expect(waitingRefusal("fox")).toBe(
       "Your other request about @fox is still waiting for the user's answer, so nothing " +
-        "changed. Try again once it is answered.",
+        "changed. Try again once it is answered. If the user told you yes, call this again " +
+        "with exactly the same arguments as the request that waits: Novadeck then asks them to " +
+        "confirm.",
     )
   })
 

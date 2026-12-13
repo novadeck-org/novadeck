@@ -2,7 +2,7 @@ import { z } from "zod"
 
 import { clock } from "../messaging/messages.js"
 import { noticeText } from "../messaging/notice-format.js"
-import { approvalWhy } from "./approvals.js"
+import { approvalWhy, raiseHint } from "./approvals.js"
 import { bareHandle, mention } from "./handles.js"
 import { allowOpen } from "./opens.js"
 
@@ -42,8 +42,8 @@ export type CloseAnswer =
       readonly self?: true
       /** The person was asked, in their Inbox; the terminal is still open. */
       readonly asked?: true
-      /** Asked again while that waited: the person is asked to confirm it now. */
-      readonly confirming?: true
+      /** Asked again while that waited: the person is asked to confirm it now. `allowed`: they already allowed it lately. */
+      readonly confirming?: true | "allowed"
       readonly gone?: readonly {
         readonly id: string
         readonly to: string
@@ -128,7 +128,8 @@ export const selfCloseMs = 1_500
 /** What an agent hears when it asks to close a terminal already waiting for the person. */
 export const waitingRefusal = (handle: string): string =>
   `Your other request about ${mention(handle)} is still waiting for the user's answer, so ` +
-  "nothing changed. Try again once it is answered."
+  "nothing changed. Try again once it is answered." +
+  raiseHint
 
 /** How the terminal reads in a notice: its handle, title and the agent that ran there. */
 const named = (handle: string, title: string, ran: string | undefined): string =>

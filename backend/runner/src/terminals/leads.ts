@@ -9,7 +9,13 @@ import { unboundNote } from "../messaging/peers.js"
 import { refusalOfText, type SendAnswer } from "../messaging/sending.js"
 import { unansweredCalls } from "../shell/reports.js"
 import type { Call } from "../shell/reports.js"
-import { approvalWhy, type Approvals, type ApprovalOutcome } from "./approvals.js"
+import {
+  approvalWhy,
+  confirmingOf,
+  raiseHint,
+  type Approvals,
+  type ApprovalOutcome,
+} from "./approvals.js"
 import type { Bindings } from "./binding/facts.js"
 import { callerOf } from "./callers.js"
 import { bareHandle, mention } from "./handles.js"
@@ -45,8 +51,8 @@ type LeadAnswer =
   | {
       readonly ok: true
       readonly asked: true
-      /** Asked again while the person's answer waited: they are asked to confirm now. */
-      readonly confirming?: true
+      /** Asked again while the person's answer waited: they are asked to confirm now. `allowed`: they already allowed it lately. */
+      readonly confirming?: true | "allowed"
       readonly handle: string
       /** Its title, as the person sees it. */
       readonly title: string
@@ -405,18 +411,17 @@ export class Leads {
     }
     const seen: Seen = { caller: own, target: targetAgent }
     // Asked again while it waits in the Inbox: the person told it yes, so they confirm now.
-    if (
-      host.approvals().again({
-        from: caller.summary.id,
-        terminalId: id,
-        action: { type: "lead", brief: message },
-        why,
-      }) !== undefined
-    )
+    const again = host.approvals().again({
+      from: caller.summary.id,
+      terminalId: id,
+      action: { type: "lead", brief: message },
+      why,
+    })
+    if (again !== undefined)
       return {
         ok: true,
         asked: true,
-        confirming: true,
+        confirming: confirmingOf(again),
         handle,
         title,
         ...(ran !== undefined && { ran }),
@@ -424,7 +429,8 @@ export class Leads {
     const waiting = host.approvals().refusal(caller.summary.id, led.summary.id)
     if (waiting === "waiting")
       return refused(
-        `Your other request about ${mention(target.handle)} is still waiting for the user's approval.`,
+        `Your other request about ${mention(target.handle)} is still waiting for the user's approval.` +
+          raiseHint,
       )
     host.approvals().request(
       {

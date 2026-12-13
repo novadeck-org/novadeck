@@ -61,6 +61,20 @@ describe("approval dialog", () => {
       expect(dialog()?.textContent).toContain("Let @moth close @fox?")
     })
 
+    it("shows the agent's reason in its words, with hidden characters written out", async () => {
+      show(view({ why: "Its tests are done\u200b and it waits on nothing." }))
+      await settle()
+      const why = dialog()?.querySelector('[aria-label="The agent\'s reason"]')
+      expect(why?.textContent).toContain("Its tests are done")
+      expect(why?.textContent).not.toContain("\u200b")
+    })
+
+    it("shows no reason when the agent gave none", async () => {
+      show(view())
+      await settle()
+      expect(dialog()?.querySelector('[aria-label="The agent\'s reason"]')).toBeNull()
+    })
+
     it("names each harness as people call it", async () => {
       const { showNext } = show(
         view({
@@ -542,6 +556,15 @@ describe("approval view", () => {
     const found = approvalView(approval, workspace)
     expect(found.asker?.name).toBe("moth")
     expect(found.target?.name).toBe("fox")
+  })
+
+  it("carries the agent's reason, and tells a request whose reason changed from the same one", () => {
+    const first = approvalView({ ...approval, why: "Done here." }, workspace)
+    expect(first.why).toBe("Done here.")
+    const raised = approvalView({ ...approval, why: "The user said yes." }, workspace)
+    expect(sameApprovalView(first, { ...raised, asker: first.asker, target: first.target })).toBe(
+      false,
+    )
   })
 
   it("leaves out a terminal it doesn't know", () => {

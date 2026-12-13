@@ -18,6 +18,27 @@ export type ApprovalOutcome =
   /** Either terminal closed, so there is nothing left to approve. */
   | "withdrawn"
 
+/**
+ * How long a request the person allowed is remembered, so the agent's asking again for it, as
+ * they also told it yes in its terminal, is told it was allowed rather than asking a second time.
+ */
+export const allowedMs = 5 * 60_000
+
+/**
+ * What a call that asks again gets, for the agent's answer: `true` as the person is asked to
+ * confirm now, `allowed` as they already allowed it.
+ */
+export const confirmingOf = (again: "raised" | "confirming" | "allowed"): true | "allowed" =>
+  again === "allowed" ? "allowed" : true
+
+/**
+ * What a refusal for a request still waiting adds: how the agent raises it, as the person may
+ * have told it yes in its terminal.
+ */
+export const raiseHint =
+  " If the user told you yes, call this again with exactly the same arguments as the request " +
+  "that waits: Novadeck then asks them to confirm."
+
 /** How a close of another terminal goes: at once, or once the person confirms. */
 type CloseWay = "now" | "request"
 
@@ -94,6 +115,14 @@ export class Approvals {
     } = () => ({}),
   ) {}
 
+  /** Requests the person allowed lately, each until its agent asks again or `allowedMs` pass. */
+  private allowed: {
+    readonly from: string
+    readonly terminalId: string
+    readonly action: ApprovalAction
+    readonly at: number
+  }[] = []
+
   /** Requests waiting for the person, by id, with the client each went to, if any yet. */
   private readonly pending = new Map<
     string,
@@ -147,14 +176,16 @@ export class Approvals {
    * Inbox (`ask`) is raised to the dialog that asks the person at once (`confirm`), as they told
    * the agent yes in its terminal, and its client is sent it again; `raised` then, `confirming`
    * when it already asks at once, undefined when none waits. A `why` given now replaces the
-   * first one. Call it before `refusal`, which this request would otherwise meet.
+   * first one. One the person allowed within `allowedMs` answers `allowed`, once: they also
+   * told the agent yes, and it goes ahead already. Call it before `refusal`, which this request
+   * would otherwise meet.
    */
   again(item: {
     readonly from: string
     readonly terminalId: string
     readonly action: ApprovalAction
     readonly why?: string | undefined
-  }): "raised" | "confirming" | undefined {
+  }): "raised" | "confirming" | "allowed" | undefined {
     for (const waiting of this.pending.values()) {
       const { approval } = waiting
       if (
@@ -172,7 +203,17 @@ export class Approvals {
       waiting.follower?.push(waiting.approval)
       return "raised"
     }
-    return undefined
+    const now = Date.now()
+    this.allowed = this.allowed.filter((each) => now - each.at < allowedMs)
+    const at = this.allowed.findIndex(
+      (each) =>
+        each.from === item.from &&
+        each.terminalId === item.terminalId &&
+        sameAction(each.action, item.action),
+    )
+    if (at === -1) return undefined
+    this.allowed.splice(at, 1)
+    return "allowed"
   }
 
   /**
@@ -214,6 +255,13 @@ export class Approvals {
       terminalId: item.terminalId,
       settle: (outcome: ApprovalOutcome) => {
         this.pending.delete(requestId)
+        if (outcome === "confirmed")
+          this.allowed.push({
+            from: item.from,
+            terminalId: item.terminalId,
+            action: item.action,
+            at: Date.now(),
+          })
         // The client may still show it: take it back.
         if (outcome === "withdrawn" || outcome === "gone")
           waiting.follower?.push({ type: "withdrawn", requestId })
@@ -240,6 +288,9 @@ export class Approvals {
 
   /** Takes back the requests that name `terminalId`, as the asker or the target, as it closes. */
   withdraw(terminalId: string): void {
+    this.allowed = this.allowed.filter(
+      (each) => each.from !== terminalId && each.terminalId !== terminalId,
+    )
     for (const waiting of this.pending.values())
       if (waiting.from === terminalId || waiting.terminalId === terminalId)
         waiting.settle("withdrawn")
