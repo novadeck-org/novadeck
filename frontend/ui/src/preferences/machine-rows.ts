@@ -10,6 +10,7 @@ export type MachineEntry = {
   readonly link?: MachineLink
   readonly member?: Member
   readonly through?: string
+  readonly away?: boolean
   readonly confirmation?: Confirmation
 }
 
@@ -39,7 +40,13 @@ export const machineRows = (
     rows.push(entry)
     for (const [id, member] of members) {
       if (member.through !== entry.id) continue
-      rows.push({ id, word: member.runner.name, member, through: entry.word })
+      rows.push({
+        id,
+        word: member.runner.name,
+        member,
+        through: entry.word,
+        away: member.away || entry.link.state !== "connected",
+      })
       members.delete(id)
     }
   }
@@ -72,7 +79,18 @@ export const phoneNote = (
     case "link-again":
       return { text: `Link ${word} again to reach it from your phones.` }
     case "sharing-settings":
-      return { text: "Novadeck can't read its sharing settings on one of these machines." }
+      // A revision 54 runner reported the failure without identifying the endpoint.
+      if (!blocking)
+        return {
+          text: `Novadeck can't read its sharing settings. Restart Novadeck here and on ${word}.`,
+        }
+      return {
+        text: `Novadeck can't read its sharing settings on ${blocking.id === link?.id ? word : blocking.name}. Restart Novadeck there.`,
+      }
+    case "machines-off":
+      return {
+        text: `Turn on Machines in Preferences → Experimental on ${word} so your phones can reach it.`,
+      }
     case "member-limit":
       return {
         text: `Your phones can't reach ${word}. Remove a machine to make room. Novadeck will try again automatically.`,

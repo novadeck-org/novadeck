@@ -156,14 +156,18 @@ export const createDemoMachinePool = (
           link(ref(6, "office"), "link-again"),
           link(ref(7, "lab"), "member-limit"),
           link(ref(8, "backup"), "admission-full"),
-          link(ref(9, "garage"), "sharing-settings"),
+          { ...link(ref(9, "garage"), "sharing-settings"), blocking: ref(9, "garage") },
+          link(ref(10, "study"), "machines-off"),
         )
       }
       if (next === "pending") {
         members = members.map((r) => (r.runner.id === vps.id ? { ...r, pool: "pending" } : r))
         direct = [link(server), link(vps, "pending")]
       }
-      if (next === "forget") direct = [link(server), link(vps)]
+      if (next === "forget")
+        members = members.map((m) =>
+          m.runner.id === home.id ? { ...m, away: true, pool: "pending" } : m,
+        )
       list.update(() => direct)
       pool.update(() => ({
         self,
@@ -288,8 +292,7 @@ export const createDemoMachinePool = (
           ?.members.filter(
             (m) =>
               !exclude.includes(m.runner.id) &&
-              ((scene === "forget" && m.runner.id === home.id) ||
-                (m.through && exclude.includes(m.through))),
+              (m.away || (m.through && exclude.includes(m.through))),
           )
           .map((m) => m.runner) ?? []
       const plan: PoolForgetPlan = {

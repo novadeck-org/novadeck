@@ -502,10 +502,10 @@ export const Tunnel = ({
               setForgetting(true)
               return
             }
-            run(
-              () => tunnel.forget(),
-              (answer) => setDone(forgotText((answer as { phones: number }).phones)),
-            )
+            run(async () => {
+              const answer = await tunnel.forget()
+              setDone(forgotText(answer.phones, answer.shared))
+            })
           } else if (shown?.kind === "take-over") run(() => tunnel.set({ rebind: true }))
         }}
         onCancel={() => {

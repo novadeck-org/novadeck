@@ -312,7 +312,13 @@ const MachineRow = ({
         id={machine.id}
         label={machine.word}
         description={[
-          link ? machineLinkStateText[link.state] : through ? "Connected" : null,
+          link
+            ? machineLinkStateText[link.state]
+            : through
+              ? machine.away
+                ? "Away"
+                : "Connected"
+              : null,
           machineLinkWaitingText(link?.waiting),
           followed ? reachText(followed) : null,
           unlinked?.length ? `Not linked to ${unlinked.join(", ")}` : null,

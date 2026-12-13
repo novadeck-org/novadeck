@@ -96,6 +96,7 @@ describe("interactive shared-machine demo scenes", () => {
 
   it("updates Leave out previews and separates the away machine before Forget commits", async () => {
     const links = setup("forget")
+    expect(links.pool!.getSnapshot()?.members.find((m) => m.runner.id === home.id)?.away).toBe(true)
     const first = await links.tunnel.forgetPlan!([])
     expect(first).toMatchObject({ keep: [laptop, server, vps], away: [home], excluded: [] })
     const changed = await links.tunnel.forgetPlan!([vps.id])
@@ -128,6 +129,7 @@ describe("interactive shared-machine demo scenes", () => {
       "member-limit",
       "admission-full",
       "sharing-settings",
+      "machines-off",
     ])
     expect(members.find((r) => r.runner.id === vps.id)?.blocking).toEqual(home)
     expect(members.find((r) => r.runner.id === home.id)).toMatchObject({

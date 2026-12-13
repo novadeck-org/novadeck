@@ -758,7 +758,10 @@ describe("Forget every phone on the shared machines", () => {
   it("keeps the old Forget available when the pool stream has no view", async () => {
     const app = groupTunnel()
     app.pool.update(() => null)
-    show(app.tunnel)
+    show({
+      ...app.tunnel,
+      forget: async () => ({ ...(await app.tunnel.forget()), shared: true as const }),
+    })
     expect(button("Forget every phone").disabled).toBe(false)
     press("Forget every phone")
     await eventually(() => expect(text()).toContain("All 2 phones are signed out"))
@@ -767,6 +770,9 @@ describe("Forget every phone on the shared machines", () => {
     ].findLast((each) => each.textContent === "Forget every phone")!
     act(() => confirm.click())
     await eventually(() => expect(app.calls).toEqual(["forget"]))
+    await eventually(() =>
+      expect(text()).toContain("Done. 2 phones signed out on all your machines."),
+    )
     expect(app.forgetPlan).not.toHaveBeenCalled()
     expect(app.forgetPool).not.toHaveBeenCalled()
   })

@@ -65,9 +65,13 @@ export const LinkConfirmation = ({
     )
   const currentPlan = matches(pool)
   useEffect(() => {
-    if (!currentPlan && !busy) fail(new Error(changed))
-  }, [busy, currentPlan, fail])
+    if (pool && !currentPlan && !busy) fail(new Error(changed))
+  }, [pool, busy, currentPlan, fail])
+  // A lost stream invalidates the preview. Only a replacement snapshot
+  // can tell us that the confirmation changed.
+  if (!pool && plan) setPlan(null)
   useEffect(() => {
+    if (!currentPlan || failure) return
     let current = true
     const read = async (): Promise<void> => {
       const next = await links.linkPlan?.(peer)
@@ -87,7 +91,7 @@ export const LinkConfirmation = ({
     return () => {
       current = false
     }
-  }, [links, peer, tx, joining, phones, fail])
+  }, [links, peer, tx, joining, phones, fail, currentPlan, failure])
   const request = plan?.request
   const here = self.id === joining
   const destination = request?.roster.filter((r) => r.id !== joining) ?? []
@@ -273,7 +277,9 @@ export const RemoveMachine = ({
             ? `It's linked to ${through}, not to this computer. Removing it unlinks it from every machine, ${through} too, and your phones stop reaching it.`
             : plan
               ? "This unlinks it from every machine. Your phones stop reaching it. To bring it back, link it again."
-              : "This removes the link between these machines. To bring it back, link it again."}
+              : links.pool && (!view || view.members.some((m) => m.runner.id === id))
+                ? "This removes the link. If this machine shares phone access, it unlinks from every machine and your phones stop reaching it."
+                : "This removes the link between these machines. To bring it back, link it again."}
         </p>
       )}
       {away.length > 0 && (

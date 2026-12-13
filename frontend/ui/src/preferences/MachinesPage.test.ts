@@ -546,6 +546,26 @@ describe("one list of linked machines", () => {
     expect(button("Remove home-pc")).toBeUndefined()
     expect(button("Remove server")).toBeDefined()
   })
+  it("shows an indirect machine away when its first hop drops or Forget cannot reach it", async () => {
+    const pool = createStore<MachinePoolView | null>(view)
+    const { links, list } = fakeLinks({ pool })
+    const server = { ...vps, word: "server" }
+    list.update(() => [server])
+    await show({ value: on, experimental, machineLinks: links })
+    const state = () => document.getElementById(`machine-${home.id}-description`)?.textContent
+    expect(state()).toBe("Connected · Through server")
+    act(() => list.update(() => [{ ...server, state: "unreachable" }]))
+    expect(state()).toBe("Away · Through server")
+    act(() => list.update(() => [server]))
+    expect(state()).toBe("Connected · Through server")
+    act(() =>
+      pool.update(() => ({
+        ...view,
+        members: view.members.map((m) => (m.runner.id === home.id ? { ...m, away: true } : m)),
+      })),
+    )
+    expect(state()).toBe("Away · Through server")
+  })
   it("puts exceptions and the blocking machine on the affected row", async () => {
     const { links, list } = fakeLinks({ pool: createStore({ ...view, members: [] }) })
     list.update(() => [{ ...vps, pool: "pending", blocking: home }])
@@ -556,6 +576,14 @@ describe("one list of linked machines", () => {
     expect(row().textContent).toContain("Your phones don't reach vps yet.")
     act(() => list.update(() => [{ ...vps, pool: "outdated", blocking: laptop }]))
     expect(row().textContent).toContain("update Novadeck here")
+    act(() => list.update(() => [{ ...vps, pool: "sharing-settings", blocking: laptop }]))
+    expect(row().textContent).toContain(
+      "Novadeck can't read its sharing settings on laptop. Restart Novadeck there.",
+    )
+    act(() => list.update(() => [{ ...vps, pool: "sharing-settings", blocking: vps }]))
+    expect(row().textContent).toContain(
+      "Novadeck can't read its sharing settings on vps. Restart Novadeck there.",
+    )
     for (const [pool, note] of [
       ["outdated", "update Novadeck there"],
       ["insecure-link", "using an https address"],
@@ -563,7 +591,8 @@ describe("one list of linked machines", () => {
       ["merge-required", "shares phones"],
       ["update-relay", "Novadeck's relay needs an update"],
       ["link-again", "Link vps again to reach it from your phones."],
-      ["sharing-settings", "Novadeck can't read its sharing settings on one of these machines."],
+      ["sharing-settings", "Restart Novadeck here and on vps."],
+      ["machines-off", "Turn on Machines in Preferences → Experimental on vps"],
       ["member-limit", "Remove a machine to make room. Novadeck will try again automatically."],
       [
         "admission-full",
@@ -714,6 +743,33 @@ describe("one list of linked machines", () => {
     await eventually(() => expect(dialog()?.textContent).toContain("plan changed"))
     expect(confirm()?.disabled).toBe(true)
   })
+  it("waits for the stream and reloads the review before allowing Link", async () => {
+    const current = { ...view, confirmations: [pending] }
+    const pool = createStore<MachinePoolView | null>(current)
+    const linkPlan = vi.fn<NonNullable<MachineLinks["linkPlan"]>>(async () => plan)
+    const confirmLink = vi.fn<NonNullable<MachineLinks["confirmLink"]>>(async () => {})
+    const { links, list } = fakeLinks({ pool, linkPlan, confirmLink })
+    list.update(() => [vps])
+    await show({ value: on, experimental, machineLinks: links })
+    act(() => {
+      button("Confirm linking vps")!.click()
+      pool.update(() => null)
+    })
+    expect(linkPlan).not.toHaveBeenCalled()
+    expect(dialog()?.textContent).toContain("Checking linked machines")
+    expect(confirm()?.disabled).toBe(true)
+    act(() => pool.update(() => current))
+    await eventually(() => expect(dialog()?.textContent).toContain("Link vps?"))
+    expect(linkPlan).toHaveBeenCalledOnce()
+    act(() => pool.update(() => null))
+    expect(confirm()?.disabled).toBe(true)
+    linkPlan.mockResolvedValueOnce({ ...plan, request: { ...plan.request, digest: "fresh" } })
+    act(() => pool.update(() => current))
+    await eventually(() => expect(confirm()?.disabled).toBe(false))
+    expect(linkPlan).toHaveBeenCalledTimes(2)
+    await act(async () => confirm()!.click())
+    expect(confirmLink).toHaveBeenCalledExactlyOnceWith(pending.tx, "fresh")
+  })
   for (const automatic of [true, false])
     it(`keeps an invalidated ${automatic ? "fresh" : "row"} review open until dismissed`, async () => {
       const pool = createStore<MachinePoolView | null>({ ...view, confirmations: [pending] })
@@ -828,7 +884,9 @@ describe("one list of linked machines", () => {
     list.update(() => [vps])
     await show({ value: on, experimental, machineLinks: links })
     click("Remove vps")
-    expect(dialog()?.textContent).toContain("This removes the link between these machines.")
+    expect(dialog()?.textContent).toContain(
+      "it unlinks from every machine and your phones stop reaching it.",
+    )
     await act(async () => {
       confirm()!.click()
     })
