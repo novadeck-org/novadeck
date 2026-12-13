@@ -394,10 +394,17 @@ export type ActivityEvent = EventBase &
         readonly toolName: string
         readonly loose: boolean
         /**
-         * Allowed, as its result's hook says, or settled however it was, as its result in
-         * the transcript says: a prompt that timed out and denied it fires no hook.
+         * Allowed, as its result's hook says, settled however it was, as its result in the
+         * transcript says (a prompt that timed out and denied it fires no hook), or denied
+         * before it ran, as Codex's result says when its approval reviewer rejected it.
          */
-        readonly outcome: "allowed" | "settled"
+        readonly outcome: "allowed" | "settled" | "denied"
+        /**
+         * A loose result's floor: it resolves only a request asked from then on, as the
+         * call it answers started then, so an older request of that tool still pending
+         * isn't taken for its own.
+         */
+        readonly since?: number
         /** Whether the call failed as an abort, as Claude Code's `is_interrupt` says. */
         readonly interrupted?: true
         /** The part of a request asked in parts this answers, by its index (see `parts`). */

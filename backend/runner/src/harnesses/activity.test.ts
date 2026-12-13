@@ -349,6 +349,21 @@ describe("applying activity", () => {
     expect(apply(asked, binding, result("q2", null, "AskUserQuestion", true))?.pending).toEqual([])
   })
 
+  it("settles loosely only a request asked since the result's floor", () => {
+    // As Codex's rejected script command does, whose script started at 6: the older request
+    // is another call's, still pending.
+    const both = apply(
+      apply(started(0), binding, request("old", null, 5))!,
+      binding,
+      request("new", null, 7),
+    )!
+    const denied = { ...result("script", null, "Bash", true), since: 6 } as ActivityEvent
+    expect(ids(apply(both, binding, denied)!)).toEqual(["old"])
+    expect(apply(apply(started(0), binding, request("old", null, 5))!, binding, denied)).toBe(
+      undefined,
+    )
+  })
+
   const subagent = (type: "subagent-started" | "subagent-stopped", actor: string, startedAt = 5) =>
     fact(
       type === "subagent-started"

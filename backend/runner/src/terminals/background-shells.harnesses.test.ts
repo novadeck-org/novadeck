@@ -1,5 +1,5 @@
 import { shellEvents, type Calls } from "@novadeck/harness-agy/shells"
-import { rolloutEvents, type Commands } from "@novadeck/harness-codex/rollout"
+import { newCalls, rolloutEvents } from "@novadeck/harness-codex/rollout"
 import type { HarnessEvent } from "@novadeck/harness-core/events"
 import { loadProbe } from "@novadeck/harness-core/testing/probes"
 import { hookReport } from "@novadeck/harness-core/testing/reports"
@@ -70,9 +70,9 @@ describe("Codex's shells, from its captured rollout", () => {
   ).scenarios["three-shells"].lines
 
   it("lists what the rollout started, and the exit that failed, without a command", () => {
-    const commands: Commands = new Map()
+    const calls = newCalls()
     const events = lines.flatMap((line) => [
-      ...rolloutEvents(line, { sessionId: "s", instance: null }, commands),
+      ...rolloutEvents(line, { sessionId: "s", instance: null }, calls),
     ])
     const activity = activityOf("codex", "s", events)
     const last = Math.max(...activity.shells!.map(({ exit }) => exit?.at ?? 0))

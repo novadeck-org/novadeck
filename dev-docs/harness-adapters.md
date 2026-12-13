@@ -1124,6 +1124,25 @@ same timestamp fence as a hook. A failed execution also settles it; a user shell
 an unfinished command or a declined request does not. This fallback waits for completion:
 it cannot infer approval while a yielded command is still running.
 
+With `approvals_reviewer = "auto_review"`, Codex fires `PermissionRequest` for every
+escalated command its reviewer judges, though the person is never asked (probed 2026-12-13, 0.177.3,
+`e2e/probes/codex-ask.e2e.ts`'s "auto-reviewed … exec denial", fixtures/rejected.probe.json).
+A command the reviewer rejects fires no `PostToolUse` and writes no `CommandExecution` item:
+only its call's output says so, as `exec_command failed: CreateProcess { message:
+"Rejected(\"…\")" }`, which a `PermissionRequest` hook's deny writes too. The rollout reader
+(`rejections.ts`) settles the request as `denied` from that output, for the root in its
+rollout and for a subagent in the subagent's own. A plain `exec_command` call's output names
+its call id, whose arguments name the command, so its request is settled exactly. A code-mode
+`exec` script's output names only the script: once it is written, no command the script asked
+about still waits on the person, so every command its JavaScript writes as a string literal is
+settled exactly (one the reviewer allowed settles with its item too). Each rejection beyond
+those, for a command the script builds as it runs (a template string with `${…}`), settles
+the actor's oldest `Bash` request asked since the script's call (`since`, a second early for
+the two clocks), which may be the wrong one only where the same script runs an allowed
+command that is still running alongside it. A call Claude Code's auto mode classifier blocks
+leaves no request waiting, its turn still running (`e2e/probes/auto-mode-denial.e2e.ts`,
+2.1.346).
+
 Denials differ by harness:
 
 - Codex fires `Interrupt` for the turn.

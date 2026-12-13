@@ -2,7 +2,8 @@ import type { HarnessEvent } from "@novadeck/harness-core/events"
 import { loadProbe } from "@novadeck/harness-core/testing/probes"
 import { describe, expect, it } from "vitest"
 
-import { rolloutEvents, type Commands } from "./rollout.js"
+import { newCalls } from "./rejections.js"
+import { rolloutEvents } from "./rollout.js"
 
 const lines = (
   loadProbe(import.meta.dirname, "shells.probe.json") as {
@@ -12,8 +13,8 @@ const lines = (
 const session = { sessionId: "s", instance: "7" }
 
 const replay = (from: readonly string[] = lines): HarnessEvent[] => {
-  const commands: Commands = new Map()
-  return from.flatMap((line) => [...rolloutEvents(line, session, commands)])
+  const calls = newCalls()
+  return from.flatMap((line) => [...rolloutEvents(line, session, calls)])
 }
 const shells = (events: readonly HarnessEvent[]) =>
   events.filter(({ type }) => type === "shell-started" || type === "shell-ended")
