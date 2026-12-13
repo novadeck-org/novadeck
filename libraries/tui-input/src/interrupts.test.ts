@@ -150,10 +150,13 @@ const terminal = (
             recalled: (screen: ScreenText) => screen.rows.includes(RECALLED),
             leave: DOWN,
             blocked: () => options.blocked === true,
-            // Read off the screen it is given: only while the queued row stands there.
+            // Up must have taken the queued words into the box as a paste.
             ...(options.shows && {
-              shown: (screen: ScreenText) =>
-                screen.rows.includes(QUEUED) ? options.shows : undefined,
+              shown: (before: ScreenText, taken: ScreenText) =>
+                before.rows.includes(QUEUED) &&
+                taken.rows.some((row) => row.startsWith("> [Pasted text #"))
+                  ? options.shows
+                  : undefined,
               waiting: (screen: ScreenText) => screen.rows.includes(QUEUED),
             }),
             stands: (text: string) => {

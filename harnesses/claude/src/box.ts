@@ -216,7 +216,9 @@ const queuedMessage = (screen: ScreenText, taken: ScreenText): readonly string[]
     // the hook: the turn could end and send them. Require the edit hint,
     // just this block blanked by Up, and everything above it unchanged.
     if (!queued(screen) || queued(taken) || queuedShown(taken)) return undefined
-    if (above.slice(0, start).some((row, at) => row !== taken.rows[at])) return undefined
+    const before = still(above.slice(0, start))
+    const after = still(taken.rows.slice(0, start))
+    if (before.some((row, at) => row !== after[at])) return undefined
     if (rows.some((_, at) => taken.rows[start + at]?.trim() !== "")) return undefined
   }
   const lines: string[] = []

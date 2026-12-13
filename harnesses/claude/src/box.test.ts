@@ -208,6 +208,12 @@ describe("the words of a queued message, from 2.1.328 on, which Up brings back a
     expect(read(before, taken)).toEqual(["Queued beta", "second", "third", "fourth", "fifth"])
   })
 
+  it("allows a background agent's timer to tick above the message Up removed", () => {
+    const first = frame(above.with(1, "  ◯ Searching 5s"), undefined, hook)
+    const next = frame(blank.with(1, "  ◯ Searching 6s"), paste, hook)
+    expect(read(first, next)).toEqual(["Queued beta", "second", "third", "fourth", "fifth"])
+  })
+
   it("requires the queue and prompt hook together when there is no Queued hint", () => {
     expect(read(frame(above), taken)).toBeUndefined()
     expect(read(frame(above, "", hook), taken)).toBeUndefined()
