@@ -354,6 +354,7 @@ describe("what an agent reports", () => {
   const working = codex(1_000, { activity: { ...idle, state: "working" } })
   const asks = (app: ReturnType<typeof scripted>) =>
     app.statusesOf().some((status) => status.state === "running" && status.agent?.attention)
+  const end = { outcome: "completed" as const, error: null, limit: null, files: [] }
   const holdOver = () => new Promise((resolve) => setTimeout(resolve, statusHoldMs + 100))
 
   it("shows a request once it has stood the hold", async () => {
@@ -364,6 +365,32 @@ describe("what an agent reports", () => {
     expect(asks(app)).toBe(false)
     await holdOver()
     expect(asks(app)).toBe(true)
+    app.stop()
+  })
+
+  it("holds a turn's end, and shows the person's answer at once", async () => {
+    const app = scripted(working)
+    await flush()
+    app.changes.push({ type: "changed", terminal: asking })
+    await holdOver()
+    expect(asks(app)).toBe(true)
+    const done = codex(1_000, {
+      activity: { ...idle, lastTurn: { ...end, at: 30, reply: "Done." } },
+    })
+    app.changes.push({ type: "changed", terminal: done })
+    await flush()
+    expect(app.statusesOf().at(-1)).toMatchObject({ agent: { lastTurn: { at: 30 } } })
+    expect(app.statusesOf().at(-1)).not.toMatchObject({ agent: { attention: {} } })
+    app.changes.push({ type: "changed", terminal: working })
+    await flush()
+    const ended = codex(1_000, {
+      activity: { ...idle, lastTurn: { ...end, at: 40, reply: "Again." } },
+    })
+    app.changes.push({ type: "changed", terminal: ended })
+    await flush()
+    expect(app.statusesOf().at(-1)).toMatchObject({ agent: { working: true } })
+    await holdOver()
+    expect(app.statusesOf().at(-1)).toMatchObject({ agent: { lastTurn: { at: 40 } } })
     app.stop()
   })
 

@@ -305,7 +305,7 @@ describe("The runner's Inbox", () => {
       expect(ids()).toEqual([])
 
       marks(failed)
-      await settle()
+      await held()
       expect(ids()).toEqual(["trouble:01:100"])
 
       messagesStore.update(() => messagesOf(thread()))
@@ -754,7 +754,7 @@ describe("The runner's Inbox", () => {
         at: 50,
       }
       entries.push([older])
-      await settle()
+      await held()
       expect(
         inbox.state
           .getSnapshot()
@@ -1416,7 +1416,7 @@ describe("Inbox entries", () => {
       workspaceOf(agentTerminal(1, { working: false, lastTurn: turn({ outcome: "failed" }) })),
     )
     marks(failed)
-    await settle()
+    await held()
     expect(
       inbox.state
         .getSnapshot()
@@ -1753,6 +1753,17 @@ describe("Turn entries", () => {
   const bothFailed: Marks = { "p/s": { "01": "failed", "02": "failed" } }
   const finish = { context: "p/s", terminalId: "01" }
 
+  it("holds a turn that ends after the first listing", async () => {
+    const { inbox, entries } = setup(ws(), { "p/s": { "01": "done" } })
+    await settle()
+    const next = { ...turnEntriesOf(ws(), done)[0]!, id: "later", at: 300 }
+    entries.push([next])
+    await vi.advanceTimersByTimeAsync(statusHoldMs - 1)
+    expect(inbox.turns.getSnapshot()?.map(({ id }) => id)).not.toContain("later")
+    await vi.advanceTimersByTimeAsync(1)
+    expect(inbox.turns.getSnapshot()?.map(({ id }) => id)).toContain("later")
+  })
+
   it("has no turns until the first listing, and none after the listing ended for good", async () => {
     const { inbox, entries, stop } = setup(ws(), both)
     expect(inbox.turns.getSnapshot()).toBeUndefined()
@@ -1867,7 +1878,7 @@ describe("Turn entries", () => {
 
     const next = { ...turnEntriesOf(ws(), done)[0]!, id: "later", at: 300 }
     entries.push([next])
-    await settle()
+    await held()
     expect(inbox.turns.getSnapshot()?.map(({ id }) => id)).toEqual(["later"])
     inbox.readFinishes([finish])
     await settle()

@@ -23,6 +23,21 @@ describe("newReports", () => {
     expect(newReports(asking, running({ attention: { kind: "permission", count: 2 } }))).toEqual([])
   })
 
+  it("names a newer end in place of the one shown", () => {
+    expect(newReports(ended, running({ lastTurn: { outcome: "failed", at: 30 } }))).toEqual([
+      "turn:30",
+    ])
+  })
+
+  it("names no end the person stopped, which marks nothing", () => {
+    expect(newReports(ended, running({ lastTurn: { outcome: "interrupted", at: 30 } }))).toEqual([])
+  })
+
+  it("names nothing when a shown request is answered, whatever comes along", () => {
+    const answered = running({ working: false, lastTurn: { outcome: "completed", at: 30 } })
+    expect(newReports(asking, answered)).toEqual([])
+  })
+
   it("names nothing when the terminal leaves its agent's run", () => {
     expect(newReports(running(), { state: "exited", exitCode: 0, signal: null })).toEqual([])
     expect(newReports({ state: "starting" }, asking)).toEqual([])

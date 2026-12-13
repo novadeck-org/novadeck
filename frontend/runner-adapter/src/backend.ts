@@ -2504,6 +2504,8 @@ export const runnerSlice = (
     return () => {
       live = false
       if (sink === next) sink = undefined
+      // What waits to show is let go: the next start's listing reports it again.
+      for (const entry of entries.values()) unhold(entry)
       void changes.return?.()
       void statuses.return?.()
       void requests.return?.()

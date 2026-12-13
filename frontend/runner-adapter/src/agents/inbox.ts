@@ -201,8 +201,9 @@ export const createRunnerInbox = (
   // Asks and tells, as the runner last listed them, and its finished turns (undefined until
   // the first listing, and after the listing ended for good).
   let entries: readonly NotATurn[] = []
-  // When each of them came, on this clock: what an agent writes waits `statusHoldMs` to show,
-  // as its status does; the first listing of a watch was there before, and shows at once.
+  // When each of them and each turn came, on this clock: what an agent writes and how its turn
+  // ended wait `statusHoldMs` to show, as its status does; the first listing of a watch was
+  // there before, and shows at once.
   const arrived = new Map<string, number>()
   let listed: readonly InboxTurn[] | undefined
   const turns = createStore<readonly InboxTurn[] | undefined>(undefined)
@@ -404,19 +405,20 @@ export const createRunnerInbox = (
     }
   }
 
-  const noteArrivals = (listing: readonly NotATurn[], at: number): void => {
+  const noteArrivals = (listing: readonly { readonly id: string }[], at: number): void => {
     const ids = new Set(listing.map(({ id }) => id))
     for (const id of arrived.keys()) if (!ids.has(id)) arrived.delete(id)
     for (const id of ids) if (!arrived.has(id)) arrived.set(id, at)
   }
   // How long an entry still waits to show.
-  const heldFor = ({ id }: NotATurn, at: number): number =>
+  const heldFor = ({ id }: { readonly id: string }, at: number): number =>
     Math.max(0, (arrived.get(id) ?? -Infinity) + statusHoldMs - at)
 
   const compute = (): void => {
     if (!binding || ended) return
     const workspace = binding.workspace.getSnapshot()
-    const visible = listed?.filter(({ id }) => !hidden.has(id))
+    const at = now()
+    const visible = listed?.filter((turn) => !hidden.has(turn.id) && heldFor(turn, at) === 0)
     if (!sameTurns(turns.getSnapshot(), visible)) turns.update(() => visible)
     follow(workspace)
     const requests = Object.fromEntries(
@@ -428,7 +430,6 @@ export const createRunnerInbox = (
         ? [...readings].map(([id, reading]) => [id, reading.permits] as const)
         : [],
     )
-    const at = now()
     const found = inboxEntries({
       workspace,
       turns: visible ?? [],
@@ -492,7 +493,9 @@ export const createRunnerInbox = (
     // hold once it has held long enough.
     tracker.wake([
       ...(resolved.wake === undefined ? [] : [resolved.wake]),
-      ...entries.map((entry) => heldFor(entry, at)).filter((left) => left > 0),
+      ...[...entries, ...(listed ?? [])]
+        .map((each) => heldFor(each, at))
+        .filter((left) => left > 0),
       ...(relistedBy > at ? [relistedBy - at] : []),
       ...Object.values(requests)
         .flat()
@@ -520,9 +523,9 @@ export const createRunnerInbox = (
             streaming = true
             relisted = true
             entries = snapshot.filter(notATurn)
-            noteArrivals(entries, first ? -Infinity : now())
-            first = false
             listed = snapshot.flatMap((entry) => turnOf(entry) ?? [])
+            noteArrivals([...entries, ...listed], first ? -Infinity : now())
+            first = false
             const held = new Set(listed.map(({ id }) => id))
             for (const id of hidden) if (!held.has(id)) hidden.delete(id)
             recompute()

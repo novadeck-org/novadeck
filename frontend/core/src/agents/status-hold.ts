@@ -8,25 +8,32 @@ import type { TerminalStatus } from "../types"
 export const statusHoldMs = 1000
 
 // What a running agent's status reports that the app marks, each by a key that names it: a
-// request waiting on the person, by its kind; a turn's end, by when; its done report; a screen
-// that holds it. A count of requests is none: one more of a kind already shown changes no mark.
+// request waiting on the person, by its kind; a turn that completed or failed, by when; its done
+// report; a screen that holds it. A count of requests is none: one more of a kind already shown
+// changes no mark. Nor is an interrupted end, which marks nothing: the person stopped it.
 const reportsOf = (status: TerminalStatus): readonly string[] => {
   if (status.state !== "running" || !status.agent) return []
   const { attention, lastTurn, reported, startup } = status.agent
+  const marks = lastTurn?.outcome === "completed" || lastTurn?.outcome === "failed"
   return [
     ...(attention ? [`attention:${attention.kind}`] : []),
-    ...(lastTurn ? [`turn:${lastTurn.at}`] : []),
+    ...(lastTurn && marks ? [`turn:${lastTurn.at}`] : []),
     ...(reported ? ["reported"] : []),
     ...(startup ? [`startup:${startup}`] : []),
   ]
 }
 
 // What `next` reports that `shown` doesn't, by key (see `reportsOf`): none when `next` reports
-// nothing new, or leaves the agent's run, which shows at once, as an exit or a sleep does.
+// nothing new; when it takes back a report `shown` makes, as a request the person answered,
+// which shows at once with whatever came along; or when it leaves the agent's run, which shows
+// at once, as an exit or a sleep does.
 export const newReports = (shown: TerminalStatus, next: TerminalStatus): readonly string[] => {
   if (shown.state !== "running" || next.state !== "running") return []
-  const known = new Set(reportsOf(shown))
-  return reportsOf(next).filter((key) => !known.has(key))
+  const known = reportsOf(shown)
+  const reports = new Set(reportsOf(next))
+  // A turn's end gives way to the next one's: no report taken back.
+  if (known.some((key) => !key.startsWith("turn:") && !reports.has(key))) return []
+  return [...reports].filter((key) => !known.includes(key))
 }
 
 // A status held back from the store: the latest the runner reported, and since when each of
