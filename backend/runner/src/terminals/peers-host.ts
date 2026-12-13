@@ -13,7 +13,7 @@ import { keysOfBranch } from "../checkouts/home.js"
 import { planTitle } from "../companions/content.js"
 import { secrets } from "../companions/secrets.js"
 import { DomainError } from "../errors.js"
-import type { Activity } from "../harnesses/activity.js"
+import { asking, type Activity } from "../harnesses/activity.js"
 import type { Statement } from "../messaging/coordination.js"
 import type { Messaging } from "../messaging/messaging.js"
 import {
@@ -196,7 +196,7 @@ export const waitingOf = (
   activity: Pick<Activity, "pending"> | null,
   cards: readonly { readonly askedAt: number }[] = [],
 ): Waiting | null => {
-  const [oldest, ...rest] = activity?.pending ?? []
+  const [oldest, ...rest] = asking(activity?.pending)
   if (oldest)
     return {
       kind: oldest.kind,

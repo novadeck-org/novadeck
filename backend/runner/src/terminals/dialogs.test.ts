@@ -48,6 +48,7 @@ const terminal = (
   const told: string[] = []
   const asked: ScreenRequest[] = []
   const cleared: string[] = []
+  const handed: string[] = []
   const pressed: string[] = []
   let adapter = options.adapter === false ? undefined : (options.adapter ?? fakeAdapter())
   const dialogs = new Dialogs(
@@ -73,6 +74,13 @@ const terminal = (
       clear: (_terminal, ref) => {
         cleared.push(ref)
         state.requests = state.requests.filter((each) => each.ref !== ref)
+      },
+      shown: (_terminal, ref) => {
+        handed.push(ref)
+        state.requests = state.requests.map((each) =>
+          each.ref === ref ? { ...each, reviewing: false } : each,
+        )
+        dialogs.changed("t")
       },
       changed: () => told.push(JSON.stringify([...dialogs.view("t")])),
       busy: () => options.busy?.() ?? false,
@@ -100,6 +108,7 @@ const terminal = (
     told,
     asked,
     cleared,
+    handed,
     pressed,
     use: (next: DialogAdapter) => (adapter = next),
   }
@@ -467,6 +476,37 @@ describe("each request's dialog", () => {
   })
 })
 
+describe("a request its harness's reviewer decides", () => {
+  const reviewed = { ...request("r1", "ls"), reviewing: true }
+
+  it("has no dialog, and is never shown raw, however long the screen shows none", async () => {
+    const { tui, dialogs, handed, pressed } = terminal({
+      requests: [reviewed],
+      raw: { still: 10, age: 10, latest: 10 },
+    })
+    tui.state = "other"
+    dialogs.changed("t")
+    await new Promise((resolve) => setTimeout(resolve, 150))
+    expect(dialogs.shown("t", "r1")).toBeNull()
+    expect(dialogs.view("t").size).toBe(0)
+    expect(handed).toEqual([])
+    expect(pressed).toEqual([])
+  })
+
+  it("waits on the person once its dialog shows after all, read as any other's", async () => {
+    const { tui, dialogs, handed } = terminal({ requests: [reviewed] })
+    tui.state = "other"
+    dialogs.changed("t")
+    await new Promise((resolve) => setTimeout(resolve, 50))
+    expect(handed).toEqual([])
+    tui.state = "ask"
+    dialogs.changed("t")
+    await until(() => dialogs.shown("t", "r1") !== null)
+    expect(handed).toEqual(["r1"])
+    expect(dialogs.shown("t", "r1")).toMatchObject({ type: "choices", title: "ls" })
+  })
+})
+
 describe("requests only the screen tells", () => {
   const prompt: ScreenRequest = { kind: "plan", tool: "plan", input: null, subject: "A plan" }
 
@@ -696,6 +736,7 @@ describe("a request only the screen tells, through the root's turns", () => {
             loose: false,
             outcome: "allowed",
           } as ActivityEvent),
+        shown: () => {},
         changed: () => {},
         busy: () => false,
         press: () => true,

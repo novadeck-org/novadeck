@@ -61,6 +61,7 @@ const terminal = (
       screen: () => Promise.resolve(tui.screen()),
       ask: () => {},
       clear: () => {},
+      shown: () => {},
       changed: () => {},
       busy: () => false,
       press: () => true,

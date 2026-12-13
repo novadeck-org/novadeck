@@ -153,18 +153,15 @@ const decodeHook = ({ event, seq, instance, env, payload }: Report): readonly Ha
       return actor ? [{ type: "subagent-stopped", ...base, actor }] : []
     case "PermissionRequest": {
       // A patch's permission names the files it writes, from the directory it asked in: a
-      // patch run through its shell fires no PostToolUse, so its write settles it.
+      // patch run through its shell fires no PostToolUse, so its write settles it. Codex
+      // fires it under its approval reviewer too, which then decides in the person's place
+      // (`reviewable`, see the rollout's `reviewer-observed`).
       const writes = tool === "apply_patch" ? patched(input, absolute(payload.cwd)) : []
       return [
-        asked(
-          base,
-          actor,
-          tool,
-          input,
-          call,
-          "permission",
-          writes.length > 0 ? { writes } : undefined,
-        ),
+        asked(base, actor, tool, input, call, "permission", {
+          reviewable: true,
+          ...(writes.length > 0 && { writes }),
+        }),
       ]
     }
     case "PreToolUse":
@@ -252,7 +249,8 @@ export const callOf = (input: unknown): unknown =>
 
 /**
  * A request waiting on the person for a tool call, named by its call unless `own` names it,
- * with the files it asks to write where it names them.
+ * with the files it asks to write where it names them, and whether Codex's reviewer may
+ * decide it.
  */
 const asked = (
   base: EventBase<"codex">,
@@ -269,7 +267,7 @@ const asked = (
         readonly parts: readonly string[]
         readonly detached: true
       }
-    | { readonly writes: readonly string[] },
+    | { readonly reviewable: true; readonly writes?: readonly string[] },
 ): HarnessEvent => ({
   type: "attention-requested",
   ...base,

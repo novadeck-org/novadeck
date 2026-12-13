@@ -87,20 +87,28 @@ describe("Codex's rollout, as captured", () => {
     })
   })
 
-  it("reports a turn's model and reasoning effort", () => {
+  it("reports a turn's model and reasoning effort, and who decides its permission requests", () => {
     const context = records.find(({ type }) => type === "turn_context")!
-    const { model, effort } = context.payload as { model: string; effort: string }
+    const {
+      model,
+      effort,
+      approvals_reviewer: reviewer,
+    } = context.payload as {
+      model: string
+      effort: string
+      approvals_reviewer: string
+    }
+    const base = {
+      agent: "codex",
+      sessionId: "s",
+      instance: "7",
+      startedAt: Date.parse(context.timestamp),
+    }
     expect(rolloutEvents(JSON.stringify(context), session)).toEqual([
-      {
-        type: "telemetry-observed",
-        agent: "codex",
-        sessionId: "s",
-        instance: "7",
-        startedAt: Date.parse(context.timestamp),
-        model,
-        effort,
-      },
+      { type: "telemetry-observed", ...base, model, effort },
+      { type: "reviewer-observed", ...base, automatic: reviewer === "auto_review" },
     ])
+    expect(reviewer).toBeTruthy()
     expect(model).toBeTruthy()
     // A turn context that names neither says nothing.
     const bare = { ...context, payload: { turn_id: "t" } }

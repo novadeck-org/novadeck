@@ -34,6 +34,12 @@ export type Waiting = {
   readonly subject: string | null
   /** Whether only the screen told it (`DialogAdapter.screenRequest`). */
   readonly screen: boolean
+  /**
+   * Whether its harness's reviewer decides it now, in the person's place (the activity's
+   * `Request.reviewing`): it has no dialog to read until the harness asks the person after
+   * all, which its dialog read on screen tells (`DialogsHost.shown`).
+   */
+  readonly reviewing?: boolean
   /** When its hook started, in epoch milliseconds. */
   readonly askedAt: number
 }
@@ -60,6 +66,11 @@ export type DialogsHost = {
   readonly ask: (terminalId: string, request: ScreenRequest) => void
   /** The request only the screen told no longer waits: its screen is gone. */
   readonly clear: (terminalId: string, ref: string) => void
+  /**
+   * The dialog of a request the harness's reviewer was deciding shows on screen: it waits on
+   * the person from now on.
+   */
+  readonly shown: (terminalId: string, ref: string) => void
   /** Some request's dialog changed. */
   readonly changed: (terminalId: string) => void
   /** Whether other work holds the terminal's input box (a prompt, a message, an answer). */
@@ -599,10 +610,18 @@ export class Dialogs {
         else if (!hidden) waiting = true
       }
     }
-    const requests = this.host.pending(terminalId)?.requests ?? []
+    const all = this.host.pending(terminalId)?.requests ?? []
+    // One the reviewer decides has no dialog to wait for: read only for its dialog showing
+    // after all, which hands it to the person (looked at again then), and never shown raw.
+    for (const request of all.filter(({ reviewing }) => reviewing === true)) {
+      const read = adapter?.read(rows, request.facts, screen)
+      if (read && read.reveal === undefined && identifiedRead(read))
+        this.host.shown(terminalId, request.ref)
+    }
+    const requests = all.filter(({ reviewing }) => reviewing !== true)
     for (const ref of state.revealedFor)
       if (!requests.some((each) => each.ref === ref)) state.revealedFor.delete(ref)
-    const live = new Set(requests.map(({ ref }) => ref))
+    const live = new Set(all.map(({ ref }) => ref))
     for (const ref of state.entries.keys()) if (!live.has(ref)) state.entries.delete(ref)
     this.diagnostics.prune(terminalId, live)
     const reads: { request: Waiting; read: DialogRead }[] = []

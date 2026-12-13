@@ -363,6 +363,13 @@ export type ActivityEvent = EventBase &
          */
         readonly writes?: readonly string[]
         /**
+         * Whether the harness's own approval reviewer decides it in the person's place while
+         * one is on (`reviewer-observed`), as Codex's reviewer does a `PermissionRequest`
+         * under `approvals_reviewer = "auto_review"`: the request then waits on the reviewer,
+         * not the person, until it settles or its dialog shows after all (`dialog-shown`).
+         */
+        readonly reviewable?: true
+        /**
          * Whether only the screen told it (see `DialogAdapter.screenRequest`): the terminal
          * manager raises it, and it resumes no turn.
          */
@@ -435,6 +442,19 @@ export type ActivityEvent = EventBase &
         readonly subagents: readonly { readonly id: string; readonly type: string | null }[]
       }
     | { readonly type: "mode-observed"; readonly planning: boolean }
+    /**
+     * Who decides the agent's reviewable requests (`reviewable`) from `startedAt` on, as the
+     * harness's records say: its own approval reviewer (`automatic`), as Codex's rollout names
+     * `approvals_reviewer = "auto_review"` in each turn's `turn_context` and in the
+     * `thread_settings_applied` a mid-session change writes, or the person.
+     */
+    | { readonly type: "reviewer-observed"; readonly automatic: boolean }
+    /**
+     * The dialog of a request the harness's reviewer was deciding shows on screen, as the
+     * runner's dialog tracker read it: the harness asks the person after all, and the request
+     * waits on them from then on. Told by the runner, never a harness.
+     */
+    | { readonly type: "dialog-shown"; readonly requestId: string }
     | { readonly type: "plan-observed"; readonly actor: string | null; readonly plan: PlanSource }
   )
 

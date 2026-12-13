@@ -43,6 +43,14 @@ export type Request = {
   readonly screen?: true
   /** Whether it asks without waiting (see the `attention-requested` event's `detached`). */
   readonly detached?: true
+  /** Whether its harness's reviewer may decide it (see the event's `reviewable`). */
+  readonly reviewable?: true
+  /**
+   * Whether its harness's reviewer decides it now, in the person's place: it waits on no one
+   * the person can answer, so it counts as no request of theirs (`asking`) until it settles,
+   * or until its dialog shows after all (`dialog-shown`).
+   */
+  readonly reviewing?: true
   /** The questions it asks where each is answered on its own (see the event's `parts`). */
   readonly parts?: readonly string[]
   /** Which of its parts are answered already, by index. */
@@ -118,6 +126,12 @@ export type Activity = {
   readonly interrupted: { readonly from: number; readonly to: number } | null
   readonly planning: boolean
   readonly planningAt: number
+  /**
+   * Whether the harness's own reviewer decides the agent's reviewable requests, as the latest
+   * `reviewer-observed` said, at `reviewerAt`.
+   */
+  readonly reviewer: boolean
+  readonly reviewerAt: number
   /** Each actor's latest plan, in the order the actors first planned. */
   readonly plans: readonly Plan[]
   readonly turnAt: number
@@ -277,6 +291,8 @@ export const started = (at: number, wakes = true, records = true): Activity => (
   interrupted: null,
   planning: false,
   planningAt: at,
+  reviewer: false,
+  reviewerAt: at,
   plans: [],
   turnAt: at,
   idled: false,
@@ -464,11 +480,18 @@ const afterPrompt = (
   })
 
 /**
- * The requests that keep the agent from taking a prompt or a message: all but the detached
- * ones, which ask without waiting and leave its prompt free.
+ * The requests that wait on the person: all but those the harness's reviewer decides now,
+ * which ask them nothing (see `Request.reviewing`).
+ */
+export const asking = (pending: readonly Request[] | undefined): readonly Request[] =>
+  (pending ?? []).filter(({ reviewing }) => reviewing !== true)
+
+/**
+ * The requests that keep the agent from taking a prompt or a message: all those that wait on
+ * the person but the detached ones, which ask without waiting and leave its prompt free.
  */
 export const blocking = (pending: readonly Request[] | undefined): readonly Request[] =>
-  (pending ?? []).filter(({ detached }) => detached !== true)
+  asking(pending).filter(({ detached }) => detached !== true)
 
 /**
  * The requests in the order the person meets them: those that hold the agent first, then
@@ -477,7 +500,7 @@ export const blocking = (pending: readonly Request[] | undefined): readonly Requ
  */
 export const ordered = (pending: readonly Request[]): readonly Request[] => [
   ...blocking(pending),
-  ...pending.filter(({ detached }) => detached === true),
+  ...asking(pending).filter(({ detached }) => detached === true),
 ]
 
 /** The files with `path` added, once each and at most `maxTurnFiles`; undefined where unchanged. */
@@ -827,6 +850,20 @@ export const apply = (
     case "mode-observed":
       if (event.startedAt < activity.planningAt) return undefined
       return { ...activity, planning: event.planning, planningAt: event.startedAt }
+    case "reviewer-observed":
+      return reviewerObserved(activity, event.automatic, event.startedAt)
+    case "dialog-shown": {
+      const shown = activity.pending.find(
+        ({ requestId, reviewing }) => requestId === event.requestId && reviewing === true,
+      )
+      if (!shown) return undefined
+      return {
+        ...activity,
+        pending: activity.pending.map((request) =>
+          request === shown ? withReview(request, false) : request,
+        ),
+      }
+    }
     case "subagent-started": {
       const { actor: id, startedAt } = event
       if (!startable(activity, id, startedAt)) return undefined
@@ -1139,6 +1176,8 @@ const asked = (
         ...(event.writes !== undefined && { writes: event.writes }),
         ...(event.screen === true && { screen: true as const }),
         ...(event.detached === true && { detached: true as const }),
+        ...(event.reviewable === true && { reviewable: true as const }),
+        ...(event.reviewable === true && activity.reviewer && { reviewing: true as const }),
         ...(event.parts && {
           parts: event.parts.slice(0, maxParts).map((part) => cut(part, agentLimits.name)),
         }),
@@ -1146,6 +1185,34 @@ const asked = (
       },
     ],
   }
+}
+
+/** The request as its harness's reviewer decides it, or no longer does. */
+const withReview = (request: Request, reviewing: boolean): Request => {
+  const { reviewing: _, ...rest } = request
+  return reviewing ? { ...rest, reviewing: true } : rest
+}
+
+/**
+ * The activity once the harness's records say who decides its reviewable requests from `at`
+ * on, or undefined for nothing new. A request asked since is the new reviewer's, as its hook
+ * may come before the records it was asked under are read; one asked before stays with the
+ * one it was asked under, as its dialog shows or doesn't by then.
+ */
+const reviewerObserved = (
+  activity: Activity,
+  automatic: boolean,
+  at: number,
+): Activity | undefined => {
+  if (at < activity.reviewerAt) return undefined
+  const pending = activity.pending.map((request) =>
+    request.reviewable === true &&
+    request.askedAt >= at &&
+    (request.reviewing === true) !== automatic
+      ? withReview(request, automatic)
+      : request,
+  )
+  return { ...activity, reviewer: automatic, reviewerAt: at, pending }
 }
 
 /**
@@ -1202,7 +1269,9 @@ export const summary = ({
   wordsAt,
   lastTurn,
 }: Activity): AgentActivity => {
-  const detached = pending.length - blocking(pending).length
+  // Those its harness's reviewer decides now ask the person nothing.
+  const answerable = asking(pending)
+  const detached = answerable.length - blocking(answerable).length
   const working =
     state === "working" ||
     (background !== null && (background.agents > 0 || (background.more === true && !listed)))
@@ -1222,7 +1291,7 @@ export const summary = ({
     // subagents it left, run.
     waiting: working ? null : waits,
     attention: {
-      pending: pending.length,
+      pending: answerable.length,
       kind: ordered(pending)[0]?.kind ?? null,
       ...(detached > 0 && { detached }),
     },

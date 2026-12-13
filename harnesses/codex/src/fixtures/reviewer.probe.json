@@ -1,0 +1,2393 @@
+{
+  "harness": "codex",
+  "version": "0.177.3",
+  "source": "captured",
+  "how": "exec_command with sandbox_permissions=require_escalated and approvals_reviewer=\"auto_review\" in plain tool mode, the fake model as the reviewer: answering \"allow\" after 5 s (slow), with an answer that is no JSON (invalid), refusing the call with HTTP 400 (refused), or never answering (hung, Codex giving up after its deadline, about 90 s); extracted from codex-ask.e2e.ts's \"auto-reviewed slow exec approval\" and \"auto-reviewed exec with a \u2026 review\" probes; paths and ids scrubbed; novadeckSawWhileReviewing samples Novadeck's view of the agent every 200 ms while the reviewer decides, novadeckSawBefore the same on the build before its fix",
+  "scenarios": {
+    "slow": {
+      "hooks": [
+        {
+          "kind": "start",
+          "event": "SessionStart",
+          "payload": {
+            "session_id": "<uuid>",
+            "transcript_path": "/tmp/sandbox/home/.codex/sessions/<date>/rollout-<time>-<uuid>.jsonl",
+            "cwd": "/tmp/sandbox/project",
+            "hook_event_name": "SessionStart",
+            "model": "fake-model",
+            "permission_mode": "default",
+            "source": "startup"
+          }
+        },
+        {
+          "kind": "end",
+          "event": "SessionStart"
+        },
+        {
+          "kind": "start",
+          "event": "UserPromptSubmit",
+          "payload": {
+            "session_id": "<uuid>",
+            "turn_id": "<uuid>",
+            "transcript_path": "/tmp/sandbox/home/.codex/sessions/<date>/rollout-<time>-<uuid>.jsonl",
+            "cwd": "/tmp/sandbox/project",
+            "hook_event_name": "UserPromptSubmit",
+            "model": "fake-model",
+            "permission_mode": "default",
+            "prompt": "Run the command"
+          }
+        },
+        {
+          "kind": "end",
+          "event": "UserPromptSubmit"
+        },
+        {
+          "kind": "start",
+          "event": "PreToolUse",
+          "payload": {
+            "session_id": "<uuid>",
+            "turn_id": "<uuid>",
+            "transcript_path": "/tmp/sandbox/home/.codex/sessions/<date>/rollout-<time>-<uuid>.jsonl",
+            "cwd": "/tmp/sandbox/project",
+            "hook_event_name": "PreToolUse",
+            "model": "fake-model",
+            "permission_mode": "default",
+            "tool_name": "Bash",
+            "tool_input": {
+              "command": "echo approved > probe-out.txt"
+            },
+            "tool_use_id": "call_<id>"
+          }
+        },
+        {
+          "kind": "end",
+          "event": "PreToolUse"
+        },
+        {
+          "kind": "start",
+          "event": "PermissionRequest",
+          "payload": {
+            "session_id": "<uuid>",
+            "turn_id": "<uuid>",
+            "transcript_path": "/tmp/sandbox/home/.codex/sessions/<date>/rollout-<time>-<uuid>.jsonl",
+            "cwd": "/tmp/sandbox/project",
+            "hook_event_name": "PermissionRequest",
+            "model": "fake-model",
+            "permission_mode": "default",
+            "tool_name": "Bash",
+            "tool_input": {
+              "command": "echo approved > probe-out.txt",
+              "description": "Echo outside the sandbox"
+            }
+          }
+        },
+        {
+          "kind": "end",
+          "event": "PermissionRequest"
+        },
+        {
+          "kind": "start",
+          "event": "PostToolUse",
+          "payload": {
+            "session_id": "<uuid>",
+            "turn_id": "<uuid>",
+            "transcript_path": "/tmp/sandbox/home/.codex/sessions/<date>/rollout-<time>-<uuid>.jsonl",
+            "cwd": "/tmp/sandbox/project",
+            "hook_event_name": "PostToolUse",
+            "model": "fake-model",
+            "permission_mode": "default",
+            "tool_name": "Bash",
+            "tool_input": {
+              "command": "echo approved > probe-out.txt"
+            },
+            "tool_response": "",
+            "tool_use_id": "call_<id>"
+          }
+        },
+        {
+          "kind": "end",
+          "event": "PostToolUse"
+        },
+        {
+          "kind": "start",
+          "event": "Stop",
+          "payload": {
+            "session_id": "<uuid>",
+            "turn_id": "<uuid>",
+            "transcript_path": "/tmp/sandbox/home/.codex/sessions/<date>/rollout-<time>-<uuid>.jsonl",
+            "cwd": "/tmp/sandbox/project",
+            "hook_event_name": "Stop",
+            "model": "fake-model",
+            "permission_mode": "default",
+            "stop_hook_active": false,
+            "last_assistant_message": "Finished the request."
+          }
+        },
+        {
+          "kind": "end",
+          "event": "Stop"
+        }
+      ],
+      "novadeckSawWhileReviewing": [
+        {
+          "state": "working",
+          "pending": 0,
+          "requests": 0
+        },
+        {
+          "state": "working",
+          "pending": 0,
+          "requests": 0
+        },
+        {
+          "state": "working",
+          "pending": 0,
+          "requests": 0
+        },
+        {
+          "state": "working",
+          "pending": 0,
+          "requests": 0
+        },
+        {
+          "state": "working",
+          "pending": 0,
+          "requests": 0
+        },
+        {
+          "state": "working",
+          "pending": 0,
+          "requests": 0
+        },
+        {
+          "state": "working",
+          "pending": 0,
+          "requests": 0
+        },
+        {
+          "state": "working",
+          "pending": 0,
+          "requests": 0
+        },
+        {
+          "state": "working",
+          "pending": 0,
+          "requests": 0
+        },
+        {
+          "state": "working",
+          "pending": 0,
+          "requests": 0
+        },
+        {
+          "state": "working",
+          "pending": 0,
+          "requests": 0
+        },
+        {
+          "state": "working",
+          "pending": 0,
+          "requests": 0
+        },
+        {
+          "state": "working",
+          "pending": 0,
+          "requests": 0
+        },
+        {
+          "state": "working",
+          "pending": 0,
+          "requests": 0
+        },
+        {
+          "state": "working",
+          "pending": 0,
+          "requests": 0
+        },
+        {
+          "state": "working",
+          "pending": 0,
+          "requests": 0
+        },
+        {
+          "state": "working",
+          "pending": 0,
+          "requests": 0
+        },
+        {
+          "state": "working",
+          "pending": 0,
+          "requests": 0
+        },
+        {
+          "state": "working",
+          "pending": 0,
+          "requests": 0
+        },
+        {
+          "state": "working",
+          "pending": 0,
+          "requests": 0
+        },
+        {
+          "state": "working",
+          "pending": 0,
+          "requests": 0
+        },
+        {
+          "state": "working",
+          "pending": 0,
+          "requests": 0
+        },
+        {
+          "state": "working",
+          "pending": 0,
+          "requests": 0
+        },
+        {
+          "state": "working",
+          "pending": 0,
+          "requests": 0
+        },
+        {
+          "state": "working",
+          "pending": 0,
+          "requests": 0
+        }
+      ],
+      "rollout": [
+        {
+          "timestamp": "2000-01-01T00:00:00.000Z",
+          "ordinal": 1,
+          "type": "event_msg",
+          "payload": {
+            "type": "task_started",
+            "turn_attribution": {
+              "turn_id": "<uuid>",
+              "turn_trigger": "user",
+              "parent_turn_id": null,
+              "initiating_agent_path": null,
+              "root_turn_id": "<uuid>"
+            },
+            "turn_id": "<uuid>",
+            "root_turn_id": "<uuid>",
+            "started_at": 0,
+            "model_context_window": 190000,
+            "collaboration_mode_kind": "default"
+          }
+        },
+        {
+          "timestamp": "2000-01-01T00:00:00.000Z",
+          "ordinal": 6,
+          "type": "event_msg",
+          "payload": {
+            "type": "thread_settings_applied",
+            "thread_id": "<uuid>",
+            "thread_settings": {
+              "model": "fake-model",
+              "model_provider_id": "novadeck-e2e",
+              "service_tier": "default",
+              "approval_policy": "on-request",
+              "approvals_reviewer": "auto_review",
+              "requested_approvals_reviewer": "auto_review",
+              "permission_profile": {
+                "type": "managed",
+                "file_system": {
+                  "type": "restricted",
+                  "entries": [
+                    {
+                      "path": {
+                        "type": "special",
+                        "value": {
+                          "kind": "root"
+                        }
+                      },
+                      "access": "read"
+                    },
+                    {
+                      "path": {
+                        "type": "path",
+                        "path": "/tmp/sandbox/project"
+                      },
+                      "access": "write"
+                    },
+                    {
+                      "path": {
+                        "type": "path",
+                        "path": "/tmp/sandbox/home/.novadeck/worktrees"
+                      },
+                      "access": "write"
+                    },
+                    {
+                      "path": {
+                        "type": "special",
+                        "value": {
+                          "kind": "slash_tmp"
+                        }
+                      },
+                      "access": "write"
+                    },
+                    {
+                      "path": {
+                        "type": "special",
+                        "value": {
+                          "kind": "tmpdir"
+                        }
+                      },
+                      "access": "write"
+                    },
+                    {
+                      "path": {
+                        "type": "path",
+                        "path": "/tmp/sandbox/home/.novadeck/worktrees"
+                      },
+                      "access": "write"
+                    },
+                    {
+                      "path": {
+                        "type": "path",
+                        "path": "/tmp/sandbox/project/.git"
+                      },
+                      "access": "read",
+                      "missing_path_behavior": "skip"
+                    },
+                    {
+                      "path": {
+                        "type": "path",
+                        "path": "/tmp/sandbox/home/.novadeck/worktrees/.git"
+                      },
+                      "access": "read",
+                      "missing_path_behavior": "skip"
+                    },
+                    {
+                      "path": {
+                        "type": "path",
+                        "path": "/tmp/sandbox/project/.agents"
+                      },
+                      "access": "read",
+                      "missing_path_behavior": "skip"
+                    },
+                    {
+                      "path": {
+                        "type": "path",
+                        "path": "/tmp/sandbox/home/.novadeck/worktrees/.agents"
+                      },
+                      "access": "read",
+                      "missing_path_behavior": "skip"
+                    },
+                    {
+                      "path": {
+                        "type": "path",
+                        "path": "/tmp/sandbox/project/.codex"
+                      },
+                      "access": "read",
+                      "missing_path_behavior": "skip"
+                    },
+                    {
+                      "path": {
+                        "type": "path",
+                        "path": "/tmp/sandbox/home/.novadeck/worktrees/.codex"
+                      },
+                      "access": "read",
+                      "missing_path_behavior": "skip"
+                    },
+                    {
+                      "path": {
+                        "type": "path",
+                        "path": "/tmp/sandbox/project/.aws"
+                      },
+                      "access": "read",
+                      "missing_path_behavior": "skip"
+                    },
+                    {
+                      "path": {
+                        "type": "path",
+                        "path": "/tmp/sandbox/home/.novadeck/worktrees/.aws"
+                      },
+                      "access": "read",
+                      "missing_path_behavior": "skip"
+                    }
+                  ]
+                },
+                "network": "restricted"
+              },
+              "cwd": "/tmp/sandbox/project",
+              "runtime_workspace_roots": [
+                "/tmp/sandbox/project",
+                "/tmp/sandbox/home/.novadeck/worktrees"
+              ],
+              "collaboration_mode": {
+                "mode": "default",
+                "settings": {
+                  "model": "fake-model",
+                  "reasoning_effort": null,
+                  "developer_instructions": "# Collaboration Mode: Default\n\nYou are now in Default mode. Any previous instructions for other modes (e.g. Plan mode) are no longer active.\n\nYour active mode changes only when new developer instructions with a different `<collaboration_mode>...</collaboration_mode>` change it; user requests or tool descriptions do not change mode by themselves. Known mode names are Default and Plan.\n\n## request_user_input availability\n\nUse the `request_user_input` tool only when it is listed in the available tools for this turn.\n\nIn Default mode, strongly prefer making reasonable assumptions and executing the user's request rather than stopping to ask questions.\n\nUse the `request_user_input` tool only for optional questions where the answer would materially improve the quality of the work.\n\nIf `request_user_input` returns no answers, continue with best judgment instead of asking again or treating the turn as blocked.\n\nNever use the `request_user_input` tool for permission requests or permission-related escalations.\n\nIf explicit user input is required for another reason before progress can safely continue, do not use the `request_user_input` tool. Ask the user directly with one concise plain-text question instead. Never write a multiple choice question as a textual assistant message.\n"
+                }
+              },
+              "disabled_plugin_ids": [],
+              "guardian_retention": {
+                "assistant_record_bytes": 3600,
+                "user_record_bytes": 3600
+              }
+            }
+          }
+        },
+        {
+          "timestamp": "2000-01-01T00:00:00.000Z",
+          "ordinal": 7,
+          "type": "response_item",
+          "payload": {
+            "type": "message",
+            "id": "msg_<uuid>",
+            "role": "user",
+            "content": [
+              {
+                "type": "input_text",
+                "text": "Run the command"
+              }
+            ],
+            "internal_chat_message_metadata_passthrough": {
+              "turn_id": "<uuid>",
+              "create_time": 0,
+              "content_item_kinds": ["user.text"],
+              "content_item_metadata": [
+                {
+                  "provenance": {
+                    "type": "user"
+                  }
+                }
+              ]
+            }
+          },
+          "metadata": {
+            "history_sequence": 3,
+            "sampled_through_sequence": 0,
+            "retained_source": {
+              "id": {
+                "message_id": "msg_<uuid>",
+                "turn_id": "<uuid>",
+                "role": "user"
+              },
+              "revision": "retained_<uuid>",
+              "complete": true
+            },
+            "client_authored": false,
+            "user_input_order": 0
+          }
+        },
+        {
+          "timestamp": "2000-01-01T00:00:00.000Z",
+          "ordinal": 8,
+          "type": "event_msg",
+          "payload": {
+            "type": "item_completed",
+            "thread_id": "<uuid>",
+            "turn_id": "<uuid>",
+            "item": {
+              "type": "UserMessage",
+              "id": "<uuid>",
+              "client_id": "<uuid>",
+              "content": [
+                {
+                  "type": "text",
+                  "text": "Run the command",
+                  "text_elements": []
+                }
+              ]
+            },
+            "started_at_ms": 0,
+            "completed_at_ms": 0
+          }
+        },
+        {
+          "timestamp": "2000-01-01T00:00:00.000Z",
+          "ordinal": 10,
+          "type": "response_item",
+          "payload": {
+            "type": "function_call",
+            "status": "completed",
+            "id": "fc_<id>",
+            "name": "exec_command",
+            "arguments": "{\"cmd\":\"echo approved > probe-out.txt\",\"sandbox_permissions\":\"require_escalated\",\"justification\":\"Echo outside the sandbox\"}",
+            "call_id": "call_<id>",
+            "internal_chat_message_metadata_passthrough": {
+              "turn_id": "<uuid>"
+            }
+          },
+          "metadata": {
+            "history_sequence": 5,
+            "sampled_through_sequence": 4,
+            "client_authored": false,
+            "user_input_order": 1
+          }
+        },
+        {
+          "timestamp": "2000-01-01T00:00:00.000Z",
+          "ordinal": 12,
+          "type": "event_msg",
+          "payload": {
+            "type": "raw_response_completed",
+            "response_id": "resp_e2ddea6002a421ce2a1879a0",
+            "guardian": {
+              "parent_turn_id": "<uuid>",
+              "model": "fake-model",
+              "incomplete_error": false
+            },
+            "token_usage": {
+              "input_tokens": 806,
+              "cached_input_tokens": 0,
+              "cache_write_input_tokens": 0,
+              "output_tokens": 33,
+              "reasoning_output_tokens": 0,
+              "total_tokens": 839
+            },
+            "usage_metadata": null
+          }
+        },
+        {
+          "timestamp": "2000-01-01T00:00:00.000Z",
+          "ordinal": 13,
+          "type": "event_msg",
+          "payload": {
+            "type": "item_completed",
+            "thread_id": "<uuid>",
+            "turn_id": "<uuid>",
+            "item": {
+              "type": "CommandExecution",
+              "id": "call_<id>",
+              "process_id": "0",
+              "command": ["/bin/bash", "-lc", "echo approved > probe-out.txt"],
+              "cwd": "file:///tmp/sandbox/project",
+              "parsed_cmd": [
+                {
+                  "type": "unknown",
+                  "cmd": "echo approved > probe-out.txt"
+                }
+              ],
+              "source": "unified_exec_startup",
+              "status": "completed",
+              "aggregated_output": "",
+              "exit_code": 0,
+              "duration": {
+                "secs": 0,
+                "nanos": 0
+              }
+            },
+            "started_at_ms": 0,
+            "completed_at_ms": 0
+          }
+        },
+        {
+          "timestamp": "2000-01-01T00:00:00.000Z",
+          "ordinal": 14,
+          "type": "response_item",
+          "payload": {
+            "type": "function_call_output",
+            "id": "fco_<uuid>",
+            "call_id": "call_<id>",
+            "output": "Chunk ID: <id>\nWall time: <n> seconds\nProcess exited with code 0\nOriginal token count: 0\nOutput:\n",
+            "internal_chat_message_metadata_passthrough": {
+              "turn_id": "<uuid>",
+              "create_time": 0
+            }
+          },
+          "metadata": {
+            "history_sequence": 6,
+            "sampled_through_sequence": 4,
+            "client_authored": false,
+            "fallback_token_limit_override": 12000
+          }
+        },
+        {
+          "timestamp": "2000-01-01T00:00:00.000Z",
+          "ordinal": 16,
+          "type": "event_msg",
+          "payload": {
+            "type": "item_completed",
+            "thread_id": "<uuid>",
+            "turn_id": "<uuid>",
+            "item": {
+              "type": "AgentMessage",
+              "id": "msg_<id>",
+              "content": [
+                {
+                  "type": "Text",
+                  "text": "Finished the request."
+                }
+              ]
+            },
+            "started_at_ms": 0,
+            "completed_at_ms": 0
+          }
+        },
+        {
+          "timestamp": "2000-01-01T00:00:00.000Z",
+          "ordinal": 17,
+          "type": "response_item",
+          "payload": {
+            "type": "message",
+            "status": "completed",
+            "id": "msg_<id>",
+            "role": "assistant",
+            "content": [
+              {
+                "type": "output_text",
+                "text": "Finished the request.",
+                "annotations": []
+              }
+            ],
+            "internal_chat_message_metadata_passthrough": {
+              "turn_id": "<uuid>",
+              "content_item_kinds": ["unknown"]
+            }
+          },
+          "metadata": {
+            "history_sequence": 7,
+            "sampled_through_sequence": 6,
+            "retained_source": {
+              "id": {
+                "message_id": "msg_<id>",
+                "turn_id": "<uuid>",
+                "role": "assistant"
+              },
+              "revision": "retained_<uuid>",
+              "complete": true
+            },
+            "client_authored": false,
+            "user_input_order": 2
+          }
+        },
+        {
+          "timestamp": "2000-01-01T00:00:00.000Z",
+          "ordinal": 20,
+          "type": "event_msg",
+          "payload": {
+            "type": "task_complete",
+            "root_turn_id": "<uuid>",
+            "turn_id": "<uuid>",
+            "last_agent_message": "Finished the request.",
+            "started_at": 0,
+            "completed_at": 0,
+            "duration_ms": 0,
+            "time_to_first_token_ms": 0
+          }
+        }
+      ],
+      "toolOutputSeenByModel": "Chunk ID: <id>\nWall time: <n> seconds\nProcess exited with code 0\nOriginal token count: 0\nOutput:\n",
+      "novadeckSawBefore": [
+        {
+          "state": "working",
+          "pending": 1,
+          "requests": 1
+        },
+        {
+          "state": "working",
+          "pending": 1,
+          "requests": 1
+        },
+        {
+          "state": "working",
+          "pending": 1,
+          "requests": 1
+        },
+        {
+          "state": "working",
+          "pending": 1,
+          "requests": 1
+        },
+        {
+          "state": "working",
+          "pending": 1,
+          "requests": 1
+        },
+        {
+          "state": "working",
+          "pending": 1,
+          "requests": 1
+        },
+        {
+          "state": "working",
+          "pending": 1,
+          "requests": 1
+        },
+        {
+          "state": "working",
+          "pending": 1,
+          "requests": 1
+        },
+        {
+          "state": "working",
+          "pending": 1,
+          "requests": 1
+        },
+        {
+          "state": "working",
+          "pending": 1,
+          "requests": 1
+        },
+        {
+          "state": "working",
+          "pending": 1,
+          "requests": 1
+        },
+        {
+          "state": "working",
+          "pending": 1,
+          "requests": 1
+        },
+        {
+          "state": "working",
+          "pending": 1,
+          "requests": 1
+        },
+        {
+          "state": "working",
+          "pending": 1,
+          "requests": 1
+        },
+        {
+          "state": "working",
+          "pending": 1,
+          "requests": 1
+        },
+        {
+          "state": "working",
+          "pending": 1,
+          "requests": 1
+        },
+        {
+          "state": "working",
+          "pending": 1,
+          "requests": 1
+        },
+        {
+          "state": "working",
+          "pending": 1,
+          "requests": 1
+        },
+        {
+          "state": "working",
+          "pending": 1,
+          "requests": 1
+        },
+        {
+          "state": "working",
+          "pending": 1,
+          "requests": 1
+        },
+        {
+          "state": "working",
+          "pending": 1,
+          "requests": 1
+        },
+        {
+          "state": "working",
+          "pending": 1,
+          "requests": 1
+        },
+        {
+          "state": "working",
+          "pending": 1,
+          "requests": 1
+        },
+        {
+          "state": "working",
+          "pending": 1,
+          "requests": 1
+        },
+        {
+          "state": "working",
+          "pending": 1,
+          "requests": 1
+        }
+      ]
+    },
+    "invalid": {
+      "outcome": "finished",
+      "reviews": 3,
+      "decidedAfterSeconds": 0,
+      "screen": {
+        "height": 11,
+        "rows": {
+          "0": "  >_ OpenAI Codex (v0.177.3)",
+          "1": "     /tmp/sandbox/project",
+          "2": "\u203a Run the command",
+          "3": "\u25b8 Worked for <n> \u2022 <HH:MM>",
+          "4": "\u2717 Request denied for codex to run echo failed-review > probe-out.txt",
+          "5": "\u2022 Finished the request.",
+          "6": "\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500",
+          "7": "\u203a Ask Codex to do anything",
+          "8": "\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500",
+          "9": "  fake-model default \u00b7 /tmp/sandbox/project \u00b7 Run the command",
+          "10": "  \u2190 for agents \u00b7 ? for shortcuts                                                              \u26a0 3 warnings \u00b7 f2 to view"
+        }
+      },
+      "hooks": [
+        {
+          "kind": "start",
+          "event": "SessionStart",
+          "payload": {
+            "session_id": "<uuid>",
+            "transcript_path": "/tmp/sandbox/home/.codex/sessions/<date>/rollout-<time>-<uuid>.jsonl",
+            "cwd": "/tmp/sandbox/project",
+            "hook_event_name": "SessionStart",
+            "model": "fake-model",
+            "permission_mode": "default",
+            "source": "startup"
+          }
+        },
+        {
+          "kind": "end",
+          "event": "SessionStart"
+        },
+        {
+          "kind": "start",
+          "event": "UserPromptSubmit",
+          "payload": {
+            "session_id": "<uuid>",
+            "turn_id": "<uuid>",
+            "transcript_path": "/tmp/sandbox/home/.codex/sessions/<date>/rollout-<time>-<uuid>.jsonl",
+            "cwd": "/tmp/sandbox/project",
+            "hook_event_name": "UserPromptSubmit",
+            "model": "fake-model",
+            "permission_mode": "default",
+            "prompt": "Run the command"
+          }
+        },
+        {
+          "kind": "end",
+          "event": "UserPromptSubmit"
+        },
+        {
+          "kind": "start",
+          "event": "PreToolUse",
+          "payload": {
+            "session_id": "<uuid>",
+            "turn_id": "<uuid>",
+            "transcript_path": "/tmp/sandbox/home/.codex/sessions/<date>/rollout-<time>-<uuid>.jsonl",
+            "cwd": "/tmp/sandbox/project",
+            "hook_event_name": "PreToolUse",
+            "model": "fake-model",
+            "permission_mode": "default",
+            "tool_name": "Bash",
+            "tool_input": {
+              "command": "echo failed-review > probe-out.txt"
+            },
+            "tool_use_id": "call_<id>"
+          }
+        },
+        {
+          "kind": "end",
+          "event": "PreToolUse"
+        },
+        {
+          "kind": "start",
+          "event": "PermissionRequest",
+          "payload": {
+            "session_id": "<uuid>",
+            "turn_id": "<uuid>",
+            "transcript_path": "/tmp/sandbox/home/.codex/sessions/<date>/rollout-<time>-<uuid>.jsonl",
+            "cwd": "/tmp/sandbox/project",
+            "hook_event_name": "PermissionRequest",
+            "model": "fake-model",
+            "permission_mode": "default",
+            "tool_name": "Bash",
+            "tool_input": {
+              "command": "echo failed-review > probe-out.txt",
+              "description": "Echo outside the sandbox"
+            }
+          }
+        },
+        {
+          "kind": "end",
+          "event": "PermissionRequest"
+        },
+        {
+          "kind": "start",
+          "event": "Stop",
+          "payload": {
+            "session_id": "<uuid>",
+            "turn_id": "<uuid>",
+            "transcript_path": "/tmp/sandbox/home/.codex/sessions/<date>/rollout-<time>-<uuid>.jsonl",
+            "cwd": "/tmp/sandbox/project",
+            "hook_event_name": "Stop",
+            "model": "fake-model",
+            "permission_mode": "default",
+            "stop_hook_active": false,
+            "last_assistant_message": "Finished the request."
+          }
+        },
+        {
+          "kind": "end",
+          "event": "Stop"
+        }
+      ],
+      "novadeckSawAfter": {
+        "activity": {
+          "state": "idle",
+          "background": null,
+          "planning": false,
+          "waiting": null,
+          "attention": {
+            "pending": 0,
+            "kind": null
+          },
+          "subagents": [],
+          "lastTurn": {
+            "outcome": "completed",
+            "reply": "Finished the request.",
+            "at": 0,
+            "error": null,
+            "limit": null,
+            "files": []
+          }
+        },
+        "requests": []
+      },
+      "rollout": [
+        {
+          "timestamp": "2000-01-01T00:00:00.000Z",
+          "ordinal": 1,
+          "type": "event_msg",
+          "payload": {
+            "type": "task_started",
+            "turn_attribution": {
+              "turn_id": "<uuid>",
+              "turn_trigger": "user",
+              "parent_turn_id": null,
+              "initiating_agent_path": null,
+              "root_turn_id": "<uuid>"
+            },
+            "turn_id": "<uuid>",
+            "root_turn_id": "<uuid>",
+            "started_at": 0,
+            "model_context_window": 190000,
+            "collaboration_mode_kind": "default"
+          }
+        },
+        {
+          "timestamp": "2000-01-01T00:00:00.000Z",
+          "ordinal": 6,
+          "type": "event_msg",
+          "payload": {
+            "type": "thread_settings_applied",
+            "thread_id": "<uuid>",
+            "thread_settings": {
+              "model": "fake-model",
+              "model_provider_id": "novadeck-e2e",
+              "service_tier": "default",
+              "approval_policy": "on-request",
+              "approvals_reviewer": "auto_review",
+              "requested_approvals_reviewer": "auto_review",
+              "permission_profile": {
+                "type": "managed",
+                "file_system": {
+                  "type": "restricted",
+                  "entries": [
+                    {
+                      "path": {
+                        "type": "special",
+                        "value": {
+                          "kind": "root"
+                        }
+                      },
+                      "access": "read"
+                    },
+                    {
+                      "path": {
+                        "type": "path",
+                        "path": "/tmp/sandbox/project"
+                      },
+                      "access": "write"
+                    },
+                    {
+                      "path": {
+                        "type": "path",
+                        "path": "/tmp/sandbox/home/.novadeck/worktrees"
+                      },
+                      "access": "write"
+                    },
+                    {
+                      "path": {
+                        "type": "special",
+                        "value": {
+                          "kind": "slash_tmp"
+                        }
+                      },
+                      "access": "write"
+                    },
+                    {
+                      "path": {
+                        "type": "special",
+                        "value": {
+                          "kind": "tmpdir"
+                        }
+                      },
+                      "access": "write"
+                    },
+                    {
+                      "path": {
+                        "type": "path",
+                        "path": "/tmp/sandbox/home/.novadeck/worktrees"
+                      },
+                      "access": "write"
+                    },
+                    {
+                      "path": {
+                        "type": "path",
+                        "path": "/tmp/sandbox/project/.git"
+                      },
+                      "access": "read",
+                      "missing_path_behavior": "skip"
+                    },
+                    {
+                      "path": {
+                        "type": "path",
+                        "path": "/tmp/sandbox/home/.novadeck/worktrees/.git"
+                      },
+                      "access": "read",
+                      "missing_path_behavior": "skip"
+                    },
+                    {
+                      "path": {
+                        "type": "path",
+                        "path": "/tmp/sandbox/project/.agents"
+                      },
+                      "access": "read",
+                      "missing_path_behavior": "skip"
+                    },
+                    {
+                      "path": {
+                        "type": "path",
+                        "path": "/tmp/sandbox/home/.novadeck/worktrees/.agents"
+                      },
+                      "access": "read",
+                      "missing_path_behavior": "skip"
+                    },
+                    {
+                      "path": {
+                        "type": "path",
+                        "path": "/tmp/sandbox/project/.codex"
+                      },
+                      "access": "read",
+                      "missing_path_behavior": "skip"
+                    },
+                    {
+                      "path": {
+                        "type": "path",
+                        "path": "/tmp/sandbox/home/.novadeck/worktrees/.codex"
+                      },
+                      "access": "read",
+                      "missing_path_behavior": "skip"
+                    },
+                    {
+                      "path": {
+                        "type": "path",
+                        "path": "/tmp/sandbox/project/.aws"
+                      },
+                      "access": "read",
+                      "missing_path_behavior": "skip"
+                    },
+                    {
+                      "path": {
+                        "type": "path",
+                        "path": "/tmp/sandbox/home/.novadeck/worktrees/.aws"
+                      },
+                      "access": "read",
+                      "missing_path_behavior": "skip"
+                    }
+                  ]
+                },
+                "network": "restricted"
+              },
+              "cwd": "/tmp/sandbox/project",
+              "runtime_workspace_roots": [
+                "/tmp/sandbox/project",
+                "/tmp/sandbox/home/.novadeck/worktrees"
+              ],
+              "collaboration_mode": {
+                "mode": "default",
+                "settings": {
+                  "model": "fake-model",
+                  "reasoning_effort": null,
+                  "developer_instructions": "# Collaboration Mode: Default\n\nYou are now in Default mode. Any previous instructions for other modes (e.g. Plan mode) are no longer active.\n\nYour active mode changes only when new developer instructions with a different `<collaboration_mode>...</collaboration_mode>` change it; user requests or tool descriptions do not change mode by themselves. Known mode names are Default and Plan.\n\n## request_user_input availability\n\nUse the `request_user_input` tool only when it is listed in the available tools for this turn.\n\nIn Default mode, strongly prefer making reasonable assumptions and executing the user's request rather than stopping to ask questions.\n\nUse the `request_user_input` tool only for optional questions where the answer would materially improve the quality of the work.\n\nIf `request_user_input` returns no answers, continue with best judgment instead of asking again or treating the turn as blocked.\n\nNever use the `request_user_input` tool for permission requests or permission-related escalations.\n\nIf explicit user input is required for another reason before progress can safely continue, do not use the `request_user_input` tool. Ask the user directly with one concise plain-text question instead. Never write a multiple choice question as a textual assistant message.\n"
+                }
+              },
+              "disabled_plugin_ids": [],
+              "guardian_retention": {
+                "assistant_record_bytes": 3600,
+                "user_record_bytes": 3600
+              }
+            }
+          }
+        },
+        {
+          "timestamp": "2000-01-01T00:00:00.000Z",
+          "ordinal": 7,
+          "type": "response_item",
+          "payload": {
+            "type": "message",
+            "id": "msg_<uuid>",
+            "role": "user",
+            "content": [
+              {
+                "type": "input_text",
+                "text": "Run the command"
+              }
+            ],
+            "internal_chat_message_metadata_passthrough": {
+              "turn_id": "<uuid>",
+              "create_time": 0,
+              "content_item_kinds": ["user.text"],
+              "content_item_metadata": [
+                {
+                  "provenance": {
+                    "type": "user"
+                  }
+                }
+              ]
+            }
+          },
+          "metadata": {
+            "history_sequence": 3,
+            "sampled_through_sequence": 0,
+            "retained_source": {
+              "id": {
+                "message_id": "msg_<uuid>",
+                "turn_id": "<uuid>",
+                "role": "user"
+              },
+              "revision": "retained_<uuid>",
+              "complete": true
+            },
+            "client_authored": false,
+            "user_input_order": 0
+          }
+        },
+        {
+          "timestamp": "2000-01-01T00:00:00.000Z",
+          "ordinal": 8,
+          "type": "event_msg",
+          "payload": {
+            "type": "item_completed",
+            "thread_id": "<uuid>",
+            "turn_id": "<uuid>",
+            "item": {
+              "type": "UserMessage",
+              "id": "<uuid>",
+              "client_id": "<uuid>",
+              "content": [
+                {
+                  "type": "text",
+                  "text": "Run the command",
+                  "text_elements": []
+                }
+              ]
+            },
+            "started_at_ms": 0,
+            "completed_at_ms": 0
+          }
+        },
+        {
+          "timestamp": "2000-01-01T00:00:00.000Z",
+          "ordinal": 10,
+          "type": "response_item",
+          "payload": {
+            "type": "function_call",
+            "status": "completed",
+            "id": "fc_<id>",
+            "name": "exec_command",
+            "arguments": "{\"cmd\":\"echo failed-review > probe-out.txt\",\"sandbox_permissions\":\"require_escalated\",\"justification\":\"Echo outside the sandbox\"}",
+            "call_id": "call_<id>",
+            "internal_chat_message_metadata_passthrough": {
+              "turn_id": "<uuid>"
+            }
+          },
+          "metadata": {
+            "history_sequence": 5,
+            "sampled_through_sequence": 4,
+            "client_authored": false,
+            "user_input_order": 1
+          }
+        },
+        {
+          "timestamp": "2000-01-01T00:00:00.000Z",
+          "ordinal": 12,
+          "type": "event_msg",
+          "payload": {
+            "type": "raw_response_completed",
+            "response_id": "resp_4ee91cba2acba5503e019eba",
+            "guardian": {
+              "parent_turn_id": "<uuid>",
+              "model": "fake-model",
+              "incomplete_error": false
+            },
+            "token_usage": {
+              "input_tokens": 809,
+              "cached_input_tokens": 0,
+              "cache_write_input_tokens": 0,
+              "output_tokens": 4,
+              "reasoning_output_tokens": 0,
+              "total_tokens": 813
+            },
+            "usage_metadata": null
+          }
+        },
+        {
+          "timestamp": "2000-01-01T00:00:00.000Z",
+          "ordinal": 13,
+          "type": "event_msg",
+          "payload": {
+            "type": "raw_response_completed",
+            "response_id": "resp_5bc8ab4e425aaf9d347a7149",
+            "guardian": {
+              "parent_turn_id": "<uuid>",
+              "model": "fake-model",
+              "incomplete_error": false
+            },
+            "token_usage": {
+              "input_tokens": 1180,
+              "cached_input_tokens": 0,
+              "cache_write_input_tokens": 0,
+              "output_tokens": 4,
+              "reasoning_output_tokens": 0,
+              "total_tokens": 1184
+            },
+            "usage_metadata": null
+          }
+        },
+        {
+          "timestamp": "2000-01-01T00:00:00.000Z",
+          "ordinal": 14,
+          "type": "event_msg",
+          "payload": {
+            "type": "raw_response_completed",
+            "response_id": "resp_3324b26ce8af5666a547b1e2",
+            "guardian": {
+              "parent_turn_id": "<uuid>",
+              "model": "fake-model",
+              "incomplete_error": false
+            },
+            "token_usage": {
+              "input_tokens": 1481,
+              "cached_input_tokens": 0,
+              "cache_write_input_tokens": 0,
+              "output_tokens": 4,
+              "reasoning_output_tokens": 0,
+              "total_tokens": 1485
+            },
+            "usage_metadata": null
+          }
+        },
+        {
+          "timestamp": "2000-01-01T00:00:00.000Z",
+          "ordinal": 15,
+          "type": "response_item",
+          "payload": {
+            "type": "function_call_output",
+            "id": "fco_<uuid>",
+            "call_id": "call_<id>",
+            "output": "exec_command failed: CreateProcess { message: \"Rejected(\\\"Automatic approval review failed: guardian assessment was not valid JSON\\\\nThe action was not executed because automatic approval review could not be completed. This is a review failure, not a determination that the action is unsafe. Do not bypass the approval check; resolve the error or ask the user for guidance.\\\")\" }",
+            "internal_chat_message_metadata_passthrough": {
+              "turn_id": "<uuid>",
+              "create_time": 0
+            }
+          },
+          "metadata": {
+            "history_sequence": 6,
+            "sampled_through_sequence": 4,
+            "client_authored": false,
+            "fallback_token_limit_override": 12000
+          }
+        },
+        {
+          "timestamp": "2000-01-01T00:00:00.000Z",
+          "ordinal": 17,
+          "type": "event_msg",
+          "payload": {
+            "type": "item_completed",
+            "thread_id": "<uuid>",
+            "turn_id": "<uuid>",
+            "item": {
+              "type": "AgentMessage",
+              "id": "msg_<id>",
+              "content": [
+                {
+                  "type": "Text",
+                  "text": "Finished the request."
+                }
+              ]
+            },
+            "started_at_ms": 0,
+            "completed_at_ms": 0
+          }
+        },
+        {
+          "timestamp": "2000-01-01T00:00:00.000Z",
+          "ordinal": 18,
+          "type": "response_item",
+          "payload": {
+            "type": "message",
+            "status": "completed",
+            "id": "msg_<id>",
+            "role": "assistant",
+            "content": [
+              {
+                "type": "output_text",
+                "text": "Finished the request.",
+                "annotations": []
+              }
+            ],
+            "internal_chat_message_metadata_passthrough": {
+              "turn_id": "<uuid>",
+              "content_item_kinds": ["unknown"]
+            }
+          },
+          "metadata": {
+            "history_sequence": 7,
+            "sampled_through_sequence": 6,
+            "retained_source": {
+              "id": {
+                "message_id": "msg_<id>",
+                "turn_id": "<uuid>",
+                "role": "assistant"
+              },
+              "revision": "retained_<uuid>",
+              "complete": true
+            },
+            "client_authored": false,
+            "user_input_order": 2
+          }
+        },
+        {
+          "timestamp": "2000-01-01T00:00:00.000Z",
+          "ordinal": 21,
+          "type": "event_msg",
+          "payload": {
+            "type": "task_complete",
+            "root_turn_id": "<uuid>",
+            "turn_id": "<uuid>",
+            "last_agent_message": "Finished the request.",
+            "started_at": 0,
+            "completed_at": 0,
+            "duration_ms": 0,
+            "time_to_first_token_ms": 0
+          }
+        }
+      ],
+      "toolOutputSeenByModel": "exec_command failed: CreateProcess { message: \"Rejected(\\\"Automatic approval review failed: guardian assessment was not valid JSON\\\\nThe action was not executed because automatic approval review could not be completed. This is a review failure, not a determination that the action is unsafe. Do not bypass the approval check; resolve the error or ask the user for guidance.\\\")\" }"
+    },
+    "refused": {
+      "outcome": "finished",
+      "reviews": 1,
+      "decidedAfterSeconds": 0,
+      "screen": {
+        "height": 11,
+        "rows": {
+          "0": "  >_ OpenAI Codex (v0.177.3)",
+          "1": "     /tmp/sandbox/project",
+          "2": "\u203a Run the command",
+          "3": "\u25b8 Worked for <n> \u2022 <HH:MM>",
+          "4": "\u2717 Request denied for codex to run echo failed-review > probe-out.txt",
+          "5": "\u2022 Finished the request.",
+          "6": "\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500",
+          "7": "\u203a Ask Codex to do anything",
+          "8": "\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500",
+          "9": "  fake-model default \u00b7 /tmp/sandbox/project \u00b7 Run the command",
+          "10": "  \u2190 for agents \u00b7 ? for shortcuts                                                              \u26a0 3 warnings \u00b7 f2 to view"
+        }
+      },
+      "hooks": [
+        {
+          "kind": "start",
+          "event": "SessionStart",
+          "payload": {
+            "session_id": "<uuid>",
+            "transcript_path": "/tmp/sandbox/home/.codex/sessions/<date>/rollout-<time>-<uuid>.jsonl",
+            "cwd": "/tmp/sandbox/project",
+            "hook_event_name": "SessionStart",
+            "model": "fake-model",
+            "permission_mode": "default",
+            "source": "startup"
+          }
+        },
+        {
+          "kind": "end",
+          "event": "SessionStart"
+        },
+        {
+          "kind": "start",
+          "event": "UserPromptSubmit",
+          "payload": {
+            "session_id": "<uuid>",
+            "turn_id": "<uuid>",
+            "transcript_path": "/tmp/sandbox/home/.codex/sessions/<date>/rollout-<time>-<uuid>.jsonl",
+            "cwd": "/tmp/sandbox/project",
+            "hook_event_name": "UserPromptSubmit",
+            "model": "fake-model",
+            "permission_mode": "default",
+            "prompt": "Run the command"
+          }
+        },
+        {
+          "kind": "end",
+          "event": "UserPromptSubmit"
+        },
+        {
+          "kind": "start",
+          "event": "PreToolUse",
+          "payload": {
+            "session_id": "<uuid>",
+            "turn_id": "<uuid>",
+            "transcript_path": "/tmp/sandbox/home/.codex/sessions/<date>/rollout-<time>-<uuid>.jsonl",
+            "cwd": "/tmp/sandbox/project",
+            "hook_event_name": "PreToolUse",
+            "model": "fake-model",
+            "permission_mode": "default",
+            "tool_name": "Bash",
+            "tool_input": {
+              "command": "echo failed-review > probe-out.txt"
+            },
+            "tool_use_id": "call_<id>"
+          }
+        },
+        {
+          "kind": "end",
+          "event": "PreToolUse"
+        },
+        {
+          "kind": "start",
+          "event": "PermissionRequest",
+          "payload": {
+            "session_id": "<uuid>",
+            "turn_id": "<uuid>",
+            "transcript_path": "/tmp/sandbox/home/.codex/sessions/<date>/rollout-<time>-<uuid>.jsonl",
+            "cwd": "/tmp/sandbox/project",
+            "hook_event_name": "PermissionRequest",
+            "model": "fake-model",
+            "permission_mode": "default",
+            "tool_name": "Bash",
+            "tool_input": {
+              "command": "echo failed-review > probe-out.txt",
+              "description": "Echo outside the sandbox"
+            }
+          }
+        },
+        {
+          "kind": "end",
+          "event": "PermissionRequest"
+        },
+        {
+          "kind": "start",
+          "event": "Stop",
+          "payload": {
+            "session_id": "<uuid>",
+            "turn_id": "<uuid>",
+            "transcript_path": "/tmp/sandbox/home/.codex/sessions/<date>/rollout-<time>-<uuid>.jsonl",
+            "cwd": "/tmp/sandbox/project",
+            "hook_event_name": "Stop",
+            "model": "fake-model",
+            "permission_mode": "default",
+            "stop_hook_active": false,
+            "last_assistant_message": "Finished the request."
+          }
+        },
+        {
+          "kind": "end",
+          "event": "Stop"
+        }
+      ],
+      "novadeckSawAfter": {
+        "activity": {
+          "state": "idle",
+          "background": null,
+          "planning": false,
+          "waiting": null,
+          "attention": {
+            "pending": 0,
+            "kind": null
+          },
+          "subagents": [],
+          "lastTurn": {
+            "outcome": "completed",
+            "reply": "Finished the request.",
+            "at": 0,
+            "error": null,
+            "limit": null,
+            "files": []
+          }
+        },
+        "requests": []
+      },
+      "rollout": [
+        {
+          "timestamp": "2000-01-01T00:00:00.000Z",
+          "ordinal": 1,
+          "type": "event_msg",
+          "payload": {
+            "type": "task_started",
+            "turn_attribution": {
+              "turn_id": "<uuid>",
+              "turn_trigger": "user",
+              "parent_turn_id": null,
+              "initiating_agent_path": null,
+              "root_turn_id": "<uuid>"
+            },
+            "turn_id": "<uuid>",
+            "root_turn_id": "<uuid>",
+            "started_at": 0,
+            "model_context_window": 190000,
+            "collaboration_mode_kind": "default"
+          }
+        },
+        {
+          "timestamp": "2000-01-01T00:00:00.000Z",
+          "ordinal": 6,
+          "type": "event_msg",
+          "payload": {
+            "type": "thread_settings_applied",
+            "thread_id": "<uuid>",
+            "thread_settings": {
+              "model": "fake-model",
+              "model_provider_id": "novadeck-e2e",
+              "service_tier": "default",
+              "approval_policy": "on-request",
+              "approvals_reviewer": "auto_review",
+              "requested_approvals_reviewer": "auto_review",
+              "permission_profile": {
+                "type": "managed",
+                "file_system": {
+                  "type": "restricted",
+                  "entries": [
+                    {
+                      "path": {
+                        "type": "special",
+                        "value": {
+                          "kind": "root"
+                        }
+                      },
+                      "access": "read"
+                    },
+                    {
+                      "path": {
+                        "type": "path",
+                        "path": "/tmp/sandbox/project"
+                      },
+                      "access": "write"
+                    },
+                    {
+                      "path": {
+                        "type": "path",
+                        "path": "/tmp/sandbox/home/.novadeck/worktrees"
+                      },
+                      "access": "write"
+                    },
+                    {
+                      "path": {
+                        "type": "special",
+                        "value": {
+                          "kind": "slash_tmp"
+                        }
+                      },
+                      "access": "write"
+                    },
+                    {
+                      "path": {
+                        "type": "special",
+                        "value": {
+                          "kind": "tmpdir"
+                        }
+                      },
+                      "access": "write"
+                    },
+                    {
+                      "path": {
+                        "type": "path",
+                        "path": "/tmp/sandbox/home/.novadeck/worktrees"
+                      },
+                      "access": "write"
+                    },
+                    {
+                      "path": {
+                        "type": "path",
+                        "path": "/tmp/sandbox/project/.git"
+                      },
+                      "access": "read",
+                      "missing_path_behavior": "skip"
+                    },
+                    {
+                      "path": {
+                        "type": "path",
+                        "path": "/tmp/sandbox/home/.novadeck/worktrees/.git"
+                      },
+                      "access": "read",
+                      "missing_path_behavior": "skip"
+                    },
+                    {
+                      "path": {
+                        "type": "path",
+                        "path": "/tmp/sandbox/project/.agents"
+                      },
+                      "access": "read",
+                      "missing_path_behavior": "skip"
+                    },
+                    {
+                      "path": {
+                        "type": "path",
+                        "path": "/tmp/sandbox/home/.novadeck/worktrees/.agents"
+                      },
+                      "access": "read",
+                      "missing_path_behavior": "skip"
+                    },
+                    {
+                      "path": {
+                        "type": "path",
+                        "path": "/tmp/sandbox/project/.codex"
+                      },
+                      "access": "read",
+                      "missing_path_behavior": "skip"
+                    },
+                    {
+                      "path": {
+                        "type": "path",
+                        "path": "/tmp/sandbox/home/.novadeck/worktrees/.codex"
+                      },
+                      "access": "read",
+                      "missing_path_behavior": "skip"
+                    },
+                    {
+                      "path": {
+                        "type": "path",
+                        "path": "/tmp/sandbox/project/.aws"
+                      },
+                      "access": "read",
+                      "missing_path_behavior": "skip"
+                    },
+                    {
+                      "path": {
+                        "type": "path",
+                        "path": "/tmp/sandbox/home/.novadeck/worktrees/.aws"
+                      },
+                      "access": "read",
+                      "missing_path_behavior": "skip"
+                    }
+                  ]
+                },
+                "network": "restricted"
+              },
+              "cwd": "/tmp/sandbox/project",
+              "runtime_workspace_roots": [
+                "/tmp/sandbox/project",
+                "/tmp/sandbox/home/.novadeck/worktrees"
+              ],
+              "collaboration_mode": {
+                "mode": "default",
+                "settings": {
+                  "model": "fake-model",
+                  "reasoning_effort": null,
+                  "developer_instructions": "# Collaboration Mode: Default\n\nYou are now in Default mode. Any previous instructions for other modes (e.g. Plan mode) are no longer active.\n\nYour active mode changes only when new developer instructions with a different `<collaboration_mode>...</collaboration_mode>` change it; user requests or tool descriptions do not change mode by themselves. Known mode names are Default and Plan.\n\n## request_user_input availability\n\nUse the `request_user_input` tool only when it is listed in the available tools for this turn.\n\nIn Default mode, strongly prefer making reasonable assumptions and executing the user's request rather than stopping to ask questions.\n\nUse the `request_user_input` tool only for optional questions where the answer would materially improve the quality of the work.\n\nIf `request_user_input` returns no answers, continue with best judgment instead of asking again or treating the turn as blocked.\n\nNever use the `request_user_input` tool for permission requests or permission-related escalations.\n\nIf explicit user input is required for another reason before progress can safely continue, do not use the `request_user_input` tool. Ask the user directly with one concise plain-text question instead. Never write a multiple choice question as a textual assistant message.\n"
+                }
+              },
+              "disabled_plugin_ids": [],
+              "guardian_retention": {
+                "assistant_record_bytes": 3600,
+                "user_record_bytes": 3600
+              }
+            }
+          }
+        },
+        {
+          "timestamp": "2000-01-01T00:00:00.000Z",
+          "ordinal": 7,
+          "type": "response_item",
+          "payload": {
+            "type": "message",
+            "id": "msg_<uuid>",
+            "role": "user",
+            "content": [
+              {
+                "type": "input_text",
+                "text": "Run the command"
+              }
+            ],
+            "internal_chat_message_metadata_passthrough": {
+              "turn_id": "<uuid>",
+              "create_time": 0,
+              "content_item_kinds": ["user.text"],
+              "content_item_metadata": [
+                {
+                  "provenance": {
+                    "type": "user"
+                  }
+                }
+              ]
+            }
+          },
+          "metadata": {
+            "history_sequence": 3,
+            "sampled_through_sequence": 0,
+            "retained_source": {
+              "id": {
+                "message_id": "msg_<uuid>",
+                "turn_id": "<uuid>",
+                "role": "user"
+              },
+              "revision": "retained_<uuid>",
+              "complete": true
+            },
+            "client_authored": false,
+            "user_input_order": 0
+          }
+        },
+        {
+          "timestamp": "2000-01-01T00:00:00.000Z",
+          "ordinal": 8,
+          "type": "event_msg",
+          "payload": {
+            "type": "item_completed",
+            "thread_id": "<uuid>",
+            "turn_id": "<uuid>",
+            "item": {
+              "type": "UserMessage",
+              "id": "<uuid>",
+              "client_id": "<uuid>",
+              "content": [
+                {
+                  "type": "text",
+                  "text": "Run the command",
+                  "text_elements": []
+                }
+              ]
+            },
+            "started_at_ms": 0,
+            "completed_at_ms": 0
+          }
+        },
+        {
+          "timestamp": "2000-01-01T00:00:00.000Z",
+          "ordinal": 10,
+          "type": "response_item",
+          "payload": {
+            "type": "function_call",
+            "status": "completed",
+            "id": "fc_<id>",
+            "name": "exec_command",
+            "arguments": "{\"cmd\":\"echo failed-review > probe-out.txt\",\"sandbox_permissions\":\"require_escalated\",\"justification\":\"Echo outside the sandbox\"}",
+            "call_id": "call_<id>",
+            "internal_chat_message_metadata_passthrough": {
+              "turn_id": "<uuid>"
+            }
+          },
+          "metadata": {
+            "history_sequence": 5,
+            "sampled_through_sequence": 4,
+            "client_authored": false,
+            "user_input_order": 1
+          }
+        },
+        {
+          "timestamp": "2000-01-01T00:00:00.000Z",
+          "ordinal": 12,
+          "type": "response_item",
+          "payload": {
+            "type": "function_call_output",
+            "id": "fco_<uuid>",
+            "call_id": "call_<id>",
+            "output": "exec_command failed: CreateProcess { message: \"Rejected(\\\"Automatic approval review failed: {\\\\\\\"type\\\\\\\":\\\\\\\"error\\\\\\\",\\\\\\\"error\\\\\\\":{\\\\\\\"type\\\\\\\":\\\\\\\"invalid_request_error\\\\\\\",\\\\\\\"message\\\\\\\":\\\\\\\"The fake model refused the request.\\\\\\\",\\\\\\\"code\\\\\\\":400}}\\\\nThe action was not executed because automatic approval review could not be completed. This is a review failure, not a determination that the action is unsafe. Do not bypass the approval check; resolve the error or ask the user for guidance.\\\")\" }",
+            "internal_chat_message_metadata_passthrough": {
+              "turn_id": "<uuid>",
+              "create_time": 0
+            }
+          },
+          "metadata": {
+            "history_sequence": 6,
+            "sampled_through_sequence": 4,
+            "client_authored": false,
+            "fallback_token_limit_override": 12000
+          }
+        },
+        {
+          "timestamp": "2000-01-01T00:00:00.000Z",
+          "ordinal": 14,
+          "type": "event_msg",
+          "payload": {
+            "type": "item_completed",
+            "thread_id": "<uuid>",
+            "turn_id": "<uuid>",
+            "item": {
+              "type": "AgentMessage",
+              "id": "msg_<id>",
+              "content": [
+                {
+                  "type": "Text",
+                  "text": "Finished the request."
+                }
+              ]
+            },
+            "started_at_ms": 0,
+            "completed_at_ms": 0
+          }
+        },
+        {
+          "timestamp": "2000-01-01T00:00:00.000Z",
+          "ordinal": 15,
+          "type": "response_item",
+          "payload": {
+            "type": "message",
+            "status": "completed",
+            "id": "msg_<id>",
+            "role": "assistant",
+            "content": [
+              {
+                "type": "output_text",
+                "text": "Finished the request.",
+                "annotations": []
+              }
+            ],
+            "internal_chat_message_metadata_passthrough": {
+              "turn_id": "<uuid>",
+              "content_item_kinds": ["unknown"]
+            }
+          },
+          "metadata": {
+            "history_sequence": 7,
+            "sampled_through_sequence": 6,
+            "retained_source": {
+              "id": {
+                "message_id": "msg_<id>",
+                "turn_id": "<uuid>",
+                "role": "assistant"
+              },
+              "revision": "retained_<uuid>",
+              "complete": true
+            },
+            "client_authored": false,
+            "user_input_order": 2
+          }
+        },
+        {
+          "timestamp": "2000-01-01T00:00:00.000Z",
+          "ordinal": 18,
+          "type": "event_msg",
+          "payload": {
+            "type": "task_complete",
+            "root_turn_id": "<uuid>",
+            "turn_id": "<uuid>",
+            "last_agent_message": "Finished the request.",
+            "started_at": 0,
+            "completed_at": 0,
+            "duration_ms": 0,
+            "time_to_first_token_ms": 0
+          }
+        }
+      ],
+      "toolOutputSeenByModel": "exec_command failed: CreateProcess { message: \"Rejected(\\\"Automatic approval review failed: {\\\\\\\"type\\\\\\\":\\\\\\\"error\\\\\\\",\\\\\\\"error\\\\\\\":{\\\\\\\"type\\\\\\\":\\\\\\\"invalid_request_error\\\\\\\",\\\\\\\"message\\\\\\\":\\\\\\\"The fake model refused the request.\\\\\\\",\\\\\\\"code\\\\\\\":400}}\\\\nThe action was not executed because automatic approval review could not be completed. This is a review failure, not a determination that the action is unsafe. Do not bypass the approval check; resolve the error or ask the user for guidance.\\\")\" }"
+    },
+    "hung": {
+      "outcome": "finished",
+      "reviews": 1,
+      "decidedAfterSeconds": 90,
+      "screen": {
+        "height": 11,
+        "rows": {
+          "0": "  >_ OpenAI Codex (v0.177.3)",
+          "1": "     /tmp/sandbox/project",
+          "2": "\u203a Run the command",
+          "3": "\u25b8 Worked for <n> \u2022 <HH:MM>",
+          "4": "\u2717 Review timed out before codex could run echo failed-review > probe-out.txt",
+          "5": "\u2022 Finished the request.",
+          "6": "\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500",
+          "7": "\u203a Ask Codex to do anything",
+          "8": "\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500",
+          "9": "  fake-model default \u00b7 /tmp/sandbox/project \u00b7 Run the command",
+          "10": "  \u2190 for agents \u00b7 ? for shortcuts                                                              \u26a0 3 warnings \u00b7 f2 to view"
+        }
+      },
+      "hooks": [
+        {
+          "kind": "start",
+          "event": "SessionStart",
+          "payload": {
+            "session_id": "<uuid>",
+            "transcript_path": "/tmp/sandbox/home/.codex/sessions/<date>/rollout-<time>-<uuid>.jsonl",
+            "cwd": "/tmp/sandbox/project",
+            "hook_event_name": "SessionStart",
+            "model": "fake-model",
+            "permission_mode": "default",
+            "source": "startup"
+          }
+        },
+        {
+          "kind": "end",
+          "event": "SessionStart"
+        },
+        {
+          "kind": "start",
+          "event": "UserPromptSubmit",
+          "payload": {
+            "session_id": "<uuid>",
+            "turn_id": "<uuid>",
+            "transcript_path": "/tmp/sandbox/home/.codex/sessions/<date>/rollout-<time>-<uuid>.jsonl",
+            "cwd": "/tmp/sandbox/project",
+            "hook_event_name": "UserPromptSubmit",
+            "model": "fake-model",
+            "permission_mode": "default",
+            "prompt": "Run the command"
+          }
+        },
+        {
+          "kind": "end",
+          "event": "UserPromptSubmit"
+        },
+        {
+          "kind": "start",
+          "event": "PreToolUse",
+          "payload": {
+            "session_id": "<uuid>",
+            "turn_id": "<uuid>",
+            "transcript_path": "/tmp/sandbox/home/.codex/sessions/<date>/rollout-<time>-<uuid>.jsonl",
+            "cwd": "/tmp/sandbox/project",
+            "hook_event_name": "PreToolUse",
+            "model": "fake-model",
+            "permission_mode": "default",
+            "tool_name": "Bash",
+            "tool_input": {
+              "command": "echo failed-review > probe-out.txt"
+            },
+            "tool_use_id": "call_<id>"
+          }
+        },
+        {
+          "kind": "end",
+          "event": "PreToolUse"
+        },
+        {
+          "kind": "start",
+          "event": "PermissionRequest",
+          "payload": {
+            "session_id": "<uuid>",
+            "turn_id": "<uuid>",
+            "transcript_path": "/tmp/sandbox/home/.codex/sessions/<date>/rollout-<time>-<uuid>.jsonl",
+            "cwd": "/tmp/sandbox/project",
+            "hook_event_name": "PermissionRequest",
+            "model": "fake-model",
+            "permission_mode": "default",
+            "tool_name": "Bash",
+            "tool_input": {
+              "command": "echo failed-review > probe-out.txt",
+              "description": "Echo outside the sandbox"
+            }
+          }
+        },
+        {
+          "kind": "end",
+          "event": "PermissionRequest"
+        },
+        {
+          "kind": "start",
+          "event": "Stop",
+          "payload": {
+            "session_id": "<uuid>",
+            "turn_id": "<uuid>",
+            "transcript_path": "/tmp/sandbox/home/.codex/sessions/<date>/rollout-<time>-<uuid>.jsonl",
+            "cwd": "/tmp/sandbox/project",
+            "hook_event_name": "Stop",
+            "model": "fake-model",
+            "permission_mode": "default",
+            "stop_hook_active": false,
+            "last_assistant_message": "Finished the request."
+          }
+        },
+        {
+          "kind": "end",
+          "event": "Stop"
+        }
+      ],
+      "novadeckSawAfter": {
+        "activity": {
+          "state": "idle",
+          "background": null,
+          "planning": false,
+          "waiting": null,
+          "attention": {
+            "pending": 0,
+            "kind": null
+          },
+          "subagents": [],
+          "lastTurn": {
+            "outcome": "completed",
+            "reply": "Finished the request.",
+            "at": 0,
+            "error": null,
+            "limit": null,
+            "files": []
+          }
+        },
+        "requests": []
+      },
+      "rollout": [
+        {
+          "timestamp": "2000-01-01T00:00:00.000Z",
+          "ordinal": 1,
+          "type": "event_msg",
+          "payload": {
+            "type": "task_started",
+            "turn_attribution": {
+              "turn_id": "<uuid>",
+              "turn_trigger": "user",
+              "parent_turn_id": null,
+              "initiating_agent_path": null,
+              "root_turn_id": "<uuid>"
+            },
+            "turn_id": "<uuid>",
+            "root_turn_id": "<uuid>",
+            "started_at": 0,
+            "model_context_window": 190000,
+            "collaboration_mode_kind": "default"
+          }
+        },
+        {
+          "timestamp": "2000-01-01T00:00:00.000Z",
+          "ordinal": 6,
+          "type": "event_msg",
+          "payload": {
+            "type": "thread_settings_applied",
+            "thread_id": "<uuid>",
+            "thread_settings": {
+              "model": "fake-model",
+              "model_provider_id": "novadeck-e2e",
+              "service_tier": "default",
+              "approval_policy": "on-request",
+              "approvals_reviewer": "auto_review",
+              "requested_approvals_reviewer": "auto_review",
+              "permission_profile": {
+                "type": "managed",
+                "file_system": {
+                  "type": "restricted",
+                  "entries": [
+                    {
+                      "path": {
+                        "type": "special",
+                        "value": {
+                          "kind": "root"
+                        }
+                      },
+                      "access": "read"
+                    },
+                    {
+                      "path": {
+                        "type": "path",
+                        "path": "/tmp/sandbox/project"
+                      },
+                      "access": "write"
+                    },
+                    {
+                      "path": {
+                        "type": "path",
+                        "path": "/tmp/sandbox/home/.novadeck/worktrees"
+                      },
+                      "access": "write"
+                    },
+                    {
+                      "path": {
+                        "type": "special",
+                        "value": {
+                          "kind": "slash_tmp"
+                        }
+                      },
+                      "access": "write"
+                    },
+                    {
+                      "path": {
+                        "type": "special",
+                        "value": {
+                          "kind": "tmpdir"
+                        }
+                      },
+                      "access": "write"
+                    },
+                    {
+                      "path": {
+                        "type": "path",
+                        "path": "/tmp/sandbox/home/.novadeck/worktrees"
+                      },
+                      "access": "write"
+                    },
+                    {
+                      "path": {
+                        "type": "path",
+                        "path": "/tmp/sandbox/project/.git"
+                      },
+                      "access": "read",
+                      "missing_path_behavior": "skip"
+                    },
+                    {
+                      "path": {
+                        "type": "path",
+                        "path": "/tmp/sandbox/home/.novadeck/worktrees/.git"
+                      },
+                      "access": "read",
+                      "missing_path_behavior": "skip"
+                    },
+                    {
+                      "path": {
+                        "type": "path",
+                        "path": "/tmp/sandbox/project/.agents"
+                      },
+                      "access": "read",
+                      "missing_path_behavior": "skip"
+                    },
+                    {
+                      "path": {
+                        "type": "path",
+                        "path": "/tmp/sandbox/home/.novadeck/worktrees/.agents"
+                      },
+                      "access": "read",
+                      "missing_path_behavior": "skip"
+                    },
+                    {
+                      "path": {
+                        "type": "path",
+                        "path": "/tmp/sandbox/project/.codex"
+                      },
+                      "access": "read",
+                      "missing_path_behavior": "skip"
+                    },
+                    {
+                      "path": {
+                        "type": "path",
+                        "path": "/tmp/sandbox/home/.novadeck/worktrees/.codex"
+                      },
+                      "access": "read",
+                      "missing_path_behavior": "skip"
+                    },
+                    {
+                      "path": {
+                        "type": "path",
+                        "path": "/tmp/sandbox/project/.aws"
+                      },
+                      "access": "read",
+                      "missing_path_behavior": "skip"
+                    },
+                    {
+                      "path": {
+                        "type": "path",
+                        "path": "/tmp/sandbox/home/.novadeck/worktrees/.aws"
+                      },
+                      "access": "read",
+                      "missing_path_behavior": "skip"
+                    }
+                  ]
+                },
+                "network": "restricted"
+              },
+              "cwd": "/tmp/sandbox/project",
+              "runtime_workspace_roots": [
+                "/tmp/sandbox/project",
+                "/tmp/sandbox/home/.novadeck/worktrees"
+              ],
+              "collaboration_mode": {
+                "mode": "default",
+                "settings": {
+                  "model": "fake-model",
+                  "reasoning_effort": null,
+                  "developer_instructions": "# Collaboration Mode: Default\n\nYou are now in Default mode. Any previous instructions for other modes (e.g. Plan mode) are no longer active.\n\nYour active mode changes only when new developer instructions with a different `<collaboration_mode>...</collaboration_mode>` change it; user requests or tool descriptions do not change mode by themselves. Known mode names are Default and Plan.\n\n## request_user_input availability\n\nUse the `request_user_input` tool only when it is listed in the available tools for this turn.\n\nIn Default mode, strongly prefer making reasonable assumptions and executing the user's request rather than stopping to ask questions.\n\nUse the `request_user_input` tool only for optional questions where the answer would materially improve the quality of the work.\n\nIf `request_user_input` returns no answers, continue with best judgment instead of asking again or treating the turn as blocked.\n\nNever use the `request_user_input` tool for permission requests or permission-related escalations.\n\nIf explicit user input is required for another reason before progress can safely continue, do not use the `request_user_input` tool. Ask the user directly with one concise plain-text question instead. Never write a multiple choice question as a textual assistant message.\n"
+                }
+              },
+              "disabled_plugin_ids": [],
+              "guardian_retention": {
+                "assistant_record_bytes": 3600,
+                "user_record_bytes": 3600
+              }
+            }
+          }
+        },
+        {
+          "timestamp": "2000-01-01T00:00:00.000Z",
+          "ordinal": 7,
+          "type": "response_item",
+          "payload": {
+            "type": "message",
+            "id": "msg_<uuid>",
+            "role": "user",
+            "content": [
+              {
+                "type": "input_text",
+                "text": "Run the command"
+              }
+            ],
+            "internal_chat_message_metadata_passthrough": {
+              "turn_id": "<uuid>",
+              "create_time": 0,
+              "content_item_kinds": ["user.text"],
+              "content_item_metadata": [
+                {
+                  "provenance": {
+                    "type": "user"
+                  }
+                }
+              ]
+            }
+          },
+          "metadata": {
+            "history_sequence": 3,
+            "sampled_through_sequence": 0,
+            "retained_source": {
+              "id": {
+                "message_id": "msg_<uuid>",
+                "turn_id": "<uuid>",
+                "role": "user"
+              },
+              "revision": "retained_<uuid>",
+              "complete": true
+            },
+            "client_authored": false,
+            "user_input_order": 0
+          }
+        },
+        {
+          "timestamp": "2000-01-01T00:00:00.000Z",
+          "ordinal": 8,
+          "type": "event_msg",
+          "payload": {
+            "type": "item_completed",
+            "thread_id": "<uuid>",
+            "turn_id": "<uuid>",
+            "item": {
+              "type": "UserMessage",
+              "id": "<uuid>",
+              "client_id": "<uuid>",
+              "content": [
+                {
+                  "type": "text",
+                  "text": "Run the command",
+                  "text_elements": []
+                }
+              ]
+            },
+            "started_at_ms": 0,
+            "completed_at_ms": 0
+          }
+        },
+        {
+          "timestamp": "2000-01-01T00:00:00.000Z",
+          "ordinal": 10,
+          "type": "response_item",
+          "payload": {
+            "type": "function_call",
+            "status": "completed",
+            "id": "fc_<id>",
+            "name": "exec_command",
+            "arguments": "{\"cmd\":\"echo failed-review > probe-out.txt\",\"sandbox_permissions\":\"require_escalated\",\"justification\":\"Echo outside the sandbox\"}",
+            "call_id": "call_<id>",
+            "internal_chat_message_metadata_passthrough": {
+              "turn_id": "<uuid>"
+            }
+          },
+          "metadata": {
+            "history_sequence": 5,
+            "sampled_through_sequence": 4,
+            "client_authored": false,
+            "user_input_order": 1
+          }
+        },
+        {
+          "timestamp": "2000-01-01T00:00:00.000Z",
+          "ordinal": 12,
+          "type": "response_item",
+          "payload": {
+            "type": "function_call_output",
+            "id": "fco_<uuid>",
+            "call_id": "call_<id>",
+            "output": "exec_command failed: CreateProcess { message: \"Rejected(\\\"The automatic permission approval review did not finish before its deadline. Do not assume the action is unsafe based on the timeout alone. You may retry once, or ask the user for guidance or explicit approval.\\\")\" }",
+            "internal_chat_message_metadata_passthrough": {
+              "turn_id": "<uuid>",
+              "create_time": 0
+            }
+          },
+          "metadata": {
+            "history_sequence": 6,
+            "sampled_through_sequence": 4,
+            "client_authored": false,
+            "fallback_token_limit_override": 12000
+          }
+        },
+        {
+          "timestamp": "2000-01-01T00:00:00.000Z",
+          "ordinal": 14,
+          "type": "event_msg",
+          "payload": {
+            "type": "item_completed",
+            "thread_id": "<uuid>",
+            "turn_id": "<uuid>",
+            "item": {
+              "type": "AgentMessage",
+              "id": "msg_<id>",
+              "content": [
+                {
+                  "type": "Text",
+                  "text": "Finished the request."
+                }
+              ]
+            },
+            "started_at_ms": 0,
+            "completed_at_ms": 0
+          }
+        },
+        {
+          "timestamp": "2000-01-01T00:00:00.000Z",
+          "ordinal": 15,
+          "type": "response_item",
+          "payload": {
+            "type": "message",
+            "status": "completed",
+            "id": "msg_<id>",
+            "role": "assistant",
+            "content": [
+              {
+                "type": "output_text",
+                "text": "Finished the request.",
+                "annotations": []
+              }
+            ],
+            "internal_chat_message_metadata_passthrough": {
+              "turn_id": "<uuid>",
+              "content_item_kinds": ["unknown"]
+            }
+          },
+          "metadata": {
+            "history_sequence": 7,
+            "sampled_through_sequence": 6,
+            "retained_source": {
+              "id": {
+                "message_id": "msg_<id>",
+                "turn_id": "<uuid>",
+                "role": "assistant"
+              },
+              "revision": "retained_<uuid>",
+              "complete": true
+            },
+            "client_authored": false,
+            "user_input_order": 2
+          }
+        },
+        {
+          "timestamp": "2000-01-01T00:00:00.000Z",
+          "ordinal": 18,
+          "type": "event_msg",
+          "payload": {
+            "type": "task_complete",
+            "root_turn_id": "<uuid>",
+            "turn_id": "<uuid>",
+            "last_agent_message": "Finished the request.",
+            "started_at": 0,
+            "completed_at": 0,
+            "duration_ms": 0,
+            "time_to_first_token_ms": 0
+          }
+        }
+      ],
+      "toolOutputSeenByModel": "exec_command failed: CreateProcess { message: \"Rejected(\\\"The automatic permission approval review did not finish before its deadline. Do not assume the action is unsafe based on the timeout alone. You may retry once, or ask the user for guidance or explicit approval.\\\")\" }"
+    }
+  }
+}

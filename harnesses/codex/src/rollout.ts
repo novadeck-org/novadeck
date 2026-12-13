@@ -36,6 +36,22 @@ const errored = (error: unknown): { error?: string; limited?: true } => {
   }
 }
 
+/**
+ * Who decides the session's permission requests, as a `turn_context` or the settings a
+ * `thread_settings_applied` names say: Codex's approval reviewer (`auto_review`) or the
+ * person (`user`). The reviewer decides each request alone, and asks the person nothing even
+ * when it fails or times out: the action is rejected then, with "automatic approval review
+ * could not be completed" in its output (probed 2026-12-13, 0.177.3,
+ * fixtures/reviewer.probe.json). `/permissions` can change it mid-session.
+ */
+const reviewer = (
+  base: EventBase<"codex">,
+  { approvals_reviewer: named }: Fields,
+): HarnessEvent[] =>
+  typeof named === "string"
+    ? [{ type: "reviewer-observed", ...base, automatic: named === "auto_review" }]
+    : []
+
 type Limit = AgentTelemetry["limits"][number]
 
 const number = (value: unknown): number | undefined =>
@@ -67,7 +83,8 @@ const limit = (window: unknown): Limit | undefined => {
  * its hook's report never come. Codex may write a turn's records long after the turn
  * (the failed turns before a session's first good one came together), so only its id
  * says which turn ended. Each turn's `turn_context` names its `model` and reasoning
- * `effort`. An MCP tool call's item completes however its approval went: one the person
+ * `effort`, and who decides its permission requests (`reviewer`), as a mid-session change's
+ * `thread_settings_applied` does too. An MCP tool call's item completes however its approval went: one the person
  * cancelled fires no hook, and the turn runs on (0.159.3), so its item settles its request.
  * A command whose approval was rejected has only its call's output to say so (`rejected`).
  */
@@ -79,7 +96,7 @@ export const rolloutEvents = (
   // A response item is read only for a command's call and for a result that says it goes on
   // or was rejected: most are long outputs.
   if (
-    !/"(session_meta|token_count|task_started|item_completed|task_complete|turn_aborted|turn_context)"/.test(
+    !/"(session_meta|token_count|task_started|item_completed|task_complete|turn_aborted|turn_context|thread_settings_applied)"/.test(
       line,
     ) &&
     !callLine(line, calls) &&
@@ -113,10 +130,17 @@ export const rolloutEvents = (
       ...(name && { model: name, effort: level }),
       ...(level !== null && { effort: level }),
     }
-    return Object.keys(named).length > 0 ? [{ type: "telemetry-observed", ...base, ...named }] : []
+    return [
+      ...(Object.keys(named).length > 0
+        ? [{ type: "telemetry-observed" as const, ...base, ...named }]
+        : []),
+      ...reviewer(base, fields),
+    ]
   }
   if (type !== "event_msg") return []
   switch (fields.type) {
+    case "thread_settings_applied":
+      return isFields(fields.thread_settings) ? reviewer(base, fields.thread_settings) : []
     case "token_count":
       return [telemetry(base, fields)]
     case "task_started":
@@ -459,12 +483,12 @@ export const followRollout: NonNullable<Harness["watch"]> = async (run, signal, 
       // Only once the file was there to read: one not written yet holds a backlog still.
       onIdle: (found) => {
         if (!backlog || !found) return
-        // The mode holds until the next turn says otherwise, so it holds now, when the
-        // binding that would otherwise predate it began; the rest keep their age.
+        // The mode and the reviewer hold until the next turn says otherwise, so they hold now,
+        // when the binding that would otherwise predate them began; the rest keep their age.
         // Oldest first, as telemetry older than the last it took is turned away.
         const now = Date.now()
         const held = [...backlog.values()].map((event) =>
-          event.type === "mode-observed"
+          event.type === "mode-observed" || event.type === "reviewer-observed"
             ? { ...event, startedAt: Math.max(event.startedAt, now) }
             : event,
         )

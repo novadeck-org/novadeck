@@ -1142,6 +1142,7 @@ export class Typing {
             facts: this.factsOf(record, request),
             subject: request.subject,
             screen: request.screen === true,
+            ...(request.reviewing === true && { reviewing: true }),
             askedAt: request.askedAt,
           })),
         }
@@ -1177,6 +1178,21 @@ export class Typing {
         const record = this.host.live(terminalId)
         const found = record && this.waiting(record, ref)
         if (record && found) this.clearScreenRequest(record, found.request)
+      },
+      shown: (terminalId, ref) => {
+        const record = this.host.live(terminalId)
+        const found = record && this.waiting(record, ref)
+        if (!record || !found) return
+        const { agent, sessionId, instance } = found.binding
+        const fact: ActivityEvent = {
+          type: "dialog-shown",
+          agent,
+          sessionId,
+          instance,
+          startedAt: Date.now(),
+          requestId: found.request.requestId,
+        }
+        if (this.host.applyFact(record, fact)) this.host.publishAgent(record, false)
       },
       changed: (terminalId) => {
         const record = this.host.held(terminalId)

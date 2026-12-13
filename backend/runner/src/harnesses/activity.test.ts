@@ -990,6 +990,124 @@ describe("an agent's mode", () => {
   })
 })
 
+describe("a request its harness's reviewer decides", () => {
+  const binding: Binding = { agent: "codex", sessionId: "s", instance: "7" }
+  const codex = (fields: Partial<ActivityEvent> & Pick<ActivityEvent, "type">) =>
+    fact({ agent: "codex", ...fields })
+  const reviewer = (automatic: boolean, startedAt = 2) =>
+    codex({ type: "reviewer-observed", automatic, startedAt })
+  // As Codex's PermissionRequest asks, reviewable by its approval reviewer.
+  const permission = (
+    requestId: string,
+    startedAt = 5,
+    actor: string | null = null,
+    reviewable = true,
+  ) =>
+    codex({
+      type: "attention-requested",
+      requestId,
+      actor,
+      toolName: "Bash",
+      kind: "permission",
+      subject: "ls",
+      choices: [],
+      ...(reviewable && { reviewable: true }),
+      startedAt,
+    })
+  const steps = (...events: ActivityEvent[]): Activity =>
+    events.reduce(
+      (activity, event) => apply(activity, binding, event) ?? activity,
+      apply(started(0), binding, codex({ type: "turn-started", startedAt: 1 }))!,
+    )
+
+  it("asks the person nothing while the reviewer decides it: the agent shows working", () => {
+    const reviewing = steps(reviewer(true), permission("r1"))
+    expect(reviewing.pending).toHaveLength(1)
+    expect(summary(reviewing)).toMatchObject({
+      state: "working",
+      attention: { pending: 0, kind: null },
+    })
+    expect(blocking(reviewing.pending)).toEqual([])
+    expect(ordered(reviewing.pending)).toEqual([])
+  })
+
+  it("settles as any other once the reviewer allowed or denied it", () => {
+    const reviewing = steps(reviewer(true), permission("r1"))
+    for (const outcome of ["allowed", "denied"] as const) {
+      const settled = apply(
+        reviewing,
+        binding,
+        codex({
+          type: "attention-resolved",
+          requestId: "r1",
+          actor: null,
+          toolName: "Bash",
+          loose: false,
+          outcome,
+          startedAt: 9,
+        }),
+      )!
+      expect(settled.pending).toEqual([])
+    }
+  })
+
+  it("asks the person where they review, as the reviewer is off or never named", () => {
+    for (const asked of [steps(reviewer(false), permission("r1")), steps(permission("r1"))])
+      expect(summary(asked).attention).toEqual({ pending: 1, kind: "permission" })
+  })
+
+  it("is the reviewer's when the records naming it are read after the request's hook", () => {
+    // The rollout is followed, read a moment after the hook that asks under it.
+    const asked = steps(permission("r1", 5))
+    expect(summary(asked).attention.pending).toBe(1)
+    const reviewing = apply(asked, binding, reviewer(true, 2))!
+    expect(summary(reviewing).attention.pending).toBe(0)
+  })
+
+  it("stays with whoever it was asked under when the reviewer changes later", () => {
+    // `/permissions` handing reviews to the person mid-session leaves a reviewed request the
+    // reviewer's, and the other way about: the person's dialog stays theirs.
+    const reviewed = steps(reviewer(true, 2), permission("r1", 5), reviewer(false, 6))
+    expect(summary(reviewed).attention.pending).toBe(0)
+    const theirs = steps(reviewer(false, 2), permission("r1", 5), reviewer(true, 6))
+    expect(summary(theirs).attention.pending).toBe(1)
+    // A later request is the new reviewer's.
+    expect(summary(apply(reviewed, binding, permission("r2", 7))!).attention.pending).toBe(1)
+    expect(summary(apply(theirs, binding, permission("r2", 7))!).attention.pending).toBe(1)
+  })
+
+  it("takes no older word on the reviewer than the latest", () => {
+    const latest = steps(reviewer(false, 4))
+    expect(apply(latest, binding, reviewer(true, 3))).toBeUndefined()
+  })
+
+  it("waits on the person once its dialog shows after all", () => {
+    const reviewing = steps(reviewer(true), permission("r1"))
+    const shown = apply(reviewing, binding, codex({ type: "dialog-shown", requestId: "r1" }))!
+    expect(summary(shown).attention).toEqual({ pending: 1, kind: "permission" })
+    expect(ordered(shown.pending).map(({ requestId }) => requestId)).toEqual(["r1"])
+    // A request already the person's, or none, is no news.
+    expect(apply(shown, binding, codex({ type: "dialog-shown", requestId: "r1" }))).toBeUndefined()
+    expect(
+      apply(reviewing, binding, codex({ type: "dialog-shown", requestId: "r2" })),
+    ).toBeUndefined()
+  })
+
+  it("leaves a request no reviewer may decide the person's, as request_permissions", () => {
+    const asked = steps(reviewer(true), permission("r1", 5, null, false))
+    expect(summary(asked).attention.pending).toBe(1)
+  })
+
+  it("asks the person nothing for a subagent's request either", () => {
+    const asked = steps(
+      reviewer(true),
+      codex({ type: "subagent-started", actor: "a", actorType: null, startedAt: 3 }),
+      permission("r1", 5, "a"),
+    )
+    expect(summary(asked).attention.pending).toBe(0)
+  })
+})
+
 describe("a Codex subagent's interrupt", () => {
   it("ends its own work, not the turn", () => {
     expect(harnesses.codex.decode(interrupt({ session_id: "s", agent_id: "a" }))).toEqual([])

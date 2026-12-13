@@ -1148,8 +1148,30 @@ what the rollout does say, for the root in its rollout and for a subagent in the
   `apply_patch` call names the patch its request does, so it is settled exactly; a script's
   is named by an id of its own, and settles the actor's oldest `apply_patch` request.
 
+While the reviewer decides, which takes seconds (6–7 s on the owner's machine), its request
+waits on no one the person can answer, so it asks nothing of them: the agent shows working,
+with no `!`, ping, Inbox entry or unreadable dialog. Codex's `PermissionRequest` request is
+`reviewable`, and the rollout says who decides from each turn on: `turn_context`'s
+`approvals_reviewer`, or the `thread_settings_applied` a mid-session `/permissions` change
+writes (`reviewer-observed`, `auto_review` or `user`). The runner's activity marks a
+reviewable request asked under `auto_review` as `reviewing`, even when its hook arrives
+before the rollout's record is read, and leaves it out of the attention count, the requests
+clients see, what blocks a prompt or a message, and the dialogs it reads raw. It settles as
+any request does: allowed by its `PostToolUse` or completed item, denied as above. A request
+keeps the reviewer it was asked under when `/permissions` changes it later. Codex never hands
+the person a request its reviewer fails on: an answer it can't read, a refused call and no
+answer before its deadline (about 90 s) all reject the command, whose output says "automatic
+approval review could not be completed" or "did not finish before its deadline", settled as a
+denial (probed 2026-12-13, 0.177.3, `codex-ask.e2e.ts`'s "auto-reviewed slow exec approval"
+and "auto-reviewed exec with a … review" probes, `fixtures/reviewer.probe.json`). Should a
+reviewing request's own approval dialog show all the same, the dialog tracker reads it there
+(`dialog-shown`) and it waits on the person from then on, as any other.
+
 A call Claude Code's auto mode classifier blocks leaves no request waiting, its turn still
-running (`e2e/probes/auto-mode-denial.e2e.ts`, 2.1.346).
+running (`e2e/probes/auto-mode-denial.e2e.ts`, 2.1.346). Antigravity raises a request only
+from a status line showing a confirmation waiting on the person (`tool_confirmation_pending`),
+so what its auto-mode judge decides alone raises none (by code reading, not probed). opencode
+and pi have no reviewer.
 
 Denials differ by harness:
 

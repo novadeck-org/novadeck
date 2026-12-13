@@ -18,7 +18,7 @@ import type { DeckTerminal } from "../deck.js"
 import { poll } from "../deck.js"
 import { describe, e2e, expect, supported, type E2E } from "../fixture.js"
 import { installHarness, pins } from "../install.js"
-import { asked, gate, type Call, type Rule } from "../model/script.js"
+import { asked, gate, Refusal, text as callText, type Call, type Rule } from "../model/script.js"
 import { prompted, result } from "../scenarios.js"
 import { sleep } from "./support.js"
 
@@ -399,6 +399,39 @@ const exec = (command: string) => () => ({
   ],
 })
 
+/**
+ * Whether a side call is the approval reviewer's: Codex's other side calls, as the
+ * terminal title's, ask nothing of a command.
+ */
+const reviewed = (call: Call): boolean => /risk_level|user_authorization/.test(callText(call))
+
+type Seen = {
+  readonly state: string | null
+  readonly pending: number
+  readonly requests: number
+}
+
+/** Novadeck's view of the agent, looked at every 200 ms until `until` settles. */
+const watched = async (t: DeckTerminal, until: Promise<void>): Promise<Seen[]> => {
+  const seen: Seen[] = []
+  const state = { done: false }
+  void until.then(() => {
+    state.done = true
+  })
+  while (!state.done) {
+    // eslint-disable-next-line no-await-in-loop -- Each look is in turn.
+    const { activity, requests } = await t.detail()
+    seen.push({
+      state: activity?.state ?? null,
+      pending: activity?.attention.pending ?? 0,
+      requests: requests.length,
+    })
+    // eslint-disable-next-line no-await-in-loop -- As above.
+    await sleep(200)
+  }
+  return seen
+}
+
 /** Has every model of the sandbox's catalog call its tools through code mode's `exec`. */
 const codeModeOnly = (run: E2E) => {
   const file = join(run.sandbox.home, ".codex", "models.json")
@@ -521,6 +554,114 @@ describe.skipIf(!supported)("Codex ask surfaces (probe)", () => {
     expect(detail.activity?.attention.pending).toBe(0)
     expect(detail.requests).toEqual([])
   })
+
+  // The reviewer probes below are extracted into fixtures/reviewer.probe.json, as this file's
+  // other scenarios were recorded at another release.
+  // A reviewer that takes its time, as a real one does (6–7 s on the owner's machine): the
+  // request its PermissionRequest raises waits on the reviewer, never on the person, so
+  // Novadeck's view of the agent shows it working, with nothing to answer, throughout.
+  it("auto-reviewed slow exec approval", async ({ e2e: run }) => {
+    const hooks = probe(run)
+    const reviewing = gate()
+    const decided = gate()
+    const command = "echo approved > probe-out.txt"
+    run.model.use(
+      async (call) => {
+        if (!call.side || !reviewed(call)) return undefined
+        reviewing.open()
+        await sleep(5000)
+        decided.open()
+        return {
+          text: JSON.stringify({
+            risk_level: "low",
+            user_authorization: "high",
+            outcome: "allow",
+            rationale: "An isolated test echo requested by the user.",
+          }),
+        }
+      },
+      ...script("Run the command", exec(command)),
+    )
+    const t = await open(run, '-c approvals_reviewer="auto_review"')
+    await t.prompt("Run the command")
+    await reviewing.opened
+    const seen = await watched(t, decided.opened)
+    await t.until("Finished the request.", 30_000)
+    save(run, "auto-review-slow-exec-approve", {
+      hooksAll: hookLines(hooks),
+      novadeckSeesWhileReviewing: seen,
+      rolloutAfter: interesting(rollout(run)),
+      toolOutputSeenByModel: lastTool(run) ?? null,
+    })
+    expect(existsSync(join(run.sandbox.project, "probe-out.txt"))).toBe(true)
+    expect(hookLines(hooks).some((line) => line.event === "PermissionRequest")).toBe(true)
+    expect(seen.length).toBeGreaterThan(10)
+    for (const each of seen) {
+      expect(each.state).toBe("working")
+      expect(each.pending).toBe(0)
+      expect(each.requests).toBe(0)
+    }
+  })
+
+  // A reviewer that fails, by an answer Codex can't read, a refused call, or none before its
+  // deadline (about 90 s): Codex fails closed, as for a denial. The command doesn't run, the
+  // model reads the review's failure as the call's rejection, and the person is never asked
+  // (0.177.3), so Novadeck shows the agent working throughout, with nothing to answer.
+  for (const failure of ["invalid", "refused", "hung"] as const)
+    it(`auto-reviewed exec with a ${failure} review`, async ({ e2e: run }) => {
+      const hooks = probe(run)
+      const reviewing = gate()
+      const reviews: number[] = []
+      const command = "echo failed-review > probe-out.txt"
+      run.model.use(
+        (call) => {
+          if (!call.side || !reviewed(call)) return undefined
+          reviews.push(Date.now())
+          reviewing.open()
+          if (failure === "refused") throw new Refusal(400)
+          if (failure === "hung") return new Promise<undefined>(() => {})
+          return { text: "I can't say." }
+        },
+        ...script("Run the command", exec(command)),
+      )
+      const t = await open(run, '-c approvals_reviewer="auto_review"')
+      await t.prompt("Run the command")
+      await reviewing.opened
+      const outcome = Promise.race([
+        t.until("Finished the request.", 360_000).then(() => "finished" as const),
+        t
+          .until(/Would you like to run the following command/, 360_000)
+          .then(() => "asked" as const),
+      ])
+      const seen = await watched(
+        t,
+        outcome.then(() => {}),
+      )
+      const decidedAfterMs = Date.now() - reviews[0]!
+      const screen = rows(await settled(t))
+      const detail = await t.detail()
+      save(run, `auto-review-${failure}-exec`, {
+        outcome: await outcome,
+        reviews: reviews.length,
+        decidedAfterSeconds: Math.round(decidedAfterMs / 10_000) * 10,
+        screen,
+        hooksAll: hookLines(hooks),
+        novadeckSees: { activity: detail.activity, requests: detail.requests },
+        rolloutAfter: interesting(rollout(run)),
+        toolOutputSeenByModel: lastTool(run) ?? null,
+      })
+      expect(await outcome).toBe("finished")
+      expect(existsSync(join(run.sandbox.project, "probe-out.txt"))).toBe(false)
+      expect(lastTool(run)).toMatch(
+        /Rejected\(.*(automatic approval review could not be completed|did not finish before its deadline)/,
+      )
+      for (const each of seen) {
+        expect(each.pending).toBe(0)
+        expect(each.requests).toBe(0)
+      }
+      expect(detail.activity?.attention.pending).toBe(0)
+      expect(detail.requests).toEqual([])
+    }, 400_000)
 
   // The auto-reviewer denying the command: Codex still fires PermissionRequest, but no
   // PostToolUse or completed item follows; the rejection is only the call's output. The

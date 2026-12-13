@@ -11,6 +11,7 @@ import { join } from "node:path"
 
 import type { HarnessEvent } from "@novadeck/harness-core/events"
 import type { Report } from "@novadeck/harness-core/report"
+import { loadProbe } from "@novadeck/harness-core/testing/probes"
 import { afterEach, describe, expect, it } from "vitest"
 
 import { decode } from "./decode.js"
@@ -222,6 +223,120 @@ describe("following a rollout", () => {
     } finally {
       controller.abort()
       await following
+    }
+  })
+})
+
+describe("who decides Codex's permission requests", () => {
+  const at = "2026-12-13T12:00:00.000Z"
+  const line = (type: string, payload: Record<string, unknown>) =>
+    JSON.stringify({ timestamp: at, type, payload })
+  const reviewers = (told: readonly HarnessEvent[]) =>
+    told.flatMap((event) => (event.type === "reviewer-observed" ? [event.automatic] : []))
+  const settings = (reviewer: unknown) =>
+    line("event_msg", {
+      type: "thread_settings_applied",
+      thread_settings: { approval_policy: "on-request", approvals_reviewer: reviewer },
+    })
+
+  it("is the reviewer each turn's context names, beside its model", () => {
+    const told = rolloutEvents(
+      line("turn_context", {
+        model: "gpt-6.3-astra",
+        effort: "high",
+        approval_policy: "on-request",
+        approvals_reviewer: "auto_review",
+      }),
+      session,
+    )
+    expect(told).toContainEqual(
+      expect.objectContaining({
+        type: "reviewer-observed",
+        automatic: true,
+        startedAt: Date.parse(at),
+      }),
+    )
+    expect(told).toContainEqual(expect.objectContaining({ type: "telemetry-observed" }))
+    expect(
+      reviewers(rolloutEvents(line("turn_context", { approvals_reviewer: "user" }), session)),
+    ).toEqual([false])
+  })
+
+  it("is the reviewer the settings a mid-session change applies name", () => {
+    // As Codex 0.177.3 records them at a turn's start (fixtures/reviewer.probe.json).
+    const captured = (
+      loadProbe(import.meta.dirname, "reviewer.probe.json") as {
+        scenarios: { slow: { rollout: { type: string; payload: { type?: string } }[] } }
+      }
+    ).scenarios.slow.rollout.find(({ payload }) => payload.type === "thread_settings_applied")!
+    expect(
+      reviewers(rolloutEvents(JSON.stringify({ ...captured, timestamp: at }), session)),
+    ).toEqual([true])
+    expect(reviewers(rolloutEvents(settings("auto_review"), session))).toEqual([true])
+    expect(reviewers(rolloutEvents(settings("user"), session))).toEqual([false])
+  })
+
+  it("is not told by records that name none", () => {
+    expect(rolloutEvents(line("turn_context", { model: "m" }), session)).not.toContainEqual(
+      expect.objectContaining({ type: "reviewer-observed" }),
+    )
+    expect(rolloutEvents(settings(undefined), session)).toEqual([])
+    expect(rolloutEvents(line("event_msg", { type: "thread_settings_applied" }), session)).toEqual(
+      [],
+    )
+  })
+
+  it("is asked about every PermissionRequest, which its reviewer may decide", () => {
+    const capture = JSON.parse(
+      readFileSync(new URL("./fixtures/rejected.probe.json", import.meta.url), "utf8"),
+    ) as {
+      scenarios: Record<
+        string,
+        { hooks: { kind: string; event: string; payload?: Report["payload"] }[] }
+      >
+    }
+    const payload = capture.scenarios.code!.hooks.find(
+      (hook) => hook.kind === "start" && hook.event === "PermissionRequest",
+    )!.payload!
+    const asked = decode({
+      terminalId: "t",
+      token: "0".repeat(48),
+      agent: "codex",
+      event: "PermissionRequest",
+      seq: 5,
+      instance: "7",
+      env: { cursor: false },
+      // The capture's session id is scrubbed.
+      payload: { ...payload, session_id: "s" },
+    })
+    expect(asked).toEqual([
+      expect.objectContaining({
+        type: "attention-requested",
+        kind: "permission",
+        reviewable: true,
+      }),
+    ])
+  })
+
+  it("holds from the binding on, as the mode does, when only its backlog named it", async () => {
+    const folder = mkdtempSync(join(tmpdir(), "novadeck-rollout-"))
+    const path = join(folder, "rollout.jsonl")
+    writeFileSync(path, `${settings("auto_review")}\n`)
+    const told: HarnessEvent[] = []
+    const controller = new AbortController()
+    const before = Date.now()
+    const following = followRollout({ ...session, transcript: path }, controller.signal, (event) =>
+      told.push(event),
+    )
+    try {
+      await expect.poll(() => reviewers(told), { timeout: 5000 }).toEqual([true])
+      expect(
+        told.find((event) => event.type === "reviewer-observed")!.startedAt,
+      ).toBeGreaterThanOrEqual(before)
+    } finally {
+      controller.abort()
+      await following
+      rmSync(folder, { recursive: true, force: true })
     }
   })
 })
