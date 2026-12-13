@@ -578,11 +578,13 @@ describe("one list of linked machines", () => {
     expect(row().textContent).toContain("update Novadeck here")
     act(() => list.update(() => [{ ...vps, pool: "sharing-settings", blocking: laptop }]))
     expect(row().textContent).toContain(
-      "Novadeck can't read its sharing settings on laptop. Restart Novadeck there.",
+      "Novadeck can't read its sharing settings. Update Novadeck here.",
     )
-    act(() => list.update(() => [{ ...vps, pool: "sharing-settings", blocking: vps }]))
+    act(() =>
+      list.update(() => [{ ...vps, word: "server", pool: "sharing-settings", blocking: vps }]),
+    )
     expect(row().textContent).toContain(
-      "Novadeck can't read its sharing settings on vps. Restart Novadeck there.",
+      "Novadeck can't read its sharing settings. Update Novadeck on server.",
     )
     for (const [pool, note] of [
       ["outdated", "update Novadeck there"],
@@ -591,7 +593,7 @@ describe("one list of linked machines", () => {
       ["merge-required", "shares phones"],
       ["update-relay", "Novadeck's relay needs an update"],
       ["link-again", "Link vps again to reach it from your phones."],
-      ["sharing-settings", "Restart Novadeck here and on vps."],
+      ["sharing-settings", "Update Novadeck here and on vps."],
       ["machines-off", "Turn on Machines in Preferences → Experimental on vps"],
       ["member-limit", "Remove a machine to make room. Novadeck will try again automatically."],
       [

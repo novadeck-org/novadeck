@@ -78,15 +78,15 @@ export const phoneNote = (
         : { muted: true, text: `Your phones don't reach ${word} yet.` }
     case "link-again":
       return { text: `Link ${word} again to reach it from your phones.` }
-    case "sharing-settings":
-      // A revision 54 runner reported the failure without identifying the endpoint.
-      if (!blocking)
-        return {
-          text: `Novadeck can't read its sharing settings. Restart Novadeck here and on ${word}.`,
-        }
-      return {
-        text: `Novadeck can't read its sharing settings on ${blocking.id === link?.id ? word : blocking.name}. Restart Novadeck there.`,
-      }
+    case "sharing-settings": {
+      // Only the two endpoints can report this. Revision 54 didn't say which one.
+      const where = !blocking
+        ? `here and on ${word}`
+        : blocking.id === link?.id
+          ? `on ${word}`
+          : "here"
+      return { text: `Novadeck can't read its sharing settings. Update Novadeck ${where}.` }
+    }
     case "machines-off":
       return {
         text: `Turn on Machines in Preferences → Experimental on ${word} so your phones can reach it.`,
