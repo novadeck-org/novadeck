@@ -94,6 +94,7 @@ import {
   poolJoinPlan,
   poolRemovePlan,
 } from "./pool-machines.js"
+import { poolView, poolViewSince } from "./pool-view.js"
 import { preferenceChange, preferenceKey, preferenceValue, stamp } from "./preferences.js"
 import {
   checkoutState,
@@ -1350,6 +1351,13 @@ export const contract = {
   // Other runners this one is linked to (dev-docs/backend-api.md, "Machines"). The owner's
   // and a device's: a device may already run any command here.
   machines: {
+    // Full authoritative pool snapshots, distinct from the ordinary direct-link list.
+    pool: procedure.meta({ since: poolViewSince }).input(z.void()).output(poolView),
+    // Initial state is read under the subscription; every event replaces the complete view.
+    watchPool: procedure
+      .meta({ since: poolViewSince })
+      .input(z.void())
+      .output(eventIterator(poolView)),
     // The linked runners, oldest link first.
     list: procedure.meta({ since: 35 }).input(z.void()).output(z.array(machine).max(maxMachines)),
     // The linked runners, then again on each change. Ends with the connection.

@@ -7,6 +7,7 @@ import {
   type PoolAdmissionRequest,
   type PoolJoinPlan,
   type PoolMember,
+  type PoolView,
 } from "@novadeck/protocol"
 
 import { DomainError } from "../errors.js"
@@ -163,26 +164,36 @@ export class PoolAdmissions {
     if (!this.options.authorized(session, role)) forbidden()
   }
 
-  private localValid(joining: Joining): boolean {
+  private localVisible(joining: Joining, current: PoolSnapshot | undefined): boolean {
     try {
       if (joining.confirmedBy && !this.options.authorized(joining.confirmedBy, "owner"))
         return false
       const peer = this.peer(joining.peer.runnerId)
       this.direction(peer, joining.peer.edge, joining.peer.issuer, joining.peer.redeemer)
+      return current === undefined
+        ? joining.local.snapshot.roster.head === null
+        : current.hash === joining.local.snapshot.hash
+    } catch {
+      return false
+    }
+  }
+
+  private localValid(joining: Joining): boolean {
+    try {
       return (
-        same(this.options.candidate(peer), joining.local) &&
-        this.options.current().hash === joining.local.snapshot.hash
+        this.localVisible(joining, this.options.current()) &&
+        same(this.options.candidate(this.peer(joining.peer.runnerId)), joining.local)
       )
     } catch {
       return false
     }
   }
 
-  private valid(pending: Pending): boolean {
+  private pendingVisible(pending: Pending, current: PoolSnapshot | undefined): boolean {
     try {
       if (pending.approvedBy && !this.options.authorized(pending.approvedBy, "destination"))
         return false
-      if (this.options.current().hash !== pending.base.hash) return false
+      if (current === undefined || current.hash !== pending.base.hash) return false
       for (const route of pending.tree) {
         if (route.parent === this.options.here) {
           if (this.peer(route.runnerId).edge !== route.edge) return false
@@ -198,6 +209,74 @@ export class PoolAdmissions {
     } catch {
       return false
     }
+  }
+
+  private valid(pending: Pending): boolean {
+    try {
+      return this.pendingVisible(pending, this.options.current())
+    } catch {
+      return false
+    }
+  }
+
+  /** A watch is a display only. In particular it cannot mint a slot, stage a candidate or mark
+   * a session as having seen the exact confirmation. Undefined is an unconfigured runner. */
+  view(
+    owner: boolean,
+    name: (id: string) => string,
+    current?: PoolSnapshot,
+  ): Pick<PoolView, "requests" | "admissions"> {
+    const requests: PoolView["requests"] = owner
+      ? [...this.joining.values()]
+          .filter((joining) => this.localVisible(joining, current))
+          .toSorted((a, b) =>
+            a.peer.runnerId < b.peer.runnerId ? -1 : a.peer.runnerId > b.peer.runnerId ? 1 : 0,
+          )
+          .slice(0, 64)
+          .map((joining) => ({
+            peer: { id: joining.peer.runnerId, name: name(joining.peer.runnerId) },
+            tx: joining.request?.tx ?? null,
+            phase:
+              joining.consent === false
+                ? "withdrawn"
+                : joining.consent === true
+                  ? "waiting"
+                  : joining.request
+                    ? "review"
+                    : "requested",
+          }))
+      : []
+    const active = [...this.pending.values()].filter((pending) =>
+      this.pendingVisible(pending, current),
+    )
+    const closed = [...this.closed.values()]
+      .toReversed()
+      .filter(
+        (pending) => !this.pending.has(pending.request.tx) && this.pendingVisible(pending, current),
+      )
+    const admissions: PoolView["admissions"] = [...active, ...closed]
+      .slice(0, 64)
+      .toSorted((a, b) => (a.request.tx < b.request.tx ? -1 : a.request.tx > b.request.tx ? 1 : 0))
+      .map((pending) => {
+        const request = pending.request
+        return {
+          tx: request.tx,
+          digest: request.digest,
+          sponsor: { ...request.roster.find((ref) => ref.id === request.sponsor)! },
+          joining: { ...request.joining },
+          slot: request.slot,
+          version: request.version,
+          phase:
+            this.closed.has(request.tx) ||
+            pending.decision?.allow === false ||
+            pending.consent === false
+              ? "withdrawn"
+              : pending.decision?.allow === true || pending.started || pending.consumed
+                ? "waiting"
+                : "review",
+        }
+      })
+    return { requests, admissions }
   }
 
   private notify(): void {
@@ -286,6 +365,7 @@ export class PoolAdmissions {
         conflict()
       joining = { peer: structuredClone(peer), local, input, seen: new Map() }
       this.joining.set(id, joining)
+      this.notify()
     }
     const current = joining
     this.options.enqueue(async () => {
@@ -333,8 +413,10 @@ export class PoolAdmissions {
     const request = joining.request
     if (joining.seen.get(session) !== request.digest) return forbidden()
     if (joining.consent !== undefined && joining.consent !== allow) return conflict()
+    const changed = joining.consent !== allow || (allow && joining.confirmedBy === undefined)
     joining.consent = allow
     if (allow && joining.confirmedBy === undefined) joining.confirmedBy = session
+    if (changed) this.notify()
     const answer = await this.send(
       joining.peer.runnerId,
       {
@@ -404,6 +486,14 @@ export class PoolAdmissions {
       conflict()
     }
     this.authorized(session, "destination")
+    if (
+      request.sponsor !== this.options.here &&
+      this.pending.get(input.tx) === pending &&
+      !pending.decision
+    ) {
+      pending.decision = structuredClone(decision)
+      this.notify()
+    }
   }
 
   private next(tree: readonly PoolRoute[], to: string): { id: string; edge: string } {
@@ -433,7 +523,10 @@ export class PoolAdmissions {
     if (pending.decision) return { result: same(pending.decision, decision) ? "kept" : "conflict" }
     pending.decision = structuredClone(decision)
     if (!decision.allow) this.close(decision.tx, pending)
-    else this.ready(pending)
+    else {
+      this.notify()
+      this.ready(pending)
+    }
     return { result: "kept" }
   }
 
@@ -441,12 +534,14 @@ export class PoolAdmissions {
     if (!pending.decision?.allow || pending.consent !== true || pending.started || !pending.plan)
       return
     pending.started = true
+    this.notify()
     this.options.enqueue(async () => {
       if (this.pending.get(pending.request.tx) !== pending || !this.valid(pending)) return
       try {
         await this.options.start(pending.request.tx, structuredClone(pending.plan!))
       } catch (error) {
         pending.started = false
+        this.notify()
         throw error
       }
     })
@@ -539,6 +634,7 @@ export class PoolAdmissions {
     )
       conflict()
     pending!.consumed = true
+    this.notify()
   }
 
   /** Grants staging only on the exact proposed credential after its required local consent. */
@@ -711,7 +807,10 @@ export class PoolAdmissions {
         if (!this.pending.has(input.tx)) return { result: "stale" }
         pending.consent = input.allow
         if (!input.allow) this.close(input.tx, pending)
-        else this.ready(pending)
+        else {
+          this.notify()
+          this.ready(pending)
+        }
         return { result: "kept" }
       }
       case "admission": {

@@ -148,6 +148,87 @@ describe("shared phones through the production router", () => {
     expect(a.journal.locked()?.revision).toBe(53)
   })
 
+  it("reads a stable singleton and opens an empty watch without creating pool state", async ({
+    resources,
+  }) => {
+    const a = await machine(resources, "desk", true, false)
+    const b = await machine(resources, "server", false, false)
+    const view = await a.client.machines.pool()
+    expect(view).toMatchObject({
+      self: { id: a.id, name: "desk" },
+      slot: (await a.client.tunnel.status()).slot,
+      version: expect.any(String),
+      members: [{ runner: { id: a.id, name: "desk" }, direct: false }],
+      requests: [],
+      admissions: [],
+      change: null,
+      lastChange: null,
+    })
+    expect(await a.client.machines.pool()).toEqual(view)
+    const watch = b.client.machines.watchPool()
+    expect((await watch.next()).value).toEqual({
+      self: { id: b.id, name: "server" },
+      slot: null,
+      version: null,
+      members: [],
+      requests: [],
+      admissions: [],
+      change: null,
+      lastChange: null,
+    })
+    expect(b.store.tunnel.get()).toBeUndefined()
+    expect(a.journal.current()).toBeUndefined()
+    expect(b.journal.current()).toBeUndefined()
+    await watch.return?.()
+  })
+
+  it("updates a watch on admission alone without treating the watch as a preview", async ({
+    resources,
+  }) => {
+    const a = await machine(resources, "desk", true)
+    const b = await machine(resources, "server", false)
+    await pair(a, b)
+    const watch = a.client.machines.watchPool()
+    expect((await watch.next()).value).toMatchObject({ admissions: [] })
+    const update = watch.next()
+    await expect(b.client.machines.joinPlan(a.id)).rejects.toMatchObject({ code: "CONFLICT" })
+    let view = (await update).value
+    // Starting the first proposal can commit the founder's singleton version
+    // before its preview is ready. This is a separate, complete snapshot.
+    if (view?.admissions.length === 0) {
+      expect(view.version).toBe(a.journal.current()?.roster.version)
+      view = (await watch.next()).value
+    }
+    if (!view) throw new Error("Missing pool view")
+    const [request] = view.admissions
+    expect(request).toMatchObject({
+      phase: "review",
+      joining: { id: b.id },
+      sponsor: { id: a.id },
+      version: view.version,
+      slot: view.slot,
+    })
+    expect(Object.keys(request!).toSorted()).toEqual([
+      "digest",
+      "joining",
+      "phase",
+      "slot",
+      "sponsor",
+      "tx",
+      "version",
+    ])
+    await expect(
+      a.client.machines.approve(request!.tx, request!.digest, true),
+    ).rejects.toMatchObject({ code: "FORBIDDEN" })
+    const [preview] = await a.client.machines.admissions()
+    const declined = watch.next()
+    await a.client.machines.approve(preview!.tx, preview!.digest, false)
+    expect((await declined).value).toMatchObject({
+      admissions: [{ tx: request!.tx, phase: "withdrawn" }],
+    })
+    await watch.return?.()
+  })
+
   it("keeps adoption dormant after both greetings", async ({ resources }) => {
     const a = await machine(resources, "desk", true, false)
     const b = await machine(resources, "laptop", false, false)

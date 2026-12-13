@@ -349,7 +349,9 @@ export const prunePool = (
     const rows = queries.all`
       SELECT tx FROM tunnel_work WHERE phase IN ('committed','aborted')
         AND coalesce(json_extract(graph,'$.finished'),0) <> 1 AND coalesce(json_extract(graph,'$.rejected'),0) <> 1
-      ORDER BY rowid DESC` as { tx: string }[]
+      ORDER BY coalesce(json_extract(decision,'$.completed'),rowid) DESC, rowid DESC` as {
+      tx: string
+    }[]
     const eligible: { tx: string; record: PoolFinished }[] = []
     for (const { tx } of rows) {
       const work = read(tx)

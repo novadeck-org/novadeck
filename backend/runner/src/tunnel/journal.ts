@@ -125,6 +125,14 @@ export class PoolJournal {
 
   constructor(private readonly queries: Queries) {}
 
+  private readonly listeners = new Set<() => void>()
+
+  /** Observe the outer commit, including route receipts written inside atomic(). */
+  subscribe(listener: () => void): () => void {
+    this.listeners.add(listener)
+    return () => this.listeners.delete(listener)
+  }
+
   /** A synchronous write unit. Nested failures roll back only their own savepoint and effects. */
   atomic<T>(work: () => T): T {
     const effects: (() => void)[] = []
@@ -167,6 +175,7 @@ export class PoolJournal {
           errors.push(error)
         }
       }
+      for (const listener of this.listeners) listener()
       if (errors.length > 0) throw new AggregateError(errors, "Pool effects failed after commit.")
     }
     return answer
@@ -430,8 +439,26 @@ export class PoolJournal {
           conflict()
       }
       this.write(checked)
-      if (terminal(checked)) void this.queries.run`DELETE FROM tunnel_lock WHERE tx = ${checked.tx}`
+      if (terminal(checked)) {
+        void this.queries.run`DELETE FROM tunnel_lock WHERE tx = ${checked.tx}`
+        if (!checked.pending.length && held && (!terminal(held) || held.pending.length))
+          this.delivered(checked.tx)
+      }
     })
+  }
+
+  /** Delivery may finish out of proposal order. The final pending reply or
+   * route release records its order in the existing decision, in that same
+   * transaction. Older records fall back to insertion order. Recovery still
+   * visits outstanding work in its original order, including late departures. */
+  delivered(tx: string): void {
+    void this.queries.run`
+      UPDATE tunnel_work SET decision = json_set(decision, '$.completed',
+        (SELECT max(coalesce(json_extract(decision,'$.completed'),rowid)) + 1 FROM tunnel_work))
+      WHERE tx = ${tx} AND decision IS NOT NULL AND json_array_length(pending,'$.runners') = 0
+        AND json_extract(decision,'$.completed') IS NULL
+        AND NOT EXISTS (SELECT 1 FROM tunnel_routes WHERE tx = ${tx}
+          AND json_extract(payload,'$.released') IS NOT 1)`
   }
 
   private write(work: PoolWork): void {
@@ -447,6 +474,6 @@ export class PoolJournal {
       INSERT INTO tunnel_work (tx, coordinator, digest, required_revision, phase, graph, decision, pending)
       VALUES (${work.tx}, ${work.coordinator}, ${work.digest}, ${work.revision}, ${work.phase}, ${graph}, ${decision}, ${pending})
       ON CONFLICT (tx) DO UPDATE SET phase = excluded.phase, graph = excluded.graph,
-        decision = excluded.decision, pending = excluded.pending`
+        decision = coalesce(tunnel_work.decision, excluded.decision), pending = excluded.pending`
   }
 }

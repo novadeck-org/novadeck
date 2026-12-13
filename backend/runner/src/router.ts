@@ -907,6 +907,10 @@ export const createRouter = (options: {
       joinPool: api.machines.joinPool.handler(({ context, input }) =>
         pool().joining().joinPool(pool().session(context.session), input.tx),
       ),
+      pool: api.machines.pool.handler(({ context }) => pool().views.read(context.session)),
+      watchPool: api.machines.watchPool.handler(({ context, signal }) =>
+        pool().views.watch(context.session, signal),
+      ),
       admissions: api.machines.admissions.handler(({ context }) =>
         pool().admissions.admissions(pool().session(context.session)),
       ),

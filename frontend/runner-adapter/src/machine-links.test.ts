@@ -30,6 +30,8 @@ const calls = () => {
   const watched = channel<Machine[]>()
   type Calls = Runner["machines"]
   const machines = {
+    pool: vi.fn<Calls["pool"]>(),
+    watchPool: vi.fn<Calls["watchPool"]>(),
     list: vi.fn<Calls["list"]>(async () => [vps]),
     watch: vi.fn<Calls["watch"]>(() => watched.iterator),
     invite: vi.fn<Calls["invite"]>(async () => invite),

@@ -412,13 +412,14 @@ export class PoolRoutes {
       return
     this.journal.atomic(() => {
       if (!this.ready(work)) return
-      for (const route of this.rows(work.tx)) {
-        if (route.payload.released) continue
+      const remaining = this.rows(work.tx).filter((route) => !route.payload.released)
+      for (const route of remaining) {
         const payload: Payload = { ...route.payload, released: true }
         void this.queries.run`
           UPDATE tunnel_routes SET payload = ${JSON.stringify(payload)} WHERE tx = ${work.tx}
             AND edge = ${route.peer.edge} AND slot = ${route.peer.slot} AND member = ${route.peer.member}`
       }
+      if (remaining.length) this.journal.delivered(work.tx)
     })
   }
 

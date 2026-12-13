@@ -544,3 +544,5 @@ export {
   type SliceChange,
   type SliceRun,
 } from "./slices.js"
+
+export { poolView, poolViewSince, maxPoolViewBytes, type PoolView } from "./pool-view.js"

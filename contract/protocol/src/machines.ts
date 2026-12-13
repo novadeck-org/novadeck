@@ -56,6 +56,21 @@ export const door = z.strictObject({
   reason: openEnum(doorReasons, { since: 39, unknown: { fallback: "unreachable" } }).optional(),
 })
 
+/** Readiness for pool access, independent of an ordinary messaging link. */
+export const machinePool = openEnum(
+  [
+    "pending",
+    "ready",
+    "outdated",
+    "insecure-link",
+    "merge-required",
+    "update-relay",
+    "slot-full",
+    "conflict",
+  ],
+  { since: poolRecoverySince, unknown: { fallback: "pending" } },
+)
+
 /** A linked runner, as `machines.list` lists it. */
 export const machine = z.strictObject({
   // The other runner's id: the real key; its name, as it last said; and its word here.
@@ -79,19 +94,7 @@ export const machine = z.strictObject({
   // one; absent from one before revision 49. Not updated while the link is down.
   server: serverState.nullable().optional(),
   // Since 52: pool access is distinct from the ordinary messaging link's state.
-  pool: openEnum(
-    [
-      "pending",
-      "ready",
-      "outdated",
-      "insecure-link",
-      "merge-required",
-      "update-relay",
-      "slot-full",
-      "conflict",
-    ],
-    { since: poolRecoverySince, unknown: { fallback: "pending" } },
-  ).optional(),
+  pool: machinePool.optional(),
   blocking: runnerRef.optional(),
 })
 

@@ -152,7 +152,8 @@ export const compatibility: Compatibility = {
   // 50: verified link pairing and dial evidence; dormant pool membership and exchange readers.
   // 51: typed tunnel invite refusals, the discovered relay protocol and per-slot host capacity.
   // 52: dormant sharing recovery, key revokes and enrolments, cut previews and two-sided consent.
-  revision: 52,
+  // 53: authoritative pool membership, request and durable outcome snapshots and their watch.
+  revision: 53,
   oldestClient: 11,
   oldestRunner: 12,
 }

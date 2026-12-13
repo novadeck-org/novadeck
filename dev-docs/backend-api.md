@@ -858,6 +858,17 @@ tell each other their agents and projects, and carry their agents' messages (ste
   From 52, `pool` reports phone readiness separately from the link state.
   Treat an unknown value as `pending`. Optional `blocking` names a runner
   that needs an update, including one reached through another machine.
+- **Pool view (revision 53).** Check support for both `machines.pool()` and
+  `machines.watchPool()`. Each returns the entire committed roster, including
+  this runner and indirect members, with readiness and pending admissions.
+  The watch starts with a fresh snapshot and replaces it on each change.
+  Only the owner sees outgoing requests. A directly signed-in device may
+  read the view. A ticket or a credential minted through another runner
+  cannot. Reading grants no consent. Use the same session to fetch the
+  exact preview before approving it. Match a change by transaction id and
+  wait for `finished` with a known outcome. A commit can still be delivering
+  to other runners. `lastChange` keeps the last finished outcome across
+  reconnects. A missing request or a disconnected watch proves nothing.
 - **Pool removal (revision 52).** `machines.removePlan({ id })` returns the
   transaction, the machines beyond the cut and those away. A split needs
   `machines.removePool({ id, tx })` against the same preview. The initiating

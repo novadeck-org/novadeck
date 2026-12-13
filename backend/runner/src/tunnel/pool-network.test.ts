@@ -6,6 +6,7 @@ import { join } from "node:path"
 import {
   linkTunnelInput,
   linkTunnelAnswer,
+  type PoolView,
   type LinkTunnelInput,
   type LinkTunnelAnswer,
 } from "@novadeck/protocol"
@@ -45,6 +46,7 @@ const owner = (callerRevision = 52) =>
 const tick = (ms = 0) => vi.advanceTimersByTimeAsync(ms)
 type Call = { from: number; to: number; input: LinkTunnelInput }
 type Node = {
+  devices: Devices
   pool: Pool
   journal: PoolJournal
   store: WorkspaceStore
@@ -207,6 +209,7 @@ const network = (resources: Resources, ring = false) => {
       enabled: () => true,
     })
     nodes.set(n, {
+      devices,
       pool,
       store,
       journal,
@@ -247,6 +250,112 @@ const network = (resources: Resources, ring = false) => {
 }
 
 describe("membership recovery through real pool participants", () => {
+  it("keeps indirect members and a committed split visible until the last subtree receipt", async ({
+    resources,
+  }) => {
+    const { node, faults, restart, calls } = network(resources)
+    const { pool } = node(1)
+    const session = owner(53)
+    const views = pool.views.watch(session)
+    const initial = (await views.next()).value as PoolView
+    expect(initial.members.map(({ runner, direct }) => [runner.id, direct])).toEqual([
+      [id(1), false],
+      [id(2), true],
+      [id(3), false],
+    ])
+    expect(initial).toEqual(pool.views.read(session))
+    const events: PoolView[] = []
+    const observe = (async () => {
+      for await (const event of views) {
+        events.push(event)
+        if (!event.change && event.lastChange) return
+      }
+    })()
+    faults.lose = ({ from, to, input }) => from === 2 && to === 1 && input.kind === "receipt"
+    const caller = pool.session(session)
+    const plan = pool.removals.removePlan(caller, id(2))
+    const operation = pool.removals.removePool(caller, id(2), plan.tx)
+    await tick(1_000)
+    await operation
+    expect(calls.some(({ input }) => input.kind === "receipt")).toBe(true)
+    const delayed = pool.views.read(session)
+    expect(delayed.members).toHaveLength(1)
+    expect(delayed.change).toMatchObject({
+      tx: plan.tx,
+      action: "split",
+      phase: "delivering",
+      outcome: "committed",
+      target: { id: id(2) },
+      cut: [{ id: id(3) }],
+      pending: expect.arrayContaining([expect.objectContaining({ id: id(2) })]),
+    })
+    expect(delayed.lastChange).toBeNull()
+    expect(events.at(-1)).toEqual(delayed)
+    delete faults.lose
+    await tick(32_000)
+    expect(events.at(-2)?.change).toMatchObject({
+      tx: plan.tx,
+      phase: "finished",
+      outcome: "committed",
+      pending: [],
+    })
+    expect(events.at(-1)).toMatchObject({ change: null, lastChange: events.at(-2)?.change })
+    expect(
+      events.some((view) => view.change?.phase === "preparing" && view.change.outcome === null),
+    ).toBe(true)
+    expect(events.every((view, i) => JSON.stringify(view) !== JSON.stringify(events[i - 1]))).toBe(
+      true,
+    )
+    await observe
+    restart(1)
+    const fresh = node(1).pool.views.watch(owner(53))
+    expect((await fresh.next()).value).toMatchObject({
+      change: null,
+      lastChange: events.at(-1)?.lastChange,
+    })
+    await fresh.return(undefined)
+  })
+
+  it("checks a direct device again on each wake and ends on a replacement principal", async ({
+    resources,
+  }) => {
+    const { node } = network(resources)
+    const { pool, devices } = node(1)
+    const signIn = devices.mint("Direct", owner())
+    const session = {
+      ...owner(53),
+      principal: devices.verify(signIn.credential) as Session["principal"],
+    }
+    const via = devices.ticketFor(
+      { runner: id(2), device: poolNonce() },
+      "Via",
+      false,
+      "https://page.example",
+    )!
+    const ticket = {
+      ...session,
+      principal: devices.verify(via.ticket, {
+        origin: "https://page.example",
+      }) as Session["principal"],
+    }
+    expect(() => pool.views.read(ticket)).toThrow()
+    expect(() => pool.views.watch(ticket)).toThrow()
+    const direct = pool.views.watch(session)
+    expect((await direct.next()).value).toMatchObject({ requests: [], members: expect.any(Array) })
+    const waiting = direct.next()
+    devices.revoke(signIn.device.id, owner())
+    pool.views.changed()
+    expect(await waiting).toEqual({ done: true, value: undefined })
+    expect(() => pool.views.read(session)).toThrow()
+    const other = { ...owner(53) }
+    const following = pool.views.watch(other)
+    await following.next()
+    const ending = following.next()
+    other.principal = { owner: true }
+    pool.views.changed()
+    expect(await ending).toEqual({ done: true, value: undefined })
+  })
+
   for (const admitted of [true, false]) {
     it(`commits incoming revokes at FULL sync before replying with relay admission ${admitted}`, ({
       resources,
@@ -338,6 +447,11 @@ describe("membership recovery through real pool participants", () => {
     const work = node(3).journal.locked()!
     expect(work.tree.find((r) => r.runnerId === id(3))?.parent).toBe(id(4))
     restart(3)
+    expect(node(3).pool.views.read(owner(53)).change).toMatchObject({
+      tx: work.tx,
+      phase: "uncertain",
+      outcome: null,
+    })
     await tick(16_000)
     expect(
       calls.some(

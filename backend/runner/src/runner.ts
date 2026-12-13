@@ -1293,15 +1293,19 @@ export const serveWired = (options: RunnerOptions, parts: ReturnType<typeof wire
     error: apiError,
     failed: logFailure,
     // Each line names the device a session proved itself as, by its id: null for the owner.
-    admit: (session) =>
+    admit: (session) => {
       log.info("client.connected", "A client connected.", {
         data: { session: session.id, ...principalData(session) },
-      }),
+      })
+      // A second handshake can replace the principal without closing the socket.
+      if (session.authenticated) pool?.views.end(session)
+    },
     // Whatever a client held through a session it lost or replaced: its shells keep running.
     closed: (session) => {
       log.info("client.closed", "A client's session ended.", {
         data: { session: session.id, ...principalData(session) },
       })
+      pool?.views.end(session)
       links.ended(session)
       activity.release(session.id)
       clients.release(session.id)

@@ -12,6 +12,7 @@ import {
   type PoolMember,
   type PoolRemoval,
   type PoolRoster,
+  type PoolView,
   type RunnerRef,
 } from "@novadeck/protocol"
 import type { Session } from "@novadeck/wire/server"
@@ -40,6 +41,7 @@ import {
 import { handoffRecipient, PoolHandoffs, type HandoffContext } from "./handoff.js"
 import { PoolJournal, type PoolWork } from "./journal.js"
 import { defaultRelay, slotKeyOf, slotOf, type RelayLayout } from "./keys.js"
+import { poolOutcomes } from "./outcomes.js"
 import type { TunnelRecord } from "./records.js"
 import { PoolRemovalPlans } from "./removal.js"
 import { PoolReports } from "./reports.js"
@@ -48,6 +50,7 @@ import { PoolStaging } from "./staging.js"
 import { poolChangeId, poolNonce, PoolState, unconfigured } from "./state.js"
 import { edgesOf, memberOf, nextHop, transition } from "./transition.js"
 import type { PoolHost, Tunnel } from "./tunnel.js"
+import { PoolViews } from "./views.js"
 
 type Options = {
   self: RunnerRef
@@ -83,6 +86,9 @@ const includes = (snapshot: PoolSnapshot, id: string) => memberOf(snapshot, id) 
 /** Recovery and rotation keep working with adoption disabled. An ordinary link alone
  * cannot authorize a pool exchange, change, key transfer or remote credential. */
 export class Pool implements PoolHost {
+  readonly views: PoolViews
+  private readonly unsubscribe: () => void
+  private uncertain: string | undefined
   readonly state: PoolState
   readonly handoffs: PoolHandoffs
   readonly delivery: PoolDelivery
@@ -115,6 +121,11 @@ export class Pool implements PoolHost {
   constructor(private readonly options: Options) {
     const { self, links, devices, store, tunnel, journal } = options
     const here = (this.here = self.id)
+    this.views = new PoolViews(
+      (session) => devices.approvalEligible(session),
+      (owner) => this.snapshot(owner),
+    )
+    this.unsubscribe = journal.subscribe(() => this.views.changed())
     this.capabilities = new PoolCapabilities(store.queries, here)
     journal.prune({ orphans: true })
     const restored = journal.current()
@@ -128,12 +139,16 @@ export class Pool implements PoolHost {
       )
     }
     const send = (peer: string, input: LinkTunnelInput) => this.send(peer, input)
+    const refresh = () => {
+      this.views.changed()
+      links.refreshPool()
+    }
     this.reports = new PoolReports({
       here,
       paths: this.capabilities,
       session: (id) => this.memberSession(id),
       send,
-      changed: () => links.refreshPool(),
+      changed: refresh,
     })
     const enqueue = (work: () => Promise<void>) =>
       queueMicrotask(() => {
@@ -189,7 +204,7 @@ export class Pool implements PoolHost {
         const updated = this.capabilities.receive(current().roster, id, rows, replayed)
         if (this.gate() || updated) this.changed()
       },
-      changed: () => links.refreshPool(),
+      changed: refresh,
     })
     this.admissions = new PoolAdmissions({
       here,
@@ -759,7 +774,9 @@ export class Pool implements PoolHost {
       this.options.journal.current()?.roster.version !== work.input
     )
       return
+    if (uncertain) this.uncertain = work.tx
     this.options.tunnel.fence(uncertain)
+    this.views.changed()
   }
 
   private apply(work: PoolWork): void {
@@ -820,6 +837,7 @@ export class Pool implements PoolHost {
   private resume(work: PoolWork): void {
     const { journal, tunnel, links, store } = this.options
     this.discardProbe(work.tx)
+    if (this.uncertain === work.tx) this.uncertain = undefined
     this.removals.settled(work.tx)
     if (work.phase === "committed") {
       this.exchange.reset()
@@ -1408,23 +1426,75 @@ export class Pool implements PoolHost {
     this.schedule()
   }
 
+  /** Read committed state only. Starting a preview, materializing a roster or
+   * marking an approval as seen must always take an explicit call. */
+  private snapshot(owner: boolean): PoolView {
+    const { self, journal, store, tunnel } = this.options
+    const current = journal.current()
+    const roster = current?.roster
+    const direct = new Set(
+      roster
+        ? edgesOf(roster).flatMap(({ a, b }) => (a === self.id ? [b] : b === self.id ? [a] : []))
+        : [],
+    )
+    const blocking = this.newer() ? self : this.blocked
+    const locked = blocking === undefined && !!journal.locked()
+    const member = (runner: RunnerRef): PoolView["members"][number] => {
+      const row = { runner, direct: direct.has(runner.id) }
+      if (blocking) return { ...row, pool: "outdated", blocking }
+      if (locked) return { ...row, pool: "pending" }
+      if (runner.id === self.id) return { ...row, pool: tunnel.hosting() }
+      if (!roster) return { ...row, pool: "pending" }
+      if (row.direct) return { ...row, pool: this.peerStatus(runner.id, roster) }
+      // A reported host is reachable only through its verified branch in this roster.
+      const hop = this.capabilities.branch(roster, runner.id).parent
+      const hosting = this.reports.get(roster, runner.id) ?? "pending"
+      const ready = hosting !== "ready" || (hop && this.exchange.ready(hop))
+      return { ...row, pool: ready ? hosting : "pending" }
+    }
+    // A configured founder can predate the first pool write. Give that singleton
+    // a stable display version without allocating a roster or persisting any keys.
+    const founder = !current ? store.tunnel.get() : undefined
+    const initial = founder?.founder ? slot(founder) : null
+    return {
+      self,
+      slot: roster?.head?.slot ?? initial,
+      version: roster?.head
+        ? roster.version
+        : initial &&
+          Buffer.from(digest(["singleton", initial]), "base64url")
+            .subarray(0, 16)
+            .toString("base64url"),
+      members: roster?.head
+        ? roster.members.map(({ runnerId, name }) => member({ id: runnerId, name }))
+        : initial
+          ? [member(self)]
+          : [],
+      ...this.admissions.view(owner, (id) => store.links.find(id)?.name ?? id, current),
+      ...poolOutcomes(store.queries, journal, self.id, this.uncertain),
+    }
+  }
+
   private status(id: string): Pick<Machine, "pool" | "blocking"> {
     if (this.newer()) return { pool: "outdated", blocking: this.options.self }
     if (!this.options.adoption && !this.shared()) return {}
     if (this.blocked) return { pool: "outdated", blocking: this.blocked }
+    return { pool: this.peerStatus(id, this.options.journal.current()?.roster) }
+  }
+
+  private peerStatus(id: string, roster?: PoolRoster): NonNullable<Machine["pool"]> {
     const session = this.options.links.session(id)
-    if (!session) return { pool: "pending" }
-    if (!this.peer(id)) return { pool: "insecure-link" }
-    if (session.revision < poolRecoverySince || this.retries.get(id)?.refused)
-      return { pool: "outdated" }
-    const snapshot = this.options.journal.current()
-    const hosting = snapshot && this.reports.get(snapshot.roster, id)
-    if (hosting === "slot-full" || hosting === "update-relay") return { pool: hosting }
-    return { pool: hosting === "ready" && this.exchange.ready(id) ? "ready" : "pending" }
+    if (!session) return "pending"
+    if (!this.peer(id)) return "insecure-link"
+    if (session.revision < poolRecoverySince || this.retries.get(id)?.refused) return "outdated"
+    const hosting = roster && this.reports.get(roster, id)
+    if (hosting === "slot-full" || hosting === "update-relay") return hosting
+    return hosting === "ready" && this.exchange.ready(id) ? "ready" : "pending"
   }
 
   private changed(): void {
     if (this.closed) return
+    this.views.changed()
     this.options.tunnel.refreshPins()
     this.options.links.refreshPool()
   }
@@ -1521,6 +1591,7 @@ export class Pool implements PoolHost {
   }
 
   hostingChanged(): void {
+    this.views.changed()
     if (!this.closed && this.shared()) this.schedule()
   }
 
@@ -1534,6 +1605,7 @@ export class Pool implements PoolHost {
       this.removals.reconcile()
       const current = this.options.journal.current()
       if (this.gate()) this.changed()
+      this.views.changed()
       const peers = new Set([
         ...this.options.links.runners(),
         ...this.options.devices.pendingKeys().map((row) => row.peer),
@@ -1636,6 +1708,8 @@ export class Pool implements PoolHost {
 
   close(): void {
     this.closed = true
+    this.views.close()
+    this.unsubscribe()
     this.stop.abort()
     for (const timer of this.expiry.values()) clearTimeout(timer)
     for (const retry of this.retries.values()) clearTimeout(retry.timer)

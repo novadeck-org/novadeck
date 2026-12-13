@@ -467,6 +467,8 @@ export const scriptedRunner = ({
       removePool: api.machines.removePool.handler(unplayed("machines.removePool")),
       joinPlan: api.machines.joinPlan.handler(unplayed("machines.joinPlan")),
       joinPool: api.machines.joinPool.handler(unplayed("machines.joinPool")),
+      pool: api.machines.pool.handler(unplayed("machines.pool")),
+      watchPool: api.machines.watchPool.handler(unplayed("machines.watchPool")),
       admissions: api.machines.admissions.handler(unplayed("machines.admissions")),
       approve: api.machines.approve.handler(unplayed("machines.approve")),
       rename: api.machines.rename.handler(unplayed("machines.rename")),
