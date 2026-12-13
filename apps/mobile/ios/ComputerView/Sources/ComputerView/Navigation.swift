@@ -67,11 +67,13 @@ final class PoolChannel {
     private let signingOut: Bool
     private var authorized = false
     private var finished = false
+    private(set) var document = 0
 
     init(signingOut: Bool) { self.signingOut = signingOut }
 
     // A new document must never inherit the previous document's authorization.
     func interrupted() -> Bool {
+        document += 1
         guard authorized else { return false }
         finished = true
         return true
@@ -91,7 +93,7 @@ final class PoolChannel {
                 authorized = true
                 return "1 authorized"
             }
-            guard text == "1 told" || text == "1 unconfirmed" else { return nil }
+            guard text == "1 told" || text == "1 empty" || text == "1 unconfirmed" else { return nil }
         }
         finished = true
         return "1 ok"

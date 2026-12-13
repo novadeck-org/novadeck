@@ -32,6 +32,11 @@ public struct Row: Equatable, Codable {
         self.added = added
     }
 
+    /// Only a never-paired row can conclude there was nothing to revoke.
+    func resolved(by result: String) -> Bool {
+        result == "1 told" || (result == "1 empty" && !permanent && !pairAgain)
+    }
+
     /// The same row with something changed.
     public func with(_ change: (inout Row) -> Void) -> Row {
         var next = self

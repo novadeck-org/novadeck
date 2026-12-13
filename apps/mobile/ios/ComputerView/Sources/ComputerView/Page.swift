@@ -40,6 +40,7 @@ final class Page: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptMessageH
     private static let policies = [
         "webView:decidePolicyForNavigationAction:decisionHandler:",
         "webView:decidePolicyForNavigationResponse:decisionHandler:",
+        "webView:didStartProvisionalNavigation:",
         "webView:didCommitNavigation:",
         "webView:didFinishNavigation:",
         "webView:didFailProvisionalNavigation:withError:",
@@ -123,15 +124,26 @@ final class Page: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptMessageH
         replyHandler: @escaping @MainActor @Sendable (Any?, String?) -> Void
     ) {
         let frame = message.frameInfo
-        guard !closed, let views, message.name == "novadeck", message.webView === webView,
-            let url = webView.url?.absoluteString, let text = message.body as? String,
-            let answer = channel.receive(
-                text, main: frame.isMainFrame, sameOrigin: own(frame.securityOrigin),
-                live: views.isLive(self) && views.navigation.onOrigin(own: origin, url: url),
-                atSignOut: url == origin + "/?signOut")
-        else { return replyHandler(nil, "Refused") }
-        replyHandler(answer, nil)
-        if answer == "1 ok" { views.requested(self, text: text, url: url) }
+        let sender = (main: frame.isMainFrame, sameOrigin: own(frame.securityOrigin))
+        guard sender.main, sender.sameOrigin, !closed, let views, message.name == "novadeck",
+            message.webView === webView, let text = message.body as? String,
+            let url = webView.url?.absoluteString, views.navigation.onOrigin(own: origin, url: url)
+        else { return replyHandler("1 refused", nil) }
+        let document = channel.document
+        // An action can tear down the view. Wait for this callback to return,
+        // then commit only if its sender still owns the same document and URL.
+        DispatchQueue.main.async { [self] in
+            guard channel.document == document, webView.url?.absoluteString == url,
+                let answer = channel.receive(
+                    text, main: sender.main, sameOrigin: sender.sameOrigin,
+                    live: views.isLive(self) && views.navigation.onOrigin(own: origin, url: url),
+                    atSignOut: url == origin + "/?signOut")
+            else { return replyHandler("1 refused", nil) }
+            if answer == "1 ok", !views.requested(self, text: text) {
+                return replyHandler("1 refused", nil)
+            }
+            replyHandler(answer, nil)
+        }
     }
 
     /// A mark is latched the moment it's seen, so a reload that clears it changes nothing.
@@ -192,11 +204,6 @@ final class Page: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptMessageH
             decisionHandler(!closed && views?.navigation.frameMayLoad(url) == true ? .allow : .cancel)
             return
         }
-        if channel.interrupted() {
-            decisionHandler(.cancel)
-            views?.ended(self, .load)
-            return
-        }
         let here = stays(navigationAction)
         // No second view is ever made: what would open a window loads here, if it may load at all.
         if here, navigationAction.targetFrame == nil, let url = navigationAction.request.url {
@@ -213,6 +220,10 @@ final class Page: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptMessageH
     ) {
         // What WebKit can't show would become a download.
         decisionHandler(navigationResponse.canShowMIMEType ? .allow : .cancel)
+    }
+
+    func webView(_ webView: WKWebView, didStartProvisionalNavigation navigation: WKNavigation!) {
+        if channel.interrupted() { views?.ended(self, .load) }
     }
 
     func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {

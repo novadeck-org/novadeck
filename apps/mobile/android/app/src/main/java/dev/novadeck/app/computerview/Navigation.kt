@@ -57,9 +57,27 @@ class Navigation(private val relay: Relay) {
 internal class PoolChannel(private val signingOut: Boolean) {
     private var authorized = false
     private var finished = false
+    private var document = 0
+
+    /** Closing a view has to wait for the WebView callback to return. Recheck
+     * the sending document and URL before consuming its one request. */
+    fun request(text: String, main: Boolean, sameOrigin: Boolean, live: Boolean, atSignOut: Boolean, url: String):
+        ((String?, (String) -> Boolean) -> String)? {
+        if (!main || !sameOrigin || !live || finished) return null
+        val source = document
+        return { current, act ->
+            if (source != document || current != url) "1 refused"
+            else when (val answer = receive(text, main, sameOrigin, live, atSignOut)) {
+                null -> "1 refused"
+                "1 ok" -> if (act(text)) answer else "1 refused"
+                else -> answer
+            }
+        }
+    }
 
     // A new document must never inherit the previous document's authorization.
     fun interrupted(): Boolean {
+        document++
         if (!authorized) return false
         finished = true
         return true
@@ -79,7 +97,7 @@ internal class PoolChannel(private val signingOut: Boolean) {
                 authorized = true
                 return "1 authorized"
             }
-            if (text != "1 told" && text != "1 unconfirmed") return null
+            if (text != "1 told" && text != "1 empty" && text != "1 unconfirmed") return null
         }
         finished = true
         return "1 ok"

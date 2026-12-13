@@ -53,16 +53,23 @@ use `window.novadeck.postMessage` and `onmessage`. On iOS await
 | `1 unpair`                                   | `1 ok`         | Ask the person to confirm.                                             |
 | `1 signedOut moved` or `1 signedOut revoked` | `1 ok`         | Retire the store after a terminal close and show Pair with the reason. |
 | `1 signOut`                                  | `1 authorized` | Permit one attempt in the dedicated sign-out view.                     |
-| `1 told` or `1 unconfirmed`                  | `1 ok`         | Accept one result after authorization and close the view.              |
+| `1 told`, `1 empty` or `1 unconfirmed`       | `1 ok`         | Accept one result after authorization and close the view.              |
 
-Only the ordinary page may report `signedOut`, after the client has processed an
-authenticated terminal close and forgotten its key. A URL or a relay error cannot
-stand in for that report. A person signing out on the phone uses `1 unpair`.
+Native rechecks the document and URL before acting. A stale request gets
+`1 refused` if its sender can still receive a reply. Only the ordinary page
+may report `signedOut`, after the client has removed the active key following
+an authenticated terminal close or a pinned host’s encrypted `revoked`
+refusal on cold start. A URL or a relay error cannot stand in for that report.
+A person signing out on the phone uses `1 unpair`.
 
 On confirmation the app records the store for deletion and a pending warning,
 then opens the current pool's `/?signOut` in that store. The loader asks for
 authorization before calling `guest.signOut()`. Only `told: true` warrants
-`1 told`. The app warns the person if it has no confirmation, including after
+`1 told`. An authorized view may report `1 empty` after the client verifies
+that the origin holds no active or pending device and no warning or sign-out
+in progress. That clears the warning only for a new pool that never finished
+pairing. Paired and restored rows still need confirmation from the host.
+The app warns the person if it has no confirmation, including after
 a crash, navigation away, failure to load or 30 seconds without an answer.
 Replacement waits for acknowledgement of that warning before using the new
 link. A restart loses the pending link. The retired store cannot reopen, even

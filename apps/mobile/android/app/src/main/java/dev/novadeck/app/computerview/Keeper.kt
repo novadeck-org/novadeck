@@ -320,7 +320,7 @@ class Keeper(
      * retires this store and still warns that the old pool may not have heard. */
     fun beginUnpair(id: String): Row {
         val row = checkNotNull(current()?.takeIf { it.id == id && blocked == null })
-        retire(row, warn = row.storeId != null)
+        retire(row, warn = true)
         return row
     }
 

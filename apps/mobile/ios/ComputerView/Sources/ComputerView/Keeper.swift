@@ -275,7 +275,7 @@ public final class Keeper {
     /// After a crash the next start still reports that the old pool may not have heard.
     public func beginUnpair(_ id: String) throws -> Row {
         guard let row = current, row.id == id, blocked == nil else { throw KeeperError.blocked }
-        try retire(row, warn: row.storeId != nil)
+        try retire(row, warn: true)
         return row
     }
 

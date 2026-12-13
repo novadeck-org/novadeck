@@ -72,7 +72,8 @@ export type ComputerViewPlugin = {
   open(options: { readonly id: string }): Promise<void>
   /** Discard a pending replacement link. No store or device changes. */
   cancelReplacement(): Promise<void>
-  /** Only after native-shell confirmation. A timeout is unconfirmed. */
+  /** Only after native-shell confirmation. A timeout is unconfirmed.
+   * Native also resolves a never-paired row when the client verifies an empty store. */
   unpair(options: {
     readonly id: string
     readonly replace: boolean

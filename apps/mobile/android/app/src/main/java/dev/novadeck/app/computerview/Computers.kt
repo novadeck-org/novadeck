@@ -6,6 +6,10 @@ import org.json.JSONObject
 /** What the person answered when a computer's page asked for the camera or the microphone. */
 enum class Answer { Unset, Granted, Denied }
 
+/** Only a never-paired row can conclude there was nothing to revoke. */
+internal fun Row.resolvedBy(result: String): Boolean =
+    result == "1 told" || (result == "1 empty" && !permanent && !pairAgain)
+
 /** A row of the native list. */
 data class Row(
     val id: String,

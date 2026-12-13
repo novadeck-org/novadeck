@@ -60,8 +60,10 @@ class ComputerViews(val activity: AppCompatActivity, private val listener: Liste
     val keeper: Keeper = keeperOf(activity)
 
     private var page: Page? = null
-    private var pending: Invite.Link? = null
-    private var signingOut: ((Boolean) -> Unit)? = null
+    private val actions = PoolActions(keeper, ::hide) { row, timeout ->
+        show(row, "/?signOut")
+        check(checkNotNull(page).webView.postDelayed({ timeout() }, 30_000))
+    }
     private var scanner: Scanner? = null
 
     /** Whether the app is out of sight. */
@@ -114,8 +116,7 @@ class ComputerViews(val activity: AppCompatActivity, private val listener: Liste
 
     /** The activity is going: so is the page. The shell isn't told; it's going too. */
     fun destroy() {
-        pending = null
-        signingOut = null
+        actions.destroy()
         hide()
         back.remove()
         systemPrompt.unregister()
@@ -196,14 +197,14 @@ class ComputerViews(val activity: AppCompatActivity, private val listener: Liste
      */
     fun add(text: String?): AddOutcome {
         check(keeper.blocked == null) { "No computer may open" }
-        check(page == null && pending == null && signingOut == null)
+        if (page != null || actions.busy) return AddOutcome.Cancelled
         return when (val invite = text?.let(relay::invite) ?: Invite.NotALink) {
             Invite.NotALink -> AddOutcome.Refused("notALink")
             is Invite.OtherRelay -> AddOutcome.Refused("otherRelay", invite.host)
             is Invite.Link -> {
                 val row = keeper.current()
                 if (row != null && row.origin != invite.origin) {
-                    pending = invite
+                    actions.replace(invite)
                     AddOutcome.Replace(row.id)
                 } else openLink(invite)
             }
@@ -216,63 +217,29 @@ class ComputerViews(val activity: AppCompatActivity, private val listener: Liste
         return AddOutcome.Opened(added.row.id, added.row.origin, added.already)
     }
 
-    fun cancelReplacement() {
-        check(signingOut == null)
-        pending = null
-    }
+    fun cancelReplacement() = actions.cancelReplacement()
 
     /** Continue only after a confirmed Unpair or acknowledgement of its outstanding warning. */
-    fun finish(replace: Boolean): AddOutcome {
-        check(signingOut == null && keeper.current() == null && keeper.blocked == null)
-        keeper.acknowledge()
-        val link = pending
-        pending = null
-        return if (replace && link != null) openLink(link) else AddOutcome.Cancelled
-    }
+    fun finish(replace: Boolean): AddOutcome =
+        actions.finish(replace)?.let(::openLink) ?: AddOutcome.Cancelled
 
     /** Opens a listed computer's page, in a fresh view. False when it can't open. */
     fun open(id: String): Boolean {
-        if (signingOut != null || pending != null) return false
+        if (actions.busy) return false
         val row = keeper.computers.row(id)?.takeIf(keeper::mayOpen) ?: return false
         show(row, "/")
         return true
     }
 
     fun unpair(id: String, replace: Boolean, done: (Boolean) -> Unit) {
-        check(page == null && signingOut == null && replace == (pending != null))
-        val row = checkNotNull(keeper.current()?.takeIf { it.id == id })
-        val canAsk = keeper.mayOpen(row)
-        keeper.beginUnpair(id)
-        signingOut = done
-        if (!canAsk) return complete(false)
-        try {
-            show(row, "/?signOut")
-            val opened = checkNotNull(page)
-            opened.webView.postDelayed({ if (opened === page) complete(false) }, 30_000)
-        } catch (_: Exception) {
-            complete(false)
-        }
-    }
-
-    private fun complete(told: Boolean) {
-        val answer = signingOut ?: return
-        signingOut = null
-        hide()
-        // The deletion record and warning already survive a crash. Retrying deletion
-        // is best effort. A warning stays until the shell acknowledges it.
-        try {
-            if (told) keeper.acknowledge()
-            keeper.computers.pool?.let { keeper.remove(it.id) }
-        } catch (_: IOException) {
-            // The next cold start settles the ledger.
-        }
-        answer(told)
+        check(page == null)
+        actions.unpair(id, replace, done)
     }
 
     internal fun isLive(from: Page): Boolean = page === from && !from.closed
 
-    internal fun requested(from: Page, text: String) {
-        if (!isLive(from)) return
+    internal fun requested(from: Page, text: String): Boolean {
+        if (!isLive(from)) return false
         when (text) {
             "1 pair" -> leave(from, "pair")
             "1 unpair" -> leave(from, "unpair")
@@ -284,11 +251,13 @@ class ComputerViews(val activity: AppCompatActivity, private val listener: Liste
                     listener.closed(from.id, if (text == "1 signedOut moved") "moved" else "revoked")
                 } catch (_: IOException) {
                     listener.failed(from.id, "load")
+                    return false
                 }
             }
-            "1 told" -> complete(true)
-            "1 unconfirmed" -> complete(false)
+            "1 told", "1 empty", "1 unconfirmed" -> return actions.complete(text)
+            else -> return false
         }
+        return true
     }
 
     // --- what a page tells ---
@@ -331,7 +300,10 @@ class ComputerViews(val activity: AppCompatActivity, private val listener: Liste
     internal fun ended(from: Page, why: End) {
         from.webView.post {
             if (from !== page) return@post
-            if (from.signingOut) return@post complete(false)
+            if (from.signingOut) {
+                actions.complete("1 unconfirmed")
+                return@post
+            }
             hide()
             listener.failed(from.id, if (why == End.Process) "process" else "load")
         }
@@ -370,7 +342,7 @@ class ComputerViews(val activity: AppCompatActivity, private val listener: Liste
         hide()
         val store = checkNotNull(row.storeId) { "A computer with no store can't open" }
         check(relay.computerOrigin(row.origin) == row.origin)
-        val opened = Page(this, row.id, row.origin, store, signingOut != null)
+        val opened = Page(this, row.id, row.origin, store, actions.signingOut)
         page = opened
         cover(FrameLayout(activity).apply {
             setBackgroundColor(activity.getColor(R.color.paper))

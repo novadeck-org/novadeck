@@ -214,27 +214,27 @@ public final class ComputerViews {
 
     func isLive(_ from: Page) -> Bool { page === from && !from.closed }
 
-    func requested(_ from: Page, text: String, url: String) {
-        later { [self] in
-            guard isLive(from), from.webView.url?.absoluteString == url else { return }
-            switch text {
-            case "1 pair": leave(from, why: "pair")
-            case "1 unpair": leave(from, why: "unpair")
-            case "1 signedOut moved", "1 signedOut revoked":
-                // The client has already forgotten the key on an authenticated terminal close.
-                hide()
-                do {
-                    try keeper.remove(from.id)
-                    tell(.closed(id: from.id, why: text == "1 signedOut moved" ? "moved" : "revoked"))
-                    keeper.settle(with: stores) { _ in }
-                } catch {
-                    tell(.failed(id: from.id, kind: "load"))
-                }
-            case "1 told": complete(true)
-            case "1 unconfirmed": complete(false)
-            default: break
+    func requested(_ from: Page, text: String) -> Bool {
+        guard isLive(from) else { return false }
+        switch text {
+        case "1 pair": leave(from, why: "pair")
+        case "1 unpair": leave(from, why: "unpair")
+        case "1 signedOut moved", "1 signedOut revoked":
+            hide()
+            do {
+                try keeper.remove(from.id)
+                tell(.closed(id: from.id, why: text == "1 signedOut moved" ? "moved" : "revoked"))
+                keeper.settle(with: stores) { _ in }
+            } catch {
+                tell(.failed(id: from.id, kind: "load"))
+                return false
             }
+        case "1 told", "1 empty", "1 unconfirmed":
+            guard signingOut != nil, let row = keeper.computers.row(from.id) else { return false }
+            complete(row.resolved(by: text))
+        default: return false
         }
+        return true
     }
 
     // MARK: - What a page tells

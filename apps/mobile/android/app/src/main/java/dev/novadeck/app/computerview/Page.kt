@@ -84,19 +84,19 @@ internal class Page(
                 if (closed || view !== webView || message.type != WebMessageCompat.TYPE_STRING) return@addWebMessageListener
                 val text = message.data ?: return@addWebMessageListener
                 val url = view.url ?: return@addWebMessageListener
-                val answer = channel.receive(
+                val request = channel.request(
                     text, main, views.navigation.onOrigin(origin, source.toString()),
-                    views.isLive(this) && views.navigation.onOrigin(origin, url), url == "$origin/?signOut",
+                    views.isLive(this) && views.navigation.onOrigin(origin, url), url == "$origin/?signOut", url,
                 ) ?: return@addWebMessageListener
-                try {
-                    reply.postMessage(answer)
-                } catch (_: IllegalStateException) {
-                    // The sending document disappeared before the reply.
-                    views.ended(this, End.Load)
-                    return@addWebMessageListener
-                }
-                if (answer == "1 ok") view.post {
-                    if (!closed && view.url == url) views.requested(this, text)
+                view.post {
+                    val current = if (views.isLive(this)) view.url else null
+                    val answer = request(current) { views.requested(this, it) }
+                    try {
+                        reply.postMessage(answer)
+                    } catch (_: IllegalStateException) {
+                        // An action may already have retired the sending view.
+                        if (views.isLive(this)) views.ended(this, End.Load)
+                    }
                 }
             }
         }

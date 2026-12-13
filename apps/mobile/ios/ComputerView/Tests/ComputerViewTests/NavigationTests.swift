@@ -189,6 +189,16 @@ final class NavigationTests: XCTestCase {
         XCTAssertNil(page.receive("1 told", main: true, sameOrigin: true, live: true, atSignOut: true))
     }
 
+    func test_an_empty_result_requires_live_authorization_and_cannot_repeat() {
+        let page = PoolChannel(signingOut: true)
+        XCTAssertNil(PoolChannel(signingOut: false).receive("1 empty", main: true, sameOrigin: true, live: true, atSignOut: true))
+        XCTAssertNil(page.receive("1 empty", main: true, sameOrigin: true, live: true, atSignOut: true))
+        XCTAssertEqual(page.receive("1 signOut", main: true, sameOrigin: true, live: true, atSignOut: true), "1 authorized")
+        XCTAssertNil(page.receive("1 empty", main: true, sameOrigin: true, live: true, atSignOut: false))
+        XCTAssertEqual(page.receive("1 empty", main: true, sameOrigin: true, live: true, atSignOut: true), "1 ok")
+        XCTAssertNil(page.receive("1 told", main: true, sameOrigin: true, live: true, atSignOut: true))
+    }
+
     func test_only_a_dedicated_view_can_authorize_one_sign_out_and_report_one_result() {
         let page = PoolChannel(signingOut: true)
         XCTAssertNil(page.receive("1 told", main: true, sameOrigin: true, live: true, atSignOut: true))

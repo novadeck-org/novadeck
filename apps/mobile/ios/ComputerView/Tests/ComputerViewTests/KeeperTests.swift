@@ -404,6 +404,27 @@ final class KeeperTests: XCTestCase {
         XCTAssertEqual(phone.start().names, [])
     }
 
+    func test_empty_only_resolves_a_never_permanent_row() throws {
+        let process = phone.start()
+        let row = try process.keeper.add(origin: g).row
+        XCTAssertTrue(row.resolved(by: "1 empty"))
+        XCTAssertFalse(row.resolved(by: "1 unconfirmed"))
+        try process.keeper.paired(row.id)
+        let paired = try XCTUnwrap(process.keeper.current)
+        XCTAssertFalse(paired.resolved(by: "1 empty"))
+        XCTAssertTrue(paired.resolved(by: "1 told"))
+    }
+
+    func test_retiring_a_restored_row_saves_a_warning_even_without_a_store() throws {
+        let row = try paired(g, key: "key of G")
+        phone.marker = .absent
+        let restored = phone.start()
+        let prior = try restored.keeper.beginUnpair(row.id)
+        XCTAssertNil(prior.storeId)
+        XCTAssertFalse(prior.resolved(by: "1 empty"))
+        XCTAssertTrue(phone.start().keeper.computers.unconfirmed)
+    }
+
     func test_a_paired_row_ignores_a_failed_pairing() throws {
         let row = try paired(g, key: "key of G")
         let process = phone.start()
