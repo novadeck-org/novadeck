@@ -1,3 +1,4 @@
+import { unwrapPasted } from "@novadeck/harness-claude/transcripts"
 import type { HarnessEvent } from "@novadeck/harness-core/events"
 
 /** How long after a Stop gave messages back a hook of theirs may still report. */
@@ -95,8 +96,8 @@ export class GivenBack {
   }
 
   /**
-   * Whether the report's `events` start the turn of a message given back, by a hook fired
-   * after the Stop began and not after its end (give or take `graceMs`): nothing ran, so the
+   * Whether the report's `events` start the turn of a message given back, by a hook reported
+   * after the Stop began and fired by its end (give or take `graceMs`): nothing ran, so the
    * report tells of nothing. A message is told of once; the person's own sending of the same
    * words fires after the Stop ended. A Stop still under way is waited for, as its hook may
    * report before it knows what it hands back.
@@ -130,12 +131,17 @@ export class GivenBack {
       if (!reportedAfter(given.since, event) || !firedBy(given.endedAt + graceMs, event)) continue
       const key = event.cause === "doorbell" ? event.nonce : event.prompt
       if (key === undefined || given.used.has(flat(key))) continue
-      const told =
-        event.cause === "doorbell"
-          ? given.lines.some((line) => line.includes(key))
-          : holds(given.lines, key)
-      if (!told) continue
-      given.used.add(flat(key))
+      let words = key
+      if (event.cause === "doorbell") {
+        if (!given.lines.some((line) => line.includes(key))) continue
+      } else if (!holds(given.lines, key)) {
+        // Claude Code 2.1.346 wraps pastes in UserPromptSubmit. Up returns the
+        // original words, which are also what sent() records on a resend.
+        if (event.agent !== "claude") continue
+        words = unwrapPasted(key)
+        if (words === key || given.used.has(flat(words)) || !holds(given.lines, words)) continue
+      }
+      given.used.add(flat(words))
       late = true
     }
     return late
