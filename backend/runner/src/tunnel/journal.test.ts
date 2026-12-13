@@ -165,6 +165,42 @@ describe("the durable pool change journal", () => {
     expect(finished.locked()?.tx).toBe(id(101))
   })
 
+  it("marks a committed change complete only after its exact final receipt and all replies", ({
+    journal,
+    store,
+  }) => {
+    const held = work()
+    journal.begin(held)
+    void store.queries.run`INSERT INTO tunnel_handoffs(tx,slot,by,phase,digest,recipient,count,hash)
+      VALUES(${held.tx},${"a".repeat(26)},${runner(1)},'final',${held.digest},${runner(2)},1,${dropHash([])})`
+    journal.save({ ...held, phase: "committed", pending: [] })
+    const completed = () =>
+      store.queries
+        .get`SELECT json_extract(decision,'$.completed') AS value FROM tunnel_work WHERE tx=${held.tx}`
+        ?.value
+    expect(completed()).toBeNull()
+    void store.queries
+      .run`INSERT INTO tunnel_handoff_receipts(tx,slot,voter,recipient,phase,count,hash,digest)
+      VALUES(${held.tx},${"a".repeat(26)},${runner(1)},${runner(2)},'final',0,${dropHash([])},${held.digest})`
+    journal.delivered(held.tx)
+    expect(completed()).toBeNull()
+    journal.atomic(() => {
+      void store.queries.run`DELETE FROM tunnel_handoff_receipts WHERE tx=${held.tx}`
+      void store.queries
+        .run`INSERT INTO tunnel_handoff_receipts(tx,slot,voter,recipient,phase,count,hash,digest)
+        VALUES(${held.tx},${"a".repeat(26)},${runner(1)},${runner(2)},'final',1,${dropHash([])},${held.digest})`
+      journal.delivered(held.tx)
+    })
+    expect(completed()).toBeTypeOf("number")
+    journal.save({ ...held, phase: "committed", pending: [runner(2)] })
+    expect(completed()).toBeNull()
+    journal.save({ ...held, phase: "committed", pending: [] })
+    expect(completed()).toBeTypeOf("number")
+    const order = completed()
+    journal.delivered(held.tx)
+    expect(completed()).toBe(order)
+  })
+
   it("cannot change a transaction's identities, input, proposal, tree or terminal decision", ({
     journal,
   }) => {

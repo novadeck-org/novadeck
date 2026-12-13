@@ -1298,14 +1298,14 @@ export const serveWired = (options: RunnerOptions, parts: ReturnType<typeof wire
         data: { session: session.id, ...principalData(session) },
       })
       // A second handshake can replace the principal without closing the socket.
-      if (session.authenticated) pool?.views.end(session)
+      if (session.authenticated) pool?.endSession(session, "replaced")
     },
     // Whatever a client held through a session it lost or replaced: its shells keep running.
     closed: (session) => {
       log.info("client.closed", "A client's session ended.", {
         data: { session: session.id, ...principalData(session) },
       })
-      pool?.views.end(session)
+      pool?.endSession(session, "closed")
       links.ended(session)
       activity.release(session.id)
       clients.release(session.id)

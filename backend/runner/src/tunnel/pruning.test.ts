@@ -169,6 +169,57 @@ describe("bounded pool transaction history", () => {
     expect(journal.rejected(id(20000 + replayHistory))).toBeDefined()
     expect(journal.locked()?.tx).toBe(locked.tx)
   })
+  it("keeps the most recent 32 completions when an old change receives its final acknowledgement late", ({
+    journal,
+    store,
+  }) => {
+    const first = finish(journal, store, 100, "committed", false)
+    age(journal, store)
+    expect(journal.prune()).toBe(0)
+    journal.atomic(() => {
+      void store.queries
+        .run`INSERT INTO tunnel_handoff_receipts(tx,slot,voter,recipient,phase,count,hash,digest)
+        VALUES(${first.tx},${slot},${runner(1)},${runner(2)},'final',0,${digest([])},${first.digest})`
+      journal.delivered(first.tx)
+    })
+    expect(journal.prune()).toBe(1)
+    expect(journal.work(first.tx)?.digest).toBe(first.digest)
+    expect(journal.finished(id(1000))).toMatchObject({ phase: "committed" })
+    expect(journal.work(id(1031))).toBeDefined()
+  })
+
+  it("evicts compact replay by completion order instead of insertion order", ({
+    journal,
+    store,
+  }) => {
+    const held = work(100)
+    const record = (tx: string) => ({
+      tx,
+      coordinator: held.coordinator,
+      digest: held.digest,
+      revision: 52,
+      input: held.input,
+      phase: "committed",
+      routes: [],
+      receipts: [],
+    })
+    journal.atomic(() => {
+      void store.queries
+        .run`INSERT INTO tunnel_work(tx,coordinator,digest,required_revision,phase,graph,decision,pending)
+        VALUES(${held.tx},${held.coordinator},${held.digest},52,'committed',${JSON.stringify({ finished: true, record: record(held.tx) })},${JSON.stringify({ phase: "committed", completed: replayHistory + 10 })},'{"runners":[]}')`
+      for (let index = 0; index < replayHistory; index++) {
+        const tx = id(10000 + index)
+        void store.queries
+          .run`INSERT INTO tunnel_work(tx,coordinator,digest,required_revision,phase,graph,decision,pending)
+          VALUES(${tx},${held.coordinator},${held.digest},52,'committed',${JSON.stringify({ finished: true, record: record(tx) })},${JSON.stringify({ phase: "committed", completed: index + 1 })},'{"runners":[]}')`
+      }
+    })
+    journal.prune()
+    expect(journal.finished(held.tx)).toBeDefined()
+    expect(journal.finished(id(10000))).toBeUndefined()
+    expect(journal.finished(id(10000 + replayHistory - 1))).toBeDefined()
+  })
+
   it("retains 32 full terminal changes and exact replay across restart without resurrecting work", ({
     journal,
     store,

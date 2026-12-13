@@ -3,6 +3,7 @@ import { poolRecoverySince, type PoolView, type RunnerRef } from "@novadeck/prot
 import type { Queries } from "../workspaces/queries.js"
 import { componentOf, type PoolSnapshot } from "./graph.js"
 import type { PoolJournal, PoolWork } from "./journal.js"
+import { fullPoolHistory } from "./pruning.js"
 
 type Change = NonNullable<PoolView["change"]>
 type Route = { peer: string; edge: string; slot: string; payload: string }
@@ -119,10 +120,12 @@ const outcome = (
     // the journal's pending set and released routes already record the safe drain.
     const missing = queries.all`
       SELECT h.recipient FROM tunnel_handoffs h WHERE h.tx=${work.tx} AND h.phase='final'
-        AND h.digest=${work.digest} AND NOT EXISTS (
+        AND (h.digest<>${work.digest} OR NOT EXISTS (
           SELECT 1 FROM tunnel_handoff_receipts r WHERE r.tx=h.tx AND r.slot=h.slot
             AND r.voter=h.by AND r.recipient=h.recipient AND r.phase=h.phase
-            AND r.digest=h.digest AND r.count=h.count AND r.hash=h.hash)` as { recipient: string }[]
+            AND r.digest=h.digest AND r.count=h.count AND r.hash=h.hash))` as {
+      recipient: string
+    }[]
     if (decision === "committed" || pending.size > 0)
       for (const header of missing) pending.add(header.recipient)
   }
@@ -154,38 +157,68 @@ export const poolOutcomes = (
   journal: PoolJournal,
   here: string,
   uncertain: string | undefined,
-): Pick<PoolView, "change" | "lastChange"> => {
+): Pick<PoolView, "change" | "lastChange" | "recent"> => {
   const current = journal.current()
   // A newer build may have left work this build cannot parse. Recovery keeps it fenced.
-  // Check in-flight work first and stop after the latest displayable result.
-  // Never deserialize a history of 65-member rosters on each notification.
+  // Read compact summaries for the recent history. Decode full rosters only
+  // for the active detail, most recent result and an explicit departure that
+  // may no longer be visible after a subsequent Forget.
   const rows = queries.all`
-    SELECT w.tx, (w.decision IS NULL OR json_array_length(w.pending,'$.runners')>0
+    SELECT w.tx, w.phase, json_extract(w.graph,'$.proposal.action') AS action,
+      json_extract(w.graph,'$.metadata.leftForForget') AS departed,
+      (w.decision IS NULL OR json_array_length(w.pending,'$.runners')>0
       OR EXISTS (SELECT 1 FROM tunnel_routes r WHERE r.tx=w.tx
         AND json_extract(r.payload,'$.released') IS NOT 1)
       OR (w.phase='committed' AND EXISTS (
         SELECT 1 FROM tunnel_handoffs h WHERE h.tx=w.tx AND h.phase='final'
-          AND h.digest=w.digest AND NOT EXISTS (
+          AND (h.digest<>w.digest OR NOT EXISTS (
             SELECT 1 FROM tunnel_handoff_receipts r WHERE r.tx=h.tx AND r.slot=h.slot
               AND r.voter=h.by AND r.recipient=h.recipient AND r.phase=h.phase
-              AND r.digest=h.digest AND r.count=h.count AND r.hash=h.hash)))) AS active
+              AND r.digest=h.digest AND r.count=h.count AND r.hash=h.hash))))) AS active
     FROM tunnel_work w
     WHERE w.required_revision<=${poolRecoverySince}
       AND coalesce(json_extract(w.graph,'$.rejected'),0)<>1
       AND coalesce(json_extract(w.graph,'$.finished'),0)<>1
       AND EXISTS (SELECT 1 FROM tunnel_snapshots s WHERE s.tx=w.tx)
-    ORDER BY active DESC,coalesce(json_extract(w.decision,'$.completed'),w.rowid) DESC,w.rowid DESC` as {
+    ORDER BY active DESC, w.tx IS (SELECT tx FROM tunnel_lock WHERE id=1) DESC,
+      coalesce(json_extract(w.decision,'$.completed'),w.rowid) DESC,w.rowid DESC` as {
     tx: string
+    action: PoolWork["proposal"]["action"]
+    phase: PoolWork["phase"]
+    departed: number | null
+    active: number
   }[]
-  const lock = queries.get`SELECT tx FROM tunnel_lock WHERE id=1`
   let change: Change | null = null
-  for (const { tx } of rows) {
-    const work = journal.work(tx)
+  let lastChange: Change | null = null
+  const recent: PoolView["recent"] = []
+  let finished = 0
+  for (const row of rows) {
+    if (row.active && recent.length >= 64) continue
+    if (!row.active && finished === fullPoolHistory) break
+    if (
+      (row.active ? change : lastChange) &&
+      !row.departed &&
+      (row.phase === "committed" || row.phase === "aborted")
+    ) {
+      recent.push({
+        tx: row.tx,
+        action: row.action,
+        phase: row.active ? "delivering" : "finished",
+        outcome: row.phase,
+      })
+      if (!row.active) finished++
+      continue
+    }
+    const work = journal.work(row.tx)
     if (!work) continue
     const value = outcome(queries, journal, work, here, current, uncertain)
     if (!value) continue
-    if (value.phase === "finished") return { change, lastChange: value }
-    if (!change || tx === lock?.tx) change = value
+    const { tx, action, phase, outcome: result } = value
+    recent.push({ tx, action, phase, outcome: result })
+    if (phase === "finished") {
+      lastChange ??= value
+      finished++
+    } else change ??= value
   }
-  return { change, lastChange: null }
+  return { change, lastChange, recent }
 }

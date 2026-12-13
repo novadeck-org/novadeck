@@ -73,6 +73,7 @@ const setup = () => {
     fingerprint: "no-local-keys",
   }
   let plan: PoolPlan | undefined
+  let attempts = 0
   for (const value of [1, 2, 3, 4]) peers.set(value, new Map())
   for (const [a, b, edge, issuer, redeemer] of [
     [1, 2, 12, 1, 2],
@@ -111,6 +112,7 @@ const setup = () => {
       return local
     },
     propose: async (_peer, request) => {
+      const attempt = attempts++
       expect(request.before).toBe(unconfigured.hash)
       plan = joinPool({
         destination: current.get(1)!,
@@ -119,9 +121,9 @@ const setup = () => {
         issuer: runner(4),
         redeemer: runner(1),
         candidate: fresh,
-        version: id(51),
+        version: id(51 + attempt),
       })
-      return { tx, plan }
+      return { tx: id(90 + attempt), plan }
     },
     send: async (to, input) => {
       sent.push({ from: runner(value), to, input: structuredClone(input) })
@@ -420,6 +422,259 @@ describe("the read-only pool admission view", () => {
 })
 
 describe("H1 join previews and local authorization", () => {
+  it("withdraws a denied joining request and permits a fresh preview without reviving the old transaction", async () => {
+    const app = setup()
+    await app.begin()
+    const joining = app.nodes.get(4)!
+    const original = app.sent.find((item) => item.input.kind === "preview")!.input
+    if (original.kind !== "preview") throw new Error("Missing preview")
+    const [display] = app.nodes.get(3)!.admissions("direct-3")
+    await app.nodes.get(3)!.approve("direct-3", { tx, digest: display!.digest, allow: false })
+    await app.drain()
+    expect(joining.view(true, () => "sponsor", unconfigured).requests[0]).toMatchObject({
+      tx,
+      phase: "withdrawn",
+    })
+    expect(() => joining.joinPlan("owner-4", runner(1))).toThrow("preview is still pending")
+    await app.drain()
+    const next = joining.joinPlan("owner-4", runner(1))
+    expect(next.tx).not.toBe(tx)
+    expect(joining.view(true, () => "sponsor", unconfigured).requests).toMatchObject([
+      { tx: next.tx, phase: "review" },
+    ])
+    await expect(joining.receive(runner(1), original)).resolves.toEqual({ result: "stale" })
+    await expect(
+      joining.receive(runner(1), {
+        kind: "withdrawAdmission",
+        tx,
+        digest: original.request.digest,
+        sponsor: runner(1),
+        version: original.request.version,
+        to: runner(4),
+      }),
+    ).resolves.toEqual({ result: "kept" })
+    await expect(joining.joinPool("owner-4", tx)).rejects.toMatchObject({ code: "CONFLICT" })
+    expect(joining.canStage(runner(1), tx)).toBe(false)
+    expect(() => joining.verifyVote(tx, original.request.digest, app.plan())).toThrow()
+    expect(joining.view(true, () => "sponsor", unconfigured).requests[0]!.tx).toBe(next.tx)
+    const [approval] = app.nodes.get(1)!.admissions("owner-1")
+    await app.nodes
+      .get(1)!
+      .approve("owner-1", { tx: next.tx, digest: approval!.digest, allow: true })
+    await joining.joinPool("owner-4", next.tx)
+    await app.drain()
+    expect(app.started.map((change) => change.tx)).toEqual([next.tx])
+    expect(app.errors).toEqual([])
+  })
+
+  it("marks a stale click withdrawn even when the sponsor's withdrawal notification was lost", async () => {
+    const app = setup()
+    const options = app.options(1)
+    app.nodes.set(
+      1,
+      new PoolAdmissions({
+        ...options,
+        send: async (to, input) =>
+          input.kind === "withdrawAdmission" && to === runner(4)
+            ? { result: "kept" }
+            : options.send(to, input),
+      }),
+    )
+    await app.begin()
+    const [display] = app.nodes.get(3)!.admissions("direct-3")
+    await app.nodes.get(3)!.approve("direct-3", { tx, digest: display!.digest, allow: false })
+    await app.drain()
+    const joining = app.nodes.get(4)!
+    expect(joining.view(true, () => "sponsor", unconfigured).requests[0]!.phase).toBe("review")
+    joining.joinPlan("owner-4", runner(1))
+    await expect(joining.joinPool("owner-4", tx)).rejects.toMatchObject({ code: "CONFLICT" })
+    expect(joining.view(true, () => "sponsor", unconfigured).requests[0]!.phase).toBe("withdrawn")
+    expect(joining.canStage(runner(1), tx)).toBe(false)
+    await app.drain()
+    expect(app.started).toEqual([])
+  })
+
+  it("keeps a failed confirmation in review and changes to waiting only on the sponsor's acknowledgement", async () => {
+    const app = setup()
+    const options = app.options(4)
+    let fail = true
+    const joining = new PoolAdmissions({
+      ...options,
+      send: async (to, input) => {
+        if (fail && input.kind === "joinConsent") throw new Error("Reply lost")
+        return options.send(to, input)
+      },
+    })
+    app.nodes.set(4, joining)
+    await app.begin()
+    joining.joinPlan("owner-4", runner(1))
+    await expect(joining.joinPool("owner-4", tx)).rejects.toThrow("Reply lost")
+    expect(joining.view(true, () => "sponsor", unconfigured).requests[0]!.phase).toBe("review")
+    fail = false
+    await joining.joinPool("owner-4", tx)
+    expect(joining.view(true, () => "sponsor", unconfigured).requests[0]!.phase).toBe("waiting")
+  })
+
+  it("accepts a reverse prepare before the confirmation acknowledgement and never withdraws a committed request", async () => {
+    const app = setup()
+    const options = app.options(4)
+    let release!: () => void
+    const held = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    let entered!: () => void
+    const received = new Promise<void>((resolve) => {
+      entered = resolve
+    })
+    const joining = new PoolAdmissions({
+      ...options,
+      send: async (to, input) => {
+        const answer = await options.send(to, input)
+        if (input.kind === "joinConsent") {
+          joining.verifyVote(input.tx, input.digest, app.plan())
+          entered()
+          await held
+        }
+        return answer
+      },
+    })
+    app.nodes.set(4, joining)
+    await app.begin()
+    const sponsor = app.nodes.get(1)!
+    const [display] = sponsor.admissions("owner-1")
+    await sponsor.approve("owner-1", { tx, digest: display!.digest, allow: true })
+    joining.joinPlan("owner-4", runner(1))
+    await app.drain()
+    const confirming = joining.joinPool("owner-4", tx)
+    await received
+    expect(joining.canStage(runner(1), tx)).toBe(true)
+    expect(joining.view(true, () => "sponsor", unconfigured).requests[0]!.phase).toBe("review")
+    sponsor.consume(tx, display!.digest, app.plan())
+    app.current.set(1, app.plan().after[0]!)
+    sponsor.invalidate(tx)
+    await app.drain()
+    expect(app.sent.some((item) => item.input.kind === "withdrawAdmission")).toBe(false)
+    release()
+    await confirming
+    expect(joining.view(true, () => "sponsor", unconfigured).requests[0]!.phase).toBe("waiting")
+    app.current.set(4, app.plan().after[0]!)
+    joining.invalidate(tx)
+    expect(joining.view(true, () => "sponsor", app.plan().after[0]!).requests).toEqual([])
+  })
+
+  it("acknowledges decline when the exact withdrawal arrives before its reply", async () => {
+    const app = setup()
+    const options = app.options(4)
+    const joining = new PoolAdmissions({
+      ...options,
+      send: async (to, input) => {
+        const answer = await options.send(to, input)
+        if (input.kind === "joinConsent") await app.drain()
+        return answer
+      },
+    })
+    app.nodes.set(4, joining)
+    await app.begin()
+    joining.joinPlan("owner-4", runner(1))
+    await expect(joining.joinPool("owner-4", tx, false)).resolves.toBeUndefined()
+    expect(joining.view(true, () => "sponsor", unconfigured).requests[0]!.phase).toBe("withdrawn")
+    expect(joining.canStage(runner(1), tx)).toBe(false)
+    expect(app.started).toEqual([])
+    expect(app.errors).toEqual([])
+  })
+
+  it.each([false, true])(
+    "accepts a late positive reply only for its own committed change: %s",
+    async (committed) => {
+      const app = setup()
+      const options = app.options(4)
+      let release!: () => void
+      const held = new Promise<void>((resolve) => {
+        release = resolve
+      })
+      let entered!: () => void
+      const received = new Promise<void>((resolve) => {
+        entered = resolve
+      })
+      const joining = new PoolAdmissions({
+        ...options,
+        send: async (to, input) => {
+          const answer = await options.send(to, input)
+          if (input.kind === "joinConsent") {
+            entered()
+            await held
+          }
+          return answer
+        },
+      })
+      app.nodes.set(4, joining)
+      await app.begin()
+      joining.joinPlan("owner-4", runner(1))
+      const confirming = joining.joinPool("owner-4", tx)
+      await received
+      app.current.set(
+        4,
+        committed
+          ? app.plan().after[0]!
+          : snapshotOf({
+              head: { slot: "b".repeat(26), born: 1, founder: runner(4) },
+              version: id(99),
+              members: [{ ...member(4), member: id(200), hostKey: key(200) }],
+              edges: [],
+              drops: 0,
+              dropHash: dropHash([]),
+            }),
+      )
+      joining.invalidate(committed ? tx : undefined)
+      release()
+      if (committed) await expect(confirming).resolves.toBeUndefined()
+      else await expect(confirming).rejects.toMatchObject({ code: "CONFLICT" })
+      expect(joining.canStage(runner(1), tx)).toBe(false)
+    },
+  )
+
+  it("shows expired approvals and confirmations as withdrawn to another authorized viewer", async () => {
+    const app = setup()
+    await app.begin()
+    const sponsor = app.nodes.get(1)!
+    const joining = app.nodes.get(4)!
+    const [display] = sponsor.admissions("direct-1")
+    await sponsor.approve("direct-1", { tx, digest: display!.digest, allow: true })
+    joining.joinPlan("owner-4", runner(1))
+    await joining.joinPool("owner-4", tx)
+    app.revoked.add("direct-1")
+    app.revoked.add("owner-4")
+    sponsor.reconcile()
+    joining.reconcile()
+    expect(sponsor.view(false, () => "sponsor", destination).admissions[0]!.phase).toBe("withdrawn")
+    expect(joining.view(true, () => "sponsor", unconfigured).requests[0]!.phase).toBe("withdrawn")
+    expect(sponsor.canStage(runner(4), tx)).toBe(false)
+    expect(joining.canStage(runner(1), tx)).toBe(false)
+    await expect(
+      sponsor.approve("owner-1", { tx, digest: display!.digest, allow: true }),
+    ).rejects.toMatchObject({ code: "CONFLICT" })
+    expect(() => sponsor.consume(tx, display!.digest, app.plan())).toThrow()
+    await app.drain()
+    expect(app.started).toEqual([])
+  })
+
+  it("shows an aborted consumed admission as withdrawn rather than waiting on the same roster", async () => {
+    const app = setup()
+    await app.begin()
+    const sponsor = app.nodes.get(1)!
+    const joining = app.nodes.get(4)!
+    const [display] = sponsor.admissions("owner-1")
+    await sponsor.approve("owner-1", { tx, digest: display!.digest, allow: true })
+    joining.joinPlan("owner-4", runner(1))
+    await joining.joinPool("owner-4", tx)
+    sponsor.consume(tx, display!.digest, app.plan())
+    sponsor.invalidate()
+    await app.drain()
+    expect(sponsor.view(false, () => "sponsor", destination).admissions[0]!.phase).toBe("withdrawn")
+    expect(joining.view(true, () => "sponsor", unconfigured).requests[0]!.phase).toBe("withdrawn")
+    expect(joining.canStage(runner(1), tx)).toBe(false)
+  })
+
   it("returns pending before the preview and sends only the privacy-safe display before both approvals", async () => {
     const app = setup()
     expect(() => app.nodes.get(4)!.joinPlan("owner-4", runner(1))).toThrow(

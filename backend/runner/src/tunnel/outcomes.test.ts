@@ -18,6 +18,7 @@ import {
   type PoolPlan,
   type PoolSnapshot,
 } from "./graph.js"
+import { PoolHandoffs } from "./handoff.js"
 import { PoolJournal, type PoolWork } from "./journal.js"
 import { poolOutcomes } from "./outcomes.js"
 
@@ -132,6 +133,7 @@ describe("durable pool outcomes", () => {
     expect(poolOutcomes(store.queries, journal, runner(1), undefined)).toEqual({
       change: null,
       lastChange: null,
+      recent: [],
     })
     expect(journal.current()).toBeUndefined()
     expect(store.queries.get`SELECT total_changes() AS count`).toEqual(before)
@@ -155,6 +157,12 @@ describe("durable pool outcomes", () => {
         { id: runner(4), name: "Machine 4" },
       ],
     })
+    expect(view.recent).toEqual([
+      { tx: id(103), action: "edge", phase: "preparing", outcome: null },
+      { tx: id(101), action: "edge", phase: "delivering", outcome: "committed" },
+      { tx: id(102), action: "edge", phase: "finished", outcome: "committed" },
+      { tx: id(100), action: "edge", phase: "finished", outcome: "aborted" },
+    ])
     expect(view.lastChange).toMatchObject({
       tx: id(102),
       phase: "finished",
@@ -185,6 +193,84 @@ describe("durable pool outcomes", () => {
     expect(
       poolOutcomes(reopened.queries, new PoolJournal(reopened.queries), runner(1), undefined),
     ).toEqual(expected)
+  })
+
+  it("orders finishes by the last required receipt, even across a newer decision and restart", async ({
+    journal,
+    store,
+    path,
+    resources,
+  }) => {
+    const x = start(journal, 100, { phase: "committed", pending: [runner(2)] })
+    const handoffs = new PoolHandoffs(store.queries, {
+      runner: runner(1),
+      atomic: (fn) => journal.atomic(fn),
+      context: () => undefined,
+      apply: () => {},
+      send: async (recipient, page) => ({
+        result: "kept",
+        tx: page.tx,
+        digest: page.digest,
+        phase: page.phase,
+        slot: page.slot,
+        voter: page.by,
+        recipient,
+        count: page.count,
+        hash: page.hash,
+      }),
+    })
+    handoffs.freeze(
+      {
+        tx: x.tx,
+        digest: x.digest,
+        slot,
+        voter: runner(1),
+        recipient: runner(3),
+        members: [runner(1), runner(3)],
+        survivors: [runner(3)],
+      },
+      "final",
+      [],
+    )
+    journal.save({ ...x, pending: [] })
+    const y = start(journal, 101, { phase: "committed" })
+    const view = () => poolOutcomes(store.queries, journal, runner(1), undefined)
+    expect(view()).toMatchObject({
+      change: { tx: x.tx, phase: "delivering", pending: [{ id: runner(3) }] },
+      lastChange: { tx: y.tx, phase: "finished" },
+    })
+    expect(await handoffs.deliver(x.tx, slot, runner(1), "final")).toMatchObject({ tx: x.tx })
+    const expected = view()
+    expect(expected).toMatchObject({
+      change: null,
+      lastChange: { tx: x.tx, phase: "finished" },
+      recent: [
+        { tx: x.tx, phase: "finished", outcome: "committed" },
+        { tx: y.tx, phase: "finished", outcome: "committed" },
+      ],
+    })
+    store.close()
+    const reopened = new WorkspaceStore(path)
+    resources.defer(() => reopened.close())
+    expect(
+      poolOutcomes(reopened.queries, new PoolJournal(reopened.queries), runner(1), undefined),
+    ).toEqual(expected)
+  })
+
+  it("bounds coalesced history independently of outstanding deliveries", ({ journal, store }) => {
+    for (let i = 0; i < 34; i++) start(journal, 100 + i, { phase: "committed" })
+    for (let i = 0; i < 65; i++)
+      start(journal, 200 + i, { phase: "committed", pending: [runner(2)] })
+    const lock = start(journal, 300, { phase: "prepared" })
+    const { recent, change, lastChange } = poolOutcomes(store.queries, journal, runner(1), lock.tx)
+    expect(change?.tx).toBe(lock.tx)
+    expect(lastChange?.tx).toBe(id(133))
+    expect(recent).toHaveLength(96)
+    expect(recent[0]).toMatchObject({ tx: lock.tx, phase: "uncertain", outcome: null })
+    expect(recent[1]).toMatchObject({ tx: id(264), phase: "delivering" })
+    expect(recent.slice(64).map((row) => row.tx)).toEqual(
+      Array.from({ length: 32 }, (_, i) => id(133 - i)),
+    )
   })
 
   it("shows a fenced uncertain transaction without inventing a decision", ({ journal, store }) => {
@@ -416,10 +502,7 @@ describe("durable pool outcomes", () => {
       lastChange: { tx: id(101), action: "forget" },
     })
   })
-  it("decodes only active work and the newest drained outcome on repeated reads", ({
-    journal,
-    store,
-  }) => {
+  it("decodes rosters only for detail rows on repeated reads", ({ journal, store }) => {
     for (let value = 100; value < 124; value++) start(journal, value, { phase: "aborted" })
     start(journal, 124, { phase: "committed", pending: [runner(3)] })
     start(journal, 125, { phase: "prepared" })
@@ -432,7 +515,12 @@ describe("durable pool outcomes", () => {
     }
     const reader = new ReadJournal(store.queries)
     const projected = poolOutcomes(store.queries, reader, runner(1), undefined)
-    expect(reader.reads).toEqual([id(125), id(124), id(123)])
+    expect(reader.reads).toEqual([id(125), id(123)])
+    expect(projected.recent[1]).toMatchObject({
+      tx: id(124),
+      phase: "delivering",
+      outcome: "committed",
+    })
     expect(projected.lastChange?.tx).toBe(id(123))
   })
   it("ignores unknown aborts, rejections, compact replay records and future work without parsing them", ({

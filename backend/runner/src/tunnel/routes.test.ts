@@ -202,6 +202,31 @@ const it = base.extend<{ world: (count?: number) => ReturnType<typeof network> }
 })
 
 describe("durable pool routes and subtree receipts", () => {
+  it("clears an early completion stamp when a terminal change retains or cuts a new route", ({
+    world,
+  }) => {
+    const w = world(2)
+    const node = w.nodes[0]!
+    const held = change(2, id(101))
+    node.journal.begin(held)
+    node.journal.save({ ...held, phase: "committed" })
+    const completed = () =>
+      node.store.queries
+        .get`SELECT json_extract(decision,'$.completed') AS value FROM tunnel_work WHERE tx=${held.tx}`
+        ?.value
+    expect(completed()).toBeTypeOf("number")
+    node.routes.retain(held, [evidence(1, 2)])
+    expect(completed()).toBeNull()
+    node.journal.atomic(() => {
+      void node.store.queries
+        .run`UPDATE tunnel_routes SET payload=json_set(payload,'$.released',json('true')) WHERE tx=${held.tx}`
+      node.journal.delivered(held.tx)
+    })
+    expect(completed()).toBeTypeOf("number")
+    node.routes.cut({ ...held, phase: "committed" }, evidence(1, 2), true)
+    expect(completed()).toBeNull()
+  })
+
   it("waits for every child and the local handoff before acknowledging a subtree, then releases down the tree", async ({
     world,
   }) => {

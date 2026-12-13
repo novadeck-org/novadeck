@@ -345,7 +345,7 @@ describe("membership recovery through real pool participants", () => {
     const waiting = direct.next()
     devices.revoke(signIn.device.id, owner())
     pool.views.changed()
-    expect(await waiting).toEqual({ done: true, value: undefined })
+    await expect(waiting).rejects.toMatchObject({ code: "UNAUTHORIZED" })
     expect(() => pool.views.read(session)).toThrow()
     const other = { ...owner(53) }
     const following = pool.views.watch(other)
@@ -353,7 +353,7 @@ describe("membership recovery through real pool participants", () => {
     const ending = following.next()
     other.principal = { owner: true }
     pool.views.changed()
-    expect(await ending).toEqual({ done: true, value: undefined })
+    await expect(ending).rejects.toMatchObject({ code: "UNAUTHORIZED" })
   })
 
   for (const admitted of [true, false]) {

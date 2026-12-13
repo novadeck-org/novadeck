@@ -96,6 +96,17 @@ export const poolView = z
       ),
     change: change.nullable(),
     lastChange: change.nullable(),
+    // Runtime orders the latest finished entries by completion, retaining every active tx.
+    recent: z
+      .array(change.pick({ tx: true, action: true, phase: true, outcome: true }))
+      .max(96)
+      .refine(
+        (items) =>
+          new Set(items.map((item) => item.tx)).size === items.length &&
+          items.filter((item) => item.phase === "finished").length <= 32 &&
+          items.filter((item) => item.phase !== "finished").length <= 64,
+        "Recent changes have distinct transactions, at most 64 active and 32 finished.",
+      ),
   })
   .refine(
     (view) =>

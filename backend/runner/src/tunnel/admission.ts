@@ -101,6 +101,7 @@ type Pending = {
   consent?: boolean
   started: boolean
   consumed: boolean
+  completed?: boolean
 }
 type Joining = {
   readonly peer: AdmissionPeer
@@ -108,8 +109,11 @@ type Joining = {
   readonly input: JoinRequest
   readonly seen: Map<string, string>
   request?: PoolAdmissionRequest
-  consent?: boolean
+  /** The submitted decision permits a reverse prepare before its acknowledgement arrives. */
+  intent?: boolean
+  acknowledged?: boolean
   confirmedBy?: string
+  completed?: boolean
 }
 
 const conflict = (message = "The join preview changed. Open it again."): never => {
@@ -127,6 +131,7 @@ export class PoolAdmissions {
   private readonly pending = new Map<string, Pending>()
   private readonly closed = new Map<string, Pending>()
   private readonly joining = new Map<string, Joining>()
+  private readonly closedJoining = new Map<string, Joining>()
   private readonly building = new Map<string, JoinRequest>()
 
   constructor(private readonly options: AdmissionOptions) {}
@@ -164,15 +169,27 @@ export class PoolAdmissions {
     if (!this.options.authorized(session, role)) forbidden()
   }
 
-  private localVisible(joining: Joining, current: PoolSnapshot | undefined): boolean {
+  private localBase(joining: Joining, current: PoolSnapshot | undefined): boolean {
+    return current === undefined
+      ? joining.local.snapshot.roster.head === null
+      : current.hash === joining.local.snapshot.hash
+  }
+
+  private localVisible(
+    joining: Joining,
+    current: PoolSnapshot | undefined,
+    authority = true,
+  ): boolean {
     try {
-      if (joining.confirmedBy && !this.options.authorized(joining.confirmedBy, "owner"))
+      if (
+        authority &&
+        joining.confirmedBy &&
+        !this.options.authorized(joining.confirmedBy, "owner")
+      )
         return false
       const peer = this.peer(joining.peer.runnerId)
       this.direction(peer, joining.peer.edge, joining.peer.issuer, joining.peer.redeemer)
-      return current === undefined
-        ? joining.local.snapshot.roster.head === null
-        : current.hash === joining.local.snapshot.hash
+      return this.localBase(joining, current)
     } catch {
       return false
     }
@@ -189,9 +206,17 @@ export class PoolAdmissions {
     }
   }
 
-  private pendingVisible(pending: Pending, current: PoolSnapshot | undefined): boolean {
+  private pendingVisible(
+    pending: Pending,
+    current: PoolSnapshot | undefined,
+    authority = true,
+  ): boolean {
     try {
-      if (pending.approvedBy && !this.options.authorized(pending.approvedBy, "destination"))
+      if (
+        authority &&
+        pending.approvedBy &&
+        !this.options.authorized(pending.approvedBy, "destination")
+      )
         return false
       if (current === undefined || current.hash !== pending.base.hash) return false
       for (const route of pending.tree) {
@@ -226,20 +251,37 @@ export class PoolAdmissions {
     name: (id: string) => string,
     current?: PoolSnapshot,
   ): Pick<PoolView, "requests" | "admissions"> {
+    const activeRequests = [...this.joining.values()]
+      .filter((joining) => this.localVisible(joining, current, false))
+      .toSorted((a, b) =>
+        a.peer.runnerId < b.peer.runnerId ? -1 : a.peer.runnerId > b.peer.runnerId ? 1 : 0,
+      )
+    const peers = new Set(activeRequests.map((joining) => joining.peer.runnerId))
+    const closedRequests = [...this.closedJoining.values()].toReversed().filter((joining) => {
+      if (
+        joining.completed ||
+        peers.has(joining.peer.runnerId) ||
+        !this.localBase(joining, current)
+      )
+        return false
+      peers.add(joining.peer.runnerId)
+      return true
+    })
     const requests: PoolView["requests"] = owner
-      ? [...this.joining.values()]
-          .filter((joining) => this.localVisible(joining, current))
+      ? [...activeRequests, ...closedRequests]
+          .slice(0, 64)
           .toSorted((a, b) =>
             a.peer.runnerId < b.peer.runnerId ? -1 : a.peer.runnerId > b.peer.runnerId ? 1 : 0,
           )
-          .slice(0, 64)
           .map((joining) => ({
             peer: { id: joining.peer.runnerId, name: name(joining.peer.runnerId) },
             tx: joining.request?.tx ?? null,
             phase:
-              joining.consent === false
+              this.joining.get(joining.peer.runnerId) !== joining ||
+              !this.localVisible(joining, current) ||
+              joining.intent === false
                 ? "withdrawn"
-                : joining.consent === true
+                : joining.acknowledged === true
                   ? "waiting"
                   : joining.request
                     ? "review"
@@ -247,12 +289,15 @@ export class PoolAdmissions {
           }))
       : []
     const active = [...this.pending.values()].filter((pending) =>
-      this.pendingVisible(pending, current),
+      this.pendingVisible(pending, current, false),
     )
     const closed = [...this.closed.values()]
       .toReversed()
       .filter(
-        (pending) => !this.pending.has(pending.request.tx) && this.pendingVisible(pending, current),
+        (pending) =>
+          !pending.completed &&
+          !this.pending.has(pending.request.tx) &&
+          current?.hash === pending.base.hash,
       )
     const admissions: PoolView["admissions"] = [...active, ...closed]
       .slice(0, 64)
@@ -266,14 +311,17 @@ export class PoolAdmissions {
           joining: { ...request.joining },
           slot: request.slot,
           version: request.version,
-          phase:
-            this.closed.has(request.tx) ||
-            pending.decision?.allow === false ||
-            pending.consent === false
-              ? "withdrawn"
-              : pending.decision?.allow === true || pending.started || pending.consumed
-                ? "waiting"
-                : "review",
+          phase: this.closed.has(request.tx)
+            ? "withdrawn"
+            : pending.consumed
+              ? "waiting"
+              : !this.pendingVisible(pending, current) ||
+                  pending.decision?.allow === false ||
+                  pending.consent === false
+                ? "withdrawn"
+                : pending.decision?.allow === true || pending.started || pending.consumed
+                  ? "waiting"
+                  : "review",
         }
       })
     return { requests, admissions }
@@ -285,26 +333,54 @@ export class PoolAdmissions {
 
   /** Keeps unchanged requests across reconnects; a re-pair, roster edit or lost fixed hop clears them. */
   reconcile(): void {
-    for (const [tx, pending] of this.pending) if (!this.valid(pending)) this.close(tx, pending)
-    for (const [id, joining] of this.joining)
+    for (const [tx, pending] of this.pending) {
+      for (const session of pending.seen.keys())
+        if (!this.options.authorized(session, "destination")) pending.seen.delete(session)
+      if (!pending.consumed && !this.valid(pending)) this.close(tx, pending)
+    }
+    for (const [id, joining] of this.joining) {
+      for (const session of joining.seen.keys())
+        if (!this.options.authorized(session, "owner")) joining.seen.delete(session)
       if (!this.localValid(joining)) {
-        this.joining.delete(id)
-        this.notify()
+        this.closeJoining(id, joining)
       }
+    }
   }
 
-  invalidate(): void {
-    for (const [tx, pending] of this.pending) this.close(tx, pending)
-    this.joining.clear()
+  invalidate(committedTx?: string): void {
+    for (const [tx, pending] of this.pending) this.close(tx, pending, tx === committedTx)
+    for (const [id, joining] of this.joining)
+      this.closeJoining(
+        id,
+        joining,
+        joining.request?.tx === committedTx && committedTx !== undefined,
+      )
     this.building.clear()
     this.notify()
   }
 
-  private close(tx: string, pending: Pending): void {
+  private close(tx: string, pending: Pending, committed = false): void {
     this.pending.delete(tx)
+    pending.completed = committed
+    pending.seen.clear()
+    delete pending.approvedBy
     this.closed.set(tx, pending)
     if (this.closed.size > 128) this.closed.delete(this.closed.keys().next().value!)
-    if (pending.request.sponsor === this.options.here) {
+    if (pending.request.sponsor === this.options.here && !committed) {
+      this.options.enqueue(async () => {
+        await this.send(
+          pending.request.joining.id,
+          {
+            kind: "withdrawAdmission",
+            tx,
+            digest: pending.request.digest,
+            sponsor: this.options.here,
+            version: pending.request.version,
+            to: pending.request.joining.id,
+          },
+          pending.request.edge,
+        )
+      })
       for (const route of pending.tree)
         if (route.runnerId !== this.options.here)
           this.options.enqueue(async () => {
@@ -318,6 +394,19 @@ export class PoolAdmissions {
             })
           })
     }
+    this.notify()
+  }
+
+  private closeJoining(id: string, joining: Joining, committed = false): void {
+    if (this.joining.get(id) === joining) this.joining.delete(id)
+    joining.completed = committed
+    joining.seen.clear()
+    delete joining.intent
+    delete joining.acknowledged
+    delete joining.confirmedBy
+    this.closedJoining.set(joining.request?.tx ?? `peer:${id}`, joining)
+    if (this.closedJoining.size > 128)
+      this.closedJoining.delete(this.closedJoining.keys().next().value!)
     this.notify()
   }
 
@@ -412,11 +501,9 @@ export class PoolAdmissions {
       return conflict("The join preview is still pending. Try again once it arrives.")
     const request = joining.request
     if (joining.seen.get(session) !== request.digest) return forbidden()
-    if (joining.consent !== undefined && joining.consent !== allow) return conflict()
-    const changed = joining.consent !== allow || (allow && joining.confirmedBy === undefined)
-    joining.consent = allow
+    if (joining.intent !== undefined && joining.intent !== allow) return conflict()
+    joining.intent = allow
     if (allow && joining.confirmedBy === undefined) joining.confirmedBy = session
-    if (changed) this.notify()
     const answer = await this.send(
       joining.peer.runnerId,
       {
@@ -429,8 +516,23 @@ export class PoolAdmissions {
       },
       request.edge,
     )
-    if (answer.result !== "kept") conflict()
-    if (!this.localValid(joining)) conflict()
+    if (answer.result !== "kept") {
+      if (answer.result === "stale") this.closeJoining(joining.peer.runnerId, joining)
+      conflict()
+    }
+    this.authorized(session, "owner")
+    if (this.joining.get(joining.peer.runnerId) !== joining) {
+      if (!allow && this.closedJoining.get(tx) === joining) return
+      if (joining.completed) return
+      conflict()
+    }
+    if (!this.localValid(joining)) {
+      this.closeJoining(joining.peer.runnerId, joining)
+      conflict()
+    }
+    joining.acknowledged = true
+    if (!allow) this.closeJoining(joining.peer.runnerId, joining)
+    else this.notify()
   }
 
   admissions(session: string): PoolAdmission[] {
@@ -608,7 +710,7 @@ export class PoolAdmissions {
     if (pending?.plan && !same(pending.plan, plan)) conflict()
     if (
       joining &&
-      (joining.consent !== true ||
+      (joining.intent !== true ||
         joining.local.snapshot.hash !== singleton!.hash ||
         joining.local.candidate.member !== adopter!.member ||
         joining.local.candidate.hostKey !== adopter!.hostKey)
@@ -649,7 +751,7 @@ export class PoolAdmissions {
         this.valid(pending)
       )
     const joining = this.joining.get(peer)
-    return joining?.request?.tx === tx && joining.consent === true && this.localValid(joining)
+    return joining?.request?.tx === tx && joining.intent === true && this.localValid(joining)
   }
 
   async receive(id: string, input: AdmissionInput): Promise<LinkTunnelAnswer> {
@@ -776,7 +878,8 @@ export class PoolAdmissions {
       case "preview": {
         const joining = this.joining.get(id)
         const request = input.request
-        if (!joining || !this.localValid(joining)) return { result: "stale" }
+        if (!joining || this.closedJoining.has(request.tx) || !this.localValid(joining))
+          return { result: "stale" }
         this.direction(peer, request.edge, request.issuer, request.redeemer)
         if (
           request.sponsor !== id ||
@@ -802,9 +905,15 @@ export class PoolAdmissions {
           input.member !== request.member
         )
           return { result: "conflict" }
+        if (!this.pending.has(input.tx))
+          return {
+            result:
+              (pending.consumed || !input.allow) && pending.consent === input.allow
+                ? "kept"
+                : "stale",
+          }
         if (pending.consent !== undefined)
           return { result: pending.consent === input.allow ? "kept" : "conflict" }
-        if (!this.pending.has(input.tx)) return { result: "stale" }
         pending.consent = input.allow
         if (!input.allow) this.close(input.tx, pending)
         else {
@@ -875,12 +984,35 @@ export class PoolAdmissions {
         const hop = this.next(pending.tree, input.by)
         if (hop.id !== id || hop.edge !== peer.edge) return forbidden()
         if (!this.pending.has(input.tx))
-          return { result: pending.decision && same(pending.decision, input) ? "kept" : "stale" }
+          return {
+            result:
+              pending.decision &&
+              same(pending.decision, input) &&
+              (!input.allow || pending.consumed)
+                ? "kept"
+                : "stale",
+          }
         return request.sponsor === this.options.here
           ? this.decide(pending, input)
           : this.forward(pending, request.sponsor, input)
       }
       case "withdrawAdmission": {
+        const joining = this.joining.get(id)
+        const known = joining?.request?.tx === input.tx ? joining : this.closedJoining.get(input.tx)
+        if (known?.request) {
+          const request = known.request
+          this.direction(peer, request.edge, request.issuer, request.redeemer)
+          if (
+            input.to !== this.options.here ||
+            input.sponsor !== id ||
+            request.sponsor !== id ||
+            input.digest !== request.digest ||
+            input.version !== request.version
+          )
+            return { result: "conflict" }
+          if (this.joining.get(id) === known) this.closeJoining(id, known)
+          return { result: "kept" }
+        }
         const pending = this.pending.get(input.tx) ?? this.closed.get(input.tx)
         if (!pending) return { result: "stale" }
         const request = pending.request

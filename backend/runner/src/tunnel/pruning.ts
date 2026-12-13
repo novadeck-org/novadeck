@@ -17,18 +17,47 @@ import { digest } from "./graph.js"
 import type { PoolSnapshot } from "./graph.js"
 import type { PoolWork } from "./journal.js"
 
+/** Update completion inside the write which changed delivery obligations or acknowledgements. */
+export const completePool = (queries: Queries, tx: string): void => {
+  const row = queries.get`
+    SELECT (json_array_length(w.pending,'$.runners') = 0
+      AND NOT EXISTS (SELECT 1 FROM tunnel_routes r WHERE r.tx = w.tx
+        AND json_extract(r.payload,'$.released') IS NOT 1)
+      AND (w.phase <> 'committed' OR NOT EXISTS (
+        SELECT 1 FROM tunnel_handoffs h WHERE h.tx = w.tx AND h.phase = 'final'
+          AND (h.digest <> w.digest OR NOT EXISTS (
+            SELECT 1 FROM tunnel_handoff_receipts r WHERE r.tx = h.tx AND r.slot = h.slot
+              AND r.voter = h.by AND r.recipient = h.recipient AND r.phase = h.phase
+              AND r.digest = h.digest AND r.count = h.count AND r.hash = h.hash))))) AS ready
+    FROM tunnel_work w WHERE w.tx = ${tx} AND w.decision IS NOT NULL` as
+    | { ready: number }
+    | undefined
+  if (row === undefined) return
+  if (row.ready !== 1) {
+    // A final header or retained route can arrive after an earlier apparent drain.
+    void queries.run`UPDATE tunnel_work SET decision = json_remove(decision,'$.completed')
+      WHERE tx = ${tx} AND json_extract(decision,'$.completed') IS NOT NULL`
+    return
+  }
+  void queries.run`UPDATE tunnel_work SET decision = json_set(decision,'$.completed',
+    (SELECT max(coalesce(json_extract(decision,'$.completed'),rowid)) + 1 FROM tunnel_work))
+    WHERE tx = ${tx} AND json_extract(decision,'$.completed') IS NULL`
+}
+
 export const fullPoolHistory = 32
 export const replayHistory = 1024
 
-// Age by local insertion order, never by a peer's clock or chosen tx id.
-// Keep rejections separate so a burst of probes cannot evict decision evidence.
+// Rejections age by insertion, finished decisions by completion; neither uses a peer's clock.
+// Keep the two separate so a burst of probes cannot evict decision evidence.
 export const trimReplay = (queries: Queries, kind: "rejected" | "finished"): void => {
   const field = "$." + kind
   void queries.run`DELETE FROM tunnel_work WHERE rowid IN (
     SELECT rowid FROM tunnel_work WHERE required_revision<=52 AND decision IS NOT NULL
       AND phase IN ('committed','aborted') AND json_array_length(pending,'$.runners')=0
       AND json_extract(graph,${field})=1
-    ORDER BY rowid DESC LIMIT -1 OFFSET ${replayHistory}
+    ORDER BY CASE WHEN ${kind} = 'finished'
+      THEN coalesce(json_extract(decision,'$.completed'),rowid) ELSE rowid END DESC,
+      rowid DESC LIMIT -1 OFFSET ${replayHistory}
   )`
 }
 export const poolRevokeHistory = 256

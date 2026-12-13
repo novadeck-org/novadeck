@@ -1,5 +1,6 @@
 import type { PoolView } from "@novadeck/protocol"
 import type { Session } from "@novadeck/wire/server"
+import { ORPCError } from "@orpc/server"
 
 import { DomainError } from "../errors.js"
 
@@ -9,6 +10,7 @@ type Watcher = { session: Session; wake: () => void; ended: boolean }
  * slow phone never builds up a queue of rosters or stale approval prompts. */
 export class PoolViews {
   private readonly watchers = new Set<Watcher>()
+  private readonly replacements = new WeakMap<Session, number>()
   private closed = false
 
   constructor(
@@ -31,12 +33,18 @@ export class PoolViews {
 
   watch(session: Session, signal?: AbortSignal): AsyncGenerator<PoolView> {
     // Capture authority at the call, before even the first asynchronous read.
-    return this.follow(session, this.authorize(session), signal)
+    return this.follow(
+      session,
+      this.authorize(session),
+      this.replacements.get(session) ?? 0,
+      signal,
+    )
   }
 
   private async *follow(
     session: Session,
     principal: NonNullable<Session["principal"]>,
+    replacement: number,
     signal?: AbortSignal,
   ): AsyncGenerator<PoolView> {
     let wake: (() => void) | undefined
@@ -51,16 +59,19 @@ export class PoolViews {
         wake?.()
       },
     }
-    const active = () =>
-      !this.closed &&
-      !watcher.ended &&
-      !signal?.aborted &&
-      session.principal === principal &&
-      this.eligible(session)
     this.watchers.add(watcher)
     signal?.addEventListener("abort", watcher.wake)
     try {
-      while (active()) {
+      while (true) {
+        if (this.closed || watcher.ended || signal?.aborted || session.closed) return
+        if (
+          session.principal !== principal ||
+          (this.replacements.get(session) ?? 0) !== replacement ||
+          !this.eligible(session)
+        )
+          throw new ORPCError("UNAUTHORIZED", {
+            message: "This session can no longer read the pool.",
+          })
         if (!dirty) {
           // eslint-disable-next-line no-await-in-loop -- Wait for the next committed change.
           await new Promise<void>((resolve) => {
@@ -75,7 +86,12 @@ export class PoolViews {
         if (previous === text) continue
         // A terminal decision belongs to this watch only if it finished after
         // subscription. Refresh again after yielding it, even without a new wake.
-        if (previous !== undefined && view.lastChange && view.lastChange.tx !== finished) {
+        if (
+          previous !== undefined &&
+          view.lastChange &&
+          view.lastChange.tx !== finished &&
+          (view.change === null || view.change.tx === view.lastChange.tx)
+        ) {
           finished = view.lastChange.tx
           dirty = true
           yield { ...view, change: view.lastChange }
@@ -96,10 +112,12 @@ export class PoolViews {
   }
 
   /** A replacement handshake may prove a different principal on the same socket. */
-  end(session: Session): void {
+  end(session: Session, reason: "replaced" | "closed" = "replaced"): void {
+    if (reason === "replaced")
+      this.replacements.set(session, (this.replacements.get(session) ?? 0) + 1)
     for (const watcher of this.watchers)
       if (watcher.session === session) {
-        watcher.ended = true
+        watcher.ended = reason === "closed"
         watcher.wake()
       }
   }

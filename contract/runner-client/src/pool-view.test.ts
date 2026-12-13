@@ -15,10 +15,12 @@ const empty: PoolView = {
   admissions: [],
   change: null,
   lastChange: null,
+  recent: [],
 }
 const requested: PoolView = {
   ...empty,
   requests: [{ peer, tx: null, phase: "requested" }],
+  recent: [{ tx: "A".repeat(22), action: "join", phase: "delivering", outcome: "committed" }],
 }
 const never = new Promise<never>(() => {})
 

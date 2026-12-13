@@ -20,6 +20,7 @@ const empty = (): PoolView => ({
   admissions: [],
   change: null,
   lastChange: null,
+  recent: [],
 })
 const largest = (name: string): PoolView => {
   const roster = Array.from({ length: 65 }, (_, i) => ref(i + 1, name))
@@ -55,6 +56,12 @@ const largest = (name: string): PoolView => {
     })),
     change,
     lastChange: { ...change, phase: "finished" },
+    recent: Array.from({ length: 96 }, (_, i) => ({
+      tx: token(i < 64 ? i + 1 : 160 - i),
+      action: "remove",
+      phase: i < 64 ? "delivering" : "finished",
+      outcome: "committed",
+    })),
   }
 }
 
@@ -79,7 +86,7 @@ describe("authoritative pool snapshots", () => {
     expect(poolView.safeParse({ ...empty(), slot, version }).success).toBe(false)
   })
 
-  it("fits the maximum roster, requests and both changes with maximum multibyte names", () => {
+  it("fits maximum roster, requests, current changes and recent outcomes with multibyte names", () => {
     const view = largest("\u0800".repeat(64))
     expect(poolView.safeParse(view).success).toBe(true)
     const bytes = new TextEncoder().encode(JSON.stringify(view)).length
@@ -88,6 +95,8 @@ describe("authoritative pool snapshots", () => {
     expect(view.members).toHaveLength(65)
     expect(view.requests).toHaveLength(64)
     expect(view.admissions).toHaveLength(64)
+    expect(view.recent).toHaveLength(96)
+    expect(view.recent.filter((item) => item.phase === "finished")).toHaveLength(32)
     expect(
       poolView.safeParse({
         ...view,
@@ -105,6 +114,38 @@ describe("authoritative pool snapshots", () => {
         ...view,
         admissions: [...view.admissions, { ...view.admissions[0]!, tx: token(65) }],
       }).success,
+    ).toBe(false)
+  })
+
+  it("requires distinct recent transactions within the active and finished limits, preserving completion order", () => {
+    const view = largest("computer")
+    const recent = view.recent
+    expect(poolView.parse(view).recent).toEqual(recent)
+    expect(recent.slice(64).map((item) => item.tx)).toEqual(
+      Array.from({ length: 32 }, (_, i) => token(96 - i)),
+    )
+    const { recent: _recent, ...missing } = view
+    expect(poolView.safeParse(missing).success).toBe(false)
+    expect(poolView.safeParse({ ...view, recent: null }).success).toBe(false)
+    expect(
+      poolView.safeParse({ ...view, recent: [...recent, { ...recent[0]!, tx: token(97) }] })
+        .success,
+    ).toBe(false)
+    expect(poolView.safeParse({ ...view, recent: [recent[0], recent[0]] }).success).toBe(false)
+    expect(
+      poolView.safeParse({
+        ...view,
+        recent: recent.slice(0, 65).map((item) => ({ ...item, phase: "delivering" })),
+      }).success,
+    ).toBe(false)
+    expect(
+      poolView.safeParse({
+        ...view,
+        recent: recent.slice(0, 33).map((item) => ({ ...item, phase: "finished" })),
+      }).success,
+    ).toBe(false)
+    expect(
+      poolView.safeParse({ ...view, recent: [{ ...recent[0]!, pending: [ref(1)] }] }).success,
     ).toBe(false)
   })
 
@@ -152,11 +193,15 @@ describe("authoritative pool snapshots", () => {
       admissions: [{ ...view.admissions[0]!, phase: "future" }],
       change: { ...view.change!, action: "future", phase: "future", outcome: "future" },
       lastChange: { ...view.lastChange!, action: "future", phase: "future", outcome: "future" },
+      recent: [{ ...view.recent[0]!, action: "future", phase: "future", outcome: "future" }],
     }
     const read = readerOf(poolView)!(future) as PoolView
     expect(read.members[0]!.pool).toBe("pending")
     expect(read.requests[0]!.phase).toBe("newer")
     expect(read.admissions[0]!.phase).toBe("newer")
+    expect(read.recent).toEqual([
+      { tx: token(1), action: "newer", phase: "newer", outcome: "newer" },
+    ])
     for (const change of [read.change, read.lastChange]) {
       expect(change).toMatchObject({
         tx: token(1),

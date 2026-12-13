@@ -20,6 +20,7 @@ import {
   type HandoffContext,
   type PoolHandoffsOptions,
 } from "./handoff.js"
+import { PoolJournal, type PoolWork } from "./journal.js"
 
 const voter = "00000000-0000-4000-8000-000000000001"
 const recipient = "00000000-0000-4000-8000-000000000002"
@@ -86,7 +87,133 @@ const roster = (members: string[], ownSlot: string | null = slot): PoolRoster =>
   dropHash: digest,
 })
 
+const change = (value: string): PoolWork => ({
+  tx: value,
+  coordinator: voter,
+  digest,
+  revision: 52,
+  input: id(3),
+  phase: "preparing",
+  pending: [],
+  metadata: {},
+  proposal: {
+    action: "edge",
+    target: null,
+    before: [digest],
+    after: [digest],
+    participants: [voter, recipient],
+  },
+  tree: [
+    { runnerId: voter, parent: null, edge: null },
+    { runnerId: recipient, parent: voter, edge: id(9) },
+  ],
+})
+
 describe("durable revocation handoff", () => {
+  it("orders completion at the last received page and invalidates a stamp when a final header arrives late", ({
+    resources,
+  }) => {
+    const store = new WorkspaceStore()
+    resources.defer(() => store.close())
+    const journal = new PoolJournal(store.queries)
+    const first = change(tx)
+    journal.begin(first)
+    journal.save({ ...first, phase: "committed" })
+    const completed = (value: string) =>
+      store.queries
+        .get`SELECT json_extract(decision,'$.completed') AS value FROM tunnel_work WHERE tx=${value}`
+        ?.value
+    expect(completed(first.tx)).toBeTypeOf("number")
+    const second = change(id(10))
+    journal.begin(second)
+    journal.save({ ...second, phase: "aborted" })
+    const secondOrder = completed(second.tx) as number
+    const receiver = handoffs(store, recipient, { atomic: (work) => journal.atomic(work) })
+    const items = [revoke(1), revoke(2)]
+    const page = {
+      kind: "handoff" as const,
+      tx,
+      digest,
+      slot,
+      by: voter,
+      phase: "final" as const,
+      ...revokeSummary(items),
+      index: 0,
+      items: [items[0]!],
+    }
+    expect(receiver.receive(voter, page)).toEqual({ result: "pending" })
+    expect(completed(first.tx)).toBeNull()
+    expect(receiver.receive(voter, { ...page, index: 1, items: [items[1]!] })).toMatchObject({
+      result: "kept",
+    })
+    const firstOrder = completed(first.tx) as number
+    expect(firstOrder).toBeGreaterThan(secondOrder)
+    journal.delivered(first.tx)
+    expect(completed(first.tx)).toBe(firstOrder)
+    expect(receiver.receive(voter, page)).toMatchObject({ result: "kept" })
+    expect(completed(first.tx)).toBe(firstOrder)
+  })
+
+  it("corrects an old sender completion with its final receipt atomically, including rollback", async ({
+    resources,
+  }) => {
+    const store = new WorkspaceStore()
+    const remote = new WorkspaceStore()
+    resources.defer(() => store.close())
+    resources.defer(() => remote.close())
+    const journal = new PoolJournal(store.queries)
+    const first = change(tx)
+    journal.begin(first)
+    const receiver = handoffs(remote, recipient)
+    let fail = false
+    const sender = handoffs(store, voter, {
+      atomic: (work) =>
+        journal.atomic(() => {
+          const answer = work()
+          if (
+            fail &&
+            store.queries
+              .get`SELECT 1 FROM tunnel_handoff_receipts WHERE tx=${tx} AND phase='final'`
+          )
+            throw new Error("Receipt transaction failed.")
+          return answer
+        }),
+      send: (_to, page) => Promise.resolve(receiver.receive(voter, page)),
+    })
+    sender.freeze(context, "vote", [])
+    sender.freeze(context, "final", [])
+    journal.save({ ...first, phase: "committed" })
+    const second = change(id(10))
+    journal.begin(second)
+    journal.save({ ...second, phase: "aborted" })
+    const completed = (value: string) =>
+      store.queries
+        .get`SELECT json_extract(decision,'$.completed') AS value FROM tunnel_work WHERE tx=${value}`
+        ?.value
+    // Older builds stamped completion before checking final handoff receipts.
+    const oldOrder = (completed(second.tx) as number) - 1
+    void store.queries
+      .run`UPDATE tunnel_work SET decision=json_set(decision,'$.completed',${oldOrder}) WHERE tx=${tx}`
+    const snapshots: { receipt: boolean; completed: unknown }[] = []
+    resources.defer(
+      journal.subscribe(() =>
+        snapshots.push({
+          receipt: sender.receipt(tx, slot, voter, "final") !== undefined,
+          completed: completed(tx),
+        }),
+      ),
+    )
+    fail = true
+    expect(await sender.deliver(tx, slot, voter, "final")).toBeUndefined()
+    expect(sender.receipt(tx, slot, voter, "final")).toBeUndefined()
+    expect(completed(tx)).toBe(oldOrder)
+    expect(snapshots).toEqual([])
+    fail = false
+    expect(await sender.deliver(tx, slot, voter, "final")).toBeDefined()
+    expect(completed(tx) as number).toBeGreaterThan(completed(second.tx) as number)
+    expect(snapshots).toEqual([{ receipt: true, completed: completed(tx) }])
+  })
+
   it("keeps every immutable page across restart and requires the empty receipt too", async ({
     resources,
   }) => {

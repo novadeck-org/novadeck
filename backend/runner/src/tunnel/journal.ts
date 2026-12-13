@@ -11,6 +11,7 @@ import { z } from "zod"
 import type { Queries } from "../workspaces/queries.js"
 import { checkSnapshot, snapshotOf, type PoolRoute, type PoolSnapshot } from "./graph.js"
 import {
+  completePool,
   discardPool,
   finishedPool,
   prunePool,
@@ -441,24 +442,15 @@ export class PoolJournal {
       this.write(checked)
       if (terminal(checked)) {
         void this.queries.run`DELETE FROM tunnel_lock WHERE tx = ${checked.tx}`
-        if (!checked.pending.length && held && (!terminal(held) || held.pending.length))
-          this.delivered(checked.tx)
+        this.delivered(checked.tx)
       }
     })
   }
 
-  /** Delivery may finish out of proposal order. The final pending reply or
-   * route release records its order in the existing decision, in that same
-   * transaction. Older records fall back to insertion order. Recovery still
-   * visits outstanding work in its original order, including late departures. */
+  /** Completion follows the last pending reply, route release and final handoff receipt.
+   * Recovery still visits work in insertion order, independently of when delivery finishes. */
   delivered(tx: string): void {
-    void this.queries.run`
-      UPDATE tunnel_work SET decision = json_set(decision, '$.completed',
-        (SELECT max(coalesce(json_extract(decision,'$.completed'),rowid)) + 1 FROM tunnel_work))
-      WHERE tx = ${tx} AND decision IS NOT NULL AND json_array_length(pending,'$.runners') = 0
-        AND json_extract(decision,'$.completed') IS NULL
-        AND NOT EXISTS (SELECT 1 FROM tunnel_routes WHERE tx = ${tx}
-          AND json_extract(payload,'$.released') IS NOT 1)`
+    this.atomic(() => completePool(this.queries, tx))
   }
 
   private write(work: PoolWork): void {

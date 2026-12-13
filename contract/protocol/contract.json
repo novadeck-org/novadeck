@@ -10998,6 +10998,38 @@
               },
               {"type":"null"}
             ]
+          },
+          "recent": {
+            "maxItems": 96,
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "tx": {"type":"string","pattern":"^[A-Za-z0-9_-]{21}[AQgw]$"},
+                "action": {
+                  "type": "string",
+                  "enum": ["join","edge","remove","split","rotate","forget","newer"],
+                  "x-open": {"since":53,"unknown":"placeholder"}
+                },
+                "phase": {
+                  "type": "string",
+                  "enum": ["preparing","prepared","uncertain","delivering","finished","newer"],
+                  "x-open": {"since":53,"unknown":"placeholder"}
+                },
+                "outcome": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "enum": ["committed","aborted","newer"],
+                      "x-open": {"since":53,"unknown":"placeholder"}
+                    },
+                    {"type":"null"}
+                  ]
+                }
+              },
+              "required": ["tx","action","phase","outcome"],
+              "additionalProperties": false
+            }
           }
         },
         "required": [
@@ -11008,7 +11040,8 @@
           "requests",
           "admissions",
           "change",
-          "lastChange"
+          "lastChange",
+          "recent"
         ],
         "additionalProperties": false
       }
@@ -11417,6 +11450,38 @@
               },
               {"type":"null"}
             ]
+          },
+          "recent": {
+            "maxItems": 96,
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "tx": {"type":"string","pattern":"^[A-Za-z0-9_-]{21}[AQgw]$"},
+                "action": {
+                  "type": "string",
+                  "enum": ["join","edge","remove","split","rotate","forget","newer"],
+                  "x-open": {"since":53,"unknown":"placeholder"}
+                },
+                "phase": {
+                  "type": "string",
+                  "enum": ["preparing","prepared","uncertain","delivering","finished","newer"],
+                  "x-open": {"since":53,"unknown":"placeholder"}
+                },
+                "outcome": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "enum": ["committed","aborted","newer"],
+                      "x-open": {"since":53,"unknown":"placeholder"}
+                    },
+                    {"type":"null"}
+                  ]
+                }
+              },
+              "required": ["tx","action","phase","outcome"],
+              "additionalProperties": false
+            }
           }
         },
         "required": [
@@ -11427,7 +11492,8 @@
           "requests",
           "admissions",
           "change",
-          "lastChange"
+          "lastChange",
+          "recent"
         ],
         "additionalProperties": false
       }

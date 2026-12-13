@@ -26,6 +26,7 @@ import { PoolAdmissions, isAdmissionInput, type AdmissionPeer } from "./admissio
 import { PoolCapabilities } from "./capabilities.js"
 import { PoolChanges } from "./change.js"
 import { PoolDelivery } from "./delivery.js"
+import { displayPool } from "./display.js"
 import { PoolExchange } from "./exchange.js"
 import {
   digest,
@@ -359,10 +360,27 @@ export class Pool implements PoolHost {
 
   session(session: Session): string {
     if (!session.authenticated || session.closed) return forbidden()
-    for (const [id, ref] of this.sessions)
-      if (!ref.deref() || ref.deref()?.closed) this.sessions.delete(id)
-    this.sessions.set(session.id, new WeakRef(session))
-    return session.id
+    for (const [id, ref] of this.sessions) {
+      const active = ref.deref()
+      if (active === session) return id
+      if (!active || active.closed) this.sessions.delete(id)
+    }
+    // A replacement handshake may reuse both the socket id and the shared
+    // owner principal. Confirmation authority lasts for one handshake only.
+    const token = poolNonce()
+    this.sessions.set(token, new WeakRef(session))
+    return token
+  }
+
+  endSession(session: Session, reason: "closed" | "replaced"): void {
+    this.views.end(session, reason)
+    for (const [id, ref] of this.sessions) {
+      if (ref.deref() !== session) continue
+      this.sessions.delete(id)
+      // Wake other frontends even when the links and roster did not change.
+      this.schedule()
+      break
+    }
   }
 
   private peer(id: string): AdmissionPeer | undefined {
@@ -841,7 +859,7 @@ export class Pool implements PoolHost {
     this.removals.settled(work.tx)
     if (work.phase === "committed") {
       this.exchange.reset()
-      this.admissions.invalidate()
+      this.admissions.invalidate(work.tx)
       const plan = this.changes.planOf(work)
       const old = plan.before.find((s) => includes(s, this.here))?.roster.head
       const next = journal.current()?.roster.head
@@ -1455,8 +1473,8 @@ export class Pool implements PoolHost {
     // A configured founder can predate the first pool write. Give that singleton
     // a stable display version without allocating a roster or persisting any keys.
     const founder = !current ? store.tunnel.get() : undefined
-    const initial = founder?.founder ? slot(founder) : null
-    return {
+    const initial = founder?.founder && store.tunnel.metadata()?.born != null ? slot(founder) : null
+    return displayPool({
       self,
       slot: roster?.head?.slot ?? initial,
       version: roster?.head
@@ -1472,7 +1490,7 @@ export class Pool implements PoolHost {
           : [],
       ...this.admissions.view(owner, (id) => store.links.find(id)?.name ?? id, current),
       ...poolOutcomes(store.queries, journal, self.id, this.uncertain),
-    }
+    })
   }
 
   private status(id: string): Pick<Machine, "pool" | "blocking"> {

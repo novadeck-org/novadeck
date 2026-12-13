@@ -150,6 +150,7 @@ export class PoolRoutes {
       }
       if (added.some((peer) => !this.options.live(peer)))
         throw new Error("A pool route changed before retention committed.")
+      if (added.length) this.journal.delivered(work.tx)
     })
   }
 
@@ -157,19 +158,22 @@ export class PoolRoutes {
    * direct edge was outside the spanning tree or its peer was omitted by Forget.
    * Only the parent sends the final drop, once its release has been acknowledged. */
   cut(work: PoolWork, peer: PoolRoutePeer, notice: boolean): void {
-    const held = this.journal.work(work.tx)
-    if (held?.phase !== "committed" || held.digest !== work.digest)
-      throw new Error("Missing pool decision.")
-    const payload = {
-      credential: { edge: peer.edge },
-      released: false,
-      cleaned: false,
-      cut: true,
-      notice,
-    }
-    void this.queries.run`INSERT INTO tunnel_routes(tx,edge,peer,slot,member,payload)
+    this.journal.atomic(() => {
+      const held = this.journal.work(work.tx)
+      if (held?.phase !== "committed" || held.digest !== work.digest)
+        throw new Error("Missing pool decision.")
+      const payload = {
+        credential: { edge: peer.edge },
+        released: false,
+        cleaned: false,
+        cut: true,
+        notice,
+      }
+      void this.queries.run`INSERT INTO tunnel_routes(tx,edge,peer,slot,member,payload)
       VALUES(${work.tx},${peer.edge},${peer.runnerId},${peer.slot},${peer.member},${JSON.stringify(payload)})
       ON CONFLICT(tx,edge,slot,member) DO UPDATE SET payload=excluded.payload`
+      this.journal.delivered(work.tx)
+    })
   }
 
   cutOn(peer: string, edge: string) {

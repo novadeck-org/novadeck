@@ -13,6 +13,7 @@ import {
 } from "@novadeck/protocol"
 
 import type { Queries } from "../workspaces/queries.js"
+import { completePool } from "./pruning.js"
 
 type Phase = PoolHandoffReceipt["phase"]
 
@@ -420,6 +421,7 @@ export class PoolHandoffs {
       INSERT INTO tunnel_handoffs (tx, slot, by, phase, digest, recipient, count, hash, revoke_cut)
       VALUES (${header.tx}, ${header.slot}, ${header.by}, ${header.phase}, ${header.digest},
         ${header.recipient}, ${header.count}, ${header.hash}, ${header.revokeCut}) ON CONFLICT DO NOTHING`
+    if (header.phase === "final") completePool(this.queries, header.tx)
   }
 
   private keepPage(header: Header, index: number, items: readonly PoolDeviceRevoke[]): void {
@@ -444,9 +446,12 @@ export class PoolHandoffs {
     const previous = this.receipt(receipt.tx, receipt.slot, receipt.voter, receipt.phase)
     if (previous !== undefined && !handoffReceiptMatches(previous, receipt))
       throw new Error("A handoff receipt changed on replay.")
+    // Recheck before writing too: an older build may already have stamped this unfinished work.
+    completePool(this.queries, receipt.tx)
     void this.queries.run`
       INSERT INTO tunnel_handoff_receipts (tx, slot, voter, recipient, phase, count, hash, digest)
       VALUES (${receipt.tx}, ${receipt.slot}, ${receipt.voter}, ${receipt.recipient}, ${receipt.phase},
         ${receipt.count}, ${receipt.hash}, ${receipt.digest}) ON CONFLICT DO NOTHING`
+    completePool(this.queries, receipt.tx)
   }
 }
