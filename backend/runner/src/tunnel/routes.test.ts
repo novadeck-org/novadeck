@@ -331,6 +331,23 @@ describe("durable pool routes and subtree receipts", () => {
     expect(c.routes.holding(edge(2, 3))).toBe(true)
   })
 
+  it("stops after validating a release reply but before recording it", async ({ world }) => {
+    const w = world(2)
+    const coordinator = w.nodes[0]!
+    // Stop after send has accepted the reply, before drive resumes its transaction.
+    const send = coordinator.routes["send"].bind(coordinator.routes)
+    let accepted = false
+    coordinator.routes["send"] = async (...args) => {
+      accepted = await send(...args)
+      coordinator.routes.close()
+      coordinator.store.close()
+      return accepted
+    }
+    // Hold both drives so the automatic kick cannot absorb a late failure.
+    await Promise.all([w.nodes[1]!.routes.drive(w.work.tx), coordinator.routes.drive(w.work.tx)])
+    expect(accepted).toBe(true)
+  })
+
   it("stops a pending release before cleaning up a closed store", async ({ world }) => {
     const w = world(2)
     const coordinator = w.nodes[0]!

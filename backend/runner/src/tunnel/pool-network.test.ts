@@ -22,7 +22,14 @@ import { describe, expect, it } from "../test.js"
 import { fakeClock } from "../testing/clock.js"
 import type { Resources } from "../testing/resources.js"
 import { WorkspaceStore } from "../workspaces/store.js"
-import { dropHash, PoolGraphError, proposalDigest, removePool, snapshotOf } from "./graph.js"
+import {
+  dropHash,
+  edgePool,
+  PoolGraphError,
+  proposalDigest,
+  removePool,
+  snapshotOf,
+} from "./graph.js"
 import { PoolJournal } from "./journal.js"
 import { hostKeyOf, newKeys, slotKeyOf, slotOf } from "./keys.js"
 import { Pool } from "./pool.js"
@@ -1333,6 +1340,48 @@ describe("membership recovery through real pool participants", () => {
       "Update Novadeck to choose which machines keep access.",
     )
   })
+  it("rejects a queued start after shutdown without opening the journal", async ({ resources }) => {
+    const { node, base, close } = network(resources)
+    const { pool } = node(1)
+    const plan = removePool({ base, coordinator: id(1), target: id(3), version: poolNonce() })
+    close(1)
+    await expect(pool["start"](poolNonce(), plan)).rejects.toMatchObject({ code: "CONFLICT" })
+  })
+
+  it("stops before acting on late edge offers after shutdown", async ({ resources }) => {
+    const { node, base, close } = network(resources)
+    const { pool } = node(1)
+    const plan = edgePool({
+      base,
+      coordinator: id(1),
+      edge: { a: id(1), b: id(3), edge: poolNonce() },
+      version: poolNonce(),
+    })
+    // An outdated voter would normally trigger a link refusal. The closed
+    // coordinator must cancel instead of interpreting any of the offers.
+    const offer = vi.fn<Pool["route"]>(async () => ({ result: "outdated" }))
+    pool["route"] = offer
+    const change = pool["start"](poolNonce(), plan)
+    expect(offer).toHaveBeenCalledTimes(2)
+    close(1)
+    await expect(change).rejects.toMatchObject({ code: "CONFLICT" })
+  })
+
+  it("stops after staging before opening the vote transaction", async ({ resources }) => {
+    const { node, close } = network(resources)
+    const { pool } = node(1)
+    const staging = pool["staging"]
+    const stage = staging.stage.bind(staging)
+    let staged = false
+    staging.stage = async (tx, plan) => {
+      await stage(tx, plan)
+      staged = true
+      close(1)
+    }
+    await expect(pool.legacyRemove(owner(), id(3))).rejects.toMatchObject({ code: "CONFLICT" })
+    expect(staged).toBe(true)
+  })
+
   it("stops a waiting removal before its coordinator's journal closes", async ({ resources }) => {
     const { node, faults, close } = network(resources)
     let probes = 0
