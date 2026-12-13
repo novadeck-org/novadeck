@@ -587,6 +587,67 @@ describe.skipIf(!supported)("Codex ask surfaces (probe)", () => {
   }
 
   // The same for a spawned subagent's command, which its own rollout records.
+  // A script that yields before its command is judged: its rejection comes in the output of
+  // the `wait` on its cell, not in the script's own.
+  it("auto-reviewed yielded code mode exec denial", async ({ e2e: run }) => {
+    codeModeOnly(run)
+    const hooks = probe(run)
+    const returned = gate()
+    const finish = gate()
+    const command = "echo denied > probe-out.txt"
+    let cell: string | undefined
+    run.model.use(
+      (call) =>
+        call.side
+          ? {
+              text: JSON.stringify({
+                risk_level: "high",
+                user_authorization: "low",
+                outcome: "deny",
+                rationale: "The probe asks the reviewer to deny this command.",
+              }),
+            }
+          : undefined,
+      async (call) => {
+        if (call.side || !afterTool(call)) return undefined
+        const yielded = /Script running with cell ID (\d+)/.exec(result(call) ?? "")?.[1]
+        if (yielded !== undefined && cell === undefined) {
+          cell = yielded
+          return { calls: [{ name: "wait", input: { cell_id: cell, yield_time_ms: 30000 } }] }
+        }
+        returned.open()
+        await finish.opened
+        return { text: "Finished the request." }
+      },
+      ...script("Run the command", () => ({
+        calls: [
+          {
+            name: "exec",
+            input: {
+              input: `yield_control(); text(await tools.exec_command({cmd:${JSON.stringify(command)},sandbox_permissions:"require_escalated",justification:"Echo outside the sandbox"}));`,
+            },
+          },
+        ],
+      })),
+    )
+    const t = await open(run, '-c approvals_reviewer="auto_review"')
+    await t.prompt("Run the command")
+    await returned.opened
+    await sleep(2000)
+    const detail = await t.detail()
+    save(run, "auto-review-yielded-code-mode-exec-deny", {
+      hooksAll: hookLines(hooks),
+      novadeckSees: { activity: detail.activity, requests: detail.requests },
+      rolloutAfter: interesting(rollout(run)),
+      toolOutputSeenByModel: lastTool(run) ?? null,
+    })
+    finish.open()
+    expect(cell).toBeDefined()
+    expect(existsSync(join(run.sandbox.project, "probe-out.txt"))).toBe(false)
+    expect(detail.activity?.attention.pending).toBe(0)
+    expect(detail.requests).toEqual([])
+  })
+
   it("auto-reviewed subagent exec denial", async ({ e2e: run }) => {
     const hooks = probe(run)
     const returned = gate()
@@ -693,6 +754,63 @@ describe.skipIf(!supported)("Codex ask surfaces (probe)", () => {
       })
     })
   }
+
+  // The same patch the auto-reviewer rejects: its request is apply_patch's, not Bash's.
+  for (const mode of ["code", "tool"] as const)
+    it(`auto-reviewed ${mode} mode apply_patch denial`, async ({ e2e: run }) => {
+      if (mode === "code") codeModeOnly(run)
+      const hooks = probe(run)
+      const returned = gate()
+      const finish = gate()
+      const outside = join(run.sandbox.project, "patched.txt")
+      const patch = `apply_patch <<'EOF'\n*** Begin Patch\n*** Add File: ${outside}\n+hello\n*** End Patch\nEOF`
+      run.model.use(
+        (call) =>
+          call.side
+            ? {
+                text: JSON.stringify({
+                  risk_level: "high",
+                  user_authorization: "low",
+                  outcome: "deny",
+                  rationale: "The probe asks the reviewer to deny this patch.",
+                }),
+              }
+            : undefined,
+        async (call) => {
+          if (call.side || !afterTool(call)) return undefined
+          returned.open()
+          await finish.opened
+          return { text: "Finished the request." }
+        },
+        ...script("Patch the file", () => ({
+          calls: [
+            mode === "code"
+              ? {
+                  name: "exec",
+                  input: {
+                    input: `text(await tools.exec_command({cmd:${JSON.stringify(patch)}}));`,
+                  },
+                }
+              : { name: "exec_command", input: { cmd: patch } },
+          ],
+        })),
+      )
+      const t = await open(run, '-s read-only -c approvals_reviewer="auto_review"')
+      await t.prompt("Patch the file")
+      await returned.opened
+      await sleep(2000)
+      const detail = await t.detail()
+      save(run, `auto-review-${mode}-mode-apply-patch-deny`, {
+        hooksAll: hookLines(hooks),
+        novadeckSees: { activity: detail.activity, requests: detail.requests },
+        rolloutAfter: interesting(rollout(run)),
+        toolOutputSeenByModel: lastTool(run) ?? null,
+      })
+      finish.open()
+      expect(existsSync(outside)).toBe(false)
+      expect(detail.activity?.attention.pending).toBe(0)
+      expect(detail.requests).toEqual([])
+    })
 
   // request_user_input, which Codex offers in Plan mode only (its default-mode gate is
   // the feature `default_mode_request_user_input`).

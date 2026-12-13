@@ -15,7 +15,14 @@ type Scenario = {
   toolOutputSeenByModel: string
 }
 const probe = loadProbe(import.meta.dirname, "rejected.probe.json") as {
-  scenarios: { code: Scenario; tool: Scenario; subagent: Omit<Scenario, "novadeckSawBefore"> }
+  scenarios: {
+    code: Scenario
+    tool: Scenario
+    subagent: Omit<Scenario, "novadeckSawBefore">
+    "patch-tool": Omit<Scenario, "toolOutputSeenByModel">
+    "patch-code": Pick<Scenario, "hooks" | "rollout">
+    yielded: Pick<Scenario, "hooks" | "rollout">
+  }
 }
 const session = { sessionId: "s", instance: "7" }
 
@@ -56,6 +63,24 @@ const output = (text: string, at = "2026-12-13T10:00:05Z") =>
       call_id: "call_s",
       output: [{ type: "input_text", text }],
     },
+  })
+// A `wait` on a yielded script's cell, and its output.
+const wait = (call: string, cell: string) =>
+  JSON.stringify({
+    timestamp: "2026-12-13T10:00:06Z",
+    type: "response_item",
+    payload: {
+      type: "function_call",
+      name: "wait",
+      call_id: call,
+      arguments: JSON.stringify({ cell_id: cell, yield_time_ms: 1000 }),
+    },
+  })
+const waited = (call: string, text: string) =>
+  JSON.stringify({
+    timestamp: "2026-12-13T10:00:07Z",
+    type: "response_item",
+    payload: { type: "function_call_output", call_id: call, output: text },
   })
 const rejection =
   'exec_command failed: CreateProcess { message: "Rejected(\\"This action was rejected due to unacceptable risk.\\")" }'
@@ -103,6 +128,15 @@ describe("a command Codex's approval reviewer rejected, as captured", () => {
     expect(replay(lines(subagent.rollout))).not.toContainEqual(
       expect.objectContaining({ requestId: asked(subagent) }),
     )
+  })
+
+  it("settles a yielded script's, from the output of the wait on its cell", () => {
+    const { yielded } = probe.scenarios
+    const [call, yielding, waitCall, waitOutput] = lines(yielded.rollout)
+    expect(replay([call!, yielding!])).toEqual([])
+    expect(replay([call!, yielding!, waitCall!, waitOutput!])).toEqual([
+      expect.objectContaining({ requestId: asked(yielded), loose: false, outcome: "denied" }),
+    ])
   })
 
   it("reads only the output of a call it saw, once", () => {
@@ -170,6 +204,113 @@ describe("a code-mode script's rejected commands", () => {
     ])
     expect(events).toEqual([expect.objectContaining({ requestId: hookId("ls") })])
   })
+
+  it("settles nothing while it runs on yielded, and its commands once a wait sees it end", () => {
+    const source = 'await tools.exec_command({cmd:"a"}); await tools.exec_command({cmd:"b"})'
+    const calls = newCalls()
+    const read = (line: string) => settled(rolloutEvents(line, session, calls))
+    expect(read(script(source))).toEqual([])
+    // `a` was rejected, and `b` still waits on its approval as the script yields.
+    expect(read(output(`Script running with cell ID 7\nOutput:\n${rejection}`))).toEqual([])
+    expect(read(wait("call_w1", "7"))).toEqual([])
+    expect(read(waited("call_w1", "Script running with cell ID 7\nOutput:\n"))).toEqual([])
+    expect(read(wait("call_w2", "7"))).toEqual([])
+    expect(read(waited("call_w2", "Script completed\nOutput:\n"))).toEqual([
+      expect.objectContaining({ requestId: hookId("a"), loose: false }),
+      expect.objectContaining({ requestId: hookId("b"), loose: false }),
+    ])
+    // Its cell is followed no longer.
+    expect(read(waited("call_w2", "Script completed\nOutput:\n"))).toEqual([])
+  })
+
+  it("counts a rejection a wait's output tells, after the script yielded", () => {
+    const events = replay([
+      script("await tools.exec_command({cmd:`git push ${remote}`})"),
+      output("Script running with cell ID 9\nOutput:\n"),
+      wait("call_w", "9"),
+      waited("call_w", `Script failed\nOutput:\nScript error:\n${rejection}`),
+    ])
+    expect(events).toEqual([expect.objectContaining({ loose: true })])
+  })
+
+  it("leaves a wait on a cell it never saw yield alone", () => {
+    expect(replay([wait("call_w", "3"), waited("call_w", `Script failed\n${rejection}`)])).toEqual(
+      [],
+    )
+  })
+
+  it("takes no command's printed text that quotes a rejection for one", () => {
+    expect(
+      replay([
+        script('text(await tools.exec_command({cmd:"cat fixture.json"}))'),
+        output(`Script completed\nOutput:\n${JSON.stringify(JSON.stringify(rejection))}`),
+      ]),
+    ).toEqual([])
+  })
+})
+
+describe("a patch Codex's approval reviewer rejected, as captured", () => {
+  it("settles its apply_patch request by the patch its shell's heredoc holds", () => {
+    const scenario = probe.scenarios["patch-tool"]
+    expect(scenario.novadeckSawBefore.activity.attention.pending).toBe(1)
+    expect(replay(lines(scenario.rollout))).toEqual([
+      expect.objectContaining({
+        requestId: asked(scenario),
+        actor: null,
+        toolName: "apply_patch",
+        loose: false,
+        outcome: "denied",
+      }),
+    ])
+  })
+
+  it("settles the actor's oldest apply_patch request for a script's, whose call it can't name", () => {
+    const scenario = probe.scenarios["patch-code"]
+    expect(replay(lines(scenario.rollout))).toEqual([
+      expect.objectContaining({ actor: null, toolName: "apply_patch", loose: true }),
+    ])
+  })
+
+  it("settles a subagent's from its own rollout", () => {
+    const calls = newCalls()
+    const events = lines(probe.scenarios["patch-tool"].rollout).flatMap((line) =>
+      subagentEvents(line, session, "a1", 0, calls),
+    )
+    expect(settled(events)).toEqual([
+      expect.objectContaining({ actor: "a1", toolName: "apply_patch", loose: false }),
+    ])
+  })
+
+  it("leaves a patch that applied, or still waits, alone", () => {
+    const [call, item] = lines(probe.scenarios["patch-tool"].rollout)
+    for (const status of ["completed", "inProgress"]) {
+      const record = JSON.parse(item!) as Record
+      const changed = { ...record.payload, item: { ...(record.payload.item as object), status } }
+      expect(replay([call!, JSON.stringify({ ...record, payload: changed })])).toEqual([])
+    }
+  })
+})
+
+describe("a shell_command's rejection", () => {
+  it("settles its request by the command its call names", () => {
+    const call = (type: string, fields: { readonly [key: string]: unknown }) =>
+      JSON.stringify({
+        timestamp: "2026-12-13T10:00:00Z",
+        type: "response_item",
+        payload: { type, call_id: "call_c", ...fields },
+      })
+    expect(
+      replay([
+        call("function_call", {
+          name: "shell_command",
+          arguments: JSON.stringify({ command: "git push" }),
+        }),
+        call("function_call_output", {
+          output: rejection.replace("exec_command", "shell_command"),
+        }),
+      ]),
+    ).toEqual([expect.objectContaining({ requestId: hookId("git push"), loose: false })])
+  })
 })
 
 describe("the commands a script writes out", () => {
@@ -201,6 +342,19 @@ describe("the commands a script writes out", () => {
         'tools.exec_command({cmd:`ls ${dir}`}); tools.exec_command({cmd}); tools.exec_command({cmd:"ls"}); tools.exec_command({cmd:"ls"})',
       ),
     ).toEqual(["ls"])
+  })
+
+  it("leaves out what only looks like one: a commented-out line, a string, a sum", () => {
+    expect(
+      scriptCommands(
+        [
+          '// tools.exec_command({cmd: "commented out"})',
+          'const s = "cmd: \\"fake\\""',
+          'tools.exec_command({cmd:"a" + " b"})',
+          'tools.exec_command({workdir:"/w", cmd:"real"})',
+        ].join("\n"),
+      ),
+    ).toEqual(["real"])
   })
 })
 

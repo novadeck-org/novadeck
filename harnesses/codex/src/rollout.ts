@@ -17,7 +17,7 @@ import { wordsIn } from "@novadeck/harness-core/items"
 import { agentLimits, telemetryLimits, type AgentTelemetry } from "@novadeck/protocol"
 
 import { callOf } from "./decode.js"
-import { commandCalled, newCalls, rejected, scriptCalled, type Calls } from "./rejections.js"
+import { callLine, called, newCalls, patchDeclined, rejected, type Calls } from "./rejections.js"
 import { commandRanIn, mcpTool, scriptOf } from "./tools.js"
 import { transcripts } from "./transcripts.js"
 
@@ -82,7 +82,8 @@ export const rolloutEvents = (
     !/"(session_meta|token_count|task_started|item_completed|task_complete|turn_aborted|turn_context)"/.test(
       line,
     ) &&
-    !callLine(line)
+    !callLine(line, calls) &&
+    !line.includes("Process running with session ID")
   )
     return []
   const { type, timestamp, payload } = parseFields(line) ?? {}
@@ -176,6 +177,8 @@ export const rolloutEvents = (
       // Files a patch changed, by absolute path, however it ran: its PostToolUse comes for
       // the apply_patch tool alone, and none for a patch the model ran through its shell
       // (`apply_patch <<EOF`; probed 2026-10-15, 0.159.3, which the fake model does).
+      if (kind === "FileChange" && status === "declined")
+        return patchDeclined(base, null, fields.item as Fields, calls)
       if (kind === "FileChange")
         return status === "completed" && typeof changes === "object" && changes !== null
           ? Object.keys(changes).flatMap((file) => {
@@ -207,28 +210,6 @@ export const rolloutEvents = (
     default:
       return []
   }
-}
-
-// A response item that may be a command's call, or its output saying it goes on running or
-// was rejected.
-const callLine = (line: string): boolean =>
-  line.includes('"function_call"') ||
-  line.includes('"custom_tool_call"') ||
-  line.includes("Process running with session ID") ||
-  line.includes("Rejected(")
-
-/**
- * Remembers the commands a response item calls for: an exec_command's, or a code-mode
- * script's.
- */
-const called = (
-  { type, name, arguments: args, input, call_id: call }: Fields,
-  at: number,
-  calls: Calls,
-) => {
-  if (typeof call !== "string") return
-  if (type === "function_call" && name === "exec_command") commandCalled(calls, call, args, at)
-  if (type === "custom_tool_call" && name === "exec") scriptCalled(calls, call, input, at)
 }
 
 // What a command's result says when it outlives its yield (probed 2026-11-10, 0.167.0): the
@@ -519,7 +500,8 @@ export const subagentEvents = (
     !line.includes('"turn_aborted"') &&
     !line.includes('"McpToolCall"') &&
     !line.includes('"CommandExecution"') &&
-    !callLine(line)
+    !line.includes('"FileChange"') &&
+    !callLine(line, calls)
   )
     return []
   const { type, timestamp, payload } = parseFields(line) ?? {}
@@ -538,6 +520,8 @@ export const subagentEvents = (
     return mcpSettled({ agent: "codex", sessionId, instance, startedAt }, actor, item)
   if (kind === "item_completed" && isFields(item) && item.type === "CommandExecution")
     return commandSettled({ agent: "codex", sessionId, instance, startedAt }, actor, item)
+  if (kind === "item_completed" && isFields(item))
+    return patchDeclined({ agent: "codex", sessionId, instance, startedAt }, actor, item, calls)
   return []
 }
 
