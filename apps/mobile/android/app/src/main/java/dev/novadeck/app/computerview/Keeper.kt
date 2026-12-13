@@ -345,12 +345,6 @@ class Keeper(
         return row.storeId !in computers.deletions
     }
 
-    fun rename(id: String, name: String) {
-        val trimmed = name.trim().take(60)
-        if (trimmed.isEmpty() || computers.row(id) == null) return
-        save(computers.withRow(id) { it.copy(name = trimmed) })
-    }
-
     /** Remembers what the person answered our own prompt, for the things it asked about. */
     fun remember(id: String, camera: Boolean, mic: Boolean, allow: Boolean) {
         val answer = if (allow) Answer.Granted else Answer.Denied

@@ -32,21 +32,6 @@ public struct Row: Equatable, Codable {
         self.added = added
     }
 
-    // A list an older build wrote lacks what a newer one adds: every later field has a default.
-    public init(from decoder: Decoder) throws {
-        let values = try decoder.container(keyedBy: CodingKeys.self)
-        id = try values.decode(String.self, forKey: .id)
-        name = try values.decode(String.self, forKey: .name)
-        origin = try values.decode(String.self, forKey: .origin)
-        storeId = try values.decodeIfPresent(String.self, forKey: .storeId)
-        permanent = try values.decode(Bool.self, forKey: .permanent)
-        disabled = try values.decodeIfPresent(Bool.self, forKey: .disabled) ?? false
-        pairAgain = try values.decodeIfPresent(Bool.self, forKey: .pairAgain) ?? false
-        camera = try values.decodeIfPresent(Answer.self, forKey: .camera) ?? .unset
-        mic = try values.decodeIfPresent(Answer.self, forKey: .mic) ?? .unset
-        added = try values.decodeIfPresent(Int64.self, forKey: .added) ?? 0
-    }
-
     /// The same row with something changed.
     public func with(_ change: (inout Row) -> Void) -> Row {
         var next = self

@@ -52,9 +52,21 @@ describe("the iOS app's sources", () => {
     expect(computerView.length).toBeGreaterThan(8)
   })
 
-  // The scaffold has no channel at all. When the one closed channel arrives (§3.1), its single
-  // message handler is the only line this may then let through.
-  it("give a page no way into native code, run nothing in a page, and read nothing it keeps", () => {
+  it("installs one replying handler only on the pool view, with live frame and origin checks", () => {
+    const page = code(inPackage("Page.swift"))
+    const handlers = sources.filter((file) =>
+      /WKScriptMessage|userContentController/.test(code(file)),
+    )
+    expect(handlers.map(named)).toEqual(["ComputerView/Sources/ComputerView/Page.swift"])
+    expect(page.match(/\.addScriptMessageHandler\(/g)).toHaveLength(1)
+    expect(page).toContain('addScriptMessageHandler(self, contentWorld: .page, name: "novadeck")')
+    expect(page).toContain('removeScriptMessageHandler(forName: "novadeck", contentWorld: .page)')
+    expect(page).toContain("message.webView === webView")
+    expect(page).toContain("main: frame.isMainFrame, sameOrigin: own(frame.securityOrigin)")
+    expect(page).toContain("views.isLive(self) && views.navigation.onOrigin(own: origin, url: url)")
+  })
+
+  it("runs nothing in a page and reads nothing it keeps", () => {
     const forbidden = [
       "addJavascriptInterface",
       "evaluateJavascript",
@@ -63,8 +75,6 @@ describe("the iOS app's sources", () => {
       "WKUserScript",
       "addUserScript",
       "WKContentWorld",
-      "WKScriptMessage",
-      "userContentController",
       "loadDataWithBaseURL",
       "loadHTMLString",
       "loadSimulatedRequest",
@@ -485,7 +495,6 @@ describe("the iOS app's words and colours", () => {
     )
     const words = code(inPackage("Words.swift"))
     for (const name of [
-      "back_to_computers",
       "wants_camera",
       "wants_microphone",
       "wants_camera_and_microphone",

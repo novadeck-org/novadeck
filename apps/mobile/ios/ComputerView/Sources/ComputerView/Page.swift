@@ -10,12 +10,12 @@ enum End {
 /// One computer's page: a web view of its own, in that computer's store, that stays on that
 /// computer's origin (mobile-rfc §3).
 ///
-/// Nothing here gives the page a way to native code: no message handler, and no script of ours
-/// in the page. Native code runs nothing in the page and reads nothing it keeps. All it learns
-/// is the top-level URL, a failed load, and the page's process dying. It logs nothing: a pairing
-/// link's code rides in a URL.
+/// Only the fixed pool messages leave the live main frame. Native code injects
+/// no script, reads nothing in the store and logs no link.
 @MainActor
-final class Page: NSObject, WKNavigationDelegate, WKUIDelegate {
+final class Page: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptMessageHandlerWithReply {
+    let signingOut: Bool
+    private let channel: PoolChannel
     let id: String
     let origin: String
     let store: String
@@ -51,7 +51,9 @@ final class Page: NSObject, WKNavigationDelegate, WKUIDelegate {
         "webView:contextMenuConfigurationForElement:completionHandler:",
     ]
 
-    init(views: ComputerViews, id: String, origin: String, store: UUID) {
+    init(views: ComputerViews, id: String, origin: String, store: UUID, signingOut: Bool) {
+        self.signingOut = signingOut
+        channel = PoolChannel(signingOut: signingOut)
         let configuration = WKWebViewConfiguration()
         // The store first: what this view keeps is this computer's, and nothing else opens it.
         configuration.websiteDataStore = WKWebsiteDataStore(forIdentifier: store)
@@ -70,6 +72,7 @@ final class Page: NSObject, WKNavigationDelegate, WKUIDelegate {
         self.store = store.uuidString.lowercased()
         webView = WKWebView(frame: .zero, configuration: configuration)
         super.init()
+        webView.configuration.userContentController.addScriptMessageHandler(self, contentWorld: .page, name: "novadeck")
         webView.navigationDelegate = self
         webView.uiDelegate = self
         // A long press on a link would load its page in a preview.
@@ -79,7 +82,10 @@ final class Page: NSObject, WKNavigationDelegate, WKUIDelegate {
             guard let self else { return }
             let url = change.newValue.flatMap { $0 }
             // WebKit changes a view's URL on the main thread, and nowhere else.
-            MainActor.assumeIsolated { self.mark(url) }
+            MainActor.assumeIsolated {
+                if self.signingOut { self.guardTop(url) }
+                else { self.mark(url) }
+            }
         }
     }
 
@@ -91,6 +97,7 @@ final class Page: NSObject, WKNavigationDelegate, WKUIDelegate {
     func close() {
         guard !closed else { return }
         closed = true
+        webView.configuration.userContentController.removeScriptMessageHandler(forName: "novadeck", contentWorld: .page)
         watch?.invalidate()
         watch = nil
         // WebKit must hear an answer to everything it asked.
@@ -111,6 +118,22 @@ final class Page: NSObject, WKNavigationDelegate, WKUIDelegate {
         webView.removeFromSuperview()
     }
 
+    func userContentController(
+        _ controller: WKUserContentController, didReceive message: WKScriptMessage,
+        replyHandler: @escaping @MainActor @Sendable (Any?, String?) -> Void
+    ) {
+        let frame = message.frameInfo
+        guard !closed, let views, message.name == "novadeck", message.webView === webView,
+            let url = webView.url?.absoluteString, let text = message.body as? String,
+            let answer = channel.receive(
+                text, main: frame.isMainFrame, sameOrigin: own(frame.securityOrigin),
+                live: views.isLive(self) && views.navigation.onOrigin(own: origin, url: url),
+                atSignOut: url == origin + "/?signOut")
+        else { return replyHandler(nil, "Refused") }
+        replyHandler(answer, nil)
+        if answer == "1 ok" { views.requested(self, text: text, url: url) }
+    }
+
     /// A mark is latched the moment it's seen, so a reload that clears it changes nothing.
     private func mark(_ url: URL?) {
         guard !closed, let url, let views, let mark = views.navigation.mark(own: origin, url: url.absoluteString) else { return }
@@ -120,7 +143,9 @@ final class Page: NSObject, WKNavigationDelegate, WKUIDelegate {
 
     /// The last guard: the top-level URL is always on the computer's own origin.
     private func guardTop(_ url: URL?) {
-        guard !closed, let url, let views, !views.navigation.onOrigin(own: origin, url: url.absoluteString) else { return }
+        guard !closed, let url, let views else { return }
+        if views.navigation.onOrigin(own: origin, url: url.absoluteString),
+            !signingOut || url.absoluteString == origin + "/?signOut" { return }
         webView.stopLoading()
         views.ended(self, .offOrigin)
     }
@@ -143,7 +168,7 @@ final class Page: NSObject, WKNavigationDelegate, WKUIDelegate {
     private func stays(_ action: WKNavigationAction, tapped: Bool? = nil) -> Bool {
         guard !closed, let views, let url = action.request.url else { return false }
         // A download isn't a page. The app saves none yet.
-        if action.shouldPerformDownload { return false }
+        if action.shouldPerformDownload || (signingOut && url.absoluteString != origin + "/?signOut") { return false }
         // WebKit's word that a tap started it. A redirect hop, or a script, reports none.
         let gesture = tapped ?? (action.navigationType == .linkActivated)
         switch views.navigation.verdict(own: origin, url: url.absoluteString, gesture: gesture) {
@@ -165,6 +190,11 @@ final class Page: NSObject, WKNavigationDelegate, WKUIDelegate {
             // A frame is the page's own policy's business, short of starting another app.
             let url = navigationAction.request.url?.absoluteString ?? ""
             decisionHandler(!closed && views?.navigation.frameMayLoad(url) == true ? .allow : .cancel)
+            return
+        }
+        if channel.interrupted() {
+            decisionHandler(.cancel)
+            views?.ended(self, .load)
             return
         }
         let here = stays(navigationAction)
@@ -234,7 +264,7 @@ final class Page: NSObject, WKNavigationDelegate, WKUIDelegate {
     ) {
         let camera = type == .camera || type == .cameraAndMicrophone
         let mic = type == .microphone || type == .cameraAndMicrophone
-        guard !closed, let views, own(origin), own(frame.securityOrigin), let row = views.keeper.computers.row(id) else {
+        guard !closed, !signingOut, let views, own(origin), own(frame.securityOrigin), let row = views.keeper.computers.row(id) else {
             return decisionHandler(.deny)
         }
         switch decide(row, camera: camera, mic: mic) {

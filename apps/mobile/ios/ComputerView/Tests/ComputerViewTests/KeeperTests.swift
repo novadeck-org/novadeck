@@ -434,18 +434,7 @@ final class KeeperTests: XCTestCase {
         XCTAssertEqual(since(mark), [])
     }
 
-    // Names and permission answers.
-
-    func test_a_name_is_trimmed_and_capped_and_an_empty_one_changes_nothing() throws {
-        let process = phone.start()
-        let row = try process.keeper.add(origin: g).row
-        try process.keeper.rename(row.id, to: "  Studio  ")
-        XCTAssertEqual(process.keeper.listed().map(\.name), ["Studio"])
-        try process.keeper.rename(row.id, to: "   ")
-        XCTAssertEqual(process.keeper.listed().map(\.name), ["Studio"])
-        try process.keeper.rename(row.id, to: String(repeating: "x", count: 200))
-        XCTAssertEqual(process.keeper.listed().map(\.name.count), [60])
-    }
+    // Permission answers.
 
     func test_an_answer_is_remembered_per_computer_for_what_was_asked() throws {
         let process = phone.start()

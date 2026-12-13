@@ -30,6 +30,17 @@ class FilesTest {
     }
 
     @Test
+    fun aLegacyRegistryAndItsBackupStartAtPair() {
+        val old = """{"deviceId":"old","rows":[{"id":"a"}],"stores":[],"deletions":[]}"""
+        File(folder.root, "computers.json").writeText(old)
+        File(folder.root, "computers.json.bak").writeText(old)
+        val file = ListOnDisk(folder.root)
+        assertEquals(Computers(), file.load())
+        file.save(list)
+        assertEquals(list, file.load())
+    }
+
+    @Test
     fun `a save leaves the list and the one before it, each written whole`() {
         val file = ListOnDisk(folder.root)
         file.save(list)

@@ -472,19 +472,7 @@ class KeeperTest {
         assertEquals(emptyList<String>(), phone.log.drop(before))
     }
 
-    // Names and permission answers.
-
-    @Test
-    fun `a name is trimmed and capped, and an empty one changes nothing`() {
-        val process = phone.start()
-        val row = process.keeper.add(g).row
-        process.keeper.rename(row.id, "  Studio  ")
-        assertEquals("Studio", process.keeper.listed().single().name)
-        process.keeper.rename(row.id, "   ")
-        assertEquals("Studio", process.keeper.listed().single().name)
-        process.keeper.rename(row.id, "x".repeat(200))
-        assertEquals(60, process.keeper.listed().single().name.length)
-    }
+    // Permission answers.
 
     @Test
     fun `an answer is remembered per computer, for what was asked`() {

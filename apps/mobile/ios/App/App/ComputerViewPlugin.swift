@@ -17,10 +17,10 @@ final class ComputerViewPlugin: CAPPlugin, CAPBridgedPlugin {
         CAPPluginMethod(name: "overList", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "openInBrowser", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "open", returnType: CAPPluginReturnPromise),
-        CAPPluginMethod(name: "close", returnType: CAPPluginReturnPromise),
-        CAPPluginMethod(name: "clear", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "cancelReplacement", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "unpair", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "list", returnType: CAPPluginReturnPromise),
-        CAPPluginMethod(name: "rename", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "finish", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "stores", returnType: CAPPluginReturnPromise),
     ]
 
@@ -70,8 +70,10 @@ final class ComputerViewPlugin: CAPPlugin, CAPBridgedPlugin {
 
     private func answer(_ outcome: AddOutcome) -> [String: Any] {
         switch outcome {
-        case .opened(let id, let origin, let already):
-            return ["outcome": "opened", "id": id, "origin": origin, "already": already]
+        case .replace(let id): return ["outcome": "replace", "id": id]
+        case .cancelled: return ["outcome": "cancelled"]
+        case .opened(let id, _, _):
+            return ["outcome": "opened", "id": id]
         case .refused(let why, let host):
             var refused: [String: Any] = ["outcome": "refused", "why": why]
             if let host { refused["host"] = host }
@@ -125,40 +127,33 @@ final class ComputerViewPlugin: CAPPlugin, CAPBridgedPlugin {
         }
     }
 
-    @objc func close(_ call: CAPPluginCall) {
+    @objc func cancelReplacement(_ call: CAPPluginCall) {
         whenReady(call) { views in
-            views.close(try self.id(call))
+            views.cancelReplacement()
             call.resolve()
         }
     }
 
-    @objc func clear(_ call: CAPPluginCall) {
+    @objc func unpair(_ call: CAPPluginCall) {
         whenReady(call) { views in
-            views.clear(try self.id(call)) { result in
-                switch result {
-                case .success(let gone): call.resolve(["gone": gone])
-                case .failure: call.reject(self.failed)
-                }
+            try views.unpair(self.id(call), replace: call.getBool("replace") == true) { told in
+                call.resolve(["told": told])
             }
+        }
+    }
+
+    @objc func finish(_ call: CAPPluginCall) {
+        whenReady(call) { views in
+            call.resolve(self.answer(try views.finish(replace: call.getBool("replace") == true)))
         }
     }
 
     @objc func list(_ call: CAPPluginCall) {
         whenReady(call) { views in
-            let computers: [[String: Any]] = views.keeper.listed().map { row in
-                ["id": row.id, "origin": row.origin, "name": row.name, "added": row.added, "state": row.state]
-            }
-            var listed: [String: Any] = ["computers": computers]
+            var listed: [String: Any] = ["unconfirmed": views.keeper.computers.unconfirmed]
+            if let row = views.keeper.current { listed["pool"] = ["id": row.id, "state": row.state] }
             if views.keeper.blocked == .locked { listed["blocked"] = "locked" }
             call.resolve(listed)
-        }
-    }
-
-    @objc func rename(_ call: CAPPluginCall) {
-        whenReady(call) { views in
-            guard let name = call.getString("name") else { throw Missing() }
-            try views.keeper.rename(try self.id(call), to: name)
-            call.resolve()
         }
     }
 

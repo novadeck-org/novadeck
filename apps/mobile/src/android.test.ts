@@ -41,16 +41,24 @@ describe("the Android app's sources", () => {
     expect(computerView.length).toBeGreaterThan(5)
   })
 
-  // The scaffold has no channel at all. When the one closed channel arrives (§3.1), its single
-  // `addWebMessageListener` is the only line this may then let through.
-  it("give a page no way into native code, and run nothing in a page", () => {
+  it("allows only the fixed pool listener, with the live origin and main frame checked", () => {
+    const page = join(main, "java/dev/novadeck/app/computerview/Page.kt")
+    const listeners = sources.flatMap((file) => code(file).match(/addWebMessageListener\(/g) ?? [])
+    expect(listeners).toHaveLength(1)
+    expect(code(page)).toContain(
+      'WebViewCompat.addWebMessageListener(webView, "novadeck", setOf(origin))',
+    )
+    expect(code(page)).toContain("text, main, views.navigation.onOrigin(origin, source.toString())")
+    expect(code(page)).toContain("views.isLive(this) && views.navigation.onOrigin(origin, url)")
+  })
+
+  it("never injects script into a page or gives it a generic bridge", () => {
     const forbidden = [
       "addJavascriptInterface",
       "evaluateJavascript",
       "evaluateJavaScript",
       "loadDataWithBaseURL",
       "loadData(",
-      "addWebMessageListener",
       "addDocumentStartJavaScript",
       "createWebMessageChannel",
       "postWebMessage",

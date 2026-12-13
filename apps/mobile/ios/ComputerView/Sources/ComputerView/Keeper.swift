@@ -301,12 +301,6 @@ public final class Keeper {
         computers.row(id) != nil
     }
 
-    public func rename(_ id: String, to name: String) throws {
-        let trimmed = String(name.trimmingCharacters(in: .whitespacesAndNewlines).prefix(60))
-        guard !trimmed.isEmpty, computers.row(id) != nil else { return }
-        try save(computers.withRow(id) { $0.name = trimmed })
-    }
-
     /// Remembers what the person answered our own prompt, for the things it asked about.
     public func remember(_ id: String, camera: Bool, mic: Bool, allow: Bool) throws {
         guard computers.row(id) != nil else { return }

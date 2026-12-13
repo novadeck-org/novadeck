@@ -52,3 +52,36 @@ class Navigation(private val relay: Relay) {
         }
     }
 }
+
+/** One instance per view. A URL can never grant a sign-out on its own. */
+internal class PoolChannel(private val signingOut: Boolean) {
+    private var authorized = false
+    private var finished = false
+
+    // A new document must never inherit the previous document's authorization.
+    fun interrupted(): Boolean {
+        if (!authorized) return false
+        finished = true
+        return true
+    }
+
+    fun receive(text: String, main: Boolean, sameOrigin: Boolean, live: Boolean, atSignOut: Boolean): String? {
+        if (!main || !sameOrigin || !live || finished) return null
+        if (!signingOut) {
+            when (text) {
+                "1 pair", "1 unpair", "1 signedOut moved", "1 signedOut revoked" -> Unit
+                else -> return null
+            }
+        } else {
+            if (!atSignOut) return null
+            if (!authorized) {
+                if (text != "1 signOut") return null
+                authorized = true
+                return "1 authorized"
+            }
+            if (text != "1 told" && text != "1 unconfirmed") return null
+        }
+        finished = true
+        return "1 ok"
+    }
+}

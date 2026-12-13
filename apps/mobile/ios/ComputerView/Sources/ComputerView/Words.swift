@@ -1,9 +1,7 @@
 import Foundation
 
-/// Every word the native side shows: the strip around a computer's page, and the prompt for the
-/// camera and the microphone. `name` is the name the person gave the computer.
+/// The pool's camera and microphone prompts.
 enum Words {
-    static let backToComputers = "Back to Computers"
     static let allow = "Allow"
     static let dontAllow = "Don't allow"
 

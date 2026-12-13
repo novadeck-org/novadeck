@@ -115,7 +115,8 @@ import json, sys
 
 kept = json.load(open(sys.argv[1]))
 assert kept.get("deviceId"), "the list names no device"
-assert kept["rows"] == [] and kept["deletions"] == [] and kept["stores"] == [], "the list isn't empty"
+assert kept.get("pool") is None and not kept["unconfirmed"]
+assert kept["deletions"] == [] and kept["stores"] == [], "the list isn't empty"
 print("The app is up: it wrote its list, and the shell drew its first screen")
 EOF
 }

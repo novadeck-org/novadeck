@@ -29,6 +29,16 @@ final class FilesTests: XCTestCase {
         XCTAssertEqual(try ListOnDisk(folder: folder).load(), computers)
     }
 
+    func test_a_legacy_registry_and_its_backup_start_at_pair() throws {
+        let old = #"{"deviceId":"old","rows":[{"id":"a"}],"stores":[],"deletions":[]}"#
+        try write(old, to: "computers.json")
+        try write(old, to: "computers.json.bak")
+        let list = ListOnDisk(folder: folder)
+        XCTAssertEqual(try list.load(), Computers())
+        try list.save(computers)
+        XCTAssertEqual(try list.load(), computers)
+    }
+
     func test_a_save_leaves_the_list_written_whole_and_the_one_before_beside_it() throws {
         let list = ListOnDisk(folder: folder)
         try list.save(computers)
