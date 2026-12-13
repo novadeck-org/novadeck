@@ -24,6 +24,7 @@ export type PoolDeliveryOptions = {
     | "keyOf"
     | "admitKey"
   >
+  readonly atomic: <T>(work: () => T) => T
   readonly current: () => DevicePool | undefined
   /** Rechecks credential, both greetings and verified TLS on the current socket at each call. */
   readonly session: (peer: string, input?: PoolDeviceInput) => LinkSession | undefined
@@ -55,7 +56,11 @@ export class PoolDelivery {
     this.requireSession(peer)
     if (input.key.kind === "enrol" && !this.canAdd(peer))
       return { credential: null, keyResult: "wrong-pool" }
-    const keyResult = this.options.devices.importKey(input, { runnerId: peer })
+    // Even an enrolment can return a tombstone. Commit before the sender
+    // uses this answer to remove its durable delivery row.
+    const keyResult = this.options.atomic(() =>
+      this.options.devices.importKey(input, { runnerId: peer }),
+    )
     if (keyResult === "enrolled" || keyResult === "revoked" || keyResult === "full") {
       this.options.changed()
       void this.flush()
@@ -187,9 +192,11 @@ export class PoolDelivery {
           if (answer.credential !== null || answer.expiresAt !== undefined) continue
           if (answer.keyResult === "revoked") {
             if (input.key.kind === "enrol") {
-              this.options.devices.importKey(
-                { ...input, key: { ...input.key, kind: "revoke" } },
-                { runnerId: peer },
+              this.options.atomic(() =>
+                this.options.devices.importKey(
+                  { ...input, key: { ...input.key, kind: "revoke" } },
+                  { runnerId: peer },
+                ),
               )
               this.options.changed()
             }

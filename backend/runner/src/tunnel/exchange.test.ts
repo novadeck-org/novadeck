@@ -127,6 +127,7 @@ const network = (resources: Resources, count = 2, withDrop = false) => {
     } as (typeof nodes)[number]
     const tunnel = { confirmed: () => node.admitted, reload: () => {} } as unknown as Tunnel
     node.delivery = new PoolDelivery({
+      atomic: (work) => journal.atomic(work),
       devices,
       current: () => state.devicePool(),
       session: (peer, input) =>

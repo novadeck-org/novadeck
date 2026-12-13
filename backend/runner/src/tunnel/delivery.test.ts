@@ -12,6 +12,7 @@ import { describe, expect, it } from "../test.js"
 import type { Resources } from "../testing/resources.js"
 import { WorkspaceStore } from "../workspaces/store.js"
 import { PoolDelivery } from "./delivery.js"
+import { PoolJournal } from "./journal.js"
 
 const identity = () => randomBytes(16).toString("base64url")
 const member = (): DevicePoolMember => ({
@@ -93,7 +94,10 @@ const setup = (resources: Resources) => {
     }) as unknown as LinkSession
   let sessionA = fakeSession("A")
   const sessionB = fakeSession("B")
+  const journalA = new PoolJournal(storeA.queries)
+  const journalB = new PoolJournal(storeB.queries)
   deliveryA = new PoolDelivery({
+    atomic: (work) => journalA.atomic(work),
     devices: devicesA,
     current: () => poolA,
     session: (_peer, input) => {
@@ -105,6 +109,7 @@ const setup = (resources: Resources) => {
     changed: () => {},
   })
   deliveryB = new PoolDelivery({
+    atomic: (work) => journalB.atomic(work),
     devices: devicesB,
     current: () => poolB,
     session: () => sessionB,

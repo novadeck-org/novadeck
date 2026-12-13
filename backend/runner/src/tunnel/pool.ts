@@ -166,6 +166,7 @@ export class Pool implements PoolHost {
     })
     this.delivery = new PoolDelivery({
       devices,
+      atomic: (work) => journal.atomic(work),
       current: () => this.state.devicePool(),
       session: (id, input) => this.keySession(id, input),
       fenced: () => this.fenced(),
@@ -1139,9 +1140,11 @@ export class Pool implements PoolHost {
     if (!this.memberSession(id) || this.state.devicePool()?.slot !== input.key.slot) {
       if (input.key.kind !== "revoke") return forbidden()
       const pool = this.state.devicePool()
-      this.options.devices.applyRevokes(
-        [poolDeviceRevoke.parse(input)],
-        pool?.slot === input.key.slot ? pool.neighbours.filter((p) => p !== id) : [],
+      this.options.journal.atomic(() =>
+        this.options.devices.applyRevokes(
+          [poolDeviceRevoke.parse(input)],
+          pool?.slot === input.key.slot ? pool.neighbours.filter((p) => p !== id) : [],
+        ),
       )
       return { credential: null, keyResult: "revoked" } as const
     }

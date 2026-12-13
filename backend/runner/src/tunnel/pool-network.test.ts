@@ -1,3 +1,4 @@
+import { createECDH } from "node:crypto"
 import { mkdtempSync, rmSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
@@ -12,6 +13,7 @@ import type { Session } from "@novadeck/wire/server"
 import { vi } from "vitest"
 
 import { Devices } from "../devices/devices.js"
+import { keyId } from "../devices/key.js"
 import type { Links, LinkSession } from "../links/links.js"
 import { describe, expect, it } from "../test.js"
 import { fakeClock } from "../testing/clock.js"
@@ -89,6 +91,8 @@ const network = (resources: Resources, ring = false) => {
   const node = (n: number) => nodes.get(n)!
   const calls: Call[] = []
   const dormant = new Set<number>()
+  const oldPeers = new Set<number>()
+  const sync: number[] = []
   const faults: {
     lose?: (call: Call) => boolean
     after?: (call: Call, reply: LinkTunnelAnswer) => void
@@ -127,7 +131,7 @@ const network = (resources: Resources, ring = false) => {
       if (!to || !nodes.has(to) || !store.links.find(runner)) return undefined
       if (!sessions.has(runner))
         sessions.set(runner, {
-          revision: 52,
+          revision: oldPeers.has(to) ? 51 : 52,
           channel: { open: true },
           client: {
             link: {
@@ -181,8 +185,18 @@ const network = (resources: Resources, ring = false) => {
       hosting: () => "pending",
       status: () => ({ phones: 0, mode: "open" }),
     } as unknown as Tunnel
-    const devices = new Devices(store.devices)
-    const pool = new Pool({
+    let pool: Pool
+    const devices = new Devices(store.devices, {
+      pool: {
+        current: () => pool.state.devicePool(),
+        recordRevoke: (item) => {
+          sync.push(Number(store.queries.get`PRAGMA synchronous`!.synchronous))
+          pool.handoffs.record(item)
+        },
+        afterCommit: (effect) => journal.afterCommit(effect),
+      },
+    })
+    pool = new Pool({
       self: { id: here, name: "machine " + n },
       store,
       journal,
@@ -216,10 +230,95 @@ const network = (resources: Resources, ring = false) => {
   const pending = (n: number) =>
     node(n).store.queries
       .all`SELECT tx FROM tunnel_routes WHERE json_extract(payload,'$.released')=0`
-  return { node, base, close, restart, boot, connect, dormant, faults, calls, pending }
+  return {
+    node,
+    base,
+    close,
+    restart,
+    boot,
+    connect,
+    dormant,
+    faults,
+    calls,
+    pending,
+    sync,
+    oldPeers,
+  }
 }
 
 describe("membership recovery through real pool participants", () => {
+  for (const admitted of [true, false]) {
+    it(`commits incoming revokes at FULL sync before replying with relay admission ${admitted}`, ({
+      resources,
+    }) => {
+      const { node, base, restart, sync } = network(resources)
+      const { pool, store } = node(2)
+      const slot = base.roster.head!.slot
+      const origin = "https://" + slot + ".example"
+      const epoch = admitted ? store.tunnel.admitted(origin) : poolNonce()
+      const key = createECDH("prime256v1").generateKeys()
+      const device = { id: keyId(key), name: "Phone" }
+      const request = {
+        device,
+        revoke: true as const,
+        key: {
+          kind: "revoke" as const,
+          slot,
+          epoch,
+          origin,
+          publicKey: key.toString("base64url"),
+          pairedBy: id(1),
+        },
+      }
+      expect(!!pool.state.devicePool()).toBe(admitted)
+      expect(pool.key(sender(1), request)).toEqual({ credential: null, keyResult: "revoked" })
+      expect(sync).toEqual([2])
+      expect(store.queries.get`PRAGMA synchronous`!.synchronous).toBe(1)
+      restart(2)
+      expect(node(2).store.devices.find(device.id)?.revokedAt).toEqual(expect.any(Number))
+      expect(node(2).pool.handoffs.journal(slot)).toEqual([request])
+    })
+  }
+  it("never sends capabilities, candidate participants or an abort route to revision 51", async ({
+    resources,
+  }) => {
+    const { node, base, calls, oldPeers } = network(resources)
+    oldPeers.add(2)
+    const tx = poolNonce()
+    const { roster } = base
+    const coordinator = id(1)
+    const to = id(2)
+    const { proposal } = removePool({ base, coordinator, target: id(3), version: poolNonce() })
+    const payloads: LinkTunnelInput[] = [
+      { kind: "offer", tx, roster, capabilities: [[0, 52]] },
+      {
+        kind: "candidate",
+        tx,
+        coordinator,
+        to,
+        head: roster.head!,
+        version: roster.version,
+        participants: proposal.participants,
+      },
+      {
+        kind: "abort",
+        tx,
+        coordinator,
+        to,
+        digest: proposalDigest(tx, coordinator, proposal),
+        route: { proposal, roster },
+      },
+    ]
+    const send = (input: LinkTunnelInput) => node(1).pool["send"](to, linkTunnelInput.parse(input))
+    const blocked = await Promise.all(payloads.map(send))
+    expect(blocked).toEqual(payloads.map(() => ({ result: "pending" })))
+    expect(calls).toEqual([])
+    oldPeers.clear()
+    node(1).reconnect()
+    await Promise.all(payloads.map(send))
+    for (const input of payloads)
+      expect(calls.some((call) => call.input.kind === input.kind)).toBe(true)
+  })
   it("uses the surviving side of a ring after the target leaves, a commit is lost and the far voter restarts", async ({
     resources,
   }) => {
