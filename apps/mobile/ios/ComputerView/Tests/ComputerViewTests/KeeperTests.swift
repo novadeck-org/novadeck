@@ -138,7 +138,7 @@ final class KeeperTests: XCTestCase {
         process.settle()
         phone.marker = .absent
         let restored = phone.start()
-        XCTAssertEqual(restored.keeper.computers.rows, [])
+        XCTAssertNil(restored.keeper.computers.pool)
         XCTAssertFalse(restored.names.contains(try XCTUnwrap(row.storeId)))
     }
 
@@ -199,13 +199,13 @@ final class KeeperTests: XCTestCase {
         let process = phone.start()
         let mark = phone.log.count
         let added = try process.keeper.add(origin: g)
-        XCTAssertEqual(added, Added(row: Row(id: "id3", name: "Computer 1", origin: g, storeId: "id2", permanent: false, added: 3_000), already: false))
+        XCTAssertEqual(added, Added(row: Row(id: "id3", name: "Novadeck", origin: g, storeId: "id2", permanent: false, added: 3_000), already: false))
         XCTAssertEqual(since(mark), ["save", "save"])
         // The registry alone, one save behind; then the row.
         XCTAssertEqual(phone.before?.stores, ["id2"])
-        XCTAssertEqual(phone.before?.rows, [])
+        XCTAssertNil(phone.before?.pool)
         XCTAssertEqual(phone.list?.stores, ["id2"])
-        XCTAssertEqual(phone.list?.rows, [added.row])
+        XCTAssertEqual(phone.list?.pool, added.row)
         // Nothing was made yet: the store appears when its view opens.
         XCTAssertEqual(process.names, [])
     }
@@ -242,8 +242,8 @@ final class KeeperTests: XCTestCase {
         let next = phone.start()
         let again = try next.keeper.add(origin: g).row
         XCTAssertEqual(phone.before?.stores.contains(try XCTUnwrap(again.storeId)), true)
-        XCTAssertNil(phone.before?.rows.first?.storeId)
-        XCTAssertEqual(phone.list?.rows.first?.storeId, again.storeId)
+        XCTAssertNil(phone.before?.pool?.storeId)
+        XCTAssertEqual(phone.list?.pool?.storeId, again.storeId)
     }
 
     func test_one_origin_has_one_row_a_link_for_a_computer_not_finished_reuses_its_row_and_store() throws {
@@ -263,12 +263,12 @@ final class KeeperTests: XCTestCase {
         XCTAssertEqual(since(mark), [])
     }
 
-    func test_each_computer_gets_the_first_name_not_in_use() throws {
+    func test_a_new_pool_requires_unpairing_the_current_pool_first() throws {
         let process = phone.start()
-        let first = try process.keeper.add(origin: g).row
-        XCTAssertEqual(try process.keeper.add(origin: h).row.name, "Computer 2")
-        try process.keeper.remove(first.id)
-        XCTAssertEqual(try process.keeper.add(origin: g).row.name, "Computer 1")
+        let row = try process.keeper.add(origin: g).row
+        XCTAssertThrowsError(try process.keeper.add(origin: h))
+        XCTAssertThrowsError(try process.keeper.beginUnpair("stale"))
+        XCTAssertEqual(process.keeper.current, row)
     }
 
     func test_a_store_a_computer_never_opened_is_kept_for_it() throws {
@@ -294,7 +294,7 @@ final class KeeperTests: XCTestCase {
         process.settle()
         XCTAssertEqual(since(mark), ["save", "delete \(store)", "save"])
         XCTAssertFalse(process.keeper.awaits(row.id))
-        XCTAssertEqual(process.keeper.computers.rows, [])
+        XCTAssertNil(process.keeper.computers.pool)
         XCTAssertEqual(process.keeper.computers.deletions, [])
         XCTAssertEqual(process.keeper.computers.stores, [])
         XCTAssertFalse(process.names.contains(store))
@@ -318,7 +318,7 @@ final class KeeperTests: XCTestCase {
         XCTAssertEqual(process.keeper.stores().filter(\.removing).map(\.id), [store])
         let next = phone.start()
         XCTAssertFalse(next.names.contains(store))
-        XCTAssertEqual(next.keeper.computers.rows, [])
+        XCTAssertNil(next.keeper.computers.pool)
         XCTAssertEqual(next.keeper.computers.deletions, [])
         XCTAssertEqual(next.keeper.stores().map(\.id), [])
     }
@@ -349,18 +349,24 @@ final class KeeperTests: XCTestCase {
         XCTAssertFalse(process.keeper.mayOpen(try XCTUnwrap(process.keeper.computers.row(row.id))))
         process.settle()
         XCTAssertFalse(process.names.contains(store))
-        XCTAssertEqual(process.keeper.computers.rows, [])
+        XCTAssertNil(process.keeper.computers.pool)
     }
 
-    func test_removing_a_second_computer_leaves_the_first_ones_store_alone() throws {
-        let kept = try paired(g, key: "key of G")
-        let removed = try paired(h, key: "key of H")
-        let process = phone.start()
-        try process.keeper.remove(removed.id)
-        process.settle()
-        XCTAssertEqual(process.data(of: kept.storeId), ["key of G"])
-        XCTAssertEqual(process.keeper.listed(), [kept])
-        XCTAssertEqual(process.names, [try XCTUnwrap(kept.storeId)])
+    func test_a_crash_during_sign_out_preserves_the_warning_and_retires_the_store() throws {
+        let old = try paired(g, key: "key of G")
+        let keeper = phone.start().keeper
+        XCTAssertEqual(try keeper.beginUnpair(old.id), old)
+        XCTAssertFalse(keeper.mayOpen(old))
+        let next = phone.start().keeper
+        XCTAssertNil(next.current)
+        XCTAssertTrue(next.computers.unconfirmed)
+        XCTAssertThrowsError(try next.add(origin: h))
+        try next.acknowledge()
+        let replacement = try next.add(origin: h).row
+        XCTAssertFalse(next.computers.unconfirmed)
+        XCTAssertNotEqual(old.storeId, replacement.storeId)
+        try next.remove(old.id)
+        XCTAssertEqual(next.current, replacement)
     }
 
     func test_only_stores_in_the_apps_own_registry_are_ever_deleted() throws {
@@ -444,19 +450,20 @@ final class KeeperTests: XCTestCase {
     func test_an_answer_is_remembered_per_computer_for_what_was_asked() throws {
         let process = phone.start()
         let one = try process.keeper.add(origin: g).row
-        let two = try process.keeper.add(origin: h).row
         XCTAssertEqual(decide(one, camera: true, mic: false), .ask)
         try process.keeper.remember(one.id, camera: true, mic: false, allow: true)
         let answered = try XCTUnwrap(process.keeper.computers.row(one.id))
         XCTAssertEqual(decide(answered, camera: true, mic: false), .grant)
         XCTAssertEqual(decide(answered, camera: false, mic: true), .ask)
         XCTAssertEqual(decide(answered, camera: true, mic: true), .ask)
-        XCTAssertEqual(decide(try XCTUnwrap(process.keeper.computers.row(two.id)), camera: true, mic: false), .ask)
         try process.keeper.remember(one.id, camera: false, mic: true, allow: false)
         let refused = try XCTUnwrap(process.keeper.computers.row(one.id))
         XCTAssertEqual(decide(refused, camera: false, mic: true), .deny)
         XCTAssertEqual(decide(refused, camera: true, mic: true), .deny)
         XCTAssertEqual(decide(refused, camera: true, mic: false), .grant)
+        try process.keeper.remove(one.id)
+        let two = try process.keeper.add(origin: h).row
+        XCTAssertEqual(decide(two, camera: true, mic: false), .ask)
     }
 
     func test_a_request_for_neither_the_camera_nor_the_microphone_is_denied() throws {

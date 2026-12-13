@@ -15,17 +15,8 @@ final class FilesTests: XCTestCase {
 
     private let computers = Computers(
         deviceId: "device",
-        rows: [
-            Row(id: "a", name: "Studio", origin: "https://gggggggggggggggggggggggggg.novadeck.link", storeId: "store-a", permanent: true, added: 1_700_000_000_000)
-                .with { $0.camera = .granted },
-            Row(id: "b", name: "Laptop", origin: "https://hhhhhhhhhhhhhhhhhhhhhhhhhh.novadeck.link", storeId: nil, permanent: true)
-                .with {
-                    $0.pairAgain = true
-                    $0.mic = .denied
-                },
-            Row(id: "c", name: "Gone", origin: "https://iiiiiiiiiiiiiiiiiiiiiiiiii.novadeck.link", storeId: "store-c", permanent: false)
-                .with { $0.disabled = true },
-        ],
+        pool: Row(id: "a", name: "Novadeck", origin: "https://gggggggggggggggggggggggggg.novadeck.link", storeId: "store-a", permanent: true, added: 1_700_000_000_000)
+            .with { $0.camera = .granted },
         deletions: ["store-c"],
         stores: ["store-a", "store-c"])
 
@@ -53,10 +44,10 @@ final class FilesTests: XCTestCase {
         try ListOnDisk(folder: folder).save(computers)
         let json = try JSONSerialization.jsonObject(with: Data(contentsOf: folder.appendingPathComponent("computers.json")))
         let list = try XCTUnwrap(json as? [String: Any])
-        XCTAssertEqual(list.keys.sorted(), ["deletions", "deviceId", "rows", "stores"])
-        let rows = try XCTUnwrap(list["rows"] as? [[String: Any]])
+        XCTAssertEqual(list.keys.sorted(), ["deletions", "deviceId", "pool", "stores", "unconfirmed"])
+        let pool = try XCTUnwrap(list["pool"] as? [String: Any])
         XCTAssertEqual(
-            Set(rows.flatMap(\.keys)),
+            Set(pool.keys),
             ["id", "name", "origin", "storeId", "permanent", "disabled", "pairAgain", "camera", "mic", "added"])
     }
 

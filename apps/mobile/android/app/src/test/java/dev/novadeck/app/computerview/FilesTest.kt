@@ -13,12 +13,8 @@ class FilesTest {
 
     private val list = Computers(
         deviceId = "this phone",
-        rows = listOf(
-            Row("a", "Studio", "https://abcdefghijklmnopqrstuvwxyz.novadeck.link", "nd-computer-1", permanent = true,
-                camera = Answer.Granted, mic = Answer.Denied, added = 1_765_000_000_000),
-            Row("b", "Laptop \"two\" \\ ü", "https://zyxwvutsrqponmlkjihgfedcba.novadeck.link", null, permanent = true,
-                disabled = true, pairAgain = true),
-        ),
+        pool = Row("a", "Studio", "https://abcdefghijklmnopqrstuvwxyz.novadeck.link", "nd-computer-1",
+            permanent = true, camera = Answer.Granted, mic = Answer.Denied, added = 1_765_000_000_000),
         deletions = listOf("nd-computer-0"),
         stores = listOf(StoreMeta("nd-computer-0", true), StoreMeta("nd-computer-1", true), StoreMeta("nd-computer-2", false)),
         spare = "nd-computer-2",
@@ -87,7 +83,7 @@ class FilesTest {
     fun `the list holds no key and no pairing link, only what it names`() {
         val names = Regex("\"([a-zA-Z]+)\":").findAll(list.toJson()).map { it.groupValues[1] }.toSet()
         assertEquals(
-            setOf("deviceId", "rows", "id", "name", "origin", "storeId", "permanent", "disabled", "pairAgain",
+            setOf("deviceId", "pool", "unconfirmed", "id", "name", "origin", "storeId", "permanent", "disabled", "pairAgain",
                 "camera", "mic", "added", "deletions", "stores", "confirmed", "spare"),
             names,
         )
