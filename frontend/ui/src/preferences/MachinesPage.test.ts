@@ -116,6 +116,49 @@ describe("the Machines row on the Experimental page", () => {
 })
 
 describe("the Machines page", () => {
+  it("starts and stops the pool watch with the open Machines page and its switch", async () => {
+    const stop = vi.fn<() => void>()
+    const follow = vi.fn<() => () => void>(() => stop)
+    const { links } = fakeLinks({ pool: { ...createStore(null), follow } })
+    const preferences = (
+      open: boolean,
+      tab: "machines" | "appearance",
+      value = on,
+      phone = false,
+    ) =>
+      createElement(Preferences, {
+        open,
+        tab,
+        value,
+        phone,
+        experimental,
+        machineLinks: links,
+        onTabChange: () => {},
+        onChange: () => {},
+        onClose: () => {},
+      })
+    const page = render(preferences(false, "machines"))
+    page.rerender(preferences(true, "machines", { ...on, machines: false }))
+    await nextFrame()
+    page.rerender(preferences(true, "appearance"))
+    expect(follow).not.toHaveBeenCalled()
+    page.rerender(preferences(true, "machines"))
+    expect(follow).toHaveBeenCalledOnce()
+    page.rerender(preferences(true, "appearance"))
+    expect(stop).toHaveBeenCalledOnce()
+    page.rerender(preferences(true, "machines"))
+    expect(follow).toHaveBeenCalledTimes(2)
+    page.rerender(preferences(false, "machines"))
+    expect(stop).toHaveBeenCalledTimes(2)
+    // The phone layout shows all enabled sections in one scroll.
+    page.rerender(preferences(true, "appearance", on, true))
+    await nextFrame()
+    expect(follow).toHaveBeenCalledTimes(3)
+    page.rerender(preferences(true, "appearance", { ...on, machines: false }, true))
+    expect(stop).toHaveBeenCalledTimes(3)
+    page.unmount()
+  })
+
   it("offers a reload where Machines came on after this window opened, and only there", async () => {
     const reload = vi.fn<() => void>()
     await show({ value: on, experimental, machineLinks: fakeLinks().links, reload })
@@ -842,7 +885,13 @@ describe("one list of linked machines", () => {
       away: [],
       cut: [],
     }))
-    const { links, list, calls } = fakeLinks({ pool: createStore(view), removePlan, removePool })
+    const stop = vi.fn<() => void>()
+    const follow = vi.fn<() => () => void>(() => stop)
+    const { links, list, calls } = fakeLinks({
+      pool: { ...createStore(view), follow },
+      removePlan,
+      removePool,
+    })
     list.update(() => [vps])
     await show({ value: on, experimental, machineLinks: links })
     click("Remove home-pc")
@@ -850,7 +899,9 @@ describe("one list of linked machines", () => {
       expect(dialog()?.textContent).toContain("unlinks it from every machine, vps too"),
     )
     expect(removePlan).toHaveBeenCalledWith(home.id)
+    expect(follow).toHaveBeenCalledTimes(2)
     click("Cancel")
+    expect(stop).toHaveBeenCalledOnce()
     expect(removePool).not.toHaveBeenCalled()
     expect(calls).toEqual([])
   })

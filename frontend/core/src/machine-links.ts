@@ -123,8 +123,14 @@ export type MachineInvite = {
   readonly expiresAt: number
 }
 
+// Preferences keeps inactive tabs mounted for search. Only the visible Machines
+// page and active reviews need the runner's stream. Local stores need no follow.
+type MachinePool = Store<MachinePoolView | null> & {
+  readonly follow?: () => () => void
+}
+
 export type MachineLinks = {
-  readonly pool?: Store<MachinePoolView | null>
+  readonly pool?: MachinePool
   readonly linkPlan?: (id: string) => Promise<PoolLinkPlan>
   readonly confirmLink?: (tx: string, digest: string) => Promise<void>
   // The linked runners, oldest link first, as they change.
@@ -243,7 +249,7 @@ export type TunnelChange = {
 }
 
 export type MachineTunnel = {
-  readonly pool?: Store<MachinePoolView | null>
+  readonly pool?: MachinePool
   // How it stands: null until first read, `none` where there's no tunnel to show (a runner
   // without one answers CONFLICT, a connection not its owner's FORBIDDEN), live while followed.
   readonly view: Store<TunnelView | "none" | null>

@@ -196,6 +196,7 @@ export const RemoveMachine = ({
   readonly plan: PoolRemovePlan | null
   readonly close: () => void
 }): React.JSX.Element => {
+  useEffect(() => links.pool?.follow?.(), [links.pool])
   const { id, word, through } = machine
   const { failure, busy, fail, save } = useChange(close)
   const view = links.pool?.getSnapshot()

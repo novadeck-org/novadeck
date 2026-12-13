@@ -134,7 +134,7 @@ const poolSnapshot: PoolView = {
 
 describe("the authoritative machine pool", () => {
   it("shares the complete watched roster with the tunnel and drops obsolete confirmations", async () => {
-    const { machines, poolWatched } = calls()
+    const { machines, poolWatched, watched } = calls()
     const { tunnel } = tunnelCalls()
     const adapter = createRunnerMachineLinks(
       machines,
@@ -147,6 +147,9 @@ describe("the authoritative machine pool", () => {
     expect(adapter.links.pool!.getSnapshot()).toBeNull()
     adapter.follow()
     adapter.follow()
+    expect(machines.watchPool).not.toHaveBeenCalled()
+    const leavePage = adapter.links.pool!.follow!()
+    const closeReview = adapter.links.tunnel!.pool!.follow!()
     expect(machines.watchPool).toHaveBeenCalledOnce()
     expect(machines.pool).not.toHaveBeenCalled()
     const indirect = { id: "ffffffff-ffff-4fff-8fff-ffffffffffff", name: "遠い橋🌿" }
@@ -183,8 +186,14 @@ describe("the authoritative machine pool", () => {
     )
     poolWatched.push(poolSnapshot)
     await vi.waitFor(() => expect(adapter.links.pool!.getSnapshot()?.confirmations).toEqual([]))
-    adapter.stop()
+    leavePage()
+    leavePage()
+    expect(poolWatched.returned()).toBe(0)
+    expect(adapter.links.pool!.getSnapshot()?.self).toEqual(invite.runner)
+    closeReview()
     expect(poolWatched.returned()).toBe(1)
+    expect(watched.returned()).toBe(0)
+    adapter.stop()
     expect(adapter.links.pool!.getSnapshot()).toBeNull()
   })
   it("ignores an old stream's late item after the replacement stream has already populated the view", async () => {
@@ -193,6 +202,8 @@ describe("the authoritative machine pool", () => {
     const oldReads = vi.spyOn(poolWatched.iterator, "next")
     machines.watchPool.mockReturnValueOnce(poolWatched.iterator).mockReturnValueOnce(next.iterator)
     const adapter = createRunnerMachineLinks(machines, undefined, undefined, undefined, () => true)
+    const leave = adapter.links.pool!.follow!()
+    expect(machines.watchPool).not.toHaveBeenCalled()
     adapter.follow()
     poolWatched.push(poolSnapshot)
     await vi.waitFor(() => expect(adapter.links.pool!.getSnapshot()?.self).toEqual(invite.runner))
@@ -211,6 +222,7 @@ describe("the authoritative machine pool", () => {
     next.fail(Object.assign(new Error("Direct sign-in ended"), { code: "FORBIDDEN" }))
     await vi.waitFor(() => expect(adapter.links.pool!.getSnapshot()).toBeNull())
     adapter.stop()
+    leave()
   })
   it("re-follows ended and refused watches with capped backoff and cancels a waiting retry", async () => {
     vi.useFakeTimers()
@@ -224,6 +236,7 @@ describe("the authoritative machine pool", () => {
     const adapter = createRunnerMachineLinks(machines, undefined, undefined, undefined, () => true)
     try {
       adapter.follow()
+      const leave = adapter.links.pool!.follow!()
       /* eslint-disable no-await-in-loop -- Advance each refusal and its backoff before the next retry. */
       for (const delay of [1_000, 2_000, 4_000, 8_000, 16_000, 30_000, 30_000]) {
         const source = opened.at(-1)!
@@ -253,11 +266,15 @@ describe("the authoritative machine pool", () => {
       expect(machines.watchPool).toHaveBeenCalledTimes(recovered + 1)
       opened.at(-1)!.end()
       await vi.advanceTimersByTimeAsync(0)
-      adapter.stop()
+      leave()
       const stopped = machines.watchPool.mock.calls.length
       await vi.advanceTimersByTimeAsync(60_000)
       expect(machines.watchPool).toHaveBeenCalledTimes(stopped)
       expect(adapter.links.pool!.getSnapshot()).toBeNull()
+      const close = adapter.links.pool!.follow!()
+      expect(machines.watchPool).toHaveBeenCalledTimes(stopped + 1)
+      close()
+      expect(opened.at(-1)!.returned()).toBe(1)
     } finally {
       adapter.stop()
       vi.useRealTimers()
@@ -271,13 +288,15 @@ describe("the authoritative machine pool", () => {
     })
     const adapter = createRunnerMachineLinks(machines, undefined, undefined, undefined, () => true)
     try {
-      expect(() => adapter.follow()).not.toThrow()
+      adapter.follow()
+      const leave = adapter.links.pool!.follow!()
       expect(machines.watch).toHaveBeenCalledOnce()
       expect(adapter.links.pool!.getSnapshot()).toBeNull()
       await vi.advanceTimersByTimeAsync(1_000)
       poolWatched.push(poolSnapshot)
       await vi.advanceTimersByTimeAsync(0)
       expect(adapter.links.pool!.getSnapshot()?.self).toEqual(invite.runner)
+      leave()
     } finally {
       adapter.stop()
       vi.useRealTimers()

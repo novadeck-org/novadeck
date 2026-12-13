@@ -1012,6 +1012,8 @@ export const Preferences = ({
     tab === null ? (hasAgentsTab ? "agents" : fallbackTab) : hidden(tab) ? fallbackTab : tab
   // Whether a page's controls are on screen to open: its tab's, or every page in the one scroll.
   const onPage = (page: PreferencesTab): boolean => flowing || shown === page
+  const visiblePool = open && hasMachines && onPage("machines") ? machineLinks.pool : undefined
+  useEffect(() => visiblePool?.follow?.(), [visiblePool])
   // The menu marks the page being read as the one scroll moves, and the address follows it.
   const markedRef = useRef(shown)
   const tabChange = useRef(onTabChange)

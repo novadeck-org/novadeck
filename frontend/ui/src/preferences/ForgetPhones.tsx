@@ -29,6 +29,7 @@ export const ForgetPhones = ({
   readonly onCancel: () => void
   readonly onForgot: (phones: number) => void
 }): React.JSX.Element => {
+  useEffect(() => tunnel.pool?.follow?.(), [tunnel.pool])
   const [selected, setSelected] = useState<readonly string[]>([])
   const [plan, setPlan] = useState<PoolForgetPlan | null>(null)
   const [preparedFor, setPreparedFor] = useState<string | null>(null)

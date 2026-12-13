@@ -653,8 +653,12 @@ const leaveOut = (name: string): HTMLInputElement =>
 describe("Forget every phone on the shared machines", () => {
   it("previews every affected machine, keeps away machines visible and submits only the displayed transaction", async () => {
     const app = groupTunnel()
-    show(app.tunnel)
+    const stop = vi.fn<() => void>()
+    const follow = vi.fn<() => () => void>(() => stop)
+    show({ ...app.tunnel, pool: { ...app.pool, follow } })
+    expect(follow).not.toHaveBeenCalled()
     press("Forget every phone")
+    expect(follow).toHaveBeenCalledOnce()
     await eventually(() => expect(button("Forget").disabled).toBe(false))
     expect(app.forgetPlan).toHaveBeenCalledWith([])
     expect(text()).toContain("Your machines get a new address on the relay")
@@ -673,6 +677,7 @@ describe("Forget every phone on the shared machines", () => {
     await eventually(() => expect(app.forgetPool).toHaveBeenCalledWith("shown-preview"))
     expect(app.calls).toEqual([])
     await eventually(() => expect(text()).toContain("2 phones signed out on all your machines"))
+    expect(stop).toHaveBeenCalledOnce()
   })
 
   it("ignores out-of-order previews and cannot confirm the previous selection", async () => {

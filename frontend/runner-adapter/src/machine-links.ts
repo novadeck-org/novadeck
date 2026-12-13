@@ -280,8 +280,22 @@ export const createRunnerMachineLinks = (
 ): RunnerMachineLinks => {
   const list = createStore<readonly MachineLink[]>([])
   const servers = createStore<Readonly<Record<string, ServerUpdate>>>({})
+  let poolFollowers = 0
   const pool = supports?.("machines.watchPool")
-    ? createStore<MachinePoolView | null>(null)
+    ? {
+        ...createStore<MachinePoolView | null>(null),
+        follow: (): (() => void) => {
+          poolFollowers += 1
+          if (poolFollowers === 1) followPool()
+          let active = true
+          return () => {
+            if (!active) return
+            active = false
+            poolFollowers -= 1
+            if (poolFollowers === 0) stopPool()
+          }
+        },
+      }
     : undefined
   const listener = listenerCalls && runnerListener(listenerCalls, track)
   const tunnel = tunnelCalls && {
@@ -293,7 +307,7 @@ export const createRunnerMachineLinks = (
   let poolRetry: ReturnType<typeof setTimeout> | undefined
   let poolFailures = 0
   const retryPool = (): void => {
-    if (!following || !pool || poolRetry !== undefined) return
+    if (!following || !pool || !poolFollowers || poolRetry !== undefined) return
     const delay = Math.min(1_000 * 2 ** poolFailures, 30_000)
     poolFailures = Math.min(poolFailures + 1, 5)
     poolRetry = setTimeout(() => {
@@ -302,7 +316,7 @@ export const createRunnerMachineLinks = (
     }, delay)
   }
   const followPool = (): void => {
-    if (!following || !pool || poolStream || poolRetry !== undefined) return
+    if (!following || !pool || !poolFollowers || poolStream || poolRetry !== undefined) return
     let changes: ReturnType<Runner["machines"]["watchPool"]>
     try {
       changes = calls.watchPool()
@@ -334,6 +348,15 @@ export const createRunnerMachineLinks = (
       retryPool()
     })
   }
+  const stopPool = (): void => {
+    clearTimeout(poolRetry)
+    poolRetry = undefined
+    poolFailures = 0
+    const previous = poolStream
+    poolStream = undefined
+    pool?.update(() => null)
+    void previous?.return?.()?.catch(() => {})
+  }
   let stream: AsyncIterableIterator<Machine[], undefined> | undefined
   return {
     follow: () => {
@@ -355,16 +378,10 @@ export const createRunnerMachineLinks = (
     },
     stop: () => {
       following = false
-      clearTimeout(poolRetry)
-      poolRetry = undefined
-      poolFailures = 0
+      stopPool()
       const previous = stream
       stream = undefined
       void previous?.return?.()?.catch(() => {})
-      const previousPool = poolStream
-      poolStream = undefined
-      pool?.update(() => null)
-      void previousPool?.return?.()?.catch(() => {})
     },
     servers,
     links: {
