@@ -41,6 +41,15 @@ export const baselineMs = 10_000
  */
 export const baselineListMs = 10_000
 
+/**
+ * The longest a sweep's listing is waited for, in milliseconds, as its other read of the
+ * system (`hasChildProcess`, the shell's jobs) is. Every sweep reads again, but on a loaded
+ * Mac `ps` may run past the usual bound (`listMs`, 300 ms) for many seconds on end, and
+ * every sweep then reads nothing: the agent stays awake as long as the load lasts. A sweep
+ * runs alone, and a slow listing only delays it.
+ */
+export const sweepListMs = 2_000
+
 /** The longest the terminal's screen is waited for before its agent is stopped, in milliseconds. */
 export const screenMs = 2_000
 
@@ -374,7 +383,7 @@ export class Hibernation {
     options: HibernationOptions = {},
   ) {
     this.options = { sweepMs, baselineMs, ...options }
-    this.listing = processListing()
+    this.listing = processListing(process.platform, undefined, sweepListMs)
   }
 
   /** Begins looking at idle agents each minute. */

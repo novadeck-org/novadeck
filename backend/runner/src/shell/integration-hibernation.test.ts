@@ -4,6 +4,7 @@ import { join } from "node:path"
 import type { TerminalSummary } from "@novadeck/protocol"
 import { vi } from "vitest"
 
+import { vetoOf, type Facts } from "../terminals/hibernation.js"
 import type { Terminals } from "../terminals/index.js"
 import { describe, expect } from "../test.js"
 import { unsealed } from "../testing/sealing.js"
@@ -114,6 +115,44 @@ const stopping = (manager: Terminals, id: string): boolean =>
   (manager as unknown as { records: Map<string, { hibernating?: true }> }).records.get(id)
     ?.hibernating === true
 
+/**
+ * Waits until the terminal sleeps, as the manager lists it. One that doesn't says why: the
+ * veto its facts give short of the system's read (`unread` when that read is all that's
+ * left), and how many of the sweeps' listings meanwhile gave nothing, as `ps` past its
+ * bound does.
+ */
+const rested = async (manager: Terminals, shell: Fixture, id: string): Promise<void> => {
+  const inner = manager as unknown as {
+    records: Map<string, unknown>
+    hibernation: {
+      listing: () => Promise<readonly unknown[] | undefined>
+      facts: (record: unknown, now: number) => Facts
+    }
+  }
+  const { hibernation } = inner
+  const { listing } = hibernation
+  const listings = { all: 0, none: 0 }
+  hibernation.listing = async () => {
+    const rows = await listing()
+    listings.all += 1
+    if (!rows) listings.none += 1
+    return rows
+  }
+  const why = () => {
+    const record = inner.records.get(id)
+    const now = Date.now()
+    const veto = record === undefined ? "gone" : vetoOf(hibernation.facts(record, now), now)
+    return `awake: ${veto}; sweeps' listings that gave nothing: ${listings.none} of ${listings.all}`
+  }
+  try {
+    await vi.waitFor(() => expect(listed(manager, shell, id)?.sleeping, why()).toBe(true), {
+      timeout: 15_000,
+    })
+  } finally {
+    hibernation.listing = listing
+  }
+}
+
 /** Whether the host is ending the terminal's program. */
 const ending = (manager: Terminals, id: string): boolean =>
   (manager as unknown as { host: { closing: (id: string) => boolean } }).host.closing(id)
@@ -128,15 +167,14 @@ describe.skipIf(process.platform === "win32" || !existsSync(bash))(
       const manager = hibernating(shell, bin)
       const id = await started(shell, manager)
       const pid = pidOf(shell, "agent")
-      await vi.waitFor(
-        () =>
-          expect(listed(manager, shell, id)).toMatchObject({
-            sleeping: true,
-            restingAgent: "claude",
-            started: false,
-            exit: null,
-          }),
-        { timeout: 15_000 },
+      await rested(manager, shell, id)
+      await vi.waitFor(() =>
+        expect(listed(manager, shell, id)).toMatchObject({
+          sleeping: true,
+          restingAgent: "claude",
+          started: false,
+          exit: null,
+        }),
       )
       // The agent and its shell are gone, and the row says what resumes.
       expect(running(pid)).toBe(false)
@@ -159,9 +197,7 @@ describe.skipIf(process.platform === "win32" || !existsSync(bash))(
       const bin = standIn(shell.home, "hib-session-9")
       const manager = hibernating(shell, bin)
       const id = await started(shell, manager)
-      await vi.waitFor(() => expect(listed(manager, shell, id)?.sleeping).toBe(true), {
-        timeout: 15_000,
-      })
+      await rested(manager, shell, id)
       // Saved on the screen of the running agent, not of the shell left after it.
       expect(unsealed(shell.store.terminal(id)?.transcript, id)).toContain("hib-agent reported")
     })
@@ -180,9 +216,7 @@ describe.skipIf(process.platform === "win32" || !existsSync(bash))(
       inner.listing = () => (ended ? listing() : Promise.resolve(undefined))
       const id = await started(shell, manager)
       ended = true
-      await vi.waitFor(() => expect(listed(manager, shell, id)?.sleeping).toBe(true), {
-        timeout: 15_000,
-      })
+      await rested(manager, shell, id)
     })
 
     it("does not announce an exit while it stops, nor list the terminal as gone", async ({
@@ -205,9 +239,7 @@ describe.skipIf(process.platform === "win32" || !existsSync(bash))(
       await expect(
         manager.attach({ terminalId: id, mode: "observe" }, "late").next(),
       ).rejects.toMatchObject({ code: "TERMINAL_NOT_FOUND" })
-      await vi.waitFor(() => expect(listed(manager, shell, id)?.sleeping).toBe(true), {
-        timeout: 15_000,
-      })
+      await rested(manager, shell, id)
       // Asleep, there is nothing to attach to until it is woken.
       await expect(
         manager.attach({ terminalId: id, mode: "observe" }, "later").next(),
@@ -251,9 +283,7 @@ describe.skipIf(process.platform === "win32" || !existsSync(bash))(
       const job = pidOf(shell, "job")
       expect(running(job)).toBe(true)
       process.kill(job)
-      await vi.waitFor(() => expect(listed(manager, shell, terminal.id)?.sleeping).toBe(true), {
-        timeout: 15_000,
-      })
+      await rested(manager, shell, terminal.id)
     })
 
     it("keeps an agent awake while a process it started after it was up runs, until it ends", async ({
@@ -272,9 +302,7 @@ describe.skipIf(process.platform === "win32" || !existsSync(bash))(
       await new Promise((resolve) => setTimeout(resolve, 2_500))
       expect(awake(manager, shell, id)).toBe(true)
       process.kill(pidOf(shell, "after"))
-      await vi.waitFor(() => expect(listed(manager, shell, id)?.sleeping).toBe(true), {
-        timeout: 15_000,
-      })
+      await rested(manager, shell, id)
     })
 
     it("keeps a message that comes in while the agent stops for its wake", async ({ shell }) => {
@@ -304,9 +332,7 @@ describe.skipIf(process.platform === "win32" || !existsSync(bash))(
       const bin = standIn(shell.home, "hib-session-7", { before: true })
       const manager = hibernating(shell, bin)
       const id = await started(shell, manager)
-      await vi.waitFor(() => expect(listed(manager, shell, id)?.sleeping).toBe(true), {
-        timeout: 15_000,
-      })
+      await rested(manager, shell, id)
       await vi.waitFor(() => expect(running(pidOf(shell, "before"))).toBe(false))
     })
 
