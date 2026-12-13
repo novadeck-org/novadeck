@@ -302,6 +302,7 @@ export {
   poolOrigin,
   poolRecoverySince,
   poolLinkSince,
+  poolStatusSince,
   poolSurrenderSince,
   poolHead,
   poolMember,

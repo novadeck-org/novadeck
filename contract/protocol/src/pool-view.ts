@@ -50,6 +50,7 @@ export const poolView = z
           runner: ref,
           direct: z.boolean(),
           through: poolRunnerId.optional(),
+          away: z.literal(true).optional(),
           pool: machinePool,
           blocking: ref.optional(),
         }),

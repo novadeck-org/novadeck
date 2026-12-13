@@ -49,6 +49,7 @@ const linkOf = ({
   waiting,
   pool,
   poolProblem,
+  machinesOff,
   blocking,
 }: Machine): MachineLink => ({
   id,
@@ -58,7 +59,7 @@ const linkOf = ({
   state,
   since,
   ...(waiting !== undefined && { waiting }),
-  ...(pool !== undefined && { pool: poolProblem ?? pool }),
+  ...(pool !== undefined && { pool: machinesOff ? "machines-off" : (poolProblem ?? pool) }),
   ...(blocking !== undefined && { blocking }),
 })
 
@@ -316,11 +317,12 @@ export const createRunnerMachineLinks = (
       poolFailures = 0
       pool.update(() => ({
         self: next.self,
-        members: next.members.map(({ runner, direct, through, pool: state, blocking }) => ({
+        members: next.members.map(({ runner, direct, through, away, pool: state, blocking }) => ({
           runner,
           direct,
           pool: state,
           ...(through !== undefined && { through }),
+          ...(away && { away }),
           ...(blocking !== undefined && { blocking }),
         })),
         confirmations: next.confirmations ?? [],

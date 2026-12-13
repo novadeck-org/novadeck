@@ -67,7 +67,7 @@ const largest = (name: string): PoolView => {
 
 describe("authoritative pool snapshots", () => {
   it("exports both procedures at revision 53 without changing the compatibility window", () => {
-    expect(compatibility).toMatchObject({ revision: 54, oldestClient: 11, oldestRunner: 12 })
+    expect(compatibility).toMatchObject({ revision: 55, oldestClient: 11, oldestRunner: 12 })
     for (const method of ["linkPlan", "confirmLink"]) {
       expect(serves(contract, ["machines", method], 53)).toBe(false)
       expect(serves(contract, ["machines", method], 54)).toBe(true)

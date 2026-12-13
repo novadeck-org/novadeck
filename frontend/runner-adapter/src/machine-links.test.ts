@@ -154,7 +154,14 @@ describe("the authoritative machine pool", () => {
       ...poolSnapshot,
       members: [
         ...poolSnapshot.members,
-        { runner: indirect, direct: false, through: vps.id, pool: "outdated", blocking: indirect },
+        {
+          runner: indirect,
+          direct: false,
+          through: vps.id,
+          away: true,
+          pool: "outdated",
+          blocking: indirect,
+        },
       ],
       confirmations: [{ peer: vps.id, joining: invite.runner.id, tx, phones: 2 }],
     })
@@ -166,6 +173,7 @@ describe("the authoritative machine pool", () => {
             runner: indirect,
             direct: false,
             through: vps.id,
+            away: true,
             pool: "outdated",
             blocking: indirect,
           },
@@ -519,6 +527,10 @@ describe("pool plans and confirmations", () => {
       expect(links.links.list.getSnapshot()).toEqual(
         problems.map((pool) => ({ ...vps, id: pool, pool })),
       ),
+    )
+    watched.push([{ ...vps, pool: "pending", machinesOff: true }])
+    await vi.waitFor(() =>
+      expect(links.links.list.getSnapshot()).toEqual([{ ...vps, pool: "machines-off" }]),
     )
     const removal = { tx, pending: roster, cut: [] }
     expect(

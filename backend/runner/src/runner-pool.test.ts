@@ -11,6 +11,7 @@ import { portChannel } from "@novadeck/wire"
 import { createWireClient } from "@novadeck/wire/client"
 import { serveChannel, serveLinks } from "@novadeck/wire/server"
 import { memoryPorts } from "@novadeck/wire/testing"
+import { vi } from "vitest"
 
 import { keyId } from "./devices/key.js"
 import { Links } from "./links/links.js"
@@ -303,6 +304,22 @@ describe("runner pool admission behind Machines Experimental", () => {
     expect(joining.relay.reads).toEqual([])
     expect(target.store.tunnel.get()?.enabled).toBe(false)
     expect(joining.store.tunnel.get()?.enabled).toBe(false)
+  })
+
+  it("names a peer with Machines off only after its explicit refusal", async ({ resources }) => {
+    const target = await peer(resources, "disabled issuer", { machines: false })
+    const joining = await peer(resources, "joining")
+    await linked(target, joining)
+    await vi.waitFor(async () =>
+      expect(await joining.client.machines.list()).toEqual([
+        expect.objectContaining({
+          id: target.runner.id,
+          pool: "pending",
+          machinesOff: true,
+        }),
+      ]),
+    )
+    expect((await joining.client.machines.pool()).slot).toBe(joining.slot)
   })
 
   it("waits while Machines is off, then wakes the existing headless link without reconnecting", async ({

@@ -1953,6 +1953,29 @@ describe("automatic admission over a verified revision 54 machine link", () => {
     expect(node(4).journal.current()).toEqual(node(1).journal.current())
   })
 
+  it("marks the same indirect machine away as Forget when its first hop goes offline", async ({
+    resources,
+  }) => {
+    const { node, close } = network(resources, false, {
+      multi: true,
+      born: 2,
+      revision: 54,
+      pair: false,
+    })
+    const pool = node(1).pool
+    const frontend = owner(55)
+    const home = () => pool.views.read(frontend).members.find((m) => m.runner.id === id(3))
+    expect(home()).toMatchObject({ through: id(2) })
+    expect(home()).not.toHaveProperty("away")
+    close(2)
+    node(1).changed()
+    await tick(1)
+    expect(home()).toMatchObject({ through: id(2), away: true })
+    expect(pool.views.read(owner(54)).members.every((m) => !("away" in m))).toBe(true)
+    const plan = pool.removals.forgetPlan(pool.session(frontend), [])
+    expect(plan.away.map((r) => r.id)).toEqual([id(2), id(3)])
+  })
+
   it("reports unreadable automatic-sharing metadata locally and to the secure redeemer", async ({
     resources,
   }) => {
@@ -1971,6 +1994,7 @@ describe("automatic admission over a verified revision 54 machine link", () => {
       expect(node(from).pool["status"](id(to))).toEqual({
         pool: "conflict",
         poolProblem: "sharing-settings",
+        blocking: from === 1 ? node(1).pool["options"].self : { id: id(1), name: "machine 1" },
       })
     expect(answers.some((answer) => answer.result === "sharing-settings")).toBe(true)
     expect(node(1).journal.current()).toEqual(base)

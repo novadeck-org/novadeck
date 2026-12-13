@@ -42,6 +42,7 @@ export type MachinePoolState =
   | "slot-full"
   | "link-again"
   | "sharing-settings"
+  | "machines-off"
   | "member-limit"
   | "admission-full"
   | "conflict"
@@ -55,6 +56,7 @@ export type MachinePoolView = {
     readonly runner: PoolRunnerRef
     readonly direct: boolean
     readonly through?: string
+    readonly away?: true
     readonly pool: MachinePoolState
     readonly blocking?: PoolRunnerRef
   }[]
@@ -253,7 +255,7 @@ export type MachineTunnel = {
   // A pairing link for a phone: one use, until `expiresAt` (ten minutes).
   readonly invite: () => Promise<{ readonly url: string; readonly expiresAt: number }>
   // "Forget every phone": answers how many were signed out.
-  readonly forget: () => Promise<{ readonly phones: number }>
+  readonly forget: () => Promise<{ readonly phones: number; readonly shared?: true }>
   readonly forgetPlan?: (exclude: readonly string[]) => Promise<PoolForgetPlan>
   readonly forgetPool?: (tx: string) => Promise<{ readonly phones: number }>
 }

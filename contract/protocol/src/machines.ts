@@ -103,6 +103,8 @@ export const machine = z.strictObject({
       unknown: { fallback: "conflict" },
     },
   ).optional(),
+  // Since 55, only after an explicit refusal. Older apps keep the pending row.
+  machinesOff: z.literal(true).optional(),
   blocking: runnerRef.optional(),
 })
 

@@ -240,18 +240,8 @@ export class PoolRemovalPlans {
     }
   }
 
-  forgetPlan(session: string, exclude: readonly string[]): PoolForgetPlan {
-    this.reconcile()
-    this.authorized(session, "owner")
-    const base = checkSnapshot(this.options.current())
-    if (
-      exclude.length > 64 ||
-      new Set(exclude).size !== exclude.length ||
-      exclude.includes(this.options.here) ||
-      exclude.some((id) => !poolRunnerId.safeParse(id).success || !members(base).includes(id))
-    )
-      conflict()
-    const live = this.live()
+  /** The machine list and Forget must agree about the reachable component. */
+  reachable(base: PoolSnapshot, exclude: readonly string[] = [], live = this.live()): string[] {
     const incapable = base.roster.members
       .filter((member) => {
         const revision = Object.hasOwn(live.revisions ?? {}, member.runnerId)
@@ -265,12 +255,22 @@ export class PoolRemovalPlans {
         )
       })
       .map((member) => member.runnerId)
-    const keep = componentOf(
-      base.roster,
-      this.options.here,
-      [...exclude, ...incapable],
-      live.liveEdges,
+    return componentOf(base.roster, this.options.here, [...exclude, ...incapable], live.liveEdges)
+  }
+
+  forgetPlan(session: string, exclude: readonly string[]): PoolForgetPlan {
+    this.reconcile()
+    this.authorized(session, "owner")
+    const base = checkSnapshot(this.options.current())
+    if (
+      exclude.length > 64 ||
+      new Set(exclude).size !== exclude.length ||
+      exclude.includes(this.options.here) ||
+      exclude.some((id) => !poolRunnerId.safeParse(id).success || !members(base).includes(id))
     )
+      conflict()
+    const live = this.live()
+    const keep = this.reachable(base, exclude, live)
     requireCapability(
       base.roster.members.filter((member) => keep.includes(member.runnerId)),
       live.revisions,

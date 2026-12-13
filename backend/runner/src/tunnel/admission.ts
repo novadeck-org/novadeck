@@ -88,12 +88,13 @@ export type JoinCandidate = {
   readonly fingerprint: string
 }
 
-type LinkProblem =
+export type LinkProblem =
   | "merge-required"
   | "admission-full"
   | "member-limit"
   | "link-again"
   | "sharing-settings"
+  | "machines-off"
   | "conflict"
   | "outdated"
   | "update-relay"
@@ -545,6 +546,7 @@ export class PoolAdmissions {
         return true
       case "link-again":
       case "sharing-settings":
+      case "machines-off":
       case "merge-required":
       case "member-limit":
       case "outdated":

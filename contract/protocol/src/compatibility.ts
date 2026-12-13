@@ -154,7 +154,8 @@ export const compatibility: Compatibility = {
   // 52: dormant sharing recovery, key revokes and enrolments, cut previews and two-sided consent.
   // 53: authoritative pool snapshots and configured singleton surrender agreement.
   // 54: direct link admission and confirmation of phone sign-outs from either endpoint.
-  revision: 54,
+  // 55: indirect availability, explicit sharing refusals and shared Forget results.
+  revision: 55,
   oldestClient: 11,
   oldestRunner: 12,
 }

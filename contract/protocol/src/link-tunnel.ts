@@ -19,6 +19,7 @@ import { stamp } from "./preferences.js"
 
 export {
   poolLinkSince,
+  poolStatusSince,
   poolHash,
   poolHostKey,
   poolId,
@@ -457,6 +458,7 @@ export const linkTunnelAnswer = z
         "member-limit",
         "link-again",
         "sharing-settings",
+        "machines-off",
         "update-relay",
         "merge-required",
         "outdated",

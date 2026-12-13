@@ -525,7 +525,7 @@ describe("shared phones through the production router", () => {
       if (action === "forget") {
         const old = a.journal.current()!.roster.head!.slot
         const [, reply] = await Promise.all([heard("commit"), a.client.tunnel.forget()])
-        expect(reply).toEqual({ phones: 0 })
+        expect(reply).toEqual({ phones: 0, shared: true })
         expect(a.journal.current()).toEqual(b.journal.current())
         expect(a.journal.current()!.roster.head?.slot).not.toBe(old)
         expect(a.journal.current()!.drops).toEqual([])

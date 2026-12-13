@@ -1,5 +1,5 @@
 {
-  "revision": 54,
+  "revision": 55,
   "oldestClient": 11,
   "oldestRunner": 12,
   "errors": {
@@ -9852,7 +9852,10 @@
       "input": {"x-optional":true},
       "output": {
         "type": "object",
-        "properties": {"phones":{"type":"integer","minimum":0,"maximum":9007199254740991}},
+        "properties": {
+          "phones": {"type":"integer","minimum":0,"maximum":9007199254740991},
+          "shared": {"type":"boolean","const":true}
+        },
         "required": ["phones"],
         "additionalProperties": false
       }
@@ -10654,6 +10657,7 @@
                     {"pattern":"^[0-9a-f-]{36}$"}
                   ]
                 },
+                "away": {"type":"boolean","const":true},
                 "pool": {
                   "type": "string",
                   "enum": [
@@ -11146,6 +11150,7 @@
                     {"pattern":"^[0-9a-f-]{36}$"}
                   ]
                 },
+                "away": {"type":"boolean","const":true},
                 "pool": {
                   "type": "string",
                   "enum": [
@@ -11747,6 +11752,7 @@
               "enum": ["link-again","sharing-settings","member-limit","admission-full","conflict"],
               "x-open": {"since":54,"unknown":{"fallback":"conflict"}}
             },
+            "machinesOff": {"type":"boolean","const":true},
             "blocking": {
               "type": "object",
               "properties": {
@@ -11931,6 +11937,7 @@
               "enum": ["link-again","sharing-settings","member-limit","admission-full","conflict"],
               "x-open": {"since":54,"unknown":{"fallback":"conflict"}}
             },
+            "machinesOff": {"type":"boolean","const":true},
             "blocking": {
               "type": "object",
               "properties": {
@@ -12143,6 +12150,7 @@
             "enum": ["link-again","sharing-settings","member-limit","admission-full","conflict"],
             "x-open": {"since":54,"unknown":{"fallback":"conflict"}}
           },
+          "machinesOff": {"type":"boolean","const":true},
           "blocking": {
             "type": "object",
             "properties": {
@@ -12738,6 +12746,7 @@
             "enum": ["link-again","sharing-settings","member-limit","admission-full","conflict"],
             "x-open": {"since":54,"unknown":{"fallback":"conflict"}}
           },
+          "machinesOff": {"type":"boolean","const":true},
           "blocking": {
             "type": "object",
             "properties": {
@@ -14287,6 +14296,7 @@
               "member-limit",
               "link-again",
               "sharing-settings",
+              "machines-off",
               "update-relay",
               "merge-required",
               "outdated",

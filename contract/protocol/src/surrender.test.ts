@@ -58,7 +58,7 @@ const prepare = {
 describe("revision 53 surrender agreement", () => {
   it("exports the additive revision without moving either compatibility floor", () => {
     expect(poolSurrenderSince).toBe(53)
-    expect(compatibility).toMatchObject({ revision: 54, oldestClient: 11, oldestRunner: 12 })
+    expect(compatibility).toMatchObject({ revision: 55, oldestClient: 11, oldestRunner: 12 })
     expect(servesValue(contract, ["link", "tunnel"], "", "surrender", 52)).toBe(false)
     expect(servesValue(contract, ["link", "tunnel"], "", "surrender", 53)).toBe(true)
   })

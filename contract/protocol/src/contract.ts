@@ -1297,7 +1297,9 @@ export const contract = {
     forget: procedure
       .meta({ since: 46, scope: "owner" })
       .input(z.void())
-      .output(z.strictObject({ phones: z.number().int().min(0) })),
+      .output(
+        z.strictObject({ phones: z.number().int().min(0), shared: z.literal(true).optional() }),
+      ),
     // Emergency Forget previews every omitted member and requires this exact owner's consent.
     forgetPlan: procedure
       .meta({ since: poolRecoverySince, scope: "owner" })
