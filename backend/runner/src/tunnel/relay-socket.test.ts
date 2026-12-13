@@ -3,6 +3,7 @@ import { createServer } from "node:http"
 import { WebSocketServer } from "ws"
 
 import { describe, expect, it } from "../test.js"
+import { poolRelay } from "../testing/relay.js"
 import { relaySocket } from "./tunnel.js"
 
 // The relay's sockets as `ws` opens them: a message past what the relay may send on each kind closes
@@ -50,6 +51,27 @@ describe("the relay's sockets", () => {
 })
 
 describe("a refused admission", () => {
+  it("gets HTTP 404 not-found before an outdated relay upgrades the socket", async ({
+    resources,
+  }) => {
+    const relay = await poolRelay(resources, "outdated")
+    const state = await fetch(relay.url + "/v1/state")
+    expect(state.status).toBe(404)
+    expect(state.headers.get("novadeck-tunnel-reason")).toBe("not-found")
+    await state.body?.cancel()
+    const refusal = await new Promise<unknown>((resolve, reject) => {
+      const socket = relaySocket(relay.url.replace("http:", "ws:") + "/v1/host", {}, "control")
+      socket.on("unexpected-response", (_request, response) => {
+        resolve([response.statusCode, response.headers["novadeck-tunnel-reason"]])
+        response.resume()
+        socket.terminate()
+      })
+      socket.on("error", reject)
+      socket.on("open", () => reject(new Error("Unexpected upgrade")))
+    })
+    expect(refusal).toEqual([404, "not-found"])
+  })
+
   it("says so as an error too once terminated, as the tunnel's fake socket does", async () => {
     const server = createServer((_request, response) => {
       response.writeHead(401, { "Novadeck-Tunnel-Reason": "clock" })

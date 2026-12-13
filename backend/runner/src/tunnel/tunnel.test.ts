@@ -160,7 +160,7 @@ const scripted = (
   // slots' hostnames only; a single one on its own, bound to `bound` (contract 1, §1.2, §1.9).
   const relay = {
     version: {} as RelayAnswer,
-    state: {} as RelayAnswer,
+    state: {} as RelayAnswer | "not-found",
     reads: [] as string[],
     layout: "wildcard" as "wildcard" | "single",
     bound: null as string | null,
@@ -188,6 +188,11 @@ const scripted = (
         headers: { "Novadeck-Tunnel-Reason": "denied" },
       })
     const answer = pathname === "/version" ? relay.version : relay.state
+    if (answer === "not-found")
+      return new Response("not-found", {
+        status: 404,
+        headers: { "Novadeck-Tunnel-Reason": "not-found" },
+      })
     if (answer === "down") throw new Error("unreachable")
     if (relay.raw !== undefined) return relay.raw()
     return Response.json({
@@ -564,21 +569,94 @@ describe("the tunnel against its relay", () => {
     tunnel.close()
   })
 
-  it("requires v1 before hosting or sharing and retries after a relay update", async () => {
+  it.each([
+    { protocols: ["r1", "r2"], maxHosts: 16 },
+    { protocols: ["r1"], maxHosts: undefined },
+    { protocols: ["x1"], maxHosts: undefined },
+  ])(
+    "requires v1 before hosting or sharing with %j and retries after an update",
+    async (version) => {
+      const { tunnel, relay, controls } = scripted()
+      relay.version = version
+      tunnel.set({ enabled: true })
+      await settle()
+      expect(tunnel.status()).toMatchObject({ connected: false, reason: "update-relay" })
+      expect(tunnel.sharing()).toBe("update-relay")
+      expect(controls()).toHaveLength(0)
+      relay.version = {}
+      await vi.advanceTimersByTimeAsync(1000)
+      expect(tunnel.status().reason).toBe("update-relay")
+      controls()[0]!.admit()
+      expect(tunnel.status().reason).toBeUndefined()
+      expect(tunnel.status()).toMatchObject({ connected: true, relayVersion: "v1" })
+      expect(tunnel.sharing()).toBe("ready")
+      tunnel.close()
+    },
+  )
+
+  it.each([
+    { protocols: ["r1", "r2"], reason: "update-relay" },
+    { protocols: ["v1"], reason: "refused" },
+  ])(
+    "checks discovery again after a host 404 on a relay advertising $protocols",
+    async ({ protocols, reason }) => {
+      const { tunnel, relay, controls } = scripted()
+      tunnel.set({ enabled: true })
+      await settle()
+      relay.version = { protocols }
+      const reads = relay.reads.length
+      controls()[0]!.refuse(404, "not-found")
+      await settle()
+      expect(relay.reads.slice(reads)).toEqual(["/version"])
+      expect(tunnel.status()).toMatchObject({ connected: false, reason })
+      expect(tunnel.sharing()).toBe(reason === "update-relay" ? "update-relay" : "ready")
+      relay.version = {}
+      await vi.advanceTimersByTimeAsync(1000)
+      controls()[1]!.admit()
+      expect(tunnel.status().reason).toBeUndefined()
+      tunnel.close()
+    },
+  )
+
+  it("ignores a host 404 recheck overtaken by switching the tunnel off", async () => {
     const { tunnel, relay, controls } = scripted()
-    relay.version = { protocols: ["x1"], maxHosts: undefined }
     tunnel.set({ enabled: true })
     await settle()
-    expect(tunnel.status()).toMatchObject({ connected: false, reason: "update-relay" })
-    expect(tunnel.sharing()).toBe("update-relay")
-    expect(controls()).toHaveLength(0)
-    relay.version = {}
-    await vi.advanceTimersByTimeAsync(1000)
-    controls()[0]!.admit()
-    expect(tunnel.status()).toMatchObject({ connected: true, relayVersion: "v1" })
+    relay.version = { protocols: ["r1"] }
+    controls()[0]!.refuse(404, "not-found")
+    tunnel.set({ enabled: false })
+    await settle()
     expect(tunnel.sharing()).toBe("ready")
+    await vi.advanceTimersByTimeAsync(1000)
+    expect(controls()).toHaveLength(1)
     tunnel.close()
   })
+
+  it.each(["state", "data"])(
+    "checks discovery after a /v1/%s 404 beside a live control",
+    async (path) => {
+      const { tunnel, relay, controls, hosts, sockets } = scripted()
+      tunnel.set({ enabled: true })
+      await settle()
+      controls()[0]!.admit()
+      relay.version = { protocols: ["r1", "r2"] }
+      if (path === "state") {
+        relay.state = "not-found"
+        await tunnel.checkRelay()
+      } else {
+        const host = hosts[0]!
+        host.dial!(host.dataUrl, {})
+        const socket = sockets.at(-1)!
+        socket.on("error", () => {})
+        socket.refuse(404, "not-found")
+        await settle()
+        expect(socket.terminated).toBe(true)
+      }
+      expect(tunnel.status()).toMatchObject({ connected: true, reason: "update-relay" })
+      expect(tunnel.sharing()).toBe("update-relay")
+      tunnel.close()
+    },
+  )
 
   it.each(["pong", `open ${token(1)}`])(
     "rejects %s before admission even if admitted is queued",
@@ -724,7 +802,9 @@ describe("the tunnel against its relay", () => {
     tunnel.close()
   })
 
-  it("withholds codes until the relay advertises v1 again", async ({ resources }) => {
+  it("recovers from a legacy discovery beside a working control on readmission", async ({
+    resources,
+  }) => {
     const store = new WorkspaceStore()
     resources.defer(() => store.close())
     store.tunnel.keys(newKeys(), Date.now(), "5fb9425c-19a7-42d2-b8b5-4588d3a893a8")
@@ -748,8 +828,20 @@ describe("the tunnel against its relay", () => {
     expect(controls()[0]!.closedWith).toBeUndefined()
     expect(tunnel.hosting()).toBe("update-relay")
     relay.version = {}
-    await expect(tunnel.invite(caller)).resolves.toHaveProperty("url")
+    await tunnel.checkRelay()
+    expect(tunnel.hosting()).toBe("update-relay")
+    await vi.advanceTimersByTimeAsync(1000)
+    expect(controls()).toHaveLength(2)
+    expect(tunnel.hosting()).toBe("update-relay")
+    // Another old front answers discovery while the new control is opening.
+    relay.version = { protocols: ["r1", "r2"] }
+    await expect(tunnel.invite(caller)).rejects.toMatchObject({ data: { reason: "update-relay" } })
+    expect(tunnel.sharing()).toBe("update-relay")
+    controls()[1]!.admit()
+    expect(tunnel.sharing()).toBe("ready")
     expect(tunnel.hosting()).toBe("ready")
+    relay.version = {}
+    await expect(tunnel.invite(caller)).resolves.toHaveProperty("url")
     expect(tunnel.status().reason).toBeUndefined()
   })
 

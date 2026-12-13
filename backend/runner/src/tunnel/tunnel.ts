@@ -506,7 +506,7 @@ export class Tunnel {
   }
 
   /** Demand-driven discovery for a new admission, including a configured tunnel left off.
-   * Never starts, stops or replaces its existing host. */
+   * A legacy answer beside a live host schedules a fresh admission on the backoff. */
   checkSharing(): Promise<void> {
     this.sharingRead ??= (async () => {
       const record = this.options.records.get()
@@ -522,10 +522,14 @@ export class Tunnel {
       )
         return
       this.sharingCheck = { relay, slot, at: this.now() }
+      const run = this.run
+      const control = this.control
       const current = () => {
         const kept = this.options.records.get()
         return (
           !this.closed &&
+          run === this.run &&
+          control === this.control &&
           kept !== undefined &&
           this.relayOf(kept) === relay &&
           this.slot(kept) === slot
@@ -538,6 +542,13 @@ export class Tunnel {
       this.sharingRead = undefined
     })
     return this.sharingRead
+  }
+
+  /** A v1 path can land on an old front during a rollout. Bypass the sharing cache,
+   * but let simultaneous data and state failures share the same discovery. */
+  private missingPath(): Promise<void> {
+    this.sharingCheck = undefined
+    return this.checkSharing()
   }
 
   private sharedVersion(place: SlotPlace, protocol: Discovery): void {
@@ -1210,12 +1221,13 @@ export class Tunnel {
     // A clock refusal came from the admitting server. A fresh front-end
     // discovery still gates the retry, but its clock must not undo the correction.
     const correctedOffset = this.offset
-    const protocol = await this.readVersion(place, current)
+    const protocol = await this.readVersion(place, current, "admission")
     if (!current()) return
     if (clockRetried) this.offset = correctedOffset
     if (protocol === "denied") return this.deny()
-    if (!protocol || protocol === "update-relay") {
-      this.problem = trouble(protocol ?? "unreachable")
+    if (protocol === "update-relay") return
+    if (!protocol) {
+      this.problem = trouble("unreachable")
       return this.later(backoff(this.attempt++), () => void this.connect())
     }
     if (this.relayState === "paused" || this.relayState === "unconfigured") return this.park()
@@ -1255,6 +1267,8 @@ export class Tunnel {
         }),
     })
     const socket = this.socket(place.hostUrl, { "Novadeck-Tunnel-Admit": header }, "control")
+    // A sharing read may have scheduled another retry while admission read /version.
+    clearTimeout(this.retry)
     this.opening.add(socket)
     let upgraded = false
     let deadline: NodeJS.Timeout | undefined
@@ -1291,7 +1305,19 @@ export class Tunnel {
       socket.terminate()
       if (!active) return
       this.readTime(response.headers["novadeck-tunnel-time"])
-      this.refused(response.statusCode ?? 0, reason, clockRetried, secretIndex, secrets.length)
+      const status = response.statusCode ?? 0
+      const refuse = () => this.refused(status, reason, clockRetried, secretIndex, secrets.length)
+      if (status !== 404 || reason !== "not-found") return refuse()
+      // Discovery and the upgrade may have reached different relay versions.
+      void this.readVersion(place, current, "admission")
+        .then((answer) => {
+          if (!current() || answer === "update-relay") return
+          if (answer === "denied") return this.deny()
+          refuse()
+        })
+        .catch((error: unknown) => {
+          if (current()) this.failed(error, run)
+        })
     })
     socket.on("open", () => {
       if (!pending()) return void socket.close(1000, "off")
@@ -1423,6 +1449,8 @@ export class Tunnel {
     this.pairingEpoch = this.options.records.admitted(place.origin)
     this.relayState = "ok"
     this.problem = undefined
+    // Admission proves v1 even if another front answered an intervening discovery.
+    this.sharedVersion(place, "v1")
     this.parked = false
     this.admittedAt = this.now()
     this.heardAt = this.now()
@@ -1558,11 +1586,15 @@ export class Tunnel {
    * `/version`: the relay's clock, mode, channels, and whether it's drained or configured. Whether
    * the relay's operator turned this slot away.
    */
-  private async readVersion(place: SlotPlace, current: () => boolean): Promise<Discovery> {
+  private async readVersion(
+    place: SlotPlace,
+    current: () => boolean,
+    purpose: "admission" | "sharing" = "sharing",
+  ): Promise<Discovery> {
     const version = await this.read(place.versionUrl)
     if (!current()) return undefined
-    const protocol = version && version !== "denied" ? selectProtocol(version) : undefined
-    if (!version || version === "denied" || !protocol) {
+    const protocol = typeof version === "object" ? selectProtocol(version) : undefined
+    if (typeof version !== "object" || !protocol) {
       this.sharedVersion(place, undefined)
       this.relayState = "unknown"
       return version === "denied" ? "denied" : undefined
@@ -1582,6 +1614,12 @@ export class Tunnel {
     }
     if (protocol === "update-relay") {
       this.sharedVersion(place, protocol)
+      // Keep serving existing phones. Repeated invites must not postpone the retry.
+      if (
+        purpose === "admission" ||
+        (this.admitted && !this.opening.size && this.problem?.reason !== protocol)
+      )
+        this.later(backoff(this.attempt++), () => void this.connect())
       this.problem = trouble(protocol)
       return protocol
     }
@@ -1602,7 +1640,6 @@ export class Tunnel {
             : "other"
     }
     this.settleState(version)
-    if (this.problem?.reason === "update-relay") this.problem = undefined
     this.sharedVersion(place, protocol)
     return protocol
   }
@@ -1626,8 +1663,8 @@ export class Tunnel {
     if (this.relayState === "unconfigured") this.problem = trouble("unconfigured")
   }
 
-  /** What the relay answers at `url`: undefined where it can't be read, "denied" for a denied slot. */
-  private async read(url: string): Promise<RelayVersion | "denied" | undefined> {
+  /** A relay answer or a recognized refusal, undefined where it can't be read. */
+  private async read(url: string): Promise<RelayVersion | "denied" | "not-found" | undefined> {
     try {
       const response = await this.fetch(url, {
         cache: "no-store",
@@ -1638,10 +1675,9 @@ export class Tunnel {
       this.readTime(response.headers.get("novadeck-tunnel-time") ?? undefined)
       if (response.status !== 200) {
         await response.body?.cancel()
-        return response.status === 403 &&
-          response.headers.get("novadeck-tunnel-reason") === "denied"
-          ? "denied"
-          : undefined
+        const reason = response.headers.get("novadeck-tunnel-reason")
+        if (response.status === 404 && reason === "not-found") return "not-found"
+        return response.status === 403 && reason === "denied" ? "denied" : undefined
       }
       return await relayAnswer(response)
     } catch {
@@ -1679,8 +1715,14 @@ export class Tunnel {
       const record = this.options.records.get()
       const place = record === undefined ? undefined : this.place(record)
       if (place === undefined || record?.enabled !== true) return
+      const control = this.control
       const state = await this.read(place.stateUrl)
       if (run !== this.run) return
+      if (state === "not-found") {
+        if (control === this.control) await this.missingPath()
+        if (run === this.run) this.scheduleCheck()
+        return
+      }
       if (state === undefined || state === "denied") this.relayState = "unknown"
       else {
         this.denied = false
@@ -1704,7 +1746,8 @@ export class Tunnel {
         clearTimeout(this.retry)
         void this.admit()
       }
-      if (this.relayState === "ok" && this.admitted) this.problem = undefined
+      if (this.relayState === "ok" && this.admitted && this.problem?.reason !== "update-relay")
+        this.problem = undefined
       this.scheduleCheck()
     })()
       .catch((error: unknown) => {
@@ -1743,7 +1786,26 @@ export class Tunnel {
       origin,
       dataUrl: place.dataUrl,
       maxSend: this.options.snapshotBytes + 8 * 1024 * 1024,
-      dial: (url, headers) => this.socket(url, headers, "data") as unknown as LinkWebSocket,
+      dial: (url, headers) => {
+        const control = this.control
+        const socket = this.socket(url, headers, "data")
+        socket.on("unexpected-response", (_request, response) => {
+          response.resume()
+          socket.terminate()
+          if (
+            control &&
+            control === this.control &&
+            response.statusCode === 404 &&
+            response.headers["novadeck-tunnel-reason"] === "not-found"
+          )
+            void this.missingPath().catch((err: unknown) => {
+              this.log.warn("tunnel.failed", "Relay discovery after a missing data path failed.", {
+                err,
+              })
+            })
+        })
+        return socket as unknown as LinkWebSocket
+      },
       wire: (connection) => this.serve(connection, origin),
       bootstrap: {
         device: (id) => {

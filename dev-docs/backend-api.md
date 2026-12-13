@@ -1356,8 +1356,8 @@ and neither says nor takes back anything about the folder: the next one reads it
 Before each control attempt and pairing code, the runner reads an uncached
 `/version` from the slot origin. HTTP 200 must identify `novadeck-link`, list
 distinct protocols and distinct channels (integers 1–65,535). A relay without
-`v1` in `protocols` needs an update. With `v1`, `maxHosts` must be an integer
-from 1 to 65 (default 16). The runner signs format byte `01` and dials
+`v1` in `protocols` needs an update. With `v1`, `maxHosts` is required and must be
+an integer from 1 to 65. The runner signs format byte `01` and dials
 `/v1/host`. The first control message must be `admitted`. The phone opens
 `/v1/guest` and the runner opens `/v1/data` for the resulting pair.
 

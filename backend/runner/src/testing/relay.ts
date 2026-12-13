@@ -17,16 +17,16 @@ export const poolRelay = async (resources: Resources, initial: "outdated" | "v1"
   const waiting = new Map<string, { socket: WebSocket; knock: string }>()
   const server = createServer((request, response) => {
     reads.push(request.url!)
-    if (request.url !== "/version" && request.url !== "/v1/state") {
-      response.writeHead(404).end()
+    if (request.url !== "/version" && (!supported || request.url !== "/v1/state")) {
+      response.writeHead(404, { "Novadeck-Tunnel-Reason": "not-found" }).end("not-found")
       return
     }
     response.setHeader("Content-Type", "application/json")
     response.end(
       JSON.stringify({
         relay: "novadeck-link",
-        protocols: supported ? ["v1"] : ["x1"],
-        ...(supported && { maxHosts: 16 }),
+        protocols: supported ? ["v1"] : ["r1", "r2"],
+        maxHosts: 16,
         channels: [2],
         mode: "open",
         layout: "single",
@@ -35,7 +35,13 @@ export const poolRelay = async (resources: Resources, initial: "outdated" | "v1"
       }),
     )
   })
-  const sockets = new WebSocketServer({ server })
+  const sockets = new WebSocketServer({
+    server,
+    verifyClient: (_info, done) => {
+      if (supported) done(true)
+      else done(false, 404, "not-found", { "Novadeck-Tunnel-Reason": "not-found" })
+    },
+  })
   resources.defer(
     () =>
       new Promise<void>((resolve) => {
@@ -44,7 +50,6 @@ export const poolRelay = async (resources: Resources, initial: "outdated" | "v1"
       }),
   )
   sockets.on("connection", (socket, request) => {
-    if (!supported) return socket.close(4003, "wrong-protocol")
     if (request.url === "/v1/host") {
       controls.push(request.url)
       control = socket
