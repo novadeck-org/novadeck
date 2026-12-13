@@ -111,6 +111,15 @@ export const ForgetPhones = ({
   }
   const away = new Set(plan?.away.map((runner) => runner.id))
   const excluded = new Set(plan?.excluded.map((runner) => runner.id))
+  const outdated = new Set(
+    pool.members
+      .filter(
+        (member) =>
+          member.pool === "outdated" &&
+          (!member.blocking || member.blocking.id === member.runner.id),
+      )
+      .map((member) => member.runner.id),
+  )
   const rows = plan
     ? [
         pool.self,
@@ -149,7 +158,10 @@ export const ForgetPhones = ({
             ...(runner.id === pool.self.id
               ? { note: "This computer" }
               : away.has(runner.id)
-                ? { note: "Away · gets unlinked", warning: true }
+                ? {
+                    note: `${outdated.has(runner.id) ? "Needs an update" : "Away"} · gets unlinked`,
+                    warning: true,
+                  }
                 : excluded.has(runner.id)
                   ? { note: "Gets unlinked", warning: true }
                   : {}),
@@ -170,8 +182,7 @@ export const ForgetPhones = ({
           }))}
         />
         <p className="modal-description m-0 text-caption leading-5">
-          To bring one back, link it again. Phones can stay signed in on machines left out. Sign
-          them out there too if you need to.
+          To bring one back, link it again.
         </p>
         {failure && !planning && !busy && (
           <button

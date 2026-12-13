@@ -1,6 +1,53 @@
-import type { PoolRunnerRef } from "@novadeck/core/machine-links"
+import type { MachineLinks, MachinePoolView, PoolRunnerRef } from "@novadeck/core/machine-links"
+import type { ServerUpdates } from "@novadeck/core/server-update"
 import { ConfirmDialog } from "@novadeck/toolkit/ConfirmDialog"
-import { Laptop, Server } from "lucide-react"
+import { Laptop, Monitor, Server } from "lucide-react"
+import { createContext, useContext, useMemo, useSyncExternalStore } from "react"
+
+const Kinds = createContext<NonNullable<MachinePoolView["kinds"]>>({})
+const empty = { subscribe: () => () => {}, getSnapshot: () => null }
+
+export const MachineIcons = ({
+  links,
+  servers,
+  children,
+}: {
+  readonly links: MachineLinks
+  readonly servers: ServerUpdates | undefined
+  readonly children: React.ReactNode
+}): React.JSX.Element => {
+  const view = useSyncExternalStore(
+    links.pool?.subscribe ?? empty.subscribe,
+    links.pool?.getSnapshot ?? empty.getSnapshot,
+  )
+  const here = useSyncExternalStore(
+    servers?.here.subscribe ?? empty.subscribe,
+    servers?.here.getSnapshot ?? empty.getSnapshot,
+  )
+  const linked = useSyncExternalStore(
+    servers?.linked.subscribe ?? empty.subscribe,
+    servers?.linked.getSnapshot ?? empty.getSnapshot,
+  )
+  const kinds = useMemo(() => {
+    const known = { ...view?.kinds }
+    if (here && view) known[view.self.id] = "server"
+    for (const id of Object.keys(linked ?? {})) known[id] = "server"
+    return known
+  }, [here, linked, view])
+  return <Kinds.Provider value={kinds}>{children}</Kinds.Provider>
+}
+
+export const MachineIcon = ({
+  id,
+  className,
+}: {
+  readonly id: string
+  readonly className?: string
+}): React.JSX.Element => {
+  const kind = useContext(Kinds)[id]
+  const Icon = kind === "server" ? Server : kind === "laptop" ? Laptop : Monitor
+  return <Icon size={14} className={className} aria-hidden />
+}
 
 // Names may repeat. Keep a piece of the runner id beside each one in every review.
 export const MachineRoster = ({
@@ -13,15 +60,14 @@ export const MachineRoster = ({
     readonly action?: React.ReactNode
   }[]
 }): React.JSX.Element => (
-  <ul className="m-0 mt-1.5 flex list-none flex-col settings-roster p-0">
+  <ul className="m-0 mt-3 flex list-none flex-col settings-roster p-0">
     {rows.map(({ runner, note, warning, action }) => {
-      const Icon = note === "This computer" ? Laptop : Server
       return (
         <li
           key={runner.id}
           className="settings-row flex min-h-8.5 flex-wrap items-center gap-x-2.5 gap-y-1 px-2.5 py-1.5 text-control"
         >
-          <Icon size={14} className="settings-description shrink-0" aria-hidden />
+          <MachineIcon id={runner.id} className="settings-description shrink-0" />
           <span className="min-w-0 wrap-anywhere">{runner.name}</span>
           <span className="settings-description font-mono text-caption" title={runner.id}>
             {runner.id.slice(0, 8)}

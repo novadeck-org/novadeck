@@ -429,12 +429,15 @@ export const Tunnel = ({
           <button
             type="button"
             className={buttonClasses}
-            disabled={busy || (tunnel.pool !== undefined && pool === null)}
+            disabled={busy}
             onClick={() => {
               setFailure(null)
               setDone(null)
               if (shared) setForgetting(true)
-              else setAsking({ kind: "forget", phones: view.phones })
+              else {
+                setForgetting(false)
+                setAsking({ kind: "forget", phones: view.phones })
+              }
             }}
           >
             Forget every phone
@@ -495,9 +498,8 @@ export const Tunnel = ({
           setAsking(null)
           if (shown?.kind === "relay") changeRelay(shown.change)
           else if (shown?.kind === "forget") {
-            if (tunnel.pool !== undefined && (!pool || shared)) {
-              if (pool) setForgetting(true)
-              else setFailure("The machine list changed. Try again once it arrives.")
+            if (shared) {
+              setForgetting(true)
               return
             }
             run(

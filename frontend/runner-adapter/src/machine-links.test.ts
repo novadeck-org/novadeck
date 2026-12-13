@@ -179,9 +179,10 @@ describe("the authoritative machine pool", () => {
     expect(poolWatched.returned()).toBe(1)
     expect(adapter.links.pool!.getSnapshot()).toBeNull()
   })
-  it("ignores cancelled events after restart and clears the view when authorization ends", async () => {
+  it("ignores an old stream's late item after the replacement stream has already populated the view", async () => {
     const { machines, poolWatched } = calls()
     const next = channel<PoolView>()
+    const oldReads = vi.spyOn(poolWatched.iterator, "next")
     machines.watchPool.mockReturnValueOnce(poolWatched.iterator).mockReturnValueOnce(next.iterator)
     const adapter = createRunnerMachineLinks(machines, undefined, undefined, undefined, () => true)
     adapter.follow()
@@ -189,15 +190,90 @@ describe("the authoritative machine pool", () => {
     await vi.waitFor(() => expect(adapter.links.pool!.getSnapshot()?.self).toEqual(invite.runner))
     adapter.stop()
     adapter.follow()
+    next.push(poolSnapshot)
+    await vi.waitFor(() => expect(adapter.links.pool!.getSnapshot()?.confirmations).toEqual([]))
+    const fresh = adapter.links.pool!.getSnapshot()
     poolWatched.push({
       ...poolSnapshot,
       confirmations: [{ peer: vps.id, joining: invite.runner.id, tx, phones: 3 }],
     })
-    next.push(poolSnapshot)
-    await vi.waitFor(() => expect(adapter.links.pool!.getSnapshot()?.confirmations).toEqual([]))
+    // The third next starts only after consume has handled the old stream's late item.
+    await vi.waitFor(() => expect(oldReads).toHaveBeenCalledTimes(3))
+    expect(adapter.links.pool!.getSnapshot()).toBe(fresh)
     next.fail(Object.assign(new Error("Direct sign-in ended"), { code: "FORBIDDEN" }))
     await vi.waitFor(() => expect(adapter.links.pool!.getSnapshot()).toBeNull())
     adapter.stop()
+  })
+  it("re-follows ended and refused watches with capped backoff and cancels a waiting retry", async () => {
+    vi.useFakeTimers()
+    const { machines } = calls()
+    const opened: ReturnType<typeof channel<PoolView>>[] = []
+    machines.watchPool.mockImplementation(() => {
+      const source = channel<PoolView>()
+      opened.push(source)
+      return source.iterator
+    })
+    const adapter = createRunnerMachineLinks(machines, undefined, undefined, undefined, () => true)
+    try {
+      adapter.follow()
+      /* eslint-disable no-await-in-loop -- Advance each refusal and its backoff before the next retry. */
+      for (const delay of [1_000, 2_000, 4_000, 8_000, 16_000, 30_000, 30_000]) {
+        const source = opened.at(-1)!
+        if (opened.length % 2)
+          source.fail(Object.assign(new Error("Session ended"), { code: "UNAUTHORIZED" }))
+        else source.end()
+        await vi.advanceTimersByTimeAsync(0)
+        expect(adapter.links.pool!.getSnapshot()).toBeNull()
+        const count = machines.watchPool.mock.calls.length
+        adapter.follow()
+        await vi.advanceTimersByTimeAsync(delay - 1)
+        expect(machines.watchPool).toHaveBeenCalledTimes(count)
+        await vi.advanceTimersByTimeAsync(1)
+        expect(machines.watchPool).toHaveBeenCalledTimes(count + 1)
+      }
+      /* eslint-enable no-await-in-loop */
+      opened.at(-1)!.push(poolSnapshot)
+      await vi.advanceTimersByTimeAsync(0)
+      expect(adapter.links.pool!.getSnapshot()?.self).toEqual(invite.runner)
+      opened.at(-1)!.fail(Object.assign(new Error("Temporary refusal"), { code: "FORBIDDEN" }))
+      await vi.advanceTimersByTimeAsync(0)
+      expect(adapter.links.pool!.getSnapshot()).toBeNull()
+      const recovered = machines.watchPool.mock.calls.length
+      await vi.advanceTimersByTimeAsync(999)
+      expect(machines.watchPool).toHaveBeenCalledTimes(recovered)
+      await vi.advanceTimersByTimeAsync(1)
+      expect(machines.watchPool).toHaveBeenCalledTimes(recovered + 1)
+      opened.at(-1)!.end()
+      await vi.advanceTimersByTimeAsync(0)
+      adapter.stop()
+      const stopped = machines.watchPool.mock.calls.length
+      await vi.advanceTimersByTimeAsync(60_000)
+      expect(machines.watchPool).toHaveBeenCalledTimes(stopped)
+      expect(adapter.links.pool!.getSnapshot()).toBeNull()
+    } finally {
+      adapter.stop()
+      vi.useRealTimers()
+    }
+  })
+  it("recovers from a synchronous watch refusal without failing the ordinary machine list", async () => {
+    vi.useFakeTimers()
+    const { machines, poolWatched } = calls()
+    machines.watchPool.mockImplementationOnce(() => {
+      throw new Error("Unavailable session")
+    })
+    const adapter = createRunnerMachineLinks(machines, undefined, undefined, undefined, () => true)
+    try {
+      expect(() => adapter.follow()).not.toThrow()
+      expect(machines.watch).toHaveBeenCalledOnce()
+      expect(adapter.links.pool!.getSnapshot()).toBeNull()
+      await vi.advanceTimersByTimeAsync(1_000)
+      poolWatched.push(poolSnapshot)
+      await vi.advanceTimersByTimeAsync(0)
+      expect(adapter.links.pool!.getSnapshot()?.self).toEqual(invite.runner)
+    } finally {
+      adapter.stop()
+      vi.useRealTimers()
+    }
   })
   it("does not start unsupported watches or expose partial revision 54 actions", () => {
     const { machines } = calls()

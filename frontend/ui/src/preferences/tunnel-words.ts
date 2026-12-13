@@ -154,10 +154,10 @@ export const relayChangeQuestion = (phones: number, to: string): string =>
 export const forgetRowText = (newAddress: boolean): string =>
   `${newAddress ? "New keys and a new address" : "New keys"} on the relay, every phone signed out, on all your machines. For a phone or a code in the wrong hands.`
 
-export const forgotText = (phones: number, local = false): string =>
+export const forgotText = (phones: number, shared = false): string =>
   phones === 0
-    ? `Done. New keys, no phone to sign out${local ? " here" : ""}.`
-    : `Done. ${phonesText(phones)} signed out${local ? " here" : ""}. Pair ${phones === 1 ? "it" : "them"} again with a new code.`
+    ? `Done. New keys${shared ? " on all your machines" : ""}, no phone to sign out.`
+    : `Done. ${phonesText(phones)} signed out${shared ? " on all your machines" : ""}. Pair ${phones === 1 ? "it" : "them"} again with a new code.`
 
 // How many UTF-8 bytes a secret is, as the relay counts it.
 const bytesOf = (text: string): number => new TextEncoder().encode(text).length

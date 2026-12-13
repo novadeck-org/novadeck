@@ -49,6 +49,8 @@ export type MachinePoolState =
 // list. A confirmation summary can open a review but cannot authorize it.
 export type MachinePoolView = {
   readonly self: PoolRunnerRef
+  // Optional hardware information, keyed by runner id. Names and link roles do not imply a kind.
+  readonly kinds?: Readonly<Record<string, "server" | "laptop" | "desktop">>
   readonly members: readonly {
     readonly runner: PoolRunnerRef
     readonly direct: boolean

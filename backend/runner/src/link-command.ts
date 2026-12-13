@@ -14,6 +14,7 @@ import {
 import type { Device, DeviceSignIn } from "@novadeck/protocol"
 import {
   forgetDescription,
+  localPairingWarning,
   pairingWarning,
   promiseText,
   takeOverDescription,
@@ -90,6 +91,7 @@ export const printInvite = (
   link: { readonly url: string; readonly expiresAt: number },
   relay: string | null,
   out: (line: string) => void,
+  shared = false,
 ): void => {
   out(
     `A pairing link for a phone, good once until ${new Date(link.expiresAt).toLocaleTimeString()}.`,
@@ -102,8 +104,21 @@ export const printInvite = (
   // The code, for a phone that has the slot's page already: typed into its sign-in form.
   out(`Or type the code ${link.url.slice(link.url.lastIndexOf(".") + 1)} on the phone's page.`)
   out("")
-  out(pairingWarning)
-  out(promiseText(relay))
+  out(shared ? pairingWarning : localPairingWarning)
+  out(promiseText(relay, shared))
+}
+
+// A plain link or a slot belonging to this server alone does not share its terminals.
+const sharedPairing = async (client: Client): Promise<boolean> => {
+  try {
+    const { values } = await client.preferences.get()
+    if (values.machines !== "true") return false
+    const view = await client.machines.pool()
+    return view.slot !== null && view.members.some((member) => member.runner.id !== view.self.id)
+  } catch {
+    // Older runners and an unavailable pool cannot establish that this server is shared.
+    return false
+  }
 }
 
 /**
@@ -159,7 +174,7 @@ const runTunnel = async (
   }
   if (command === "invite") {
     const link = await client.tunnel.invite()
-    printInvite(link, (await client.tunnel.get()).relay, out)
+    printInvite(link, (await client.tunnel.get()).relay, out, await sharedPairing(client))
     return 0
   }
   if (command === "on" || command === "take-over") {

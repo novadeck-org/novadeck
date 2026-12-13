@@ -287,13 +287,33 @@ export const createRunnerMachineLinks = (
     ...runnerTunnel(tunnelCalls.calls, track, tunnelCalls.watches, undefined, supports),
     ...(pool && { pool }),
   }
+  let following = false
   let poolStream: ReturnType<Runner["machines"]["watchPool"]> | undefined
+  let poolRetry: ReturnType<typeof setTimeout> | undefined
+  let poolFailures = 0
+  const retryPool = (): void => {
+    if (!following || !pool || poolRetry !== undefined) return
+    const delay = Math.min(1_000 * 2 ** poolFailures, 30_000)
+    poolFailures = Math.min(poolFailures + 1, 5)
+    poolRetry = setTimeout(() => {
+      poolRetry = undefined
+      followPool()
+    }, delay)
+  }
   const followPool = (): void => {
-    if (!pool || poolStream) return
-    const changes = calls.watchPool()
+    if (!following || !pool || poolStream || poolRetry !== undefined) return
+    let changes: ReturnType<Runner["machines"]["watchPool"]>
+    try {
+      changes = calls.watchPool()
+    } catch {
+      pool.update(() => null)
+      retryPool()
+      return
+    }
     poolStream = changes
     void consume(changes, (next) => {
       if (poolStream !== changes) return
+      poolFailures = 0
       pool.update(() => ({
         self: next.self,
         members: next.members.map(({ runner, direct, through, pool: state, blocking }) => ({
@@ -309,11 +329,13 @@ export const createRunnerMachineLinks = (
       if (poolStream !== changes) return
       poolStream = undefined
       pool.update(() => null)
+      retryPool()
     })
   }
   let stream: AsyncIterableIterator<Machine[], undefined> | undefined
   return {
     follow: () => {
+      following = true
       listener?.refresh()
       followPool()
       if (stream) return
@@ -330,6 +352,10 @@ export const createRunnerMachineLinks = (
       })
     },
     stop: () => {
+      following = false
+      clearTimeout(poolRetry)
+      poolRetry = undefined
+      poolFailures = 0
       const previous = stream
       stream = undefined
       void previous?.return?.()?.catch(() => {})

@@ -336,6 +336,9 @@ export class Tunnel {
   // New per run, so a copied store's runner is another instance (contract 1, §1.4).
   private instance: { slot: string; bytes: Uint8Array } | undefined
   private protocol: Protocol | undefined
+  private sharingVersion: { url: string; protocol: Discovery } | undefined
+  private sharingRead: Promise<void> | undefined
+  private sharingCheck: { relay: string; slot: string; at: number } | undefined
   private admittedSlot: string | undefined
   private admission = 0
   private pairingEpoch: string | undefined
@@ -500,6 +503,64 @@ export class Tunnel {
     const reason = this.problem?.reason ?? (this.library && this.unshared(this.library)?.reason)
     if (reason === "slot-full" || reason === "update-relay") return reason
     return this.confirmed() && this.library && !reason ? "ready" : "pending"
+  }
+
+  /** Sharing needs r2 even when this founder can still serve its phones on r1. */
+  sharing(): "pending" | "ready" | "update-relay" {
+    const record = this.options.records.get()
+    if (!record) return "ready"
+    const place = this.place(record)
+    if (!place || this.sharingVersion?.url !== place.versionUrl) return "pending"
+    const protocol = this.sharingVersion.protocol
+    return protocol === "r2"
+      ? "ready"
+      : protocol === "r1" || protocol === "update-relay"
+        ? "update-relay"
+        : "pending"
+  }
+
+  /** Demand-driven discovery for a new admission, including a configured tunnel left off.
+   * Never starts, stops or replaces its existing host. */
+  checkSharing(): Promise<void> {
+    this.sharingRead ??= (async () => {
+      const record = this.options.records.get()
+      if (this.closed || !record) return
+      const relay = this.relayOf(record)
+      const slot = this.slot(record)
+      const previous = this.sharingCheck
+      if (
+        previous?.relay === relay &&
+        previous.slot === slot &&
+        this.now() >= previous.at &&
+        this.now() - previous.at < 60_000
+      )
+        return
+      this.sharingCheck = { relay, slot, at: this.now() }
+      const current = () => {
+        const kept = this.options.records.get()
+        return (
+          !this.closed &&
+          kept !== undefined &&
+          this.relayOf(kept) === relay &&
+          this.slot(kept) === slot
+        )
+      }
+      if (!(await this.resolveLayout(record)) || !current()) return
+      const place = this.place(record)
+      if (place) await this.readVersion(place, current)
+    })().finally(() => {
+      this.sharingRead = undefined
+    })
+    return this.sharingRead
+  }
+
+  private sharedVersion(place: SlotPlace, protocol: Discovery): void {
+    const previous = this.sharing()
+    this.sharingVersion = { url: place.versionUrl, protocol }
+    const record = this.options.records.get()
+    if (record)
+      this.sharingCheck = { relay: this.relayOf(record), slot: this.slot(record), at: this.now() }
+    if (this.sharing() !== previous) this.changed()
   }
 
   confirmed(): boolean {
@@ -1582,6 +1643,7 @@ export class Tunnel {
     if (!current()) return undefined
     const protocol = version && version !== "denied" ? selectProtocol(version) : undefined
     if (!version || version === "denied" || !protocol) {
+      this.sharedVersion(place, undefined)
       this.relayState = "unknown"
       return version === "denied" ? "denied" : undefined
     }
@@ -1594,10 +1656,12 @@ export class Tunnel {
         version.slot !== null &&
         !/^[a-z2-7]{26}$/.test(version.slot ?? ""))
     ) {
+      this.sharedVersion(place, undefined)
       this.relayState = "unknown"
       return undefined
     }
     if (protocol === "update-relay") {
+      this.sharedVersion(place, protocol)
       this.problem = trouble(protocol)
       return protocol
     }
@@ -1618,6 +1682,7 @@ export class Tunnel {
             : "other"
     }
     this.settleState(version)
+    this.sharedVersion(place, protocol)
     return protocol
   }
 

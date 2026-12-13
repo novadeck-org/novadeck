@@ -120,6 +120,14 @@ describe("interactive shared-machine demo scenes", () => {
         "conflict",
       ]),
     )
+    const refused = links.list
+      .getSnapshot()
+      .filter((link) => !members.some((m) => m.runner.id === link.id))
+    expect(refused.map((link) => link.pool)).toEqual([
+      "link-again",
+      "member-limit",
+      "admission-full",
+    ])
     expect(members.find((r) => r.runner.id === vps.id)?.blocking).toEqual(home)
     expect(members.find((r) => r.runner.id === home.id)).toMatchObject({
       direct: false,

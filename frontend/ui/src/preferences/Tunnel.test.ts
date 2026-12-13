@@ -16,6 +16,7 @@ import {
   canPair,
   forgetDescription,
   forgetRowText,
+  forgotText,
   promiseText,
   leftText,
   relayChangeQuestion,
@@ -283,6 +284,17 @@ describe("From anywhere: its words", () => {
     expect(forgetDescription(4)).not.toContain("hacked")
     expect(forgetRowText(true)).toMatch(/^New keys and a new address on the relay/)
     expect(forgetRowText(false)).toMatch(/^New keys on the relay/)
+  })
+
+  it("describes shared Forget across all machines while preserving the standalone result", () => {
+    expect(forgotText(2, true)).toBe(
+      "Done. 2 phones signed out on all your machines. Pair them again with a new code.",
+    )
+    expect(forgotText(1, true)).toBe(
+      "Done. 1 phone signed out on all your machines. Pair it again with a new code.",
+    )
+    expect(forgotText(0, true)).toBe("Done. New keys on all your machines, no phone to sign out.")
+    expect(forgotText(2)).toBe("Done. 2 phones signed out. Pair them again with a new code.")
   })
 
   it("checks a relay's address and secret as the relay takes them", () => {
@@ -651,7 +663,8 @@ describe("Forget every phone on the shared machines", () => {
     expect(text()).toContain("home-pc")
     expect(leaveOut("home-pc")).toBeNull()
     expect(leaveOut("laptop")).toBeNull()
-    expect(text()).toContain("Phones can stay signed in on machines left out")
+    expect(text()).toContain("To bring one back, link it again.")
+    expect(text()).not.toContain("Phones can stay signed in on machines left out")
     act(() => leaveOut("vps").click())
     await eventually(() => expect(app.forgetPlan).toHaveBeenLastCalledWith([refs[2]!.id]))
     await eventually(() => expect(button("Forget").disabled).toBe(false))
@@ -659,7 +672,7 @@ describe("Forget every phone on the shared machines", () => {
     press("Forget")
     await eventually(() => expect(app.forgetPool).toHaveBeenCalledWith("shown-preview"))
     expect(app.calls).toEqual([])
-    await eventually(() => expect(text()).toContain("2 phones signed out here"))
+    await eventually(() => expect(text()).toContain("2 phones signed out on all your machines"))
   })
 
   it("ignores out-of-order previews and cannot confirm the previous selection", async () => {
@@ -742,12 +755,61 @@ describe("Forget every phone on the shared machines", () => {
     expect(app.calls).toEqual([])
   })
 
-  it("does not fall back while membership is loading or after a group appears in a legacy confirmation", async () => {
+  it("keeps the old Forget available when the pool stream has no view", async () => {
     const app = groupTunnel()
     app.pool.update(() => null)
     show(app.tunnel)
-    expect(button("Forget every phone").disabled).toBe(true)
-    act(() => app.pool.update(() => ({ ...machines, members: machines.members.slice(0, 1) })))
+    expect(button("Forget every phone").disabled).toBe(false)
+    press("Forget every phone")
+    await eventually(() => expect(text()).toContain("All 2 phones are signed out"))
+    const confirm = [
+      ...document.querySelectorAll<HTMLButtonElement>('[role="alertdialog"] button'),
+    ].findLast((each) => each.textContent === "Forget every phone")!
+    act(() => confirm.click())
+    await eventually(() => expect(app.calls).toEqual(["forget"]))
+    expect(app.forgetPlan).not.toHaveBeenCalled()
+    expect(app.forgetPool).not.toHaveBeenCalled()
+  })
+
+  it("distinguishes an omitted old machine from one that is away", async () => {
+    const app = groupTunnel()
+    app.pool.update(() => ({
+      ...machines,
+      members: machines.members.map((member) =>
+        member.runner.id === refs[3]!.id
+          ? { ...member, pool: "outdated", blocking: member.runner }
+          : member,
+      ),
+    }))
+    show(app.tunnel)
+    press("Forget every phone")
+    await eventually(() => expect(text()).toContain("Needs an update · gets unlinked"))
+    expect(text()).not.toContain("Away · gets unlinked")
+    expect(leaveOut("home-pc")).toBeNull()
+    expect(button("Forget").disabled).toBe(false)
+  })
+
+  it("does not call an indirectly blocked machine itself too old", async () => {
+    const app = groupTunnel()
+    app.pool.update(() => ({
+      ...machines,
+      members: machines.members.map((member) =>
+        member.runner.id === refs[3]!.id
+          ? { ...member, pool: "outdated", blocking: refs[1]! }
+          : member,
+      ),
+    }))
+    show(app.tunnel)
+    press("Forget every phone")
+    await eventually(() => expect(text()).toContain("Away · gets unlinked"))
+    expect(text()).not.toContain("Needs an update · gets unlinked")
+  })
+
+  it("rechecks a legacy confirmation when a shared group appears", async () => {
+    const app = groupTunnel()
+    app.pool.update(() => null)
+    show(app.tunnel)
+    expect(button("Forget every phone").disabled).toBe(false)
     press("Forget every phone")
     await eventually(() => expect(text()).toContain("All 2 phones are signed out"))
     act(() => app.pool.update(() => machines))

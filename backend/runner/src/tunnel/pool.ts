@@ -133,6 +133,7 @@ export class Pool implements PoolHost {
   private readonly capabilities: PoolCapabilities
   private readonly reports: PoolReports
   private blocked: RunnerRef | undefined
+  private sharing: ReturnType<Tunnel["sharing"]> | undefined
 
   constructor(private readonly options: Options) {
     const { self, links, devices, store, tunnel, journal } = options
@@ -254,7 +255,7 @@ export class Pool implements PoolHost {
         if (value) {
           this.problems.set(id, value)
           const session = links.poolSession(id)
-          if (session) {
+          if (session && value !== "update-relay") {
             const previous = this.attempts.get(id)
             clearTimeout(previous?.timer)
             const held: LinkAttempt = { session, version: journal.current()?.roster.version ?? "" }
@@ -423,6 +424,7 @@ export class Pool implements PoolHost {
     joining: PoolSnapshot,
     version: string,
   ): PoolPlan {
+    if (this.options.tunnel.sharing() !== "ready") return conflict()
     return joinPool({
       destination: this.state.current(),
       joining,
@@ -778,6 +780,8 @@ export class Pool implements PoolHost {
   }
 
   private async runChange(tx: string, plan: PoolPlan): Promise<void> {
+    if (plan.proposal.action === "join" && this.options.tunnel.sharing() !== "ready")
+      return conflict()
     if (this.abortPending(plan.proposal.action)) return conflict()
     const leaving = plan.proposal.action === "forget" && this.options.journal.locked()
     if (this.departed() && plan.proposal.action !== "forget") return conflict()
@@ -907,6 +911,7 @@ export class Pool implements PoolHost {
       this.removals.validate(input.tx, plan)
     if (plan.proposal.join) {
       if (!this.options.adoption || !this.options.enabled()) return forbidden()
+      if (!journal.work(input.tx) && this.options.tunnel.sharing() !== "ready") return conflict()
       if (input.coordinator === this.here && journal.locked()?.tx === input.tx)
         this.admissions.consume(input.tx, input.digest, plan)
       else this.admissions.verifyVote(input.tx, input.digest, plan)
@@ -1246,6 +1251,10 @@ export class Pool implements PoolHost {
         (!this.options.adoption || !this.options.enabled())
       )
         return outdated
+      if (input.proposal.action === "join" && this.options.tunnel.sharing() !== "ready")
+        return {
+          result: this.options.tunnel.sharing() === "update-relay" ? "update-relay" : "pending",
+        }
       bound = this.treeFor(input)
       if (nextHop(bound.tree, this.here, coordinator) !== id || !this.paths(bound.tree))
         return forbidden()
@@ -1479,6 +1488,24 @@ export class Pool implements PoolHost {
           this.barriers.unreadable
         )
           return { result: "sharing-settings" }
+        if (input.kind !== "withdrawAdmission" && input.kind !== "admissionDecision") {
+          if (
+            input.kind === "linkIntent" ||
+            input.kind === "askJoin" ||
+            input.kind === "joinRequest"
+          )
+            await this.options.tunnel.checkSharing()
+          if (
+            !links.recoverySessionOn(session) ||
+            links.restricted(session) ||
+            this.verified(session) !== id
+          )
+            return { result: "insecure-link" }
+          if (!this.options.adoption || !this.options.enabled() || this.locked()) return outdated
+          const sharing = this.options.tunnel.sharing()
+          if (sharing !== "ready")
+            return { result: sharing === "update-relay" ? "update-relay" : "pending" }
+        }
         return this.admissions.receive(id, input)
       }
       if ((input.kind === "offer" || input.kind === "drop") && !this.memberSession(id)) {
@@ -1815,7 +1842,9 @@ export class Pool implements PoolHost {
         : initial
           ? [member(self)]
           : [],
-      ...(linked && this.options.adoption && { confirmations: this.admissions.confirmations() }),
+      ...(owner &&
+        linked &&
+        this.options.adoption && { confirmations: this.admissions.confirmations() }),
       ...this.admissions.view(owner, (id) => store.links.find(id)?.name ?? id, current),
       ...poolOutcomes(store.queries, journal, self.id, this.uncertain),
     })
@@ -1868,8 +1897,10 @@ export class Pool implements PoolHost {
     if (!session) return "pending"
     if (!this.peer(id)?.securePair) return "insecure-link"
     if (session.revision < poolRecoverySince || this.retries.get(id)?.refused) return "outdated"
-    if (this.options.adoption && !roster?.members.some((m) => m.runnerId === id))
-      return session.revision < poolLinkSince ? "outdated" : "pending"
+    if (this.options.adoption && !roster?.members.some((m) => m.runnerId === id)) {
+      if (session.revision < poolLinkSince) return "outdated"
+      return this.options.tunnel.sharing() === "update-relay" ? "update-relay" : "pending"
+    }
     const hosting = roster && this.reports.get(roster, id)
     if (hosting === "slot-full" || hosting === "update-relay") return hosting
     return hosting === "ready" && this.exchange.ready(id) ? "ready" : "pending"
@@ -1974,6 +2005,10 @@ export class Pool implements PoolHost {
   }
 
   private automatic(peer: AdmissionPeer): boolean {
+    return this.options.tunnel.sharing() === "ready" && this.linkAllowed(peer)
+  }
+
+  private linkAllowed(peer: AdmissionPeer): boolean {
     return (
       this.options.adoption &&
       this.options.enabled() &&
@@ -2022,13 +2057,7 @@ export class Pool implements PoolHost {
       const previous = this.attempts.get(id)
       if ((previous && !previous.due) || (base && includes(base, id))) continue
       const peer = this.peer(id)
-      if (
-        !peer ||
-        !peer.securePair ||
-        peer.revision < poolLinkSince ||
-        peer.redeemer !== this.here ||
-        !this.automatic(peer)
-      )
+      if (!peer || !peer.securePair || peer.revision < poolLinkSince || !this.linkAllowed(peer))
         continue
       const session = links.poolSession(id)
       if (!session) continue
@@ -2040,13 +2069,34 @@ export class Pool implements PoolHost {
       this.attempts.set(id, attempt)
       this.retryLink(id, attempt, 15_000)
       if (this.problems.delete(id)) this.changed()
-      void this.admissions.connect(id).catch(() => this.views.changed())
+      void this.options.tunnel
+        .checkSharing()
+        .then(() => {
+          if (this.attempts.get(id) !== attempt || links.poolSession(id) !== session) return
+          if (
+            this.options.tunnel.sharing() === "update-relay" ||
+            (peer.redeemer !== this.here && this.options.tunnel.sharing() === "ready")
+          )
+            clearTimeout(attempt.timer)
+          if (peer.redeemer === this.here && this.automatic(peer))
+            return this.admissions.connect(id)
+        })
+        .catch(() => this.views.changed())
     }
   }
 
   hostingChanged(): void {
+    const sharing = this.options.tunnel.sharing()
+    if (sharing !== this.sharing) {
+      this.sharing = sharing
+      for (const [id, attempt] of this.attempts) {
+        clearTimeout(attempt.timer)
+        this.problems.delete(id)
+      }
+      this.attempts.clear()
+    }
     this.views.changed()
-    if (!this.closed && this.shared()) this.schedule()
+    if (!this.closed && (this.shared() || this.options.adoption)) this.schedule()
   }
 
   private schedule(): void {

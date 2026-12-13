@@ -347,6 +347,69 @@ describe("the tunnel against its relay", () => {
     vi.useRealTimers()
   })
 
+  it("keeps r1 hosting ready while sharing waits for r2, without closing phone channels", async ({
+    resources,
+  }) => {
+    const store = new WorkspaceStore()
+    resources.defer(() => store.close())
+    store.tunnel.keys(newKeys(), Date.now(), "5fb9425c-19a7-42d2-b8b5-4588d3a893a8")
+    const { tunnel, controls, closed, relay } = scripted(undefined, { records: store.tunnel })
+    resources.defer(() => tunnel.close())
+    tunnel.set({ enabled: true })
+    await settle()
+    controls()[0]!.admit()
+    expect(tunnel.hosting()).toBe("ready")
+    expect(tunnel.sharing()).toBe("update-relay")
+    const before = closed.all.length
+    const reads = relay.reads.length
+    await Promise.all([tunnel.checkSharing(), tunnel.checkSharing()])
+    expect(relay.reads).toHaveLength(reads)
+    await vi.advanceTimersByTimeAsync(60_000)
+    relay.version = { protocols: ["r2"], maxHosts: 16 }
+    await tunnel.checkSharing()
+    expect(tunnel.sharing()).toBe("ready")
+    expect(tunnel.hosting()).toBe("ready")
+    expect(closed.all).toHaveLength(before)
+    expect(controls()).toHaveLength(1)
+  })
+
+  it("discovers sharing on demand with its host off and bounds failed reads", async ({
+    resources,
+  }) => {
+    const { tunnel, relay, controls } = scripted()
+    resources.defer(() => tunnel.close())
+    tunnel.set({ enabled: false })
+    expect(relay.reads).toEqual([])
+    expect(tunnel.sharing()).toBe("pending")
+    relay.version = "down"
+    await tunnel.checkSharing()
+    const reads = relay.reads.length
+    expect(tunnel.sharing()).toBe("pending")
+    relay.version = { protocols: ["r2"], maxHosts: 16 }
+    await tunnel.checkSharing()
+    expect(relay.reads).toHaveLength(reads)
+    expect(tunnel.sharing()).toBe("pending")
+    await vi.advanceTimersByTimeAsync(60_000)
+    await tunnel.checkSharing()
+    expect(tunnel.sharing()).toBe("ready")
+    expect(controls()).toHaveLength(0)
+    expect(tunnel.settings().enabled).toBe(false)
+  })
+
+  it("does not reuse sharing evidence after changing the relay", async ({ resources }) => {
+    const { tunnel, relay } = scripted()
+    resources.defer(() => tunnel.close())
+    tunnel.set({ enabled: false })
+    relay.version = { protocols: ["r2"], maxHosts: 16 }
+    await tunnel.checkSharing()
+    expect(tunnel.sharing()).toBe("ready")
+    tunnel.set({ relay: "http://localhost:9797" })
+    expect(tunnel.sharing()).toBe("pending")
+    relay.version = { protocols: ["r1"] }
+    await tunnel.checkSharing()
+    expect(tunnel.sharing()).toBe("update-relay")
+  })
+
   for (const rotation of ["pending", "change-secret", "retry"] as const) {
     it(`admits and finishes ${rotation} recovery on an open relay with a leftover owner secret`, async ({
       resources,

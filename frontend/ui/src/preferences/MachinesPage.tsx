@@ -17,7 +17,7 @@ import { useEffect, useState, useSyncExternalStore } from "react"
 
 import { AddonFailure, AddonRow, addonRowClasses } from "./addon-parts"
 import { CopyCommand } from "./CopyCommand"
-import { machineRows, phoneNote, type MachineEntry } from "./machine-rows"
+import { machineRows, phoneNote, type Confirmation, type MachineEntry } from "./machine-rows"
 import { LinkConfirmation, RemoveMachine } from "./MachineChanges"
 import { ServerUpdateRow } from "./ServerUpdate"
 import { settingsCardClasses, settingsStackClasses } from "./settings"
@@ -138,6 +138,8 @@ const usePool = (links: MachineLinks): MachinePoolView | null => {
   return useSyncExternalStore(store.subscribe, store.getSnapshot)
 }
 
+type Review = { readonly self: MachinePoolView["self"]; readonly pending: Confirmation }
+
 const JoinRow = ({
   links,
   linking,
@@ -154,10 +156,10 @@ const JoinRow = ({
   // invite. A later upgrade or reconnect waits for Confirm on the row.
   const pool = usePool(links)
   const [fresh, setFresh] = useState<string | null>(null)
-  const [review, setReview] = useState<string | null>(null)
+  const [review, setReview] = useState<Review | null>(null)
   const pending = pool?.confirmations.find((entry) => entry.peer === fresh)
-  if (pending) {
-    setReview(pending.tx)
+  if (pool && pending && links.linkPlan && links.confirmLink) {
+    setReview({ self: pool.self, pending })
     setFresh(null)
   }
   useEffect(() => {
@@ -165,7 +167,6 @@ const JoinRow = ({
     const timer = setTimeout(() => setFresh(null), 30_000)
     return () => clearTimeout(timer)
   }, [fresh])
-  const asking = pool?.confirmations.find((entry) => entry.tx === review)
   const join = (event: React.FormEvent): void => {
     event.preventDefault()
     if (!code.trim()) return
@@ -230,12 +231,12 @@ const JoinRow = ({
           )}
         </div>
       )}
-      {asking && pool && (
+      {review && (
         <LinkConfirmation
-          key={asking.tx}
+          key={review.pending.tx}
           links={links}
-          self={pool.self}
-          pending={asking}
+          pool={pool}
+          {...review}
           close={() => setReview(null)}
         />
       )}
@@ -247,6 +248,7 @@ const MachineRow = ({
   machine,
   pool,
   links,
+  onReview,
   followed,
   signIn,
   linking,
@@ -255,6 +257,7 @@ const MachineRow = ({
   servers,
 }: {
   readonly machine: MachineEntry
+  readonly onReview: (review: Review) => void
   readonly pool: MachinePoolView | null
   readonly links: MachineLinks
   // Its update, where it's a server and the backend can update one.
@@ -284,10 +287,8 @@ const MachineRow = ({
       if (told) throw new Error(told)
     })
   const [removing, setRemoving] = useState<PoolRemovePlan | null | undefined>()
-  const [review, setReview] = useState<string | null>(null)
   const { link, member, confirmation, through } = machine
   const remove = (): void => {
-    if (links.pool && !pool) return setFailure("Wait for the machine list, then try again.")
     if (!member) return setRemoving(null)
     run(async () => {
       if (!links.removePlan || !links.removePool)
@@ -311,7 +312,7 @@ const MachineRow = ({
         id={machine.id}
         label={machine.word}
         description={[
-          link ? machineLinkStateText[link.state] : member?.pool === "ready" ? "Connected" : null,
+          link ? machineLinkStateText[link.state] : through ? "Connected" : null,
           machineLinkWaitingText(link?.waiting),
           followed ? reachText(followed) : null,
           unlinked?.length ? `Not linked to ${unlinked.join(", ")}` : null,
@@ -335,13 +336,13 @@ const MachineRow = ({
         }
       >
         <span className="flex max-w-full shrink-0 flex-wrap gap-2">
-          {confirmation && links.linkPlan && links.confirmLink && (
+          {pool && confirmation && links.linkPlan && links.confirmLink && (
             <button
               type="button"
               className={buttonClasses}
               aria-label={`Confirm linking ${machine.word}`}
               disabled={busy}
-              onClick={() => setReview(confirmation.tx)}
+              onClick={() => onReview({ self: pool.self, pending: confirmation })}
             >
               Confirm…
             </button>
@@ -394,15 +395,6 @@ const MachineRow = ({
           </button>
         </span>
       </AddonRow>
-      {review && confirmation?.tx === review && pool && (
-        <LinkConfirmation
-          key={review}
-          links={links}
-          self={pool.self}
-          pending={confirmation}
-          close={() => setReview(null)}
-        />
-      )}
       {removing !== undefined && (
         <RemoveMachine
           links={links}
@@ -525,14 +517,18 @@ export const LinkedMachines = ({
     followed.find((each) => each.id === id)?.word ??
     machines.find((each) => each.id === id)?.word ??
     "another machine"
-  return rows.length === 0 ? (
-    <p className="settings-description m-0 text-control">No machine is linked yet.</p>
-  ) : (
+  // A review outlives its row if the link changes on another screen.
+  const [review, setReview] = useState<Review | null>(null)
+  return (
     <div className={settingsStackClasses}>
+      {rows.length === 0 && (
+        <p className="settings-description m-0 text-control">No machine is linked yet.</p>
+      )}
       {rows.map((machine) => (
         <MachineRow
           key={machine.id}
           machine={machine}
+          onReview={setReview}
           pool={pool}
           links={links}
           followed={machine.link && followed.find((each) => each.id === machine.id)}
@@ -543,6 +539,15 @@ export const LinkedMachines = ({
           servers={servers}
         />
       ))}
+      {review && (
+        <LinkConfirmation
+          key={review.pending.tx}
+          links={links}
+          pool={pool}
+          {...review}
+          close={() => setReview(null)}
+        />
+      )}
     </div>
   )
 }

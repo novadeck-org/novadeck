@@ -257,6 +257,8 @@ const network = (resources: Resources, ring = false, joiner?: JoinFixture) => {
       suspend: () => {},
       confirmed: () => false,
       hosting: () => "pending",
+      sharing: () => "ready",
+      checkSharing: async () => {},
       status: () => ({ phones: 0, mode: "open" }),
     } as unknown as Tunnel
     let pool: Pool
@@ -2169,6 +2171,78 @@ describe("automatic admission after membership exclusions", () => {
 })
 
 describe("automatic phone-move confirmation authority", () => {
+  it("retries a remote r1 refusal after relay readiness changes and clears its warning", async ({
+    resources,
+  }) => {
+    const { node, calls } = network(resources, false, { born: 2, revision: 54 })
+    const pool = node(1).pool
+    const relay = vi.spyOn(pool["options"].tunnel, "sharing").mockReturnValue("update-relay")
+    resources.defer(() => relay.mockRestore())
+    const before = node(4).journal.current()
+    await tick(1_000)
+    expect(pool["status"](id(4)).pool).toBe("update-relay")
+    expect(node(4).pool["status"](id(1)).pool).toBe("update-relay")
+    expect(node(4).journal.current()).toEqual(before)
+    expect(calls.filter(({ input }) => input.kind === "linkIntent")).toHaveLength(1)
+    relay.mockReturnValue("ready")
+    pool.hostingChanged()
+    await tick(16_000)
+    expect(node(1).journal.current()?.roster.members).toHaveLength(2)
+    expect(node(4).journal.current()).toEqual(node(1).journal.current())
+    expect(node(4).pool["status"](id(1)).pool).not.toBe("update-relay")
+  })
+
+  it("rechecks the admitted session after waiting for relay discovery", async ({ resources }) => {
+    const { node, pair } = network(resources, false, { born: 2, revision: 54, pair: false })
+    const pool = node(1).pool
+    let release: (() => void) | undefined
+    const waiting = new Promise<void>((resolve) => (release = resolve))
+    const read = vi.spyOn(pool["options"].tunnel, "checkSharing").mockReturnValue(waiting)
+    const receive = vi.spyOn(pool.admissions, "receive")
+    const live = vi.spyOn(pool["options"].links, "recoverySessionOn")
+    resources.defer(() => {
+      read.mockRestore()
+      receive.mockRestore()
+      live.mockRestore()
+    })
+    const edge = pair(1, 4)
+    const answer = pool.receive(sender(4), {
+      kind: "linkIntent",
+      edge,
+      issuer: id(1),
+      redeemer: id(4),
+      configured: true,
+      members: 1,
+    })
+    live.mockReturnValue(false)
+    release!()
+    await expect(answer).resolves.toEqual({ result: "insecure-link" })
+    expect(receive).not.toHaveBeenCalled()
+    expect(node(4).journal.current()?.roster.members).toHaveLength(1)
+  })
+
+  it("refuses a fresh join prepare when the relay has fallen back to r1", async ({ resources }) => {
+    const { node, faults } = network(resources, false, { born: 2, revision: 54 })
+    const pool = node(4).pool
+    const relay = vi.spyOn(pool["options"].tunnel, "sharing")
+    resources.defer(() => relay.mockRestore())
+    const before = node(4).journal.current()
+    let reply: LinkTunnelAnswer | undefined
+    faults.lose = ({ to, input }) => {
+      if (to === 4 && input.kind === "prepare") relay.mockReturnValue("update-relay")
+      return false
+    }
+    faults.after = ({ to, input }, answer) => {
+      if (to === 4 && input.kind === "prepare") reply = answer
+    }
+    await tick(1_000)
+    expect(reply).toEqual({ result: "update-relay" })
+    expect(node(4).journal.current()).toEqual(before)
+    expect(node(4).store.queries.all`SELECT tx FROM tunnel_work WHERE phase='committed'`).toEqual(
+      [],
+    )
+  })
+
   for (const endpoint of [1, 4]) {
     it(`binds the correct digest to the reviewed owner session at endpoint ${endpoint}`, async ({
       resources,
@@ -2216,6 +2290,8 @@ describe("automatic phone-move confirmation authority", () => {
         current.pool.endSession(frontend, "closed")
       })
       expect(current.devices.approvalEligible(direct)).toBe(true)
+      expect(current.pool.views.read(direct)).not.toHaveProperty("confirmations")
+      expect(current.pool.views.read(frontend).confirmations).toHaveLength(1)
       const device = current.pool.session(direct)
       const plan = current.pool
         .joining()

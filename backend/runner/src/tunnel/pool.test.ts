@@ -12,6 +12,7 @@ import { Links } from "../links/links.js"
 import { cert, key } from "../links/transport.fixture.js"
 import { serveWired, wire } from "../runner.js"
 import { describe, expect, it as base } from "../test.js"
+import { poolRelay } from "../testing/relay.js"
 import type { Resources } from "../testing/resources.js"
 import { PoolAdmissions } from "./admission.js"
 import { proposalDigest } from "./graph.js"
@@ -59,7 +60,13 @@ const machine = async (
   http.listen(0, "127.0.0.1")
   await once(http, "listening")
   const publicUrl = "https://127.0.0.1:" + (http.address() as AddressInfo).port
-  const options = { name, publicUrl, linkSocket: { ca: cert }, tunnel: { adoption } }
+  const relay = await poolRelay(resources)
+  const options = {
+    name,
+    publicUrl,
+    linkSocket: { ca: cert },
+    tunnel: { adoption, relay: relay.url },
+  }
   const parts = wire(options)
   const { store } = parts
   store.settings.savePreference("machines", "true", { now: 1 })

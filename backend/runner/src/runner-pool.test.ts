@@ -17,14 +17,22 @@ import { Links } from "./links/links.js"
 import { cert, key } from "./links/transport.fixture.js"
 import { serveWired, wire } from "./runner.js"
 import { describe, expect, it } from "./test.js"
+import { phoneChannel } from "./testing/phone.js"
 import { ptyOptions } from "./testing/pty.js"
+import { poolRelay } from "./testing/relay.js"
 import type { Resources } from "./testing/resources.js"
-import { newKeys, slotKeyOf, slotOf } from "./tunnel/keys.js"
+import { hostKeyOf, newKeys, slotKeyOf, slotOf } from "./tunnel/keys.js"
 
 const peer = async (
   resources: Resources,
   name: string,
-  initial: { machines?: boolean; adoption?: boolean; phones?: number } = {},
+  initial: {
+    machines?: boolean
+    adoption?: boolean
+    phones?: number
+    relay?: Awaited<ReturnType<typeof poolRelay>>
+    enabled?: boolean
+  } = {},
 ) => {
   const root = mkdtempSync(join(tmpdir(), "novadeck-pool-activation-"))
   resources.defer(() => rmSync(root, { recursive: true, force: true }))
@@ -33,13 +41,17 @@ const peer = async (
   await once(http, "listening")
   resources.defer(() => new Promise<void>((resolve) => http.close(() => resolve())))
   const url = `https://127.0.0.1:${(http.address() as AddressInfo).port}`
+  const relay = initial.relay ?? (await poolRelay(resources))
   const options = {
     name,
     publicUrl: url,
     linkSocket: { ca: cert },
     terminals: { ...ptyOptions },
     agents: { login: false, home: root, env: { PATH: process.env.PATH, HOME: root } },
-    ...(initial.adoption !== undefined && { tunnel: { adoption: initial.adoption } }),
+    tunnel: {
+      relay: relay.url,
+      ...(initial.adoption !== undefined && { adoption: initial.adoption }),
+    },
   }
   const parts = wire(options)
   const store = parts.store
@@ -48,11 +60,12 @@ const peer = async (
   })
   const keys = newKeys()
   store.tunnel.keys(keys, 123, store.settings.runnerId())
+  if (initial.enabled) store.tunnel.set({ enabled: true })
   const slot = slotOf(slotKeyOf(keys.slotKey).publicKey)
   const phones = Array.from({ length: initial.phones ?? 0 }, () => {
     const publicKey = createECDH("prime256v1").generateKeys()
     const id = keyId(publicKey)
-    const origin = `https://${slot}.example`
+    const origin = initial.enabled ? relay.url : `https://${slot}.example`
     store.devices.add({
       id,
       name: "Phone",
@@ -88,7 +101,7 @@ const peer = async (
   serveChannel(runner.sessions, server, { verify: () => true, maxCalls: 64 })
   const client = createWireClient<typeof contract>(channel)
   await client.wire.handshake({ protocolVersion: compatibility.revision })
-  return { client, links, runner, store, slot, phones }
+  return { client, links, runner, store, slot, phones, relay }
 }
 
 type Peer = Awaited<ReturnType<typeof peer>>
@@ -141,7 +154,110 @@ const view = async (own: Peer, matches: (snapshot: PoolView) => boolean): Promis
 
 const settle = () => new Promise<void>((resolve) => setTimeout(resolve, 100))
 
+const phone = async (own: Peer, resources: Resources) => {
+  const keys = await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, false, [
+    "sign",
+    "verify",
+  ])
+  const publicKey = new Uint8Array(await crypto.subtle.exportKey("raw", keys.publicKey))
+  const id = keyId(publicKey)
+  const record = own.store.tunnel.get()!
+  const origin = own.relay.url
+  own.store.devices.add({
+    id,
+    name: "Existing phone",
+    publicKey,
+    origin,
+    createdAt: 123,
+    binding: { slot: own.slot, epoch: record.epoch!, pairedBy: own.runner.id! },
+  })
+  const hostKey = hostKeyOf(record.hostKey).publicKey
+  const connect = async () => {
+    const connection = await phoneChannel(
+      { slot: own.slot, origin, hostKey, id, privateKey: keys.privateKey },
+      resources,
+    )
+    const client = createWireClient<typeof contract>(connection.channel)
+    await client.wire.handshake({
+      protocolVersion: compatibility.revision,
+      token: connection.token,
+    })
+    expect(await client.projects.list()).toEqual([])
+    return { client, connection }
+  }
+  return { id, connect }
+}
+
 describe("runner pool admission behind Machines Experimental", () => {
+  it("keeps singleton slots and working phones on an r1-only relay while linking machines", async ({
+    resources,
+  }) => {
+    const target = await peer(resources, "r1 target", {
+      relay: await poolRelay(resources, "r1"),
+      enabled: true,
+    })
+    const joining = await peer(resources, "r1 joining", {
+      relay: await poolRelay(resources, "r1"),
+      enabled: true,
+    })
+    await Promise.all(
+      [target, joining].map((own) =>
+        view(own, (snapshot) => snapshot.members[0]?.pool === "ready"),
+      ),
+    )
+    const existing = await Promise.all([target, joining].map((own) => phone(own, resources)))
+    const connections = await Promise.all(existing.map((guest) => guest.connect()))
+    const before = [target, joining].map((own) => own.store.tunnel.get())
+    await linked(target, joining)
+    const rows = await Promise.all([target.client.machines.list(), joining.client.machines.list()])
+    const views = await Promise.all([target.client.machines.pool(), joining.client.machines.pool()])
+    for (const [i, own] of [target, joining].entries()) {
+      expect(rows[i]).toEqual([expect.objectContaining({ pool: "update-relay" })])
+      expect(own.store.tunnel.get()).toEqual(before[i])
+      expect(views[i]!.confirmations).toEqual([])
+      expect(own.store.queries.all`SELECT tx FROM tunnel_work`).toEqual([])
+      expect(own.store.devices.find(existing[i]!.id)?.revokedAt).toBeNull()
+      expect(own.relay.controls).toEqual(["/r1/host"])
+      expect(connections[i]!.connection.channel.open).toBe(true)
+    }
+    await Promise.all(connections.map(({ client }) => client.projects.list()))
+    // Both an already open tab and a fresh, proof-authenticated tab keep working.
+    await Promise.all(existing.map((guest) => guest.connect()))
+  })
+
+  it("waits for relay discovery and wakes the same link when r1 becomes r2", async ({
+    resources,
+  }) => {
+    const target = await peer(resources, "r1 target", {
+      relay: await poolRelay(resources, "r1"),
+      enabled: true,
+    })
+    const joining = await peer(resources, "r1 joining", {
+      relay: await poolRelay(resources, "r1"),
+      enabled: true,
+    })
+    await linked(target, joining)
+    await view(joining, (snapshot) => snapshot.members[0]?.pool === "ready")
+    await settle()
+    expect((await joining.client.machines.list())[0]?.pool).toBe("update-relay")
+    const sessions = [
+      target.links.poolSession(joining.runner.id!),
+      joining.links.poolSession(target.runner.id!),
+    ]
+    target.relay.upgrade()
+    joining.relay.upgrade()
+    // Pairing normally refreshes /version without waiting for cached adoption discovery.
+    await Promise.all(
+      [target, joining].map((own) => own.client.tunnel.invite().catch(() => undefined)),
+    )
+    await Promise.all(
+      [target, joining].map((own) => view(own, (snapshot) => snapshot.members.length === 2)),
+    )
+    expect(target.links.poolSession(joining.runner.id!)).toBe(sessions[0])
+    expect(joining.links.poolSession(target.runner.id!)).toBe(sessions[1])
+    expect((await joining.client.machines.list())[0]?.pool).not.toBe("update-relay")
+  })
+
   it("joins two configured zero-phone runners by default after their verified machine link", async ({
     resources,
   }) => {
@@ -173,6 +289,20 @@ describe("runner pool admission behind Machines Experimental", () => {
       expect(own.store.devices.find(own.phones[0]!)?.revokedAt).toBeNull()
       expect(own.store.queries.all`SELECT tx FROM tunnel_work`).toEqual([])
     }
+    expect(target.relay.reads).toEqual([])
+  })
+
+  it("does not contact an off relay when Machines is off on both linked runners", async ({
+    resources,
+  }) => {
+    const target = await peer(resources, "off target", { machines: false })
+    const joining = await peer(resources, "off joining", { machines: false })
+    await linked(target, joining)
+    await settle()
+    expect(target.relay.reads).toEqual([])
+    expect(joining.relay.reads).toEqual([])
+    expect(target.store.tunnel.get()?.enabled).toBe(false)
+    expect(joining.store.tunnel.get()?.enabled).toBe(false)
   })
 
   it("waits while Machines is off, then wakes the existing headless link without reconnecting", async ({

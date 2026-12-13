@@ -68,7 +68,7 @@ const sharingGroups = (
     {
       scene: "exceptions",
       label: "All sharing exceptions",
-      hint: "Shows a waiting row blocked by home-pc, indirect outdated home-pc, an insecure link, a full address, a separate phone group, an old relay and a conflict",
+      hint: "Shows a waiting row blocked by home-pc, indirect outdated home-pc, an insecure link, a full address, a separate phone group, an old relay, a conflict, an excluded link, the member limit and a full admission queue",
     },
     {
       scene: "pending",

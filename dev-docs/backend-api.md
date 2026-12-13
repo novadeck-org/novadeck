@@ -836,8 +836,10 @@ tell each other their agents and projects, and carry their agents' messages (ste
   read the request and answer `outdated`. From 52 both greetings must also
   pass on this connection before a pool exchange. New adoption follows the
   Experimental Machines switch. A runner started with `tunnel.adoption: false`
-  accepts no new members. Existing pools still exchange decisions, revocations
-  and confirmed state.
+  accepts no new members. A configured tunnel needs relay protocol r2 to
+  admit a machine. An r1-only relay leaves its existing phones and slot
+  intact. The linked machine reports `update-relay`. Existing pools still
+  exchange decisions, revocations and confirmed state.
 - **Admission (revision 52).** Pairing links the machines for messaging.
   For phone access, the joining owner requests `machines.joinPlan({ id })`
   and confirms `machines.joinPool({ tx })` after seeing the destination slot,
@@ -854,8 +856,8 @@ tell each other their agents and projects, and carry their agents' messages (ste
   singletons the redeemer joins the issuer. Two groups cannot merge.
   A revision 53 endpoint keeps explicit admission. Other members receive
   the existing admission and vote messages.
-  If a join would sign phones out, `machines.watchPool()` lists a
-  `confirmations` entry for that peer on each endpoint. Fetch
+  If a join would sign phones out, the owner's `machines.watchPool()` lists
+  a `confirmations` entry for that peer on each endpoint. Fetch
   `machines.linkPlan({ id })` for the resulting roster and affected phone
   count. Only an owner can confirm the displayed `{ tx, digest }` with
   `machines.confirmLink`, using the same session that fetched the plan.

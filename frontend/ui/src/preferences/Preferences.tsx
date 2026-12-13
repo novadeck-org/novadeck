@@ -78,6 +78,7 @@ import { builtInFont, fontChoices, isBundled } from "./font-choices"
 import { forgesExplanation, type ForgeRow } from "./forge-rows"
 import { ForgeRows } from "./ForgeRows"
 import { MachineAgentSwitches, machineAgentsNote, type MachineAgents } from "./MachineAgents"
+import { MachineIcons } from "./MachineRoster"
 import { LinkedMachines, MachineLinking, ReloadToFollow } from "./MachinesPage"
 import { murmurDescription } from "./murmur-addon"
 import { MurmurAddon, type MurmurAddonValue } from "./MurmurAddon"
@@ -1988,37 +1989,41 @@ export const Preferences = ({
               </Page>
             )}
             {hasMachines && machineLinks && (
-              <Page id="machines" flowing={flowing} hidden={hidden("machines")}>
-                {serverUpdates && <ThisServerSection updates={serverUpdates} />}
-                {machines?.follow === undefined && (
-                  <Section title="This window">
-                    <ReloadToFollow reload={reload} />
+              <MachineIcons links={machineLinks} servers={serverUpdates}>
+                <Page id="machines" flowing={flowing} hidden={hidden("machines")}>
+                  {serverUpdates && <ThisServerSection updates={serverUpdates} />}
+                  {machines?.follow === undefined && (
+                    <Section title="This window">
+                      <ReloadToFollow reload={reload} />
+                    </Section>
+                  )}
+                  {machineLinks.tunnel && (
+                    <FromAnywhereSection
+                      tunnel={machineLinks.tunnel}
+                      listener={machineLinks.listener}
+                    />
+                  )}
+                  {machineLinks.listener && (
+                    <ThisComputerSection listener={machineLinks.listener} />
+                  )}
+                  {machines?.browsers && (
+                    <BrowserSections machines={machines} tunnel={machineLinks.tunnel} />
+                  )}
+                  <Section
+                    title="Link a machine"
+                    description="One runner others can reach makes an invite; the other joins with it. This app then shows the projects and terminals of every machine this computer links to."
+                  >
+                    <MachineLinking links={machineLinks} {...(machines && { machines })} />
                   </Section>
-                )}
-                {machineLinks.tunnel && (
-                  <FromAnywhereSection
-                    tunnel={machineLinks.tunnel}
-                    listener={machineLinks.listener}
-                  />
-                )}
-                {machineLinks.listener && <ThisComputerSection listener={machineLinks.listener} />}
-                {machines?.browsers && (
-                  <BrowserSections machines={machines} tunnel={machineLinks.tunnel} />
-                )}
-                <Section
-                  title="Link a machine"
-                  description="One runner others can reach makes an invite; the other joins with it. This app then shows the projects and terminals of every machine this computer links to."
-                >
-                  <MachineLinking links={machineLinks} {...(machines && { machines })} />
-                </Section>
-                <Section title="Linked machines">
-                  <LinkedMachines
-                    links={machineLinks}
-                    {...(machines && { machines })}
-                    {...(serverUpdates && { servers: serverUpdates })}
-                  />
-                </Section>
-              </Page>
+                  <Section title="Linked machines">
+                    <LinkedMachines
+                      links={machineLinks}
+                      {...(machines && { machines })}
+                      {...(serverUpdates && { servers: serverUpdates })}
+                    />
+                  </Section>
+                </Page>
+              </MachineIcons>
             )}
             <Page id="shortcuts" flowing={flowing} hidden={hidden("shortcuts")}>
               {shortcutGroups(currentPlatform()).map(({ title, description, items }) => (

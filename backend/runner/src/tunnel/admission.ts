@@ -96,6 +96,7 @@ type LinkProblem =
   | "sharing-settings"
   | "conflict"
   | "outdated"
+  | "update-relay"
 
 export type AdmissionOptions = {
   readonly here: string
@@ -547,6 +548,7 @@ export class PoolAdmissions {
       case "merge-required":
       case "member-limit":
       case "outdated":
+      case "update-relay":
       case "conflict":
         this.options.problem?.(id, result)
         return true
@@ -586,6 +588,7 @@ export class PoolAdmissions {
     this.direction(live, peer.edge, peer.issuer, peer.redeemer)
     if (!this.eligible(live) || this.options.current().hash !== base.hash) return
     this.report(id, answer)
+    if (answer.result === "ready" || answer.result === "kept") this.options.problem?.(id, undefined)
     if (answer.result === "ready" && base.roster.members.length === 1) this.begin(id, true)
   }
 

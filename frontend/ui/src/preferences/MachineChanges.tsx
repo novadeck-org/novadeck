@@ -1,5 +1,6 @@
 import type {
   MachineLinks,
+  MachinePoolView,
   PoolLinkPlan,
   PoolRemovePlan,
   PoolRunnerRef,
@@ -11,19 +12,18 @@ import {
   SubjectName,
   SubjectSide,
 } from "@novadeck/toolkit/SubjectBar"
-import { Laptop, Server } from "lucide-react"
 import { useCallback, useEffect, useState } from "react"
 
 import type { Confirmation, MachineEntry } from "./machine-rows"
-import { MachineDialog, MachineRoster } from "./MachineRoster"
+import { MachineDialog, MachineIcon, MachineRoster } from "./MachineRoster"
 import { phonesText } from "./tunnel-words"
 
 const changed = "The plan changed. Open it again."
 const names = (runners: readonly PoolRunnerRef[], here?: string): string =>
-  new Intl.ListFormat("en", { style: "long", type: "conjunction" }).format(
+  new Intl.ListFormat("en-GB", { style: "long", type: "conjunction" }).format(
     runners.map((r) => (r.id === here ? "this computer" : r.name)),
   )
-const words = "modal-description m-0 text-body"
+const words = "modal-description m-0 text-body text-pretty"
 const warning = "settings-note m-0 mt-3 text-control leading-5"
 const caption = "m-0 mt-3 settings-description text-caption"
 
@@ -44,17 +44,29 @@ const useChange = (close: () => void) => {
 export const LinkConfirmation = ({
   links,
   self,
+  pool,
   pending,
   close,
 }: {
   readonly links: MachineLinks
   readonly self: PoolRunnerRef
+  readonly pool: MachinePoolView | null
   readonly pending: Confirmation
   readonly close: () => void
 }): React.JSX.Element => {
   const [plan, setPlan] = useState<PoolLinkPlan | null>(null)
   const { failure, busy, fail, save } = useChange(close)
   const { peer, tx, joining, phones } = pending
+  const matches = (view: MachinePoolView | null | undefined): boolean =>
+    view?.self.id === self.id &&
+    view.confirmations.some(
+      (row) =>
+        row.tx === tx && row.peer === peer && row.joining === joining && row.phones === phones,
+    )
+  const currentPlan = matches(pool)
+  useEffect(() => {
+    if (!currentPlan && !busy) fail(new Error(changed))
+  }, [busy, currentPlan, fail])
   useEffect(() => {
     let current = true
     const read = async (): Promise<void> => {
@@ -84,39 +96,43 @@ export const LinkConfirmation = ({
   const rows = request
     ? [...(here ? [] : [request.joining]), ...destination].map((runner) => ({
         runner,
-        ...(runner.id === request.issuer
-          ? { note: "Made the invite" }
-          : runner.id === self.id
-            ? { note: "This computer" }
+        ...(runner.id === self.id
+          ? {
+              note:
+                runner.id === request.issuer ? "This computer · Made the invite" : "This computer",
+            }
+          : runner.id === request.issuer
+            ? { note: "Made the invite" }
             : {}),
       }))
     : []
   const confirm = (): void => {
-    if (
-      !request ||
-      !links.confirmLink ||
-      !links.pool
-        ?.getSnapshot()
-        ?.confirmations.some((row) => row.tx === tx && row.peer === peer && row.phones === phones)
-    )
+    if (!request || !links.confirmLink || !matches(links.pool?.getSnapshot()))
       return fail(new Error(changed))
     save(links.confirmLink(tx, request.digest))
   }
   const total = destination.length + 1
-  const reaches = total === 2 ? "both machines" : `all ${total} machines`
+  const reaches =
+    total === 2
+      ? "both machines"
+      : total === 3
+        ? "all three"
+        : total === 4
+          ? "all four"
+          : `all ${total} machines`
   return (
     <MachineDialog
       subject={
         <SubjectBar>
           <SubjectSide>
-            <Laptop size={14} aria-hidden />
+            <MachineIcon id={self.id} />
             <SubjectName>{self.name}</SubjectName>
           </SubjectSide>
           {other && (
             <>
               <SubjectArrow />
               <SubjectSide>
-                <Server size={14} aria-hidden />
+                <MachineIcon id={other.id} />
                 <SubjectName>{other.name}</SubjectName>
               </SubjectSide>
             </>
@@ -133,7 +149,7 @@ export const LinkConfirmation = ({
       confirm="Link"
       busy={busy}
       failure={failure}
-      disabled={!other || !!failure || !links.confirmLink}
+      disabled={!currentPlan || !other || !!failure || !links.confirmLink}
       onConfirm={confirm}
       onCancel={close}
     >
@@ -149,8 +165,10 @@ export const LinkConfirmation = ({
           <MachineRoster rows={rows} />
           <p className={warning} data-tone="warning">
             {here ? "" : `${target}'s `}
-            {phonesText(phones)} will pair again. {phones === 1 ? "It signs" : "They sign"} out of{" "}
-            {target}, then {phones === 1 ? "scans" : "scan"} a new code on any of your machines.
+            {phonesText(phones)} will pair again.{" "}
+            {here
+              ? `The ${phones === 1 ? "phone" : "phones"} paired with ${target} ${phones === 1 ? "signs" : "sign"} out, then ${phones === 1 ? "scans" : "scan"} a new code on any of these machines.`
+              : `${phones === 1 ? "It signs" : "They sign"} out of ${target}, then ${phones === 1 ? "scans" : "scan"} a new code on any of your machines.`}
           </p>
         </>
       )}
@@ -185,8 +203,7 @@ export const RemoveMachine = ({
   const confirm = (): void => {
     if (plan && links.removePool) return save(links.removePool(id, plan.tx))
     const live = links.pool?.getSnapshot()
-    if (plan || (links.pool && !live) || live?.members.some((m) => m.runner.id === id))
-      return fail(new Error(changed))
+    if (plan || live?.members.some((m) => m.runner.id === id)) return fail(new Error(changed))
     save(links.remove(id))
   }
   const detail =
@@ -200,7 +217,7 @@ export const RemoveMachine = ({
       subject={
         <SubjectBar>
           <SubjectSide>
-            <Server size={14} aria-hidden />
+            <MachineIcon id={id} />
             <SubjectName>{word}</SubjectName>
           </SubjectSide>
           {detail && <SubjectDetail end>{detail}</SubjectDetail>}
@@ -226,8 +243,9 @@ export const RemoveMachine = ({
           {keep.length ? (
             <>
               <p className={words}>
-                Removing {word} leaves {names(leaving)} linked to each other, apart from{" "}
-                {names(keep)}.
+                {cut.length === 1 && `${names(cut)} is linked only to ${word}. `}
+                Removing {word} leaves {cut.length === 1 ? "the two of them" : names(leaving)}{" "}
+                linked to each other, apart from {names(keep)}.
               </p>
               <p className={caption}>Keep their phones</p>
               <MachineRoster rows={leaving.map((runner) => ({ runner }))} />

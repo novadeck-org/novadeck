@@ -1294,14 +1294,14 @@ describe("what the tunnel's command says before forget and take-over", () => {
 
 describe("a pairing link as the tunnel's command prints it", () => {
   const link = { url: "https://abc.relay.example/#pair=2.ABCD", expiresAt: 0 }
-  const printed = (relay: string | null): string[] => {
+  const printed = (relay: string | null, shared = false): string[] => {
     const lines: string[] = []
-    printInvite(link, relay, (line) => lines.push(line))
+    printInvite(link, relay, (line) => lines.push(line), shared)
     return lines
   }
 
-  it("ends with Preferences' words under a code: it's a password, and whom the page trusts", () => {
-    expect(printed(null).slice(-2)).toEqual([
+  it("ends with Preferences' shared words only when requested, naming whom the page trusts", () => {
+    expect(printed(null, true).slice(-2)).toEqual([
       "Whoever uses it first gets the terminals on all your machines. Treat it like a password.",
       promiseText(null),
     ])
@@ -1310,6 +1310,16 @@ describe("a pairing link as the tunnel's command prints it", () => {
       /whoever runs relay\.example\.com could change that page/,
     )
     expect(printed(null)).toContain(link.url)
+  })
+
+  it("keeps the original single-computer words by default", () => {
+    expect(printed(null).slice(-2)).toEqual([
+      "Whoever uses it first gets this computer's terminals. Treat it like a password.",
+      promiseText(null, false),
+    ])
+    expect(printed("https://relay.example.com").at(-1)).toContain(
+      "access to this computer, terminals included",
+    )
   })
 })
 

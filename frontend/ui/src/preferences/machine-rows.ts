@@ -68,7 +68,17 @@ export const phoneNote = (
             muted: true,
             text: `Your phones reach ${word} once Novadeck is open on ${blocking.name}.`,
           }
-        : null
+        : { muted: true, text: `Your phones don't reach ${word} yet.` }
+    case "link-again":
+      return { text: `Link ${word} again to reach it from your phones.` }
+    case "member-limit":
+      return {
+        text: `Your phones can't reach ${word}. Remove a machine to make room, then link ${word} again.`,
+      }
+    case "admission-full":
+      return {
+        text: `Too many machines are joining at once. Wait for them to finish, then link ${word} again.`,
+      }
     case "outdated":
       return {
         text: `Your phones can't reach ${word} until you update Novadeck ${blocking && blocking.id !== link?.id && blocking.id !== member?.runner.id ? (blocking.id === self?.id ? "here" : "on " + blocking.name) : "there"}.`,
@@ -90,7 +100,9 @@ export const phoneNote = (
         text: `${word} already shares phones with other machines, so it can't share yours too. To bring ${word} alone, use Forget every phone on ${word} and leave the others out.`,
       }
     case "update-relay":
-      return { text: `The relay needs an update. Your phones reach ${word} once it has one.` }
+      return {
+        text: `Novadeck's relay needs an update. Your phones reach ${word} once it has one.`,
+      }
     case "conflict":
       return {
         text: `Your phones can't reach ${word}. Check From anywhere on both machines, then link them again.`,

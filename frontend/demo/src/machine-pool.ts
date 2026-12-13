@@ -151,6 +151,12 @@ export const createDemoMachinePool = (
         direct = members
           .filter((r) => r.direct)
           .map((r) => ({ ...link(r.runner, r.pool), ...(r.blocking && { blocking: r.blocking }) }))
+        // A refused link belongs in the list without becoming a member.
+        direct.push(
+          link(ref(6, "office"), "link-again"),
+          link(ref(7, "lab"), "member-limit"),
+          link(ref(8, "backup"), "admission-full"),
+        )
       }
       if (next === "pending") {
         members = members.map((r) => (r.runner.id === vps.id ? { ...r, pool: "pending" } : r))
@@ -160,6 +166,12 @@ export const createDemoMachinePool = (
       list.update(() => direct)
       pool.update(() => ({
         self,
+        kinds: {
+          [vps.id]: "server",
+          [server.id]: "server",
+          [laptop.id]: "laptop",
+          [home.id]: "desktop",
+        },
         members,
         confirmations:
           next === "pending"
