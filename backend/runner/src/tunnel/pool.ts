@@ -123,6 +123,7 @@ export class Pool implements PoolHost {
   private readonly barriers: PoolAutoJoins
   private readonly problems = new Map<string, LinkProblem>()
   private readonly attempts = new Map<string, LinkAttempt>()
+  private readonly refusedWhileOff = new WeakMap<LinkSession, string>()
   private addingEdge = false
   private readonly retries = new Map<
     string,
@@ -1433,6 +1434,25 @@ export class Pool implements PoolHost {
     return this.delivery.receive(id, input)
   }
 
+  private machinesOff(
+    id: string,
+    input: LinkTunnelPayload<"linkIntent" | "joinRequest">,
+  ): LinkTunnelAnswer {
+    const session = this.options.links.poolSession(id)
+    // Revision 54 treats unknown refusals as conflicts. Keep its normal pending retry.
+    if (!session || session.revision < poolStatusSince) return missing
+    const peer = this.peer(id)
+    if (
+      peer?.securePair &&
+      peer.issuer === this.here &&
+      input.issuer === peer.issuer &&
+      input.redeemer === peer.redeemer &&
+      input.edge === peer.edge
+    )
+      this.refusedWhileOff.set(session, peer.edge)
+    return { result: "machines-off" }
+  }
+
   async receive(session: Session, input: LinkTunnelInput): Promise<LinkTunnelAnswer> {
     const { journal, links } = this.options
     if (!links.recoverySessionOn(session)) return { result: "insecure-link" }
@@ -1482,9 +1502,12 @@ export class Pool implements PoolHost {
         return { result: "kept" }
       }
       if (isAdmissionInput(input)) {
-        const linked = input.kind === "linkIntent" || (input.kind === "joinRequest" && input.linked)
+        const linked =
+          input.kind === "linkIntent" || (input.kind === "joinRequest" && input.linked)
+            ? input
+            : undefined
         if (linked && this.options.adoption && !this.options.enabled())
-          return { result: "machines-off" }
+          return this.machinesOff(id, linked)
         if (linked && this.options.adoption && this.locked()) return missing
         if (!this.options.adoption || !this.options.enabled() || this.locked()) return outdated
         if (linked && this.barriers.unreadable) return { result: "sharing-settings" }
@@ -1501,7 +1524,7 @@ export class Pool implements PoolHost {
             this.verified(session) !== id
           )
             return { result: "insecure-link" }
-          if (linked && !this.options.enabled()) return { result: "machines-off" }
+          if (linked && !this.options.enabled()) return this.machinesOff(id, linked)
           if (!this.options.adoption || !this.options.enabled() || this.locked()) return outdated
           const sharing = this.options.tunnel.sharing()
           if (sharing !== "ready")
@@ -2065,13 +2088,27 @@ export class Pool implements PoolHost {
     }
     if (this.locked() || this.starting || this.blocked || !this.options.enabled()) return
     for (const id of links.runners()) {
+      if (base && includes(base, id)) continue
+      const session = links.poolSession(id)
+      if (!session) continue
+      // Turning Machines back on can leave both the connection and the roster unchanged.
+      const refused = this.refusedWhileOff.get(session)
+      if (refused) {
+        this.refusedWhileOff.delete(session)
+        const peer = this.peer(id)
+        if (
+          peer?.securePair &&
+          peer.issuer === this.here &&
+          peer.edge === refused &&
+          this.linkAllowed(peer)
+        )
+          void this.send(id, { kind: "linkRetry", edge: refused })
+      }
       const previous = this.attempts.get(id)
-      if ((previous && !previous.due) || (base && includes(base, id))) continue
+      if (previous && !previous.due) continue
       const peer = this.peer(id)
       if (!peer || !peer.securePair || peer.revision < poolLinkSince || !this.linkAllowed(peer))
         continue
-      const session = links.poolSession(id)
-      if (!session) continue
       const attempt: LinkAttempt = {
         session,
         version,

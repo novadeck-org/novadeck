@@ -874,9 +874,12 @@ tell each other their agents and projects, and carry their agents' messages (ste
   A runner that cannot read its exclusions reports `sharing-settings`
   and keeps automatic sharing off. A fresh credential cannot repair that.
   From revision 55, `blocking` names the runner that failed to read its
-  settings. Only an explicit `machines-off` response
-  sets `machinesOff: true` beside `pool: "pending"`. A missing reply stays pending.
+  settings. Only an explicit `machines-off` response sets `machinesOff: true`
+  beside `pool: "pending"`. A missing reply stays pending. Revision 54 peers
+  receive `pending` when Machines is off and keep retrying every 15 seconds.
   When the issuer's roster changes it sends `linkRetry` on a held link.
+  Turning Machines back on also sends `linkRetry` to each redeemer that
+  received `machines-off` on the same live session and credential.
   The redeemer checks the live credential and repeats its own negotiation.
   It also retries after 90 seconds (15 for a full queue or Machines off), doubling the
   interval up to 15 minutes. Exclusions and unreadable settings stay put.

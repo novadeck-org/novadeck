@@ -65,7 +65,7 @@ type JoinFixture = {
   born: number
   older?: number
   olderRevision?: 52 | 53
-  revision?: 53 | 54
+  revision?: 53 | 54 | 55
   insecure?: boolean
   pair?: boolean
   previousPeers?: 1 | 2
@@ -1423,7 +1423,77 @@ describe("membership recovery through real pool participants", () => {
   })
 })
 
-describe("automatic admission over a verified revision 54 machine link", () => {
+describe("automatic admission over a verified machine link", () => {
+  it("wakes the same redeemer promptly when the issuer turns Machines on after repeated refusals", async ({
+    resources,
+  }) => {
+    const { node, calls, base } = network(resources, false, { born: 2, revision: 55 })
+    const issuer = node(1).pool["options"]
+    const enabled = vi.spyOn(issuer, "enabled").mockReturnValue(false)
+    resources.defer(() => enabled.mockRestore())
+    const session = issuer.links.poolSession(id(4))
+    const intents = () => calls.filter(({ input }) => input.kind === "linkIntent")
+    const retries = () => calls.filter(({ input }) => input.kind === "linkRetry")
+    // Refusals at 0, 15, 45 and 105 seconds. The next retry is at 225.
+    await tick(110_000)
+    expect(intents()).toHaveLength(4)
+    expect(retries()).toEqual([])
+    expect(node(4).pool["status"](id(1))).toMatchObject({ pool: "pending", machinesOff: true })
+    expect(node(1).journal.current()).toEqual(base)
+
+    enabled.mockReturnValue(true)
+    node(1).changed()
+    await tick(1_000)
+    const intent = intents()[0]!.input
+    if (intent.kind !== "linkIntent") throw new Error("Missing link intent")
+    expect(retries()).toMatchObject([{ from: 1, to: 4, input: { edge: intent.edge } }])
+    expect(intents()).toHaveLength(5)
+    expect(issuer.links.poolSession(id(4))).toBe(session)
+    const current = node(1).journal.current()!
+    expect(current.roster.members.map((member) => member.runnerId)).toEqual([id(1), id(4)])
+    expect(node(4).journal.current()).toEqual(current)
+  })
+
+  for (const change of ["connection", "credential"]) {
+    it(`does not carry a Machines-off retry over a changed ${change}`, async ({ resources }) => {
+      const { node, calls, pair } = network(resources, false, { born: 2, revision: 55 })
+      const enabled = vi.spyOn(node(1).pool["options"], "enabled").mockReturnValue(false)
+      resources.defer(() => enabled.mockRestore())
+      await tick(1_000)
+      expect(node(4).pool["status"](id(1)).machinesOff).toBe(true)
+      if (change === "connection") node(1).reconnect()
+      else pair(1, 4)
+      enabled.mockReturnValue(true)
+      node(1).changed()
+      await tick(1_000)
+      expect(calls.some(({ input }) => input.kind === "linkRetry")).toBe(false)
+    })
+  }
+
+  it("keeps a revision 54 redeemer on 15-second pending retries while Machines is off", async ({
+    resources,
+  }) => {
+    const { node, faults } = network(resources, false, { born: 2, revision: 54 })
+    const enabled = vi.spyOn(node(1).pool["options"], "enabled").mockReturnValue(false)
+    resources.defer(() => enabled.mockRestore())
+    const answers: string[] = []
+    faults.after = ({ input }, reply) => {
+      if (input.kind === "linkIntent") answers.push(reply.result)
+    }
+    await tick(1_000)
+    expect(answers).toEqual(["pending"])
+    await tick(30_000)
+    expect(answers).toEqual(["pending", "pending", "pending"])
+    enabled.mockReturnValue(true)
+    node(1).changed()
+    await tick(13_000)
+    expect(answers).toHaveLength(3)
+    await tick(2_000)
+    expect(answers.at(-1)).toBe("ready")
+    expect(node(1).journal.current()!.roster.members).toHaveLength(2)
+    expect(node(4).journal.current()).toEqual(node(1).journal.current())
+  })
+
   for (const fixture of [
     { issuer: 1 as const },
     { issuer: 4 as const },
