@@ -658,6 +658,27 @@ describe("H1 join previews and local authorization", () => {
     expect(app.started).toEqual([])
   })
 
+  it("refuses approval and consent replays after an abort even before the withdrawal arrives", async () => {
+    const app = setup()
+    await app.begin()
+    const sponsor = app.nodes.get(1)!
+    const approving = app.nodes.get(2)!
+    const joining = app.nodes.get(4)!
+    const [display] = approving.admissions("owner-2")
+    await approving.approve("owner-2", { tx, digest: display!.digest, allow: true })
+    joining.joinPlan("owner-4", runner(1))
+    await joining.joinPool("owner-4", tx)
+    await app.drain()
+    sponsor.consume(tx, display!.digest, app.plan())
+    sponsor.invalidate()
+    // Hold the queued withdrawal. The matching request is still open on both peers.
+    const decision = app.sent.find(({ input }) => input.kind === "admissionDecision")!
+    await expect(sponsor.receive(runner(2), decision.input)).resolves.toEqual({ result: "stale" })
+    await expect(joining.joinPool("owner-4", tx)).rejects.toMatchObject({ code: "CONFLICT" })
+    expect(joining.view(true, () => "sponsor", unconfigured).requests[0]?.phase).toBe("withdrawn")
+    expect(joining.canStage(runner(1), tx)).toBe(false)
+  })
+
   it("shows an aborted consumed admission as withdrawn rather than waiting on the same roster", async () => {
     const app = setup()
     await app.begin()

@@ -908,7 +908,7 @@ export class PoolAdmissions {
         if (!this.pending.has(input.tx))
           return {
             result:
-              (pending.consumed || !input.allow) && pending.consent === input.allow
+              (pending.completed || !input.allow) && pending.consent === input.allow
                 ? "kept"
                 : "stale",
           }
@@ -988,7 +988,7 @@ export class PoolAdmissions {
             result:
               pending.decision &&
               same(pending.decision, input) &&
-              (!input.allow || pending.consumed)
+              (!input.allow || pending.completed)
                 ? "kept"
                 : "stale",
           }
