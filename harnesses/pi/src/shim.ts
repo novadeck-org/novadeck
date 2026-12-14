@@ -238,7 +238,15 @@ export const kept: KeptFlags = {
     "-na": "--no-approve",
     "--offline": "--offline",
   },
+  // An agent's own flags (`open_agent`'s `args`) that a bare resume forgets (probed 2026-12-14,
+  // 1.10.0, e2e/probes/launch-args.e2e.ts): its added prompt and skills. Not `-e`: the shim's
+  // own `-e` is among the words read, so Novadeck's extension would load twice, and an
+  // extension given again adds no tool, as the session keeps its tool selection. It remembers
+  // `--exclude-tools` and `-n`.
+  texts: { "--append-system-prompt": "--append-system-prompt", "--skill": "--skill" },
   forgets: [
+    "--append-system-prompt",
+    "--skill",
     "--no-tools",
     "--no-builtin-tools",
     "--no-mcp",

@@ -27,14 +27,62 @@ describe("the flags a resumed Claude Code keeps", () => {
     ])
   })
 
+  it("keep each plugin and MCP config an agent's own flags gave, which a resume gives back", () => {
+    const launched = kept!([
+      "--plugin-dir",
+      "/work/plugin a",
+      "--plugin-dir=/work/b",
+      "--mcp-config",
+      "a.json",
+      "b.json",
+      "--add-dir",
+      "/c",
+      "fix it",
+    ])
+    expect(launched).toEqual([
+      "--plugin-dir",
+      "/work/plugin a",
+      "--plugin-dir",
+      "/work/b",
+      "--mcp-config",
+      "a.json",
+      "--mcp-config",
+      "b.json",
+    ])
+    expect(resume!("s-1", {}, launched)).toEqual(["claude", ...launched, "--resume", "s-1"])
+    // Its tool rules, but the one the shim adds to every launch, which its resume adds again;
+    // and not `--add-dir`, whose dialog would hold a wake-up nobody watches.
+    expect(
+      kept!([
+        "--allowed-tools=mcp__plugin_novadeck_novadeck",
+        "--allowedTools",
+        "Bash(git diff:*)",
+        "Read",
+        "--disallowed-tools",
+        "WebFetch",
+        "--tools",
+        "default",
+      ]),
+    ).toEqual([
+      "--allowed-tools",
+      "Bash(git diff:*)",
+      "--allowed-tools",
+      "Read",
+      "--disallowed-tools",
+      "WebFetch",
+      "--tools",
+      "default",
+    ])
+    // A value no shell's quotes carry whole is left out.
+    expect(kept!(["--plugin-dir", "C:\\x", "--plugin-dir", "$HOME/p"])).toEqual([])
+  })
+
   it("leave out a prompt, a positional, the session, a print run and what it doesn't know", () => {
     expect(kept!(["fix the bug", "--dangerously-skip-permissions"])).toEqual([
       "--dangerously-skip-permissions",
     ])
     expect(kept!(["--resume", "s-1", "--session-id", "s-2", "--name", "x"])).toEqual([])
-    expect(kept!(["--settings", "/x/statusline.json", "--mcp-config", "a.json", "b.json"])).toEqual(
-      [],
-    )
+    expect(kept!(["--settings", "/x/statusline.json", "--agent", "reviewer"])).toEqual([])
     expect(kept!(["-p", "--permission-mode", "plan", "do it"])).toEqual([])
     expect(kept!(["--print", "--dangerously-skip-permissions"])).toEqual([])
     expect(kept!(["--made-up-flag", "--model", "opus"])).toEqual(["--model", "opus"])

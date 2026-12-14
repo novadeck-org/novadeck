@@ -61,22 +61,42 @@ describe("the flags a resumed Codex keeps", () => {
       "-c",
       "model=gpt-5",
     ])
-    // The shim's title setting, and the person's other overrides, are not its to repeat.
-    expect(kept!(["-c", "tui.terminal_title=[x]", "-c", "mcp_servers.x.command=y"])).toEqual([])
+    // The shim's settings are not its to repeat; the person's other overrides, which a bare
+    // resume forgets, go as `--config`, with a value a resume's quotes carry whole.
+    expect(
+      kept!([
+        "-c",
+        "tui.terminal_title=[x]",
+        "-c",
+        "plugins.novadeck@novadeck.enabled=true",
+        "-c",
+        "mcp_servers.x.command=y",
+        "-c",
+        'mcp_servers.x.args=["$HOME"]',
+      ]),
+    ).toEqual(["--config", "mcp_servers.x.command=y"])
     expect(kept!(["-c", "approval_policy=never", "-c", "approval_policy=untrusted"])).toEqual([
       "-c",
       "approval_policy=untrusted",
     ])
   })
 
-  it("leave out a prompt, a positional, the session, its profile and what it doesn't know", () => {
+  it("leave out a prompt, a positional, the session and what it doesn't know", () => {
     expect(kept!(["resume", "019f-aaaa", "--sandbox", "read-only"])).toEqual([
       "--sandbox",
       "read-only",
     ])
     expect(kept!(["write a test", "--last"])).toEqual([])
-    expect(kept!(["-p", "work", "--search", "--image", "a.png", "b.png"])).toEqual([])
-    expect(kept!(["--add-dir", "/x", "-s", "read-only"])).toEqual(["--sandbox", "read-only"])
+    expect(kept!(["-p", "work", "--search", "--image", "a.png", "b.png"])).toEqual([
+      "--profile",
+      "work",
+    ])
+    expect(kept!(["--add-dir", "/x", "-s", "read-only"])).toEqual([
+      "--add-dir",
+      "/x",
+      "--sandbox",
+      "read-only",
+    ])
     expect(kept!(["--no-daemon", "--unknown", "-m", "gpt-5"])).toEqual(["--model", "gpt-5"])
   })
 

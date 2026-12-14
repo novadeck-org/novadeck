@@ -909,7 +909,7 @@ export class Terminals {
       const startup =
         input.command !== undefined
           ? { command: input.command, required: true }
-          : (resume && { command: resume.argv.join(" ") }) || task
+          : (resume && { command: resume.line }) || task
       const { spec, started } = this.launcher.launch(
         shell,
         cwd,
@@ -1296,7 +1296,7 @@ export class Terminals {
               input,
               integration,
               env,
-              resume ? { command: resume.argv.join(" ") } : undefined,
+              resume ? { command: resume.line } : undefined,
             )
             const earlier =
               this.saves.transcripts && !started.resumes

@@ -116,9 +116,15 @@ const launchUnits = (words: readonly string[]): [string, string[]][] => {
       found.push([word, [word]])
     } else last[1].push(word)
   }
-  // A config override is named by its key as well, as several differ by it.
+  // A config override is named by its key as well, as several differ by it; a flag given more
+  // than once (`--add-dir a --add-dir b`, as `texts` keeps each) by its value too.
+  const repeated = (flag: string) => found.filter(([other]) => other === flag).length > 1
   return found.map(([flag, own]): [string, string[]] => [
-    flag === "-c" || flag === "--config" ? `${flag}:${own[1]?.split("=", 1)[0] ?? ""}` : flag,
+    flag === "-c" || flag === "--config"
+      ? `${flag}:${own[1]?.split("=", 1)[0] ?? ""}`
+      : repeated(flag)
+        ? `${flag}\0${own.slice(1).join("\0")}`
+        : flag,
     own,
   ])
 }

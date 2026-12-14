@@ -88,6 +88,9 @@ export const lists: ShapeLists = {
     "record:custom-title",
     "record:ai-title",
     "record:agent-name",
+    // The custom agent a session runs as (`--agent`), written at its start and each resume
+    // (seen 2026-12-14, 2.1.346, e2e/probes/launch-args.e2e.ts).
+    "record:agent-setting",
     "record:tag",
     "record:mode",
     "record:last-prompt",

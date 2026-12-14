@@ -63,6 +63,11 @@
       "types": "./dist/shim-root.d.ts",
       "default": "./dist/shim-root.js"
     },
+    "./launch-args": {
+      "development": "./src/launch-args.ts",
+      "types": "./dist/launch-args.d.ts",
+      "default": "./dist/launch-args.js"
+    },
     "./kept-flags": {
       "development": "./src/kept-flags.ts",
       "types": "./dist/kept-flags.d.ts",

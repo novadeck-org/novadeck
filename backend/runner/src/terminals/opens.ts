@@ -29,8 +29,9 @@ const log = logs.for("opens")
  * own, in a folder, absolute or from the terminal's directory, starting a command at its
  * first prompt, or an `agent`, which starts at its prompt, or with a `message` as its task,
  * and optionally the `model` and reasoning `effort` it starts with, whether the opener
- * leads it (`lead`, by default when there is a message), and a past `resume` session of
- * that agent to continue; with a name; and `focus` when the person asked to see it.
+ * leads it (`lead`, by default when there is a message), a past `resume` session of
+ * that agent to continue, and `args`, flags of its own beyond those, which the person approves
+ * first; with a name; and `focus` when the person asked to see it.
  */
 const openRequest = z
   .strictObject({
@@ -44,6 +45,8 @@ const openRequest = z
     effort: z.enum(efforts).optional(),
     lead: z.boolean().optional(),
     resume: agentSessionId.optional(),
+    // Flags of the agent's own beyond Novadeck's, each a word as its harness is given it.
+    args: z.array(z.string().max(4096)).min(1).max(64).optional(),
     cwd: z.string().min(1).max(4096).optional(),
     title: terminalTitle.optional(),
     focus: z.boolean().optional(),
@@ -57,9 +60,10 @@ const openRequest = z
         request.model === undefined &&
         request.effort === undefined &&
         request.lead === undefined &&
-        request.resume === undefined),
+        request.resume === undefined &&
+        request.args === undefined),
     {
-      message: "A message, model, effort, lead or resume goes with an agent.",
+      message: "A message, model, effort, lead, resume or args goes with an agent.",
       path: ["agent"],
     },
   )
@@ -154,6 +158,11 @@ export const readOpenRequest = (
     return refused(
       "resume is the id of a past session: letters, digits, dots, dashes and underscores, " +
         "up to 128 characters.",
+    )
+  if (issue?.path[0] === "args")
+    return refused(
+      "args is a list of 1 to 64 words, each up to 4096 characters, as the agent's command line " +
+        'takes them: ["--plugin-dir", "/path/to/plugin"].',
     )
   if (issue?.path[0] === "effort")
     return refused(`effort is one of ${list(efforts, "or")}; leave it out for the agent's default.`)

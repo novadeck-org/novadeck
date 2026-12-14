@@ -9,6 +9,7 @@ import {
   resumeFlags,
   type KeptFlags,
 } from "@novadeck/harness-core/kept-flags"
+import { useField, type OwnedFlags } from "@novadeck/harness-core/launch-args"
 import { flavourOf, homeAbove } from "@novadeck/harness-core/paths"
 
 import { bannerMarker, bannerVersion } from "./banner.js"
@@ -115,6 +116,37 @@ const nonSession = {
   takesMany: ["-i", "--image"],
 }
 
+// What an agent's `open_agent` may not pass it in `args` (`LaunchProfile.owned`), as 0.177.4's
+// `--help` lists its flags, and the config keys its shim sets (`shim.ts`).
+const elsewhere =
+  "It runs the session somewhere other than this terminal, where Novadeck can't follow it."
+const owned: OwnedFlags = {
+  flags: {
+    "-m": useField("model"),
+    "--model": useField("model"),
+    "-C": useField("cwd"),
+    "--cd": useField("cwd"),
+    "--remote": elsewhere,
+    "--remote-auth-token-env": elsewhere,
+    "--cloud": elsewhere,
+    "--env": elsewhere,
+  },
+  config: {
+    options: ["-c", "--config"],
+    keys: {
+      model: useField("model"),
+      model_reasoning_effort: useField("effort"),
+      "sandbox_workspace_write.writable_roots":
+        "Novadeck sets it so the agent may write in its worktrees: give more folders with --add-dir.",
+      "tui.terminal_title": "Novadeck reads the agent's state from the title it sets.",
+      "tui.resume_cwd": useField("resume"),
+      "plugins.novadeck@novadeck.": "Novadeck sets its own plugin's settings itself.",
+      "shell_environment_policy.set.NOVADECK_":
+        "Novadeck sets its own variables in the agent's commands itself.",
+    },
+  },
+}
+
 // What a resume carries over: the approval policy and sandbox, however they were asked for
 // (a flag, its bypass or a config override of the same key), the model and the effort, which
 // `codex resume` doesn't bring back with the session (see `LaunchProfile.kept`).
@@ -135,6 +167,12 @@ const kept: KeptFlags = {
     "--full-auto": "--full-auto",
   },
   config: { options: ["-c", "--config"], keys: configKeys },
+  // An agent's own flags (`open_agent`'s `args`) that a bare `codex resume` forgets (probed
+  // 2026-12-14, 0.177.4, e2e/probes/launch-args.e2e.ts): its folders, which its writable roots
+  // lose, its profile, and its config overrides but those its listed keys and its shim set,
+  // given back as `--config` so `forgets` tells them from the listed keys' `-c`.
+  texts: { "--add-dir": "--add-dir", "-p": "--profile", "--profile": "--profile" },
+  configTexts: { give: "--config", except: Object.keys(owned.config!.keys) },
   // Probed 2026-11-07 (0.167.0, launch-flags.e2e.ts): a bare `codex resume` brings back the
   // model, the effort, the sandbox, the approval policy and the full bypass (`/status` matched
   // the launch's), so those were given back none; all are still read and saved with the
@@ -150,6 +188,9 @@ const kept: KeptFlags = {
   // not `--full-auto`, which Codex refuses from 0.171.0 (a session saved with it would fail its
   // resume), and whose workspace-write the roots give anyway.
   forgets: [
+    "--add-dir",
+    "--profile",
+    "--config",
     "--dangerously-bypass-hook-trust",
     "--sandbox",
     "--dangerously-bypass-approvals-and-sandbox",
@@ -181,11 +222,12 @@ const launch: LaunchProfile = {
   // on Linux, macOS and Windows; `-C <dir>` does the same). It is one plain word, as `choose`'s
   // `-c` values are, so every shell and the shims' `%*` and `"$@"` pass it whole. The session's
   // folder, if deleted, still blocks: its availability check says so first.
-  resume: (session, choice = {}, carried = []) => [
+  resume: (session, choice = {}, carried = [], _transcript, args = []) => [
     "codex",
     "resume",
     ...launch.choose(choice),
     ...resumeFlags(carried, choice, kept),
+    ...args,
     "-c",
     "tui.resume_cwd=session",
     session,
@@ -201,6 +243,7 @@ const launch: LaunchProfile = {
     ...(model !== undefined ? ["--model", model] : []),
     ...(effort !== undefined ? ["-c", `model_reasoning_effort=${effort}`] : []),
   ],
+  owned,
 }
 
 // The folders of its home it writes for itself.

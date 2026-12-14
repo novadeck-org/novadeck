@@ -18,6 +18,7 @@ import type {
   SessionObserved,
 } from "./events.js"
 import type { Dialect } from "./hook-command.js"
+import type { OwnedFlags } from "./launch-args.js"
 import type { Report } from "./report.js"
 import type { Shape } from "./shapes.js"
 import type { SliceProfile } from "./slices.js"
@@ -621,13 +622,15 @@ export type LaunchProfile = {
    * Then the `kept` flags of the launch it resumes (see `kept`), but for the model and effort
    * `choice` sets itself. `transcript` is the session's file as its harness named it at bind,
    * where the runner has it: for a harness whose resume by id asks a question from another folder
-   * than the session's (pi's), and which takes the file itself.
+   * than the session's (pi's), and which takes the file itself. `args` are an agent's own for
+   * this launch (`open_agent`'s), after the kept flags, as given.
    */
   readonly resume?: (
     session: string,
     choice?: Choice,
     kept?: readonly string[],
     transcript?: string,
+    args?: readonly string[],
   ) => readonly string[]
   /**
    * The flags of a launch a resume carries over, from the words an agent was started with
@@ -667,6 +670,11 @@ export type LaunchProfile = {
   readonly unlistedEfforts: (install: Install, model: string) => Promise<readonly Effort[]>
   /** The words that go right after its program to start it with this model and effort. */
   readonly choose: (choice: Choice) => readonly string[]
+  /**
+   * The flags an agent may not give it in `open_agent`'s `args` (`launch-args.ts`): those
+   * Novadeck sets itself or takes in a field, and those that would cut it off from Novadeck.
+   */
+  readonly owned: OwnedFlags
 }
 
 /** What a terminal shows while a resume runs. */

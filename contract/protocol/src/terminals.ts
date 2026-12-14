@@ -1,7 +1,7 @@
 import { columns, exit, rows, terminalEvents } from "@novadeck/terminal"
 import { z } from "zod"
 
-import { agentActivity, agentNameRead, agentTelemetry } from "./agents.js"
+import { agentActivity, agentNameRead, agentSessionId, agentTelemetry } from "./agents.js"
 import { directory, id } from "./fields.js"
 import { openEnum, openUnion } from "./open.js"
 import { asLine, singleLine } from "./text.js"
@@ -278,7 +278,10 @@ export type TerminalMoved = z.infer<typeof terminalMoved>
 // the team of the terminal that is the request's `terminalId`, with `message` as its
 // introduction if it has one; `leave`, to leave the team of the lead that is the request's
 // `terminalId`; `hand`, to hand its team to the terminal that is the request's `terminalId`, one
-// it leads.
+// it leads; `agent` (since 58), to open a terminal in `cwd` that starts `agent` with `args`, the
+// flags beyond Novadeck's own the agent asked for, each a word as the harness is given it, and
+// with `resume` the past session it continues. For `agent` too, the request's `terminalId` is the
+// asking terminal's own.
 // An action a UI doesn't know is `newer`: the request stays, saying it needs a newer Novadeck
 // to answer, and offers no answer of its own.
 const approvalAction = openUnion(
@@ -298,6 +301,13 @@ const approvalAction = openUnion(
     }),
     z.strictObject({ type: z.literal("leave") }),
     z.strictObject({ type: z.literal("hand") }),
+    z.strictObject({
+      type: z.literal("agent"),
+      agent: agentNameRead,
+      args: z.array(z.string().max(4096)).min(1).max(64),
+      cwd: directory,
+      resume: agentSessionId.optional(),
+    }),
   ],
   { since: 3, unknown: "placeholder" },
 )

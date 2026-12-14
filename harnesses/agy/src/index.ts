@@ -9,6 +9,7 @@ import {
   resumeFlags,
   type KeptFlags,
 } from "@novadeck/harness-core/kept-flags"
+import { useField } from "@novadeck/harness-core/launch-args"
 import { beside, flavourOf, homeAbove } from "@novadeck/harness-core/paths"
 
 import { box, slice } from "./box.js"
@@ -153,10 +154,11 @@ const launch: LaunchProfile = {
       : sessionId !== null || (ready && readyMs >= resumeGraceMs)
         ? "failed"
         : "waiting",
-  resume: (session, choice = {}, carried = []) => [
+  resume: (session, choice = {}, carried = [], _transcript, args = []) => [
     "agy",
     ...launch.choose(choice),
     ...resumeFlags(carried, choice, kept),
+    ...args,
     "--conversation",
     session,
   ],
@@ -169,6 +171,29 @@ const launch: LaunchProfile = {
     ...(model !== undefined ? ["--model", model] : []),
     ...(effort !== undefined ? ["--effort", effort] : []),
   ],
+  owned: {
+    oneDash: true,
+    // As 1.5.30's `--help` lists its flags.
+    flags: {
+      "--model": useField("model"),
+      "--effort": useField("effort"),
+      ...Object.fromEntries(
+        ["-r", "--conversation", "--resume", "-c", "--continue"].map((flag) => [
+          flag,
+          useField("resume"),
+        ]),
+      ),
+      "-i": useField("message"),
+      "--prompt-interactive": useField("message"),
+      "--remote-agent":
+        "It runs the session's conversations elsewhere, where Novadeck can't follow them.",
+      // Of two --settings, the last holds (`shim.ts`): the person's would drop Novadeck's.
+      "--settings":
+        "Antigravity takes one --settings, and Novadeck's holds the rule that lets the agent " +
+        "use Novadeck's tools unasked: put those settings in the project's or the user's " +
+        "Antigravity settings instead.",
+    },
+  },
 }
 
 export const agy = {

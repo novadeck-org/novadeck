@@ -9,7 +9,7 @@ import { leadNotice } from "./leads.js"
 import type { Opener } from "./opens.js"
 import { sessionCommandRefusal } from "./opens.js"
 import { Claims } from "./resumes.js"
-import { runNotice, waitingToRun } from "./runs.js"
+import { runNotice, startNotice, waitingToRun } from "./runs.js"
 
 const token = "a".repeat(48)
 const call = { type: "models", terminalId: "t1", token, request: {} } as const
@@ -647,6 +647,137 @@ describe("the open call", () => {
       })
     expect(run.asked).toEqual([])
     expect(run.questions).toEqual([])
+  })
+
+  describe("an agent with flags of its own", () => {
+    const settle = () => new Promise((resolve) => setImmediate(resolve))
+    const plugin = ["--plugin-dir", "/work/plugin", "--add-dir", "/a", "/b"]
+
+    it("asks the person at once, then starts it with them, the task after --, and tells the agent", async () => {
+      const run = setup()
+      run.person()
+      expect(
+        await run.open({ agent: "claude", args: plugin, message: "Try it.", why: "a PR's plugin" }),
+      ).toEqual({
+        ok: true,
+        asked: true,
+        cwd: work,
+        command: "claude --plugin-dir /work/plugin --add-dir /a /b",
+      })
+      await settle()
+      expect(run.asked).toEqual([])
+      expect(run.sent).toEqual([])
+      expect(run.questions).toMatchObject([
+        {
+          from: "t1",
+          terminalId: "t1",
+          action: { type: "agent", agent: "claude", args: plugin, cwd: work },
+          why: "a PR's plugin",
+        },
+      ])
+      run.approvals.answer({ requestId: run.questions[0]!.requestId, approved: true }, "person")
+      await settle()
+      expect(run.asked[0]!.command).toMatch(
+        /^claude --plugin-dir \/work\/plugin --add-dir \/a \/b -- "<novadeck-doorbell from='' ring='[A-Za-z0-9]{6}'\/>"$/,
+      )
+      expect(run.asked[0]!.opener).toMatchObject({ by: "t1", leads: true })
+      expect(run.sent).toEqual([{ to: "fox", text: "Try it." }])
+      expect(run.notices).toEqual([
+        {
+          to: "t1",
+          text: startNotice.opened("fox", "claude --plugin-dir /work/plugin --add-dir /a /b", {
+            ok: true,
+            id: "m1",
+            to: "fox",
+            state: "queued",
+          }),
+        },
+      ])
+    })
+
+    it("starts one with no task with them last, and no --", async () => {
+      const run = setup()
+      run.person()
+      await run.open({ agent: "codex", model: "o3", args: ["--add-dir", "/a"] })
+      await settle()
+      run.approvals.answer({ requestId: run.questions[0]!.requestId, approved: true }, "person")
+      await settle()
+      expect(run.asked[0]!.command).toBe("codex --model o3 --add-dir /a")
+    })
+
+    it("resumes a session with them, before its session words", async () => {
+      const run = setup()
+      run.person()
+      await run.open({ agent: "claude", resume: "s-1", args: ["--plugin-dir", "/p"] })
+      await settle()
+      expect(run.questions).toMatchObject([
+        { action: { type: "agent", agent: "claude", args: ["--plugin-dir", "/p"], resume: "s-1" } },
+      ])
+      run.approvals.answer({ requestId: run.questions[0]!.requestId, approved: true }, "person")
+      await settle()
+      expect(run.asked[0]!.command).toBe("claude --plugin-dir /p --resume s-1")
+    })
+
+    it("refuses a flag Novadeck gives itself before asking, saying what to use", async () => {
+      const run = setup()
+      run.person()
+      expect(await run.open({ agent: "claude", args: ["--model", "opus"] })).toEqual({
+        ok: false,
+        reason: "--model isn't taken in args: Novadeck sets the model itself: give it in model.",
+      })
+      expect(await run.open({ agent: "agy", args: ["-conversation", "x"] })).toMatchObject({
+        ok: false,
+        reason: expect.stringContaining("give its id in resume"),
+      })
+      expect(await run.open({ agent: "opencode", args: ["--pure"] })).toMatchObject({
+        ok: false,
+        reason: expect.stringContaining("cut the agent off from Novadeck"),
+      })
+      expect(await run.open({ agent: "pi", args: ["-p"] })).toMatchObject({ ok: false })
+      expect(await run.open({ args: ["--add-dir", "/a"] })).toMatchObject({ ok: false })
+      await settle()
+      expect(run.questions).toEqual([])
+    })
+
+    it("takes none where the runner's policy starts agents as it sets them up", async () => {
+      const run = setup()
+      run.person()
+      run.flag(["--permission-mode", "acceptEdits"])
+      expect(await run.open({ agent: "claude", args: ["--add-dir", "/a"] })).toEqual({
+        ok: false,
+        reason: "Agents here start as Novadeck sets them up, so args aren't taken here.",
+      })
+    })
+
+    it("starts nothing and says so when the person declines", async () => {
+      const run = setup()
+      run.person()
+      await run.open({ agent: "pi", args: ["--append-system-prompt", "Review only."] })
+      await settle()
+      run.approvals.answer({ requestId: run.questions[0]!.requestId, approved: false }, "person")
+      await settle()
+      expect(run.asked).toEqual([])
+      expect(run.notices).toEqual([
+        { to: "t1", text: startNotice.declined("pi --append-system-prompt Review only.") },
+      ])
+    })
+
+    it("asked again with the same flags raises the question; other flags wait for its answer", async () => {
+      askLater()
+      const run = setup()
+      run.person()
+      await run.open({ agent: "claude", args: ["--add-dir", "/a"] })
+      await settle()
+      expect(await run.open({ agent: "claude", args: ["--add-dir", "/a"] })).toMatchObject({
+        ok: true,
+        asked: true,
+        confirming: true,
+      })
+      expect(await run.open({ agent: "claude", args: ["--add-dir", "/b"] })).toEqual({
+        ok: false,
+        reason: waitingToRun,
+      })
+    })
   })
 
   describe("a command", () => {

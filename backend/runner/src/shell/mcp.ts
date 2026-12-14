@@ -753,7 +753,9 @@ const openAgent: Tool<Opened> = {
     "other questions are yours to settle by your judgement, or to take to the user when the " +
     "answer would change what they asked for. To continue a past session give resume (see its description). " +
     "Give model and effort only when the user asked for them or the brief needs them, and " +
-    "focus only when they asked to see it.",
+    "focus only when they asked to see it. Give args only for a flag of the agent's own " +
+    "that the user or the task needs, such as a plugin folder to load for this session: the " +
+    "user approves such a start first, and the call answers at once that they were asked.",
   inputSchema: {
     type: "object",
     properties: {
@@ -790,6 +792,21 @@ const openAgent: Tool<Opened> = {
       },
       model: anyModel,
       effort: effortProperty,
+      args: {
+        type: "array",
+        items: { type: "string", maxLength: 4096 },
+        minItems: 1,
+        maxItems: 64,
+        description:
+          "Flags of the agent's own command line to start it with, each word its own item, " +
+          'as ["--plugin-dir", "/path/to/plugin"]: what the agent offers for one session, ' +
+          "such as a plugin, more folders or a permission mode. Novadeck gives the model, " +
+          "effort, session and task itself, from their fields, and refuses those here. The " +
+          "user approves the start first, in their Inbox with your why: the call answers at " +
+          "once, and a notice tells you their answer and the new terminal's handle. Leave it " +
+          "out to start the agent at once.",
+      },
+      why: whyProperty,
       cwd: cwdProperty,
       title: {
         type: "string",
@@ -818,33 +835,37 @@ const openAgent: Tool<Opened> = {
       "effort",
       "lead",
       "resume",
+      "args",
+      "why",
       "cwd",
       "title",
       "focus",
     ]),
   said: (answer) =>
-    openedText(answer) +
-    (answer.resumed ? " It is resuming session " + answer.resumed + "." : "") +
-    (answer.task === undefined
-      ? answer.led === false
-        ? " It has no lead and no task: it started at its prompt, and you are peers."
-        : " You lead it, with no task yet: send it work with send."
-      : !answer.task.ok
-        ? " Its task wasn't sent: " + answer.task.reason
-        : (answer.taskWaits
-            ? " It started without its task: message " +
-              answer.task.id +
-              " reaches it once its prompt shows, after the user trusts the folder if " +
-              "the agent asks them to."
-            : " Its task, message " +
-              answer.task.id +
-              ", waits for the agent's first session " +
-              "there.") +
-          (answer.led === false
-            ? " You lead it only until that message is delivered; then you are peers, so it " +
-              "reports to the user, not you."
-            : "") +
-          " Its replies come as messages at your turn's end; waiting or polling brings them no sooner."),
+    answer.asked
+      ? openedText(answer) + " Once they approve, it starts with its task and lead as you asked."
+      : openedText(answer) +
+        (answer.resumed ? " It is resuming session " + answer.resumed + "." : "") +
+        (answer.task === undefined
+          ? answer.led === false
+            ? " It has no lead and no task: it started at its prompt, and you are peers."
+            : " You lead it, with no task yet: send it work with send."
+          : !answer.task.ok
+            ? " Its task wasn't sent: " + answer.task.reason
+            : (answer.taskWaits
+                ? " It started without its task: message " +
+                  answer.task.id +
+                  " reaches it once its prompt shows, after the user trusts the folder if " +
+                  "the agent asks them to."
+                : " Its task, message " +
+                  answer.task.id +
+                  ", waits for the agent's first session " +
+                  "there.") +
+              (answer.led === false
+                ? " You lead it only until that message is delivered; then you are peers, so it " +
+                  "reports to the user, not you."
+                : "") +
+              " Its replies come as messages at your turn's end; waiting or polling brings them no sooner."),
   failed: "Novadeck couldn't open the agent.",
 }
 

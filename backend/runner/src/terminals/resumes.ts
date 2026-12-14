@@ -1,7 +1,7 @@
 import { rmSync } from "node:fs"
 
 import type { Choice } from "@novadeck/harness-core/harness"
-import { doorbell } from "@novadeck/harness-core/prompts"
+import { doorbell, resumeLine } from "@novadeck/harness-core/prompts"
 import { novaProgram } from "@novadeck/harness-nova/launcher"
 import type { AgentName } from "@novadeck/protocol"
 
@@ -164,6 +164,8 @@ export type ResumeCheck =
   | {
       readonly ok: true
       readonly argv: readonly string[]
+      /** The words as the command line a restored or woken terminal runs (`resumeLine`). */
+      readonly line: string
       readonly key: string
     }
   | { readonly ok: false; readonly reason: UnavailableReason; readonly nova?: true }
@@ -338,8 +340,9 @@ export class Claims {
    * The same judgment as `resumable`, saying why when it may not, and starting with the
    * model and effort in `choice`, as an agent opening a terminal asks, then the flags the
    * session was launched with that its harness keeps (`launch`, an `AgentReport.launch`),
-   * but for the model and effort `choice` sets itself. `terminalId` is the terminal the
-   * session is for, or an empty one while there is none yet.
+   * but for the model and effort `choice` sets itself, and `args`, an agent's own flags for this
+   * launch (`open_agent`'s). `terminalId` is the terminal the session is for, or an empty one
+   * while there is none yet.
    */
   check(
     terminalId: string,
@@ -349,6 +352,7 @@ export class Claims {
     choice?: Choice,
     launch?: readonly string[],
     transcript?: string,
+    args?: readonly string[],
   ): ResumeCheck {
     const { resume } = harnesses[agent].launch
     const nova = this.isNova(agent, transcript)
@@ -366,8 +370,9 @@ export class Claims {
     const marked = nova ? { nova: true as const } : {}
     if (availability.state !== "ready") return { ok: false, reason: availability.reason, ...marked }
     if (!resume || session === undefined) return { ok: false, reason: "unsupported", ...marked }
-    const [program = "", ...rest] = resume(session, choice, launch, transcript)
-    return { ok: true, argv: [nova ? novaProgram : program, ...rest], key }
+    const [program = "", ...rest] = resume(session, choice, launch, transcript, args)
+    const argv = [nova ? novaProgram : program, ...rest]
+    return { ok: true, argv, line: resumeLine(argv), key }
   }
 
   /** Whether the agent's session, by its transcript, resumes on Nova. */

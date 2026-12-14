@@ -83,6 +83,8 @@ export const approvalTitle = ({ action, asker, target }: ApprovalView): string =
       ? `${short(asker)} asks for something this Novadeck can't show`
       : "An agent asks for something this Novadeck can't show"
   if (action.type === "run") return "Run this in a new terminal?"
+  if (action.type === "agent")
+    return `Start ${agentNamed(action.agent, false, "name") ?? action.agent} with these flags?`
   if (action.type === "take")
     return asker && target
       ? `Let ${short(asker)} take ${short(target)}’s worktree?`
@@ -147,7 +149,7 @@ export const approvalBar = (
   <SubjectBar terminal>
     <Side terminal={asker} unknown="An agent" draw={draw} />
     <SubjectArrow />
-    {action.type === "run" ? (
+    {action.type === "run" || action.type === "agent" ? (
       <SubjectSide>
         <Terminal size={14} strokeWidth={1.5} aria-hidden="true" />
         <SubjectNew>new terminal</SubjectNew>
@@ -230,6 +232,10 @@ export const approvalDescription = ({ action, target }: ApprovalView): string | 
   if (action.type === "newer")
     return "Update Novadeck to answer it. Until then the agent waits, and Not now leaves it unanswered."
   if (action.type === "run") return null
+  if (action.type === "agent")
+    return action.resume === undefined
+      ? "In a new terminal, with its task and lead as the agent asked."
+      : `In a new terminal, resuming session ${clipped(action.resume, 60)}.`
   if (action.type === "take")
     return `It would own the worktree on branch “${clipped(action.branch, 60)}” from now on, and ${target ? short(target) : "its agent"} is told.`
   if (action.type === "lead")
@@ -254,6 +260,15 @@ export const approvalBody = (
     return (
       <CommandView
         command={action.command}
+        cwd={action.cwd}
+        seen={seen.id === requestId}
+        onSeen={() => seen.mark(requestId)}
+      />
+    )
+  if (action.type === "agent")
+    return (
+      <CommandView
+        command={[action.agent, ...action.args].join(" ")}
         cwd={action.cwd}
         seen={seen.id === requestId}
         onSeen={() => seen.mark(requestId)}
@@ -296,6 +311,7 @@ export const approvalAnswers: Readonly<
 > = {
   close: { yes: "Close terminal", no: "Keep open" },
   run: { yes: "Run command", no: "Don't run" },
+  agent: { yes: "Start agent", no: "Don't start" },
   lead: { yes: "Let it lead", no: "Decline" },
   take: { yes: "Allow", no: "Deny" },
   join: { yes: "Let it join", no: "Decline" },

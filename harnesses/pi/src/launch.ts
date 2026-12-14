@@ -5,6 +5,7 @@ import {
   keptFlags,
   resumeFlags,
 } from "@novadeck/harness-core/kept-flags"
+import { printRun, severs, useField } from "@novadeck/harness-core/launch-args"
 
 import { choose, readModels, unlistedEfforts } from "./models.js"
 import { kept } from "./shim.js"
@@ -49,10 +50,11 @@ export const launch: LaunchProfile = {
       : sessionId !== null || (ready && readyMs >= resumeGraceMs)
         ? "failed"
         : "waiting",
-  resume: (session, choice = {}, carried = [], transcript) => [
+  resume: (session, choice = {}, carried = [], transcript, args = []) => [
     "pi",
     ...choose(choice),
     ...resumeFlags(carried, choice, kept),
+    ...args,
     "--session",
     resumedBy(session, transcript),
   ],
@@ -62,4 +64,31 @@ export const launch: LaunchProfile = {
   models: readModels,
   unlistedEfforts,
   choose,
+  // As 1.10.0's `--help` lists its flags.
+  owned: {
+    flags: {
+      "--model": useField("model"),
+      "--provider": useField("model"),
+      "--thinking": useField("effort"),
+      ...Object.fromEntries(
+        ["-c", "--continue", "-r", "--resume", "--session", "--session-id", "--fork"].map(
+          (flag) => [flag, useField("resume")],
+        ),
+      ),
+      ...Object.fromEntries(
+        ["--mode", "--export", "--list-models"].map((flag) => [flag, printRun]),
+      ),
+      "--no-session": severs("Novadeck reads and resumes the session it saves"),
+      // Probed 2026-12-14 (1.10.0, e2e/probes/launch-args.e2e.ts): both leave the session bound
+      // but drop the extension's tools; `--no-builtin-tools` and `--exclude-tools` keep them.
+      ...Object.fromEntries(
+        ["--no-tools", "-nt", "--tools", "-t"].map((flag) => [
+          flag,
+          severs("it keeps Novadeck's tools from the agent; take tools away with --exclude-tools"),
+        ]),
+      ),
+      "--session-dir": severs("Novadeck reads its sessions where pi keeps them"),
+      "--agent-dir": severs("Novadeck reads its sessions where pi keeps them"),
+    },
+  },
 }

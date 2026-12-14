@@ -286,9 +286,30 @@ export const withoutDoorbellLines = (words: string): string => {
  * or end a double-quoted word at (`$`, a backtick, `\\`, `"`, `!`, `%`, `^`, `&`, `;`, a
  * newline), so one quoting works in all of them. `<`, `>` and `'` are literal inside double
  * quotes in every one of them (cmd's redirections end at its quotes), which is why a start
- * prompt's tag quotes its attributes with `'` (`startLine`): a `"` has no such quoting.
+ * prompt's tag quotes its attributes with `'` (`startLine`): a `"` has no such quoting. So are
+ * `(`, `)` and `*`, which a tool rule holds (`Bash(git diff:*)`): no glob or subshell reads
+ * them there (probed 2026-12-14 in dash, bash, zsh 5.9 and fish 3.7, with `-c` and `-ic`).
  */
-const quotable = /^[A-Za-z0-9 ,.:/_[\]=@+<>'-]*$/
+const quotable = /^[A-Za-z0-9 ,.:/_[\]()*=@+<>'-]*$/
+
+/**
+ * Whether a word reaches the program as it is under every shell Novadeck starts, as
+ * `commandLine` writes it: bare, or in its quotes (`quotedLine`).
+ */
+export const shellSafe = (word: string): boolean => /^[\w./-]+$/.test(word) || quotable.test(word)
+
+/**
+ * A resume's words as the command line a restored or woken terminal runs: each word of plain
+ * characters as it is, as resumes always gave them (a Windows path's `\\` too); one with a
+ * space, a comma or a tool rule's characters, as an agent's own flags may hold (`texts` in
+ * `kept-flags.ts`), in quotes every shell reads alike (`quotedLine`); and any other word as it is.
+ */
+export const resumeLine = (argv: readonly string[]): string =>
+  argv
+    .map((word) =>
+      /^[A-Za-z0-9_.:@+=/\\-]+$/.test(word) || !quotable.test(word) ? word : `"${word}"`,
+    )
+    .join(" ")
 
 /**
  * Quotes a line for any shell Novadeck starts as one word. It refuses (throws) a line

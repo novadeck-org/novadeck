@@ -1031,7 +1031,7 @@ helper if you need one, so your own context stays clean" (subagents in 2, none i
 turns). "You can spawn other agents if you need to" brought in no agent in 3 of 3 given 20 turns,
 the agent doing the work alone, as it may.
 
-`open_agent({ agent, message?, model?, effort?, lead?, resume?, cwd?, title?, focus? })`
+`open_agent({ agent, message?, model?, effort?, lead?, resume?, args?, why?, cwd?, title?, focus? })`
 opens a terminal running that agent. Without `message` the agent just starts at its prompt;
 with it, `message` is its first task (see [Starting a task](#starting-a-task)). The caller
 sets `lead` from what the person asked: true, the default with a message, makes the caller
@@ -1058,6 +1058,33 @@ the caller's folder, as ever): Claude Code takes a conversation's project, memor
 instructions from the folder it runs in. A `cwd` the caller gives still wins. The answer
 says whether the caller leads the agent. Its `title` is the opener's (see
 [Naming](#naming)).
+
+`args` are flags of the agent's own command line beyond Novadeck's, each word its own item
+(`["--plugin-dir", "/path/to/plugin"]`): a plugin to try for one session, more folders, a
+permission mode. One list for every harness, passed as given, so each offers what its own
+command line does. They go after the model and effort (and before a resume's session words),
+with `--` before a task's start prompt, so a flag that takes a list (`--add-dir a b`) ends
+there. The runner refuses, before asking anyone, what its harness's `LaunchProfile.owned`
+(`harness-core/launch-args.ts`) names: the flags Novadeck sets itself or takes in a field
+(model, effort, the session, the task, the folder), print, help and version flags, and the
+flags a probe showed cut the agent off from Novadeck's tools or hooks (Claude Code's `--bare`,
+`--safe-mode`, `--restricted`, `--strict-mcp-config`, opencode's `--pure`, pi's `--no-tools`
+and `--tools`) or replace what Novadeck passes (Claude Code's and Antigravity's `--settings`,
+Codex's `-c` on the keys its shim sets). A word must hold only what every shell passes on as
+it is in quotes (`shellSafe`): no `\`, quote, `$`, `%`, `!`, `;`, `&`, `^` or backtick, so
+Windows paths take forward slashes and settings go in a file. A policy that starts agents as
+it sets them up (the tour's) takes none. A start with `args` is the person's to approve, as a
+command is (`agent` approval action, with the caller's `why`): the call answers at once that
+they were asked, and once they approve the terminal opens, the agent starts with its task and
+lead as asked, and the caller hears it as a notice (`startNotice`). A resume gives back those
+of them the harness forgets (`texts` and `configTexts` in its `KeptFlags`, probed by
+`e2e/probes/launch-args.e2e.ts`): Claude Code's `--plugin-dir`, `--mcp-config` and tool rules
+(`--tools`, `--allowed-tools`, `--disallowed-tools`), Codex's `--add-dir`, `--profile` and
+config overrides on keys neither kept nor Novadeck's, pi's `--append-system-prompt` and
+`--skill`; never a word the shim adds itself (`shimmed`). Not Claude Code's `--add-dir`: it asks
+about the folder in a dialog at every start, "No" its default, which holds the agent ("Waiting
+at its startup screen") until the person answers, so a resume, which may be a wake-up nobody
+watches, leaves it out. Nor pi's `-e`: an extension given again adds no tool to the session.
 
 `open_terminal({ command?, cwd?, title?, focus? })` is the generic form: a plain shell or
 a command, never a lead. It runs no agent: a `command` that does (a bare `claude`, `codex`

@@ -64,6 +64,7 @@ describe("the session an agent asks to resume in a new terminal", () => {
     expect(claims().check("t1", "claude", "s-1", true, undefined, launch)).toEqual({
       ok: true,
       argv: ["claude", "--effort", "high", "--resume", "s-1"],
+      line: "claude --effort high --resume s-1",
       key: "claude:s-1",
     })
     expect(claims().check("t1", "claude", "s-1", true, { model: "sonnet" }, launch)).toMatchObject({
@@ -76,7 +77,7 @@ describe("the session an agent asks to resume in a new terminal", () => {
     const resume = vi.spyOn(harnesses.pi.launch, "resume")
     // pi may take the file itself; every other harness's words are the same with it or without.
     claims().check("t1", "pi", "s-1", true, undefined, undefined, transcript)
-    expect(resume).toHaveBeenCalledWith("s-1", undefined, undefined, transcript)
+    expect(resume).toHaveBeenCalledWith("s-1", undefined, undefined, transcript, undefined)
     resume.mockRestore()
     for (const agent of ["claude", "codex", "agy", "opencode"] as const)
       expect(claims().check("t1", agent, "s-1", true, undefined, undefined, transcript)).toEqual(
@@ -144,6 +145,7 @@ describe("the session an agent asks to resume in a new terminal", () => {
     expect(claims().check("", "claude", "s-1", true, choice)).toEqual({
       ok: true,
       argv: ["claude", "--model", "m1", "--effort", "high", "--resume", "s-1"],
+      line: "claude --model m1 --effort high --resume s-1",
       key: "claude:s-1",
     })
     expect(claims().check("", "codex", "s-1", true, choice)).toMatchObject({
@@ -153,6 +155,7 @@ describe("the session an agent asks to resume in a new terminal", () => {
     expect(claims().check("", "agy", "s-1", true)).toEqual({
       ok: true,
       argv: ["agy", "--conversation", "s-1"],
+      line: "agy --conversation s-1",
       key: "agy:s-1",
     })
   })
@@ -174,6 +177,7 @@ describe("the session an agent asks to resume in a new terminal", () => {
       ok: true,
       // pi's session keeps its own model, which a resume doesn't name again.
       argv: ["novadeck-nova", "--session", own],
+      line: `novadeck-nova --session ${own}`,
       key: "pi:s-1",
     })
     // The person's own pi's session is theirs, and needs their connection.

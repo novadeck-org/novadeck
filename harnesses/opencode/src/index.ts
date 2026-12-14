@@ -8,6 +8,7 @@ import {
   keptFlags,
   resumeFlags,
 } from "@novadeck/harness-core/kept-flags"
+import { severs, useField } from "@novadeck/harness-core/launch-args"
 
 import { box, slice } from "./box.js"
 import { conversation, conversations } from "./conversation.js"
@@ -45,10 +46,11 @@ const launch: LaunchProfile = {
       : sessionId !== null || (ready && readyMs >= resumeGraceMs)
         ? "failed"
         : "waiting",
-  resume: (session, choice = {}, carried = []) => [
+  resume: (session, choice = {}, carried = [], _transcript, args = []) => [
     "opencode",
     ...choose(choice),
     ...resumeFlags(carried, choice, kept),
+    ...args,
     "--session",
     session,
   ],
@@ -58,6 +60,19 @@ const launch: LaunchProfile = {
   models: readModels,
   unlistedEfforts,
   choose,
+  // As 1.19.6's `--help` lists its flags; `--variant` is Novadeck's own word for the effort.
+  owned: {
+    flags: {
+      "-m": useField("model"),
+      "--model": useField("model"),
+      "--variant": useField("effort"),
+      ...Object.fromEntries(
+        ["-c", "--continue", "-s", "--session", "--fork"].map((flag) => [flag, useField("resume")]),
+      ),
+      "--prompt": useField("message"),
+      "--pure": severs("it loads no plugin, Novadeck's among them"),
+    },
+  },
 }
 
 export const opencode = {

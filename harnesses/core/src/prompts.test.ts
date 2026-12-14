@@ -281,9 +281,13 @@ describe("quotedLine", () => {
       "a|b",
       "a\nb",
       "~",
-      "*",
     ])
       expect(() => quotedLine(bad), bad).toThrow(RangeError)
+  })
+
+  it("keeps a tool rule's parentheses and glob, which no shell reads in its quotes", () => {
+    expect(quotedLine("Bash(git diff:*)")).toBe('"Bash(git diff:*)"')
+    expect(quotedLine("*")).toBe('"*"')
   })
 })
 

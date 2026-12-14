@@ -78,7 +78,7 @@ describe("an agent in a request", () => {
     ])
       expect(readOpenRequest({ command: "ls", ...lone })).toEqual({
         ok: false,
-        reason: "A message, model, effort, lead or resume goes with an agent.",
+        reason: "A message, model, effort, lead, resume or args goes with an agent.",
       })
     expect(readOpenRequest({ lead: false })).toMatchObject({ ok: false })
     expect(readOpenRequest({ agent: "codex", command: "ls" })).toEqual({
@@ -112,7 +112,7 @@ describe("a model and effort in a request", () => {
     for (const lone of [{ model: "opus" }, { effort: "low" }])
       expect(readOpenRequest({ command: "ls", ...lone })).toEqual({
         ok: false,
-        reason: "A message, model, effort, lead or resume goes with an agent.",
+        reason: "A message, model, effort, lead, resume or args goes with an agent.",
       })
   })
 

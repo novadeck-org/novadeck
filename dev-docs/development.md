@@ -439,7 +439,9 @@ Agents:
   raises what waits to the approval modal, as an agent that asks again; "Ask to take selected's worktree" has it ask to take the selected terminal's worktree
   (allowing changes nothing in the demo); "Ask to join selected's team", "Ask to leave
   selected's team" and "Ask to hand its team to selected" raise the cards for `join`, `leave`
-  and `hand_lead` (confirming sets the asker's lead in the demo workspace); "Ask for something
+  and `hand_lead` (confirming sets the asker's lead in the demo workspace); "Ask to start an
+  agent with flags" raises the card for an `open_agent` with `args`, the agent and its flags read
+  to their end before it can start (confirming opens nothing in the demo); "Ask for something
   newer" raises the placeholder for an action a newer Novadeck's runner asks about (only Not now,
   which puts it aside); "Withdraw approvals" takes them back.
 - **A newer Novadeck's values:** the placeholders for what a newer runner sends that this build
