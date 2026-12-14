@@ -471,8 +471,24 @@ jobs:
               exit 1
             fi
           done
-          NOVADECK_ANDROID_KEYSTORE="$RUNNER_TEMP/android-signing/release.p12" ./gradlew --console=plain --no-daemon \
-            -PnovadeckVersionName="$VERSION_NAME" -PnovadeckVersionCode="$VERSION_CODE" :app:assembleRelease
+          # With no Gradle cache, every release downloads the build's dependencies afresh, and on
+          # 12-13 Maven Central's "429 Too Many Requests" held a release back. A build that failed
+          # on a download is run again after a wait (what it already has stays in ~/.gradle);
+          # any other failure ends the step at once.
+          waits=(60 120)
+          for attempt in 1 2 3; do
+            if NOVADECK_ANDROID_KEYSTORE="$RUNNER_TEMP/android-signing/release.p12" ./gradlew --console=plain --no-daemon \
+              -PnovadeckVersionName="$VERSION_NAME" -PnovadeckVersionCode="$VERSION_CODE" :app:assembleRelease \
+              2>&1 | tee "$RUNNER_TEMP/gradle.log"; then
+              break
+            fi
+            if (( attempt == 3 )) || ! grep -q -E "Could not (resolve|GET|HEAD) |Received status code (429|5[0-9][0-9])" "$RUNNER_TEMP/gradle.log"; then
+              exit 1
+            fi
+            wait="${waits[attempt - 1]}"
+            echo "::warning::Gradle couldn't download a dependency (attempt $attempt of 3); again in $wait s."
+            sleep "$wait"
+          done
           mkdir -p "$RUNNER_TEMP/android"
           cp app/build/outputs/apk/release/app-release.apk "$RUNNER_TEMP/android/novadeck-android.apk"
 
