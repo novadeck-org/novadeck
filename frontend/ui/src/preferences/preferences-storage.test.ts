@@ -102,20 +102,33 @@ describe("readPreferences", () => {
     }
   })
 
-  it("keeps a saved terminal width Preferences offers, and reads anything else as 120 columns", () => {
-    expect(readPreferences().terminalColumns).toBe(120)
-    for (const [saved, columns] of [
-      [80, 80],
-      [200, 200],
-      ["fill", "fill"],
-      [121, 120],
-      ["80", 120],
-      [null, 120],
+  it("keeps a line width the person picked, and fills the pane for anyone who never did", () => {
+    expect(readPreferences().terminalWidth).toBeUndefined()
+    for (const [saved, width] of [
+      [{ terminalWidth: 80 }, 80],
+      [{ terminalWidth: 120 }, 120],
+      [{ terminalWidth: "fill" }, "fill"],
+      [{ terminalWidth: 121 }, undefined],
+      [{ terminalWidth: "80" }, undefined],
+      // The first build saved its default, 120, with any change: no pick. Any other was one.
+      [{ terminalColumns: 120 }, undefined],
+      [{ terminalColumns: 160 }, 160],
+      [{ terminalColumns: "fill" }, "fill"],
+      [{ terminalColumns: 160, terminalWidth: 120 }, 120],
     ] as const) {
-      localStorage.setItem(preferencesStorageKey, JSON.stringify({ terminalColumns: saved }))
+      localStorage.setItem(preferencesStorageKey, JSON.stringify(saved))
 
-      expect(readPreferences().terminalColumns).toBe(columns)
+      expect(readPreferences().terminalWidth).toBe(width)
     }
+  })
+
+  it("saves no line width until the person picks one, and none under the first build's name", () => {
+    localStorage.setItem(preferencesStorageKey, JSON.stringify({ terminalColumns: 120 }))
+    writePreferences(readPreferences())
+
+    const saved = JSON.parse(localStorage.getItem(preferencesStorageKey)!) as object
+    expect(saved).not.toHaveProperty("terminalWidth")
+    expect(saved).not.toHaveProperty("terminalColumns")
   })
 
   it("follows the theme's sound unless a sound the app has is saved", () => {

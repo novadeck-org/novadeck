@@ -1715,12 +1715,12 @@ export const Preferences = ({
                     description="Terminal lines stop at this width, however wide the pane. Wider fits more of a table or diff, narrower is easier to read."
                     descriptionClassName={descriptionClasses}
                     items={columnItems}
-                    value={String(value.terminalColumns ?? defaultTerminalColumns)}
+                    value={String(value.terminalWidth ?? defaultTerminalColumns)}
                     onValueChange={(next) => {
-                      const terminalColumns = terminalColumnChoices.find(
+                      const terminalWidth = terminalColumnChoices.find(
                         (columns) => String(columns) === next,
                       )
-                      if (terminalColumns) onChange({ ...value, terminalColumns })
+                      if (terminalWidth) onChange({ ...value, terminalWidth })
                     }}
                     open={open && onPage("terminal") && openSelect === "terminal-columns"}
                     onOpenChange={(expanded) => setOpenSelect(expanded ? "terminal-columns" : null)}

@@ -42,8 +42,8 @@ export type ScreenReaderPreference = (typeof screenReaderPreferences)[number]
 // their width empty; "fill" draws as many as the frame holds.
 export const terminalColumnChoices = [80, 100, 120, 160, 200, "fill"] as const
 export type TerminalColumns = (typeof terminalColumnChoices)[number]
-// The terminals' own measure, when the person chose none.
-export const defaultTerminalColumns: TerminalColumns = 120
+// The width terminals draw at until the person picks one: as wide as the frame.
+export const defaultTerminalColumns: TerminalColumns = "fill"
 
 export type PreferencesValue = {
   fontSize: number
@@ -51,8 +51,10 @@ export type PreferencesValue = {
   // bundled one. Any family name the person's computer lists, installed or not: one that is
   // gone draws as the rest of the chain does.
   fontFamily?: string
-  // The most columns a terminal draws; unset is 120, the terminals' own measure.
-  terminalColumns?: TerminalColumns
+  // The most columns a terminal draws, set only once the person picks one; unset is
+  // `defaultTerminalColumns`. Saved apart from the default so a later default reaches everyone
+  // who never picked (the first build saved its default, 120, as `terminalColumns`).
+  terminalWidth?: TerminalColumns
   enabledViews: ViewMode[]
   // The theme and the scheme chosen for it; the theme is a plain id the app may not know.
   // See dev-docs/theming.md.

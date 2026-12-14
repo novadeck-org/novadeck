@@ -3,6 +3,7 @@ import { watchPerson } from "@novadeck/core/person"
 import type { Backend, BackendSelection, CreateBackend, TerminalKey } from "@novadeck/core/port"
 import { activeProject } from "@novadeck/core/state"
 import { createStore } from "@novadeck/core/store"
+import { defaultTerminalColumns } from "@novadeck/core/types"
 import type { WorksMade } from "@novadeck/core/works"
 import { failViewLoads } from "@novadeck/items/lazy-view"
 import { missViewerFrame } from "@novadeck/items/viewer-frame"
@@ -351,7 +352,7 @@ export const WorkspaceApp = ({ panel }: Pick<AppProps, "panel"> = {}): React.JSX
       sidebarBack: state.shell.sidebarBack,
       fontSize: state.preferences.fontSize,
       fontFamily: state.preferences.fontFamily ?? "",
-      terminalColumns: state.preferences.terminalColumns,
+      terminalWidth: state.preferences.terminalWidth ?? defaultTerminalColumns,
       enabledViews: state.preferences.enabledViews,
     }
   }, shallowEqual)
@@ -362,7 +363,7 @@ export const WorkspaceApp = ({ panel }: Pick<AppProps, "panel"> = {}): React.JSX
     sidebarPanel,
     fontSize,
     fontFamily,
-    terminalColumns,
+    terminalWidth,
     enabledViews,
   } = shell
   // A phone has no Zen: its screen is the terminal already. A window that narrows to the phone's
@@ -394,9 +395,9 @@ export const WorkspaceApp = ({ panel }: Pick<AppProps, "panel"> = {}): React.JSX
     backend.setFont({
       size: fontSize,
       ...(fontFamily && { family: fontFamily }),
-      ...(terminalColumns && { columns: terminalColumns }),
+      columns: terminalWidth,
     })
-  }, [backend, fontSize, fontFamily, terminalColumns])
+  }, [backend, fontSize, fontFamily, terminalWidth])
   // The order the person left the rail's toggles in, kept for their next visit.
   // The person's, so it follows another device's change (core's person.ts).
   const [railOrder, setRailOrder] = useState(readSidebarOrder)

@@ -2,7 +2,6 @@ import type { AwakeFor } from "@novadeck/core/desktop/keep-awake"
 import { viewModes } from "@novadeck/core/state"
 import {
   appScales,
-  defaultTerminalColumns,
   screenReaderPreferences,
   terminalColumnChoices,
   type PreferencesValue,
@@ -34,10 +33,6 @@ export const fontFamilyOf = (saved: unknown): string => {
   return name.length <= 200 && !/[\u0000-\u001f\u007f-\u009f]/.test(name) ? name : ""
 }
 
-// A saved measure is one of Preferences' choices; anything else is the default.
-export const terminalColumnsOf = (saved: unknown): TerminalColumns =>
-  terminalColumnChoices.find((choice) => choice === saved) ?? defaultTerminalColumns
-
 // The preferences that follow the person from device to device (core's person.ts), by their
 // names on the runner. The rest are this device's: its text, its scale, its sounds and
 // notifications, its screen reader, its windows. Machines is one switch for the person, on
@@ -52,9 +47,23 @@ export const personPreferences = {
 
 // What a page saved before Keep awake left Experimental: its row (`keepAwakeOffered`) and its
 // switch (`keepAwake`, on by default, so saved on everywhere).
+// And what the first build of Line width saved (`terminalColumns`), its default of 120 columns
+// with any other change, so 120 there is no pick.
 type SavedPreferences = Partial<PreferencesValue> & {
   readonly keepAwakeOffered?: unknown
   readonly keepAwake?: unknown
+  readonly terminalColumns?: unknown
+}
+
+// A saved line width, if it is one of Preferences' choices.
+const widthChoice = (value: unknown): TerminalColumns | undefined =>
+  terminalColumnChoices.find((each) => each === value)
+
+// The line width the person picked: as saved, else what the first build saved unless that was
+// its default. None otherwise, so terminals take today's default.
+export const terminalWidthOf = (saved: SavedPreferences): TerminalColumns | undefined => {
+  const earlier = widthChoice(saved.terminalColumns)
+  return widthChoice(saved.terminalWidth) ?? (earlier === 120 ? undefined : earlier)
 }
 
 // Keep awake is off unless turned on: as saved, else on only where the person turned on its
@@ -84,7 +93,6 @@ export const preferencesFrom = (
   const defaults: PreferencesValue = {
     fontSize: fontSizeRange.fallback,
     fontFamily: "",
-    terminalColumns: defaultTerminalColumns,
     enabledViews: [...viewModes],
     appearance: defaultPreference(themes),
     notifyNeeds: true,
@@ -107,11 +115,12 @@ export const preferencesFrom = (
     ? viewModes.filter((mode) => saved.enabledViews!.includes(mode))
     : defaults.enabledViews
   const stayAwake = stayAwakeOf(saved)
+  const terminalWidth = terminalWidthOf(saved)
   return {
     enabledViews: enabledViews.length ? enabledViews : defaults.enabledViews,
     fontSize: fontSizeOf(saved?.fontSize),
     fontFamily: fontFamilyOf(saved?.fontFamily),
-    terminalColumns: terminalColumnsOf(saved?.terminalColumns),
+    ...(terminalWidth !== undefined && { terminalWidth }),
     appearance: appearancePreferenceOf(saved?.appearance, themes),
     notifyNeeds: typeof saved?.notifyNeeds === "boolean" ? saved.notifyNeeds : defaults.notifyNeeds,
     notifyFinished:

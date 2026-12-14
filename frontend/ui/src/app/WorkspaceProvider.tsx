@@ -4,6 +4,7 @@ import { syncPerson } from "@novadeck/core/person"
 import type { CreateBackend } from "@novadeck/core/port"
 import { workspaceFromSeed } from "@novadeck/core/seed"
 import { createWorkspaceStore } from "@novadeck/core/store"
+import { defaultTerminalColumns } from "@novadeck/core/types"
 import { createDragSession, DragSessionContext } from "@novadeck/items/drag-session"
 import { followMessages } from "@novadeck/items/messages"
 import { PullRequestsContext } from "@novadeck/items/pull-requests"
@@ -89,7 +90,7 @@ const createServices = (
   backend.setFont({
     size: preferences.fontSize,
     ...(preferences.fontFamily && { family: preferences.fontFamily }),
-    ...(preferences.terminalColumns && { columns: preferences.terminalColumns }),
+    columns: preferences.terminalWidth ?? defaultTerminalColumns,
   })
   const ui = createUiStore(
     initialUi({
