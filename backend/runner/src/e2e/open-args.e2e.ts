@@ -45,7 +45,8 @@ describe.skipIf(!supported)("an agent started with flags of its own", () => {
     it(`${setup.name} starts with each flag whole, and resumes with them`, async ({ e2e: run }) => {
       const folder = join(run.sandbox.root, "extra")
       await mkdir(folder, { recursive: true })
-      const args = flagsFor(setup.agent, folder)
+      // In forward slashes on Windows too, as args take no `\`.
+      const args = flagsFor(setup.agent, folder.replaceAll("\\", "/"))
       // The new agent's call that took its brief.
       let worker: Call | undefined
       // Its call once resumed.
