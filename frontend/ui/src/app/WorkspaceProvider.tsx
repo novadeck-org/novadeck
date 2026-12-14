@@ -89,6 +89,7 @@ const createServices = (
   backend.setFont({
     size: preferences.fontSize,
     ...(preferences.fontFamily && { family: preferences.fontFamily }),
+    ...(preferences.terminalColumns && { columns: preferences.terminalColumns }),
   })
   const ui = createUiStore(
     initialUi({

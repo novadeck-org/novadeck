@@ -102,6 +102,22 @@ describe("readPreferences", () => {
     }
   })
 
+  it("keeps a saved terminal width Preferences offers, and reads anything else as 120 columns", () => {
+    expect(readPreferences().terminalColumns).toBe(120)
+    for (const [saved, columns] of [
+      [80, 80],
+      [200, 200],
+      ["fill", "fill"],
+      [121, 120],
+      ["80", 120],
+      [null, 120],
+    ] as const) {
+      localStorage.setItem(preferencesStorageKey, JSON.stringify({ terminalColumns: saved }))
+
+      expect(readPreferences().terminalColumns).toBe(columns)
+    }
+  })
+
   it("follows the theme's sound unless a sound the app has is saved", () => {
     expect(readPreferences().soundChoice).toBe("theme")
     for (const [saved, choice] of [

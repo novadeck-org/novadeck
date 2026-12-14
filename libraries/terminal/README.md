@@ -24,7 +24,8 @@ resumable stream of it, its browser view, and shell integration.
     `state` is a store of what the person is told (`live`, `resuming`, `waits`, `lock`, `notice`).
     A released screen parks after `park.afterMs`, closes after `retain.afterMs` away, and the
     parked longest closes past `park.keep`. `setFont` sets the font every screen opens in and
-    the open ones fit to, and `typeInto(key, text)` pastes text, such as dictation, into a
+    the open ones fit to, with the most columns a screen fits to (`columns`:
+    `measureCols`, 120, when left out, or `"fill"` for the whole frame), and `typeInto(key, text)` pastes text, such as dictation, into a
     screen that is drawing its live terminal, and says whether it did.
   - The owner gives the emulator, theme, stream, wording and policies as options; the screens
     know no app, wire or protocol. `store` is optional (a plain store otherwise); an owner

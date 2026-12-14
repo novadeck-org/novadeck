@@ -258,7 +258,7 @@ export type TerminalScreens<K> = {
   // before then stays. Never the terminal itself.
   readonly release: (match: (key: K) => boolean) => void
   // Sets the terminal font from Preferences: new screens open in it and the open ones
-  // whose size differs change to it and fit again.
+  // whose size or most columns differ change to it and fit again.
   readonly setFont: (font: TerminalFont) => void
   // Pastes text into the terminal's screen as the person's own paste: bracketed when its
   // program asked for that, and never followed by Enter. Dictation targets a terminal the
@@ -279,9 +279,19 @@ export type TerminalScreens<K> = {
   readonly take: (key: K, options?: { readonly ifIdleMs?: number }) => Promise<void>
 }
 
-// The terminal font the owner asks for: the size, and a family that goes in front of the
-// theme's own chain (so the chain's symbol fonts still draw what the family lacks).
-export type TerminalFont = { readonly size: number; readonly family?: string }
+// The terminal font the owner asks for: the size, a family that goes in front of the
+// theme's own chain (so the chain's symbol fonts still draw what the family lacks), and the
+// most columns a screen fits to, its measure: `measureCols` when left out, and "fill" for as
+// many as the frame holds.
+export type TerminalFont = {
+  readonly size: number
+  readonly family?: string
+  readonly columns?: number | "fill"
+}
+
+// The most columns a screen in `font` fits to.
+const columnsOf = (font: TerminalFont): number =>
+  font.columns === "fill" ? sizeBounds.cols.max : (font.columns ?? measureCols)
 
 // A family name as one CSS font-family entry, quoted so a name with spaces, digits or
 // punctuation stays one family, and with the characters that would end the quotes escaped.
@@ -435,7 +445,7 @@ export const createTerminalScreens = <K>(o: TerminalScreensOptions<K>): Terminal
       // empty, as a short line does.
       fit: () => {
         const size = view.fit()
-        return size && clampSize({ cols: Math.min(size.cols, measureCols), rows: size.rows })
+        return size && clampSize({ cols: Math.min(size.cols, columnsOf(font)), rows: size.rows })
       },
     }
     // The state a person sees, with the lock recomputed in the same step as the change that
@@ -830,6 +840,7 @@ export const createTerminalScreens = <K>(o: TerminalScreensOptions<K>): Terminal
     },
     setFont: (next) => {
       const familyChanged = familyChain(font, "") !== familyChain(next, "")
+      const measured = columnsOf(font) !== columnsOf(next)
       font = next
       const changed: OpenScreen[] = []
       for (const { screen } of entries.values()) {
@@ -837,9 +848,9 @@ export const createTerminalScreens = <K>(o: TerminalScreensOptions<K>): Terminal
         const sized = screen.xterm.options.fontSize !== next.size
         if (sized) screen.xterm.options.fontSize = next.size
         // A new family changes the cell size once it is measured, which fits the screen again
-        // (`takeFont`); a size alone fits now.
+        // (`takeFont`); a size or a measure alone fits now.
         if (familyChanged) screen.takeFont()
-        if (sized) changed.push(screen)
+        if (sized || measured) changed.push(screen)
       }
       if (!changed.length) return
       // A slider sends a size per step. The first fits at once; while the steps keep coming, the

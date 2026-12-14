@@ -1,6 +1,13 @@
 import type { AwakeFor } from "@novadeck/core/desktop/keep-awake"
 import { viewModes } from "@novadeck/core/state"
-import { appScales, screenReaderPreferences, type PreferencesValue } from "@novadeck/core/types"
+import {
+  appScales,
+  defaultTerminalColumns,
+  screenReaderPreferences,
+  terminalColumnChoices,
+  type PreferencesValue,
+  type TerminalColumns,
+} from "@novadeck/core/types"
 
 import { soundChoiceOf } from "../sounds"
 import { appearancePreferenceOf, defaultPreference } from "../theme/apply"
@@ -26,6 +33,10 @@ export const fontFamilyOf = (saved: unknown): string => {
   // oxlint-disable-next-line no-control-regex -- Control characters are what this refuses.
   return name.length <= 200 && !/[\u0000-\u001f\u007f-\u009f]/.test(name) ? name : ""
 }
+
+// A saved measure is one of Preferences' choices; anything else is the default.
+export const terminalColumnsOf = (saved: unknown): TerminalColumns =>
+  terminalColumnChoices.find((choice) => choice === saved) ?? defaultTerminalColumns
 
 // The preferences that follow the person from device to device (core's person.ts), by their
 // names on the runner. The rest are this device's: its text, its scale, its sounds and
@@ -73,6 +84,7 @@ export const preferencesFrom = (
   const defaults: PreferencesValue = {
     fontSize: fontSizeRange.fallback,
     fontFamily: "",
+    terminalColumns: defaultTerminalColumns,
     enabledViews: [...viewModes],
     appearance: defaultPreference(themes),
     notifyNeeds: true,
@@ -99,6 +111,7 @@ export const preferencesFrom = (
     enabledViews: enabledViews.length ? enabledViews : defaults.enabledViews,
     fontSize: fontSizeOf(saved?.fontSize),
     fontFamily: fontFamilyOf(saved?.fontFamily),
+    terminalColumns: terminalColumnsOf(saved?.terminalColumns),
     appearance: appearancePreferenceOf(saved?.appearance, themes),
     notifyNeeds: typeof saved?.notifyNeeds === "boolean" ? saved.notifyNeeds : defaults.notifyNeeds,
     notifyFinished:

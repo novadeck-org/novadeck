@@ -13,7 +13,13 @@ import {
 } from "@novadeck/core/shells"
 import type { NoticeSound } from "@novadeck/core/sounds"
 import { viewModes } from "@novadeck/core/state"
-import { appScales, screenReaderPreferences, type PreferencesValue } from "@novadeck/core/types"
+import {
+  appScales,
+  defaultTerminalColumns,
+  screenReaderPreferences,
+  terminalColumnChoices,
+  type PreferencesValue,
+} from "@novadeck/core/types"
 import { Checkbox } from "@novadeck/toolkit/Checkbox"
 import { Dialog } from "@novadeck/toolkit/Dialog"
 import { SegmentGroup } from "@novadeck/toolkit/SegmentGroup"
@@ -50,6 +56,7 @@ import {
   Sun,
   SunMoon,
   Tag,
+  TextWrap,
   Timer,
   Type,
   Volume2,
@@ -127,6 +134,11 @@ const agentPresentations = [
 ] as const
 
 const scaleItems = appScales.map((scale) => ({ label: `${scale}%`, value: String(scale) }))
+// The terminals' widths, narrowest first, then as wide as the pane.
+const columnItems = terminalColumnChoices.map((columns) => ({
+  label: columns === "fill" ? "Fill the pane" : `${columns} columns`,
+  value: String(columns),
+}))
 
 // Screen reader support's choices where the app can tell when one runs; elsewhere a switch.
 // Plain words: the card's description says what they do.
@@ -1693,6 +1705,25 @@ export const Preferences = ({
                     }
                     open={open && onPage("terminal") && openSelect === "terminal-font"}
                     onOpenChange={(expanded) => setOpenSelect(expanded ? "terminal-font" : null)}
+                    portalContainer={dialog}
+                  />
+                  <Select
+                    className={`preference-row ${settingRowClasses} [&_[data-part=trigger]]:w-36`}
+                    label="Line width"
+                    icon={<SettingTile icon={TextWrap} />}
+                    labelClassName="settings-label"
+                    description="Terminal lines stop at this width, however wide the pane. Wider fits more of a table or diff, narrower is easier to read."
+                    descriptionClassName={descriptionClasses}
+                    items={columnItems}
+                    value={String(value.terminalColumns ?? defaultTerminalColumns)}
+                    onValueChange={(next) => {
+                      const terminalColumns = terminalColumnChoices.find(
+                        (columns) => String(columns) === next,
+                      )
+                      if (terminalColumns) onChange({ ...value, terminalColumns })
+                    }}
+                    open={open && onPage("terminal") && openSelect === "terminal-columns"}
+                    onOpenChange={(expanded) => setOpenSelect(expanded ? "terminal-columns" : null)}
                     portalContainer={dialog}
                   />
                   <div className={`preference-row ${settingRowClasses}`}>

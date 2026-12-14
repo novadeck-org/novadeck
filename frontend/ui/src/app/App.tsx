@@ -351,10 +351,20 @@ export const WorkspaceApp = ({ panel }: Pick<AppProps, "panel"> = {}): React.JSX
       sidebarBack: state.shell.sidebarBack,
       fontSize: state.preferences.fontSize,
       fontFamily: state.preferences.fontFamily ?? "",
+      terminalColumns: state.preferences.terminalColumns,
       enabledViews: state.preferences.enabledViews,
     }
   }, shallowEqual)
-  const { zen, sidebar, sidebarCollapsed, sidebarPanel, fontSize, fontFamily, enabledViews } = shell
+  const {
+    zen,
+    sidebar,
+    sidebarCollapsed,
+    sidebarPanel,
+    fontSize,
+    fontFamily,
+    terminalColumns,
+    enabledViews,
+  } = shell
   // A phone has no Zen: its screen is the terminal already. A window that narrows to the phone's
   // layout in Zen leaves it.
   useEffect(() => {
@@ -381,8 +391,12 @@ export const WorkspaceApp = ({ panel }: Pick<AppProps, "panel"> = {}): React.JSX
   useLeaveHiddenWorktrees(worktreesShown)
   // The terminals' font follows Preferences.
   useEffect(() => {
-    backend.setFont({ size: fontSize, ...(fontFamily && { family: fontFamily }) })
-  }, [backend, fontSize, fontFamily])
+    backend.setFont({
+      size: fontSize,
+      ...(fontFamily && { family: fontFamily }),
+      ...(terminalColumns && { columns: terminalColumns }),
+    })
+  }, [backend, fontSize, fontFamily, terminalColumns])
   // The order the person left the rail's toggles in, kept for their next visit.
   // The person's, so it follows another device's change (core's person.ts).
   const [railOrder, setRailOrder] = useState(readSidebarOrder)

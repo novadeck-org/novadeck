@@ -500,6 +500,28 @@ describe("the measure", () => {
     }
   })
 
+  it("fits to the measure the font asks for, and the open screens again as it changes", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date", "requestAnimationFrame"] })
+    try {
+      const { screens, show, resized } = capped(2)
+      layOut({ cols: 260, rows: 40 })
+      screens.setFont({ size: 13, columns: 160 })
+      show("wide")
+      await vi.advanceTimersByTimeAsync(0)
+      expect(resized).toHaveBeenLastCalledWith("wide", { cols: 160, rows: 40 })
+      screens.setFont({ size: 13, columns: "fill" })
+      await vi.advanceTimersByTimeAsync(0)
+      expect(resized).toHaveBeenLastCalledWith("wide", { cols: 260, rows: 40 })
+      screens.setFont({ size: 13, columns: 80 })
+      await vi.advanceTimersByTimeAsync(1_000)
+      expect(resized).toHaveBeenLastCalledWith("wide", { cols: 80, rows: 40 })
+    } finally {
+      closeScreens()
+      vi.useRealTimers()
+      vi.restoreAllMocks()
+    }
+  })
+
   it("fits a frame within the measure to the frame", async () => {
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date", "requestAnimationFrame"] })
     try {

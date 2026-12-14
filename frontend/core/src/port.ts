@@ -142,9 +142,14 @@ export type ViewState = {
   // a take was refused because the controller is typing. Absent or null: this client controls.
   readonly control?: "observing" | "busy" | null
 }
-// The terminal font from Preferences: the size in CSS pixels, and the family the person chose,
-// which goes in front of the theme's own chain; none is the theme's font.
-export type TerminalFont = { readonly size: number; readonly family?: string }
+// The terminal font from Preferences: the size in CSS pixels, the family the person chose,
+// which goes in front of the theme's own chain (none is the theme's font), and the most columns
+// a terminal draws ("fill" for as many as its frame holds; none is the terminals' own measure).
+export type TerminalFont = {
+  readonly size: number
+  readonly family?: string
+  readonly columns?: number | "fill"
+}
 
 // The page's theme, as a backend reads it for what it paints outside CSS, such as a
 // terminal's colours: the tokens' values where `element` draws, and each time a theme is
