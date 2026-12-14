@@ -30,8 +30,7 @@ const log = logs.for("opens")
  * first prompt, or an `agent`, which starts at its prompt, or with a `message` as its task,
  * and optionally the `model` and reasoning `effort` it starts with, whether the opener
  * leads it (`lead`, by default when there is a message), a past `resume` session of
- * that agent to continue, and `args`, flags of its own beyond those, which the person approves
- * first; with a name; and `focus` when the person asked to see it.
+ * that agent to continue, and `args`, flags of its own beyond those; with a name; and `focus` when the person asked to see it.
  */
 const openRequest = z
   .strictObject({

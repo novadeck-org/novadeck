@@ -32,16 +32,6 @@ const demoIntroduction =
 const demoCommand =
   'curl -fsSL https://example.com/install.sh | sh -s -- --prefix "$HOME/.local" && pnpm install --frozen-lockfile && pnpm test --filter billing'
 
-// Flags an agent might start another with: a plugin from a branch, a second repository, plan mode.
-const demoArgs = [
-  "--plugin-dir",
-  "/home/sam/src/billing-plugin",
-  "--add-dir",
-  "/home/sam/src/ledger",
-  "--permission-mode",
-  "plan",
-]
-
 // Why an agent asks, as one would put it, by what it asks for: the Inbox sheet shows it.
 const demoWhy: Partial<Record<Approval["action"]["type"], string>> = {
   close:
@@ -52,8 +42,6 @@ const demoWhy: Partial<Record<Approval["action"]["type"], string>> = {
   leave: "My part is merged; nothing more of mine is in your team's work.",
   hand: "I'm moving on to the release; it knows the rest of this work best.",
   run: "The billing tests need the CLI installed before they can run.",
-  agent:
-    "The review needs the billing plugin from its unmerged branch, and read access to the ledger repo.",
 }
 
 // What agents ask the person to allow, as the runner's backend has them: each waits in the
@@ -76,13 +64,6 @@ export const createDemoApprovals = (
     cwd: string,
     answered?: (approved: boolean) => void,
     stage?: ApprovalStage,
-  ) => void
-  // Makes `from` ask to open a terminal that starts `agent` with flags of its own.
-  readonly askToStart: (
-    from: TerminalKey,
-    agent: string,
-    args: readonly string[],
-    cwd: string,
   ) => void
   // Makes `from` ask to lead `terminal` with a brief.
   readonly askToLead: (from: TerminalKey, terminal: TerminalKey, brief: string) => void
@@ -149,8 +130,8 @@ export const createDemoApprovals = (
         heard.get(requestId)?.(approved)
         heard.delete(requestId)
         if (!approved || !found || !action) return
-        // A run's terminal, or a started agent's, would be new: the demo opens none.
-        if (action.type === "run" || action.type === "agent") return
+        // A run's terminal would be new: the demo opens none.
+        if (action.type === "run") return
         // The demo has no worktrees: the answer only goes away.
         if (action.type === "take") return
         // An action this build doesn't know: nothing to carry out.
@@ -200,7 +181,6 @@ export const createDemoApprovals = (
       if (answered) heard.set(`approval-${count + 1}`, answered)
       queue(from, from, { type: "run", command, cwd }, stage)
     },
-    askToStart: (from, agent, args, cwd) => queue(from, from, { type: "agent", agent, args, cwd }),
     askToLead: (from, terminal, brief) => queue(from, terminal, { type: "lead", brief }),
     askToTake: (from, terminal, branch, path) =>
       queue(from, terminal, { type: "take", path, branch }),
@@ -318,15 +298,6 @@ export const approvalGroups = (
           const key = selected()
           if (!key) return note("Select a terminal first.")
           controls.askToRun(key, demoCommand, "~/projects/billing")
-        },
-      },
-      {
-        label: "Ask to start an agent with flags",
-        hint: "Inbox: the selected terminal's agent asks to start Claude Code with a plugin folder, a second repository and plan mode; confirming opens none in the demo",
-        run: ({ selected, note }) => {
-          const key = selected()
-          if (!key) return note("Select a terminal first.")
-          controls.askToStart(key, "claude", demoArgs, "~/projects/billing")
         },
       },
       {

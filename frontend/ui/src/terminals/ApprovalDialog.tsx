@@ -67,8 +67,7 @@ export const ApprovalDialog = ({
   if (approval && approval.requestId !== generation.id)
     setGeneration({ id: approval.requestId, count: generation.count + 1 })
   const lead = approval?.action.type === "lead"
-  // A command, or an agent with flags, read to its end before it can start.
-  const run = approval?.action.type === "run" || approval?.action.type === "agent"
+  const run = approval?.action.type === "run"
   const take = approval?.action.type === "take"
   const join = approval?.action.type === "join"
   const leave = approval?.action.type === "leave"

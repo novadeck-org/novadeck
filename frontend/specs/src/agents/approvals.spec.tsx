@@ -106,42 +106,6 @@ describe("An agent's ask for the person's approval", () => {
       .toEqual([{ requestId: "run-1", approved: true }])
   })
 
-  it("starts an agent with its flags from the dialog once they are read whole", async () => {
-    await open()
-    approvals.ask({
-      requestId: "agent-1",
-      from: moth,
-      terminalId: moth,
-      action: {
-        type: "agent",
-        agent: "claude",
-        args: ["--plugin-dir", "/work/plugins/review", "--permission-mode", "plan"],
-        cwd: "/work/storefront",
-      },
-      ...dialog,
-      why: "The review needs the plugin from its unmerged branch.",
-    })
-    const starting = asking(/^Start Claude Code with these flags\?$/)
-    await expect.element(starting).toBeVisible()
-    await expect
-      .element(
-        starting.getByText("claude --plugin-dir /work/plugins/review --permission-mode plan"),
-      )
-      .toBeVisible()
-    await expect.element(starting.getByText("/work/storefront")).toBeVisible()
-    const yes = starting.getByRole("button", { name: "Start agent" })
-    await expect
-      .poll(
-        async () => {
-          if (approvals.answers().length === 0 && !yes.query()?.hasAttribute("disabled"))
-            await yes.click()
-          return approvals.answers()
-        },
-        { interval: 500, timeout: 15_000 },
-      )
-      .toEqual([{ requestId: "agent-1", approved: true }])
-  })
-
   it("asks in the dialog once the agent asks again, which resolves its Inbox entry", async () => {
     await open()
     approvals.ask({

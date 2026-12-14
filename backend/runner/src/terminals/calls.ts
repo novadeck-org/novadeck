@@ -4,7 +4,7 @@ import type { Choice, Effort, Install, Model } from "@novadeck/harness-core/harn
 import { keptWhole } from "@novadeck/harness-core/kept-flags"
 import { argsRefusal } from "@novadeck/harness-core/launch-args"
 import { commandLine, startLine } from "@novadeck/harness-core/prompts"
-import { isAgentName, type AgentName, type ApprovalAction } from "@novadeck/protocol"
+import { isAgentName, type AgentName } from "@novadeck/protocol"
 import type { Trees } from "@novadeck/terminal/pty"
 import { freshNonce } from "@novadeck/tui-input"
 
@@ -56,7 +56,7 @@ import type { OpenPolicy } from "./options.js"
 import { peerOf } from "./peers-host.js"
 import type { Record } from "./record.js"
 import { folderFor, launchFor, resumeRefusal, transcriptFor, type Claims } from "./resumes.js"
-import { agentLine, runNotice, startNotice, waitingToRun, waitingToStart } from "./runs.js"
+import { runNotice, waitingToRun } from "./runs.js"
 import { shellBusy } from "./sampling.js"
 import type { Sleeper, Sleepers } from "./sleepers.js"
 import { reportedDone } from "./team-notices.js"
@@ -376,45 +376,30 @@ export class Calls {
       (await at(resolvePath(record.summary.cwd, folder)))
     if (cwd === undefined)
       return refused(`${request.cwd ?? record.summary.cwd} isn't a folder a terminal can open in.`)
-    // A command, and an agent with flags of the caller's, is the person's to approve, in every
-    // mode, asked in their Inbox now or once a window opens: with one question already waiting
-    // from this terminal, nothing is charged or asked.
-    const action: ApprovalAction | undefined =
-      request.command !== undefined
-        ? { type: "run", command: request.command, cwd }
-        : request.agent !== undefined && request.args !== undefined
-          ? {
-              type: "agent",
-              agent: request.agent,
-              args: request.args,
-              cwd,
-              ...(request.resume !== undefined && { resume: request.resume }),
-              ...(request.message !== undefined && { message: request.message }),
-              ...(request.model !== undefined && { model: request.model }),
-              ...(request.effort !== undefined && { effort: request.effort }),
-            }
-          : undefined
-    const asks = action !== undefined
-    // What the person approves, as the agent hears it: the command, or the agent and its flags.
-    const shown =
-      request.command ??
-      (request.agent !== undefined && request.args !== undefined
-        ? agentLine(request.agent, request.args)
-        : undefined)
+    // A command is the person's to approve, in every mode, asked in their Inbox now or once a
+    // window opens: with one question already waiting from this terminal, nothing is charged
+    // or asked.
+    const asks = request.command !== undefined
     // Asked again while it waits in the Inbox: the person told it yes, so they confirm now.
     const again =
-      action === undefined
+      request.command === undefined
         ? undefined
         : this.host.approvals().again({
             from: call.terminalId,
             terminalId: call.terminalId,
-            action,
+            action: { type: "run", command: request.command, cwd },
             why: request.why,
           })
-    if (again !== undefined && shown !== undefined)
-      return { ok: true, asked: true, ...againAnswer(again), cwd, command: shown }
+    if (again !== undefined && request.command !== undefined)
+      return {
+        ok: true,
+        asked: true,
+        ...againAnswer(again),
+        cwd,
+        command: request.command,
+      }
     if (asks && this.host.approvals().refusal(call.terminalId, call.terminalId))
-      return refused(action?.type === "agent" ? waitingToStart : waitingToRun)
+      return refused(waitingToRun)
     let started: { command?: string | undefined; prompted: boolean; nonce?: string }
     try {
       started =
@@ -455,139 +440,87 @@ export class Calls {
     this.allOpened = all
     if (asks && request.command !== undefined)
       return this.askToRun(call, record, charged, { cwd, command: request.command, request })
-    // The terminal opens, its agent started, and its task sent, now or once the person approves.
-    const start = async (deadline?: number): Promise<OpenAnswer> => {
-      let task: SendAnswer | undefined
-      let adopted = false
-      const adopt = (terminalId: string): void => {
-        if (adopted) return
-        adopted = true
-        this.openers.set(terminalId, charged)
-        // The opening result names it, so its handle is the caller's to use.
-        this.host.peers().introduce(call.terminalId, terminalId)
-        const opened = this.host.records().get(terminalId)
-        if (opened) {
-          // The task goes to the first session of the agent it starts there, from the opener,
-          // which leads that terminal: it is the lead's first message. Its first typed entry
-          // is the launch line, where a transcript tells its prompts.
-          if (request.message !== undefined && started.prompted && started.nonce)
-            opened.startedWith = started.nonce
-          if (request.message !== undefined) {
-            this.host.save(opened)
-            // Only a brief-only lead's brief is held as its one marked message: an ordinary
-            // lead's later messages carry the mark too.
-            // The row the agent's start prompt shows is drawn as this task.
-            if (started.prompted && started.nonce)
-              this.host
-                .messaging()
-                .noteStart(opened.summary.id, started.nonce, record.summary.handle, request.message)
-            const brief = { to: opened.summary.handle, text: request.message }
-            task = briefOnly
-              ? this.host.messaging().sendBrief(call.terminalId, brief)
-              : this.host.messaging().send(call.terminalId, brief)
-          } else if (leads)
-            // With no task to say so, the agent is told who leads it.
+    let task: SendAnswer | undefined
+    let adopted = false
+    const adopt = (terminalId: string): void => {
+      if (adopted) return
+      adopted = true
+      this.openers.set(terminalId, charged)
+      // The opening result names it, so its handle is the caller's to use.
+      this.host.peers().introduce(call.terminalId, terminalId)
+      const opened = this.host.records().get(terminalId)
+      if (opened) {
+        // The task goes to the first session of the agent it starts there, from the opener,
+        // which leads that terminal: it is the lead's first message. Its first typed entry
+        // is the launch line, where a transcript tells its prompts.
+        if (request.message !== undefined && started.prompted && started.nonce)
+          opened.startedWith = started.nonce
+        if (request.message !== undefined) {
+          this.host.save(opened)
+          // Only a brief-only lead's brief is held as its one marked message: an ordinary
+          // lead's later messages carry the mark too.
+          // The row the agent's start prompt shows is drawn as this task.
+          if (started.prompted && started.nonce)
             this.host
               .messaging()
-              .notice(opened.summary.id, leadNotice.openedLed(record.summary.handle), {
-                always: true,
-              })
-          if (briefOnly) this.endLeadAfter(record, opened, task)
-        } else if (request.message !== undefined)
-          task = { ok: false, reason: "the new terminal closed before the task could be sent." }
-      }
-      const asked = await this.host.opens().request(
-        {
-          from: call.terminalId,
-          sessionId: record.summary.sessionId,
-          cwd,
-          ...(command !== undefined && { command }),
-          focus: request.focus === true,
-        },
-        this.openMs,
-        // The title it asked for is its own, never the person's: the terminal takes it as
-        // the client creates it for this request.
-        {
-          by: record.summary.id,
-          handle: record.summary.handle,
-          ...(request.title !== undefined && { title: request.title }),
-          ...(command !== undefined && { command }),
-          // Led from the start, so a brief carries the lead mark, until it lands if the lead
-          // ends with it.
-          leads: leads || briefOnly,
-          ...(request.agent !== undefined &&
-            request.resume !== undefined &&
-            resuming?.ok && { resume: { agent: request.agent, session: request.resume } }),
-        },
-        // Taken up as soon as the runner makes it, before the client confirms it: the agent
-        // there may submit its start prompt, which asks for its task, before that.
-        adopt,
-        deadline,
-      )
-      // A client that confirmed a terminal the runner never told of, as a stand-in may.
-      if (asked.type === "answered" && "terminalId" in asked.answer) adopt(asked.answer.terminalId)
-      const answer = this.opening(asked, cwd, command)
-      if (!answer.ok)
-        return request.message !== undefined &&
-          !adopted &&
-          (asked.type === "late" || asked.type === "gone")
-          ? refused(`${answer.reason} ${untasked}`)
-          : answer
-      return {
-        ...answer,
-        ...(request.agent !== undefined && { led: leads }),
-        ...(resuming?.ok && request.resume !== undefined && { resumed: request.resume }),
-        ...(task && { task, ...(!started.prompted && { taskWaits: true as const }) }),
-      }
+              .noteStart(opened.summary.id, started.nonce, record.summary.handle, request.message)
+          const brief = { to: opened.summary.handle, text: request.message }
+          task = briefOnly
+            ? this.host.messaging().sendBrief(call.terminalId, brief)
+            : this.host.messaging().send(call.terminalId, brief)
+        } else if (leads)
+          // With no task to say so, the agent is told who leads it.
+          this.host
+            .messaging()
+            .notice(opened.summary.id, leadNotice.openedLed(record.summary.handle), {
+              always: true,
+            })
+        if (briefOnly) this.endLeadAfter(record, opened, task)
+      } else if (request.message !== undefined)
+        task = { ok: false, reason: "the new terminal closed before the task could be sent." }
     }
-    if (asks && action.type === "agent" && shown !== undefined)
-      return this.askToStart(call, record, { action, shown, why: request.why }, start)
-    return start(until)
-  }
-
-  /**
-   * Asks the person, as `askToRun` does, to let a terminal start an agent with flags of the
-   * caller's (`action`): the call answers `asked` at once, and once they confirm, `start` opens
-   * it, starts the agent and sends its task, and the caller hears how it went as a notice.
-   */
-  private askToStart(
-    call: Call,
-    caller: Record,
-    asked: {
-      readonly action: ApprovalAction
-      readonly shown: string
-      readonly why?: string | undefined
-    },
-    start: () => Promise<OpenAnswer>,
-  ): OpenAnswer {
-    const { action, shown, why } = asked
-    const { id, sessionId } = caller.summary
-    const tell = (text: string) => this.host.messaging().notice(id, text, { always: true })
-    const live = () => !this.host.stopping() && this.host.records().get(id) === caller
-    this.host
-      .approvals()
-      .request(
-        { from: id, terminalId: id, sessionId, action, why, call: keptCall(call) },
-        (outcome) => {
-          void (async () => {
-            if (!live()) return
-            if (outcome === "declined") return tell(startNotice.declined(shown))
-            if (outcome !== "confirmed") return tell(startNotice.gone(shown))
-            const answer = await start()
-            if (!live()) return
-            tell(
-              answer.ok && "handle" in answer && answer.handle !== undefined
-                ? startNotice.opened(answer.handle, shown, answer.task)
-                : startNotice.refused(shown, answer.ok ? "it did not open." : answer.reason),
-            )
-          })().catch(() => undefined)
-        },
-      )
+    const asked = await this.host.opens().request(
+      {
+        from: call.terminalId,
+        sessionId: record.summary.sessionId,
+        cwd,
+        ...(command !== undefined && { command }),
+        focus: request.focus === true,
+      },
+      this.openMs,
+      // The title it asked for is its own, never the person's: the terminal takes it as
+      // the client creates it for this request.
+      {
+        by: record.summary.id,
+        handle: record.summary.handle,
+        ...(request.title !== undefined && { title: request.title }),
+        ...(command !== undefined && { command }),
+        // Led from the start, so a brief carries the lead mark, until it lands if the lead
+        // ends with it.
+        leads: leads || briefOnly,
+        ...(request.agent !== undefined &&
+          request.resume !== undefined &&
+          resuming?.ok && { resume: { agent: request.agent, session: request.resume } }),
+      },
+      // Taken up as soon as the runner makes it, before the client confirms it: the agent
+      // there may submit its start prompt, which asks for its task, before that.
+      adopt,
+      until,
+    )
+    // A client that confirmed a terminal the runner never told of, as a stand-in may.
+    if (asked.type === "answered" && "terminalId" in asked.answer) adopt(asked.answer.terminalId)
+    const answer = this.opening(asked, cwd, command)
+    if (!answer.ok)
+      return request.message !== undefined &&
+        !adopted &&
+        (asked.type === "late" || asked.type === "gone")
+        ? refused(`${answer.reason} ${untasked}`)
+        : answer
     return {
-      ok: true,
-      asked: true,
-      cwd: "cwd" in action ? action.cwd : caller.summary.cwd,
-      command: shown,
+      ...answer,
+      ...(request.agent !== undefined && { led: leads }),
+      ...(resuming?.ok && request.resume !== undefined && { resumed: request.resume }),
+      ...(task && { task, ...(!started.prompted && { taskWaits: true as const }) }),
     }
   }
 

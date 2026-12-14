@@ -97,25 +97,13 @@ export const approvalWhy = z
 
 /**
  * Whether an agent asking for `next` asks for what it already asked for, `asked`: the same kind
- * of act, to the same worktree, with the same command, or the same agent with the same flags,
- * task, model and effort in the same folder, where it names one. A lead's brief or a join's introduction may be worded
- * again: the first stays, as the person read it.
+ * of act, to the same worktree or with the same command where it names one. A lead's brief or
+ * a join's introduction may be worded again: the first stays, as the person read it.
  */
 export const sameAction = (asked: ApprovalAction, next: ApprovalAction): boolean => {
   if (next.type === "run")
     return asked.type === "run" && asked.command === next.command && asked.cwd === next.cwd
   if (next.type === "take") return asked.type === "take" && asked.path === next.path
-  if (next.type === "agent")
-    return (
-      asked.type === "agent" &&
-      asked.agent === next.agent &&
-      asked.cwd === next.cwd &&
-      asked.resume === next.resume &&
-      asked.message === next.message &&
-      asked.model === next.model &&
-      asked.effort === next.effort &&
-      asked.args.join("\0") === next.args.join("\0")
-    )
   return asked.type === next.type
 }
 

@@ -6,11 +6,11 @@ import type { AgentName } from "@novadeck/protocol"
 import { setups } from "./agents/index.js"
 import { describe, e2e, expect, supported } from "./fixture.js"
 import { asked, tool, type Call } from "./model/script.js"
-import { delivered, own, prompted, result, start } from "./scenarios.js"
+import { delivered, opened, own, prompted, start } from "./scenarios.js"
 
-// An agent's `open_agent` with flags of its own (`args`): the person approves the start, and the
-// agent then runs with them, its brief delivered as from any lead, in every harness, through the
-// terminal's shell (bash, or cmd on Windows) and the harness's shim. Each harness gets a flag with
+// An agent's `open_agent` with flags of its own (`args`): the agent runs with them, its brief
+// delivered as from any lead, in every harness, through the terminal's shell (bash, or cmd on
+// Windows) and the harness's shim. Each harness gets a flag with
 // a word some shell would read if it weren't quoted: a space, parentheses or a glob. Where the
 // flag adds to the agent's system prompt (Claude Code, pi), the model's request shows it whole on
 // every platform; elsewhere, Linux reads it whole off the harness's process (pi names its
@@ -42,9 +42,7 @@ const flagsFor = (agent: AgentName, folder: string): readonly string[] =>
 describe.skipIf(!supported)("an agent started with flags of its own", () => {
   for (const setup of setups) {
     const it = e2e(setup)
-    it(`${setup.name} starts once the person approves, with each flag whole, and resumes with them`, async ({
-      e2e: run,
-    }) => {
+    it(`${setup.name} starts with each flag whole, and resumes with them`, async ({ e2e: run }) => {
       const folder = join(run.sandbox.root, "extra")
       await mkdir(folder, { recursive: true })
       const args = flagsFor(setup.agent, folder)
@@ -53,7 +51,6 @@ describe.skipIf(!supported)("an agent started with flags of its own", () => {
       // Its call once resumed.
       let resumed: Call | undefined
       const requests = run.deck.answerRequests()
-      const approvals = run.deck.answerApprovals(true)
       run.model.use(
         own((call) => {
           const open = tool(call, "open_agent")
@@ -62,7 +59,7 @@ describe.skipIf(!supported)("an agent started with flags of its own", () => {
                 calls: [
                   {
                     name: open,
-                    input: { agent: setup.agent, message: brief, args, why: "The task needs it." },
+                    input: { agent: setup.agent, message: brief, args },
                   },
                 ],
               }
@@ -73,25 +70,17 @@ describe.skipIf(!supported)("an agent started with flags of its own", () => {
           worker = call
           return { text: "Reading now." }
         }),
-        // The call answers at once that the person was asked; their yes comes as a notice.
-        own((call) => (result(call) !== undefined ? { text: "Asked the user." } : undefined)),
+        own((call) => (opened(call, "fox") ? { text: "Started fox." } : undefined)),
         own((call) => {
           if (!asked(call, "Still reading?")) return undefined
           resumed = call
           return { text: "Still reading." }
         }),
-        own((call) =>
-          call.turns.at(-1)?.text.includes("The user approved starting")
-            ? { text: "fox started." }
-            : undefined,
-        ),
       )
       const t1 = await start(run, setup)
 
       await t1.submit("Start a reader")
 
-      const approval = await approvals.next()
-      expect(approval.action).toMatchObject({ type: "agent", agent: setup.agent, args })
       const t2 = await requests.next()
       await t2.until("Reading now.")
       // Each flag reached the harness as one word, through the shell and its shim.

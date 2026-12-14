@@ -12,10 +12,9 @@ export const namedView = (entry: ApprovalEntry): ApprovalView => ({
   requestId: entry.approval.requestId,
   action: entry.approval.action,
   asker: { named: true, handle: entry.source.handle || null, name: entry.source.title },
-  // A run's terminal, and a started agent's, is its asker's own: the one it asks for doesn't
-  // exist yet.
+  // A run's terminal is its asker's own: the one it asks for doesn't exist yet.
   target:
-    entry.approval.action.type !== "run" && entry.approval.action.type !== "agent" && entry.target
+    entry.approval.action.type !== "run" && entry.target
       ? { named: true, ...entry.target }
       : undefined,
 })
@@ -29,8 +28,6 @@ export const approvalLabel = (entry: ApprovalEntry): string => {
       return "Wants to lead an agent"
     case "run":
       return "Wants to run a command"
-    case "agent":
-      return "Wants to start an agent"
     case "take":
       return "Wants a worktree"
     case "join":
@@ -52,7 +49,6 @@ export const approvalWord = (entry: ApprovalEntry): TagWord => {
     case "lead":
       return "Lead"
     case "run":
-    case "agent":
       return "Command"
     case "take":
       return "Worktree"

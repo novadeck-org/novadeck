@@ -159,9 +159,7 @@ export const compatibility: Compatibility = {
   // the agent calls again for the same thing (`confirm`); each carries the agent's `why` and its
   // `at`. A UI before it shows every approval as the dialog, and a runner before it sends none.
   // 57: the tunnel reports v1 as its relay protocol. Other protocols read as unknown.
-  // 58: an agent's open_agent with flags of its own waits for the person's approval, as an
-  // `agent` approval action. A UI before it shows that request as needing a newer Novadeck.
-  revision: 58,
+  revision: 57,
   oldestClient: 11,
   oldestRunner: 12,
 }

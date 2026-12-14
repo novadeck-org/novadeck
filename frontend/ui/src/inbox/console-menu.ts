@@ -291,7 +291,7 @@ const approvalMenu = (entry: ApprovalEntry, facts: MenuFacts): Menu => {
   if (action.type === "newer") return { rows: [], hard: false }
   const who = `@${entry.source.handle}`
   const { yes, no } = approvalAnswers[action.type]
-  const unread = (action.type === "run" || action.type === "agent") && !facts.commandSeen
+  const unread = action.type === "run" && !facts.commandSeen
   return {
     rows: [
       {

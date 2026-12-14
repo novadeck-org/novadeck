@@ -428,36 +428,6 @@ describe("an agent asking again for what waits in the Inbox", () => {
     await client.done
   })
 
-  it("matches an agent's start by its agent, flags, directory and session", async () => {
-    const approvals = new Approvals()
-    const client = collect(approvals.follow("owner"))
-    const start = {
-      type: "agent" as const,
-      agent: "claude" as const,
-      args: ["--add-dir", "/a"],
-      cwd: "/work",
-    }
-    approvals.request({ ...request, terminalId: "caller", action: start }, () => undefined)
-    const ask = { from: "caller", terminalId: "caller" }
-    expect(approvals.again({ ...ask, action: { ...start, agent: "codex" } })).toBeUndefined()
-    expect(
-      approvals.again({ ...ask, action: { ...start, args: ["--add-dir", "/b"] } }),
-    ).toBeUndefined()
-    // Words joined differently are other flags, though they read alike.
-    expect(
-      approvals.again({ ...ask, action: { ...start, args: ["--add-dir /a"] } }),
-    ).toBeUndefined()
-    expect(approvals.again({ ...ask, action: { ...start, cwd: "/other" } })).toBeUndefined()
-    expect(approvals.again({ ...ask, action: { ...start, resume: "s-1" } })).toBeUndefined()
-    // Another task, model or effort with the same flags is another agent to start.
-    expect(approvals.again({ ...ask, action: { ...start, message: "Fix it." } })).toBeUndefined()
-    expect(approvals.again({ ...ask, action: { ...start, model: "opus" } })).toBeUndefined()
-    expect(approvals.again({ ...ask, action: { ...start, effort: "high" } })).toBeUndefined()
-    expect(approvals.again({ ...ask, action: { ...start, args: [...start.args] } })).toBe("raised")
-    approvals.finish()
-    await client.done
-  })
-
   it("matches a run by its command and directory, and a take by its path", async () => {
     const approvals = new Approvals()
     const client = collect(approvals.follow("owner"))

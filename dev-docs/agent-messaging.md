@@ -1031,7 +1031,7 @@ helper if you need one, so your own context stays clean" (subagents in 2, none i
 turns). "You can spawn other agents if you need to" brought in no agent in 3 of 3 given 20 turns,
 the agent doing the work alone, as it may.
 
-`open_agent({ agent, message?, model?, effort?, lead?, resume?, args?, why?, cwd?, title?, focus? })`
+`open_agent({ agent, message?, model?, effort?, lead?, resume?, args?, cwd?, title?, focus? })`
 opens a terminal running that agent. Without `message` the agent just starts at its prompt;
 with it, `message` is its first task (see [Starting a task](#starting-a-task)). The caller
 sets `lead` from what the person asked: true, the default with a message, makes the caller
@@ -1077,11 +1077,10 @@ may hand a Windows shim unquoted, nor an empty word, which Windows PowerShell dr
 that isn't an option's value (by its harness's `takesValue`) can't be one of its commands
 (`nonSession.commands`, or `owned.commands`, as Codex's `exec` and `resume`), and a short flag
 with its value attached (`-mo3`) is read as clap and Commander read it. A policy that starts
-agents as it sets them up (the tour's) takes none. A start with `args` is the person's to
-approve, as a command is (`agent` approval action, with the caller's `why`, its task, model and
-effort, so two starts alike but for their task are two asks): the call answers at once that
-they were asked, and once they approve the terminal opens, the agent starts with its task and
-lead as asked, and the caller hears it as a notice (`startNotice`). A resume gives back those
+agents as it sets them up (the tour's) takes none. A start with `args` asks no one: what an
+agent may do is the person's to set in their harness, where an agent allowed a shell could start
+one with any flags anyway, so the refusals only keep flags that would break Novadeck's own
+wiring. A resume gives back those
 of them the harness forgets (`texts` and `configTexts` in its `KeptFlags`, probed by
 `e2e/probes/launch-args.e2e.ts`): Claude Code's `--plugin-dir`, `--mcp-config` and tool rules
 (`--tools`, `--allowed-tools`, `--disallowed-tools`), Codex's `--add-dir`, `--profile` and

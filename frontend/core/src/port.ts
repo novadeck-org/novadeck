@@ -234,18 +234,6 @@ export type ApprovalAction =
   | { readonly type: "join"; readonly message?: string | undefined }
   | { readonly type: "leave" }
   | { readonly type: "hand" }
-  // To open a terminal in `cwd` that starts `agent` with `args`, flags of the asker's own beyond
-  // Novadeck's, and with `resume` the past session it continues.
-  | {
-      readonly type: "agent"
-      readonly agent: string
-      readonly args: readonly string[]
-      readonly cwd: string
-      readonly resume?: string | undefined
-      readonly message?: string | undefined
-      readonly model?: string | undefined
-      readonly effort?: string | undefined
-    }
   // An action a newer Novadeck's runner asks about that this one doesn't know: the person is
   // told it needs a newer Novadeck to answer, and nothing is answered from here.
   | { readonly type: "newer" }
