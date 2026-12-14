@@ -39,9 +39,6 @@
    size and ligatures the terminals use, on the workspace's deepest ground: a
    `.settings-sample-caption` naming them, then the lines, coloured as a prompt, a keyword and
    comments are, ending at a block `.settings-sample-cursor`. Its `pre` carries data-ligatures.
-   Under the lines, `.settings-sample-strip` draws a wide
-   pane in miniature: `.settings-sample-strip-lines` (data-columns: a number or "fill") wrap at
-   the chosen width, a dashed edge marking it unless they fill the pane.
    `.settings-stack`: settings each on a card of its own, as the welcome dialog draws its
    choices (the solid choice card): a `.settings-row` per card, led by a `.choice-card-tile`
    that takes the brand tile while the card's switch is on (its look is the choice card's
@@ -409,28 +406,6 @@
 }
 .settings-sample-muted {
   color: var(--color-muted);
-}
-/* The width strip: a pane of `stripColumns` (SettingsSamples.tsx) columns, its text so small
-   that a column is a 240th of the strip at a monospace font's usual 0.6em, wrapping where a
-   terminal does, mid-word, at the width. Six rows tall, whatever the width. */
-.settings-sample-strip {
-  container-type: inline-size;
-  border: var(--border-width) solid var(--color-line);
-  border-radius: var(--radius-control);
-  padding: 4px 6px;
-}
-.settings-sample-strip-lines {
-  height: calc(6 * 1.45em);
-  overflow: hidden;
-  color: var(--color-muted);
-  font-size: calc(100cqw / 144);
-  line-height: 1.45;
-  white-space: pre-wrap;
-  word-break: break-all;
-}
-/* The width's edge, where the lines stop short of the pane's. */
-.settings-sample-strip-lines:not([data-columns="fill"]) {
-  border-right: 1px dashed var(--color-strong);
 }
 
 .settings-section-title {

@@ -1683,7 +1683,6 @@ export const Preferences = ({
                   }
                   size={value.fontSize}
                   ligatures={value.ligatures && terminalLigatures}
-                  columns={value.terminalColumns ?? defaultTerminalColumns}
                 />
                 <div className={settingsStackClasses}>
                   <div className={`preference-row ${settingRowClasses}`}>
