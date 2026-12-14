@@ -570,9 +570,9 @@ const openTerminal: Tool<Opened> = {
     additionalProperties: false,
   },
   refuse: (args) =>
-    ["agent", "message", "model", "effort", "lead", "resume"].some((key) => key in args)
+    ["agent", "message", "model", "effort", "lead", "resume", "args"].some((key) => key in args)
       ? "open_terminal starts no agent: call open_agent with agent (and message, model, " +
-        "effort, lead or resume as the user asked)."
+        "effort, lead, resume or args as the user asked)."
       : undefined,
   call: "open",
   request: (args) => picked(args, ["command", "cwd", "title", "focus", "why"]),

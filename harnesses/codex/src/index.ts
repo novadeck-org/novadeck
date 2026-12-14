@@ -145,6 +145,12 @@ const owned: OwnedFlags = {
         "Novadeck sets its own variables in the agent's commands itself.",
     },
   },
+  // Its shim runs Codex without Novadeck at `agents` anywhere, a folder's or profile's name too.
+  words: {
+    agents:
+      "Novadeck's shim reads it anywhere as Codex's agents command, which runs without " +
+      "Novadeck: name the folder by its path, or the profile otherwise.",
+  },
   // Its subcommands that run a session of their own: on a prompt, or one to resume.
   commands: {
     exec: printRun,
@@ -240,7 +246,7 @@ const launch: LaunchProfile = {
     "codex",
     "resume",
     ...launch.choose(choice),
-    ...resumeFlags(carried, choice, kept),
+    ...resumeFlags(carried, choice, kept, args),
     ...args,
     "-c",
     "tui.resume_cwd=session",

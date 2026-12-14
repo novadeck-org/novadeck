@@ -22,6 +22,8 @@ export type OwnedFlags = {
   readonly oneDash?: boolean
   /** Its subcommands that run a session other than the one Novadeck opens, with what to do. */
   readonly commands?: { readonly [word: string]: string }
+  /** Words its shim reads wherever they stand, a value too, as a run without Novadeck. */
+  readonly words?: { readonly [word: string]: string }
 }
 
 /** What to say for a flag that sets what `open_agent` has a field for. */
@@ -85,7 +87,8 @@ const nameOf = (
  * starts takes as they are (`shellSafe`), but `<` and `>`, which a Windows shim may be given
  * unquoted, and no empty word, which Windows PowerShell drops; and none may be a flag Novadeck
  * owns (`owned`), a help or version flag (`info`), which exits at once, or a print flag
- * (`print`). Not a security boundary: the person approves what runs, and reads it whole.
+ * (`print`), nor a word its shim reads anywhere as a run without Novadeck (`words`). Not a
+ * security boundary: what an agent may start is the person's to set in their harness.
  */
 export const argsRefusal = (
   args: readonly string[],
@@ -102,11 +105,13 @@ export const argsRefusal = (
   for (let index = 0; index < args.length; index += 1) {
     const word = args[index]!
     if (word === "") return "args hold no empty word: leave out a flag's empty value."
+    const shimmed = owned.words?.[word]
+    if (shimmed !== undefined) return `"${word}" isn't taken in args: ${shimmed}`
     if (!shellSafe(word) || /[<>]/.test(word))
       return (
         `"${word}" holds a character some shell would read rather than pass on (\\, a quote, $, ` +
-        "%, !, ;, &, ^, <, > or a backtick). Write Windows paths with forward slashes, and " +
-        "give settings or JSON as a file."
+        "%, !, ;, &, ^, <, >, a backtick or a letter outside ASCII). Write Windows paths with " +
+        "forward slashes, and give settings or JSON as a file."
       )
     if (word === "--")
       return "args end no option list with --: Novadeck puts the task after them itself."

@@ -177,21 +177,32 @@ export const forgottenUnits = (
 ): readonly (readonly string[])[] =>
   units(kept, flags).filter(([flag, value]) => forgot(flags, flag!, value))
 
+/** Whether `words` give the flag with that value, apart (`--flag value`) or joined (`--flag=value`). */
+const gives = (words: readonly string[], flag: string, value: string | undefined): boolean =>
+  words.some((word, index) =>
+    value === undefined
+      ? word === flag
+      : (word === flag && words[index + 1] === value) || word === `${flag}=${value}`,
+  )
+
 /**
  * The kept words a resume gives beside the `choice` it is asked for: only those the harness
- * forgets, and but for a model or an effort `choice` sets itself, which replace the launch's.
+ * forgets, and but for a model or an effort `choice` sets itself, which replace the launch's,
+ * and those the resume's own flags (`given`, `open_agent`'s `args`) give again.
  */
 export const resumeFlags = (
   kept: readonly string[],
   choice: Choice,
   flags: Pick<KeptFlags, "bare" | "sets" | "forgets">,
+  given: readonly string[] = [],
 ): readonly string[] =>
   forgottenUnits(kept, flags)
     .filter(([flag, value]) => {
       const sets = flags.sets(flag!, value)
       return !(
         (sets === "model" && choice.model !== undefined) ||
-        (sets === "effort" && choice.effort)
+        (sets === "effort" && choice.effort) ||
+        gives(given, flag!, value)
       )
     })
     .flat()

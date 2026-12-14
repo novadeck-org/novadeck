@@ -50,6 +50,21 @@ describe("the flags a resumed Claude Code keeps", () => {
       "b.json",
     ])
     expect(resume!("s-1", {}, launched)).toEqual(["claude", ...launched, "--resume", "s-1"])
+    // Flags a resume is given again aren't given twice.
+    expect(
+      resume!("s-1", {}, launched, undefined, ["--plugin-dir=/work/b", "--mcp-config", "a.json"]),
+    ).toEqual([
+      "claude",
+      "--plugin-dir",
+      "/work/plugin a",
+      "--mcp-config",
+      "b.json",
+      "--plugin-dir=/work/b",
+      "--mcp-config",
+      "a.json",
+      "--resume",
+      "s-1",
+    ])
     // Its tool rules, but the one the shim adds to every launch, which its resume adds again;
     // and not `--add-dir`, whose dialog would hold a wake-up nobody watches.
     expect(

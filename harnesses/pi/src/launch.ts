@@ -53,7 +53,7 @@ export const launch: LaunchProfile = {
   resume: (session, choice = {}, carried = [], transcript, args = []) => [
     "pi",
     ...choose(choice),
-    ...resumeFlags(carried, choice, kept),
+    ...resumeFlags(carried, choice, kept, args),
     ...args,
     "--session",
     resumedBy(session, transcript),

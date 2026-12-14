@@ -49,7 +49,7 @@ const launch: LaunchProfile = {
   resume: (session, choice = {}, carried = [], _transcript, args = []) => [
     "opencode",
     ...choose(choice),
-    ...resumeFlags(carried, choice, kept),
+    ...resumeFlags(carried, choice, kept, args),
     ...args,
     "--session",
     session,

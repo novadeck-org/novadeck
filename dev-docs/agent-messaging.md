@@ -1064,7 +1064,7 @@ says whether the caller leads the agent. Its `title` is the opener's (see
 permission mode. One list for every harness, passed as given, so each offers what its own
 command line does. They go after the model and effort (and before a resume's session words),
 with `--` before a task's start prompt, so a flag that takes a list (`--add-dir a b`) ends
-there. The runner refuses, before asking anyone, what its harness's `LaunchProfile.owned`
+there. The runner refuses what its harness's `LaunchProfile.owned`
 (`harness-core/launch-args.ts`) names: the flags Novadeck sets itself or takes in a field
 (model, effort, the session, the task, the folder), print, help and version flags, and the
 flags a probe showed cut the agent off from Novadeck's tools or hooks (Claude Code's `--bare`,

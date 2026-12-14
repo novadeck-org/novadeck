@@ -11,6 +11,7 @@ const owned: OwnedFlags = {
     "-r": useField("resume"),
   },
   commands: { resume: useField("resume") },
+  words: { agents: "Its shim runs it without Novadeck." },
   config: {
     options: ["-c", "--config"],
     keys: { model: useField("model"), "plugins.own.": "Novadeck sets its plugin itself." },
@@ -47,6 +48,13 @@ describe("an agent's own launch flags", () => {
       /"resume" is a command, which args don't take: Novadeck resumes a session itself/,
     )
     expect(refusal(["--plugin-dir", "/p", "update"])).toMatch(/"update" is a command/)
+  })
+
+  it("hold no word its shim reads anywhere as a run without Novadeck, a value's too", () => {
+    expect(refusal(["--add-dir", "agents"])).toBe(
+      '"agents" isn\'t taken in args: Its shim runs it without Novadeck.',
+    )
+    expect(refusal(["--add-dir", "./agents"])).toBeUndefined()
   })
 
   it("hold no empty word, nor < or >, which Windows may pass a shim unquoted", () => {

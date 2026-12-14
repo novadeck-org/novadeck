@@ -186,7 +186,7 @@ const launch: LaunchProfile = {
   resume: (session, choice = {}, carried = [], _transcript, args = []) => [
     "claude",
     ...launch.choose(choice),
-    ...resumeFlags(carried, choice, kept),
+    ...resumeFlags(carried, choice, kept, args),
     ...args,
     "--resume",
     session,

@@ -11,7 +11,8 @@
 // - `launch` cases start it once and record the same, for flags that may drop what the shim adds
 //   (Novadeck's tools, its settings, its writable roots) or that put `--` before the prompt.
 //
-// Runs only with NOVADECK_E2E_PROBES=1, by path; PROBE_CASES names cases by label (comma-separated);
+// Runs only with NOVADECK_E2E_PROBES=1, by path, and only the cases PROBE_CASES names by label
+// (comma-separated): its dozens of harness starts are no part of the nightly's probes;
 // writes $PROBE_OUT/<agent>.<label>.launch-args.probe.json (or ./probe-out).
 /* eslint-disable no-await-in-loop -- Phases run in order. */
 import { execFileSync } from "node:child_process"
@@ -758,7 +759,7 @@ const approvalShows =
 for (const setup of setups) {
   const agent = setup.agent
   const only = process.env.PROBE_CASES?.split(",")
-  const list = (cases[agent] ?? []).filter((one) => !only || only.includes(one.label))
+  const list = (cases[agent] ?? []).filter((one) => only?.includes(one.label))
   describe.skipIf(!supported || !probing || list.length === 0)(
     `probe: launch args in ${setup.name}`,
     () => {
@@ -923,104 +924,98 @@ for (const setup of setups) {
 // through. PROBE_CASES=held-add-dir picks it alone.
 const claudeSetup = setups.find((each) => each.agent === "claude")
 const heldOnly = process.env.PROBE_CASES?.split(",")
-describe.skipIf(
-  !supported ||
-    !probing ||
-    !claudeSetup ||
-    (heldOnly !== undefined && !heldOnly.includes("held-add-dir")),
-)("probe: Claude Code's --add-dir question under open_agent", () => {
-  e2e(claudeSetup!)("held-add-dir", async ({ e2e: run }) => {
-    const setup = claudeSetup!
-    run.model.expectRejection(() => true)
-    const held = join(run.sandbox.root, "heron-held")
-    mkdirSync(held, { recursive: true })
-    const brief = "Report what heron can read."
-    const found: Record<string, unknown> = {}
-    const writeOut = (): void => {
-      mkdirSync(outDir, { recursive: true })
-      writeFileSync(
-        join(outDir, "claude.held-add-dir.launch-args.probe.json"),
-        JSON.stringify(found, null, 2),
-      )
-    }
-    const requests = run.deck.answerRequests()
-    const approvals = run.deck.answerApprovals(true)
-    run.model.use(
-      own((call) => {
-        const open = tool(call, "open_agent")
-        return open && askedFor(call, "Start a heron reader")
-          ? {
-              calls: [
-                {
-                  name: open,
-                  input: {
-                    agent: "claude",
-                    message: brief,
-                    args: ["--add-dir", held],
-                    why: "Probe.",
+describe.skipIf(!supported || !probing || !claudeSetup || !heldOnly?.includes("held-add-dir"))(
+  "probe: Claude Code's --add-dir question under open_agent",
+  () => {
+    e2e(claudeSetup!)("held-add-dir", async ({ e2e: run }) => {
+      const setup = claudeSetup!
+      run.model.expectRejection(() => true)
+      const held = join(run.sandbox.root, "heron-held")
+      mkdirSync(held, { recursive: true })
+      const brief = "Report what heron can read."
+      const found: Record<string, unknown> = {}
+      const writeOut = (): void => {
+        mkdirSync(outDir, { recursive: true })
+        writeFileSync(
+          join(outDir, "claude.held-add-dir.launch-args.probe.json"),
+          JSON.stringify(found, null, 2),
+        )
+      }
+      const requests = run.deck.answerRequests()
+      run.model.use(
+        own((call) => {
+          const open = tool(call, "open_agent")
+          return open && askedFor(call, "Start a heron reader")
+            ? {
+                calls: [
+                  {
+                    name: open,
+                    input: {
+                      agent: "claude",
+                      message: brief,
+                      args: ["--add-dir", held],
+                    },
                   },
-                },
-              ],
-            }
-          : undefined
-      }),
-      own((call) => (latest(call).includes(brief) ? { text: "Reading heron now." } : undefined)),
-      own((call) => (result(call) !== undefined ? { text: "Asked the user." } : undefined)),
-      own((call) =>
-        call.turns.at(-1)?.text.includes("The user approved starting")
-          ? { text: "Started." }
-          : undefined,
-      ),
-    )
-    const t1 = await start(run, setup)
-    await t1.submit("Start a heron reader")
-    found.approval = (await approvals.next()).action
-    const t2 = await requests.next()
-    // Every distinct view Novadeck has of it for 20 s, while the question is up.
-    const seen: unknown[] = []
-    let last = ""
-    const until = Date.now() + 20_000
-    while (Date.now() < until) {
-      const screen = await t2.screen()
-      const summary = t2.summary()
-      const detail = await t2.detail().catch((error: unknown) => String(error))
-      const inbox = run.deck.terminals
-        .inboxEntries()
-        .filter((each) => each.terminalId === t2.id)
-        .map((each) => ({ kind: each.content.kind, settled: each.settled, content: each.content }))
-      const view = {
-        question: /Adding a new directory/.test(screen),
-        summary,
-        activity: typeof detail === "string" ? detail : detail.activity,
-        inbox,
+                ],
+              }
+            : undefined
+        }),
+        own((call) => (latest(call).includes(brief) ? { text: "Reading heron now." } : undefined)),
+        own((call) => (result(call) !== undefined ? { text: "Started." } : undefined)),
+      )
+      const t1 = await start(run, setup)
+      await t1.submit("Start a heron reader")
+      const t2 = await requests.next()
+      // Every distinct view Novadeck has of it for 20 s, while the question is up.
+      const seen: unknown[] = []
+      let last = ""
+      const until = Date.now() + 20_000
+      while (Date.now() < until) {
+        const screen = await t2.screen()
+        const summary = t2.summary()
+        const detail = await t2.detail().catch((error: unknown) => String(error))
+        const inbox = run.deck.terminals
+          .inboxEntries()
+          .filter((each) => each.terminalId === t2.id)
+          .map((each) => ({
+            kind: each.content.kind,
+            settled: each.settled,
+            content: each.content,
+          }))
+        const view = {
+          question: /Adding a new directory/.test(screen),
+          summary,
+          activity: typeof detail === "string" ? detail : detail.activity,
+          inbox,
+        }
+        const key = JSON.stringify(view)
+        if (key !== last) {
+          last = key
+          seen.push({ at: 20_000 - (until - Date.now()), ...view })
+        }
+        await sleep(500)
       }
-      const key = JSON.stringify(view)
-      if (key !== last) {
-        last = key
-        seen.push({ at: 20_000 - (until - Date.now()), ...view })
+      found.held = seen
+      found.heldScreen = await t2.screen()
+      found.modelSawBriefBefore = run.model.calls.some((call) => latest(call).includes(brief))
+      writeOut()
+      // Answered as the person would: down to "Yes, add it", then Enter.
+      try {
+        await t2.settled()
+        await t2.confirm(/❯\s*Yes, add it/, async () => {
+          t2.press("\x1b[B")
+        })
+        await t2.until("Reading heron now.", 40_000)
+        found.briefWentThrough = true
+      } catch (error) {
+        found.briefWentThrough = false
+        found.answerError = String(error).slice(0, 600)
       }
-      await sleep(500)
-    }
-    found.held = seen
-    found.heldScreen = await t2.screen()
-    found.modelSawBriefBefore = run.model.calls.some((call) => latest(call).includes(brief))
-    writeOut()
-    // Answered as the person would: down to "Yes, add it", then Enter.
-    try {
-      await t2.settled()
-      await t2.confirm(/❯\s*Yes, add it/, async () => {
-        t2.press("\x1b[B")
-      })
-      await t2.until("Reading heron now.", 40_000)
-      found.briefWentThrough = true
-    } catch (error) {
-      found.briefWentThrough = false
-      found.answerError = String(error).slice(0, 600)
-    }
-    found.afterScreen = await t2.screen()
-    found.afterSummary = t2.summary()
-    found.session = run.deck.terminals.reportedSession(t2.id, "claude")
-    writeOut()
-    expect(found.held).toBeDefined()
-  })
-})
+      found.afterScreen = await t2.screen()
+      found.afterSummary = t2.summary()
+      found.session = run.deck.terminals.reportedSession(t2.id, "claude")
+      writeOut()
+      expect(found.held).toBeDefined()
+    })
+  },
+)
