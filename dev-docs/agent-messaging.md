@@ -1072,9 +1072,14 @@ flags a probe showed cut the agent off from Novadeck's tools or hooks (Claude Co
 and `--tools`) or replace what Novadeck passes (Claude Code's and Antigravity's `--settings`,
 Codex's `-c` on the keys its shim sets). A word must hold only what every shell passes on as
 it is in quotes (`shellSafe`): no `\`, quote, `$`, `%`, `!`, `;`, `&`, `^` or backtick, so
-Windows paths take forward slashes and settings go in a file. A policy that starts agents as
-it sets them up (the tour's) takes none. A start with `args` is the person's to approve, as a
-command is (`agent` approval action, with the caller's `why`): the call answers at once that
+Windows paths take forward slashes and settings go in a file; nor `<` or `>`, which PowerShell
+may hand a Windows shim unquoted, nor an empty word, which Windows PowerShell drops. A word
+that isn't an option's value (by its harness's `takesValue`) can't be one of its commands
+(`nonSession.commands`, or `owned.commands`, as Codex's `exec` and `resume`), and a short flag
+with its value attached (`-mo3`) is read as clap and Commander read it. A policy that starts
+agents as it sets them up (the tour's) takes none. A start with `args` is the person's to
+approve, as a command is (`agent` approval action, with the caller's `why`, its task, model and
+effort, so two starts alike but for their task are two asks): the call answers at once that
 they were asked, and once they approve the terminal opens, the agent starts with its task and
 lead as asked, and the caller hears it as a notice (`startNotice`). A resume gives back those
 of them the harness forgets (`texts` and `configTexts` in its `KeptFlags`, probed by

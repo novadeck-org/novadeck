@@ -56,7 +56,7 @@ import type { OpenPolicy } from "./options.js"
 import { peerOf } from "./peers-host.js"
 import type { Record } from "./record.js"
 import { folderFor, launchFor, resumeRefusal, transcriptFor, type Claims } from "./resumes.js"
-import { runNotice, startNotice, waitingToRun } from "./runs.js"
+import { agentLine, runNotice, startNotice, waitingToRun, waitingToStart } from "./runs.js"
 import { shellBusy } from "./sampling.js"
 import type { Sleeper, Sleepers } from "./sleepers.js"
 import { reportedDone } from "./team-notices.js"
@@ -389,6 +389,9 @@ export class Calls {
               args: request.args,
               cwd,
               ...(request.resume !== undefined && { resume: request.resume }),
+              ...(request.message !== undefined && { message: request.message }),
+              ...(request.model !== undefined && { model: request.model }),
+              ...(request.effort !== undefined && { effort: request.effort }),
             }
           : undefined
     const asks = action !== undefined
@@ -396,7 +399,7 @@ export class Calls {
     const shown =
       request.command ??
       (request.agent !== undefined && request.args !== undefined
-        ? [request.agent, ...request.args].join(" ")
+        ? agentLine(request.agent, request.args)
         : undefined)
     // Asked again while it waits in the Inbox: the person told it yes, so they confirm now.
     const again =
@@ -411,7 +414,7 @@ export class Calls {
     if (again !== undefined && shown !== undefined)
       return { ok: true, asked: true, ...againAnswer(again), cwd, command: shown }
     if (asks && this.host.approvals().refusal(call.terminalId, call.terminalId))
-      return refused(waitingToRun)
+      return refused(action?.type === "agent" ? waitingToStart : waitingToRun)
     let started: { command?: string | undefined; prompted: boolean; nonce?: string }
     try {
       started =
@@ -744,14 +747,11 @@ export class Calls {
     // (`--add-dir a b`) ends before it rather than taking the prompt for one of its own.
     const ended = args.length > 0 && rest[0] !== undefined && !rest[0].startsWith("-")
     // Right after the program, so before any flag of a prompt's that takes the line.
-    const command = commandLine([
-      word ?? program,
-      ...launch.choose(choice),
-      ...flags,
-      ...args,
-      ...(ended ? ["--"] : []),
-      ...rest,
-    ])
+    const words = [word ?? program, ...launch.choose(choice), ...flags, ...args]
+    // The `--` in quotes, as PowerShell takes a bare one as its own and may drop it.
+    const command = ended
+      ? `${commandLine(words)} "--" ${commandLine(rest)}`
+      : commandLine([...words, ...rest])
     return { command, prompted: prompted !== undefined, ...(withTask && { nonce }) }
   }
 

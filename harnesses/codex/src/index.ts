@@ -9,7 +9,7 @@ import {
   resumeFlags,
   type KeptFlags,
 } from "@novadeck/harness-core/kept-flags"
-import { useField, type OwnedFlags } from "@novadeck/harness-core/launch-args"
+import { printRun, useField, type OwnedFlags } from "@novadeck/harness-core/launch-args"
 import { flavourOf, homeAbove } from "@novadeck/harness-core/paths"
 
 import { bannerMarker, bannerVersion } from "./banner.js"
@@ -145,6 +145,15 @@ const owned: OwnedFlags = {
         "Novadeck sets its own variables in the agent's commands itself.",
     },
   },
+  // Its subcommands that run a session of their own: on a prompt, or one to resume.
+  commands: {
+    exec: printRun,
+    e: printRun,
+    review: printRun,
+    resume: useField("resume"),
+    fork: useField("resume"),
+    cloud: elsewhere,
+  },
 }
 
 // What a resume carries over: the approval policy and sandbox, however they were asked for
@@ -172,7 +181,12 @@ const kept: KeptFlags = {
   // lose, its profile, and its config overrides but those its listed keys and its shim set,
   // given back as `--config` so `forgets` tells them from the listed keys' `-c`.
   texts: { "--add-dir": "--add-dir", "-p": "--profile", "--profile": "--profile" },
-  configTexts: { give: "--config", except: Object.keys(owned.config!.keys) },
+  // Nor the commands' environment, which its POSIX shim sets for capture (`posixCapture`) and
+  // sets again on every launch where the person's own config doesn't.
+  configTexts: {
+    give: "--config",
+    except: [...Object.keys(owned.config!.keys), "shell_environment_policy."],
+  },
   // Probed 2026-11-07 (0.167.0, launch-flags.e2e.ts): a bare `codex resume` brings back the
   // model, the effort, the sandbox, the approval policy and the full bypass (`/status` matched
   // the launch's), so those were given back none; all are still read and saved with the

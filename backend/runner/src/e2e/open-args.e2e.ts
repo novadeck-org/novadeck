@@ -9,10 +9,12 @@ import { asked, tool, type Call } from "./model/script.js"
 import { delivered, own, prompted, result, start } from "./scenarios.js"
 
 // An agent's `open_agent` with flags of its own (`args`): the person approves the start, and the
-// agent then runs with them, its brief delivered as from any lead, in every harness and every
-// shell Novadeck starts it from (sh, zsh, fish, PowerShell, cmd and the harnesses' shims). Each
-// harness gets a flag of its own with a word some shell would read if it weren't quoted: a
-// space, parentheses or a glob.
+// agent then runs with them, its brief delivered as from any lead, in every harness, through the
+// terminal's shell (bash, or cmd on Windows) and the harness's shim. Each harness gets a flag with
+// a word some shell would read if it weren't quoted: a space, parentheses or a glob. Where the
+// flag adds to the agent's system prompt (Claude Code, pi), the model's request shows it whole on
+// every platform; elsewhere, Linux reads it whole off the harness's process (pi names its
+// process `pi`, which leaves no words to read).
 
 const brief = "Report what you can read."
 
@@ -27,13 +29,14 @@ const carried: Record<AgentName, boolean> = {
   pi: true,
 }
 
+const said = "Read only (never edit *)"
 const flagsFor = (agent: AgentName, folder: string): readonly string[] =>
   ({
-    claude: ["--allowed-tools", "Bash(git diff:*)"],
+    claude: ["--allowed-tools", "Bash(git diff:*)", "--append-system-prompt", said],
     codex: ["--add-dir", folder],
     agy: ["--add-dir", folder],
     opencode: ["--agent", "plan"],
-    pi: ["--append-system-prompt", "Read only (never edit *)"],
+    pi: ["--append-system-prompt", said],
   })[agent]
 
 describe.skipIf(!supported)("an agent started with flags of its own", () => {
@@ -91,24 +94,26 @@ describe.skipIf(!supported)("an agent started with flags of its own", () => {
       expect(approval.action).toMatchObject({ type: "agent", agent: setup.agent, args })
       const t2 = await requests.next()
       await t2.until("Reading now.")
-      // Each flag reached the harness as one word, through the shell and its shim: pi's added
-      // prompt as its model is given it, as pi names its process `pi` (`process.title`), which
-      // leaves no words to read; the others' as their process was started.
-      const flagsReached = async (terminal: typeof t2, call: Call | undefined) => {
-        if (setup.agent === "pi") expect(call?.system).toContain(args[1])
-        else if (process.platform === "linux") {
+      // Each flag reached the harness as one word, through the shell and its shim.
+      const flagsReached = async (
+        terminal: typeof t2,
+        call: Call | undefined,
+        words: readonly string[],
+      ) => {
+        if (args.includes(said)) expect(call?.system).toContain(said)
+        if (process.platform === "linux" && setup.agent !== "pi") {
           const argv = await terminal.poll(
             () => {
-              const words = terminal.summary().process?.argv
-              return words?.includes(args[0]!) ? words : undefined
+              const now = terminal.summary().process?.argv
+              return now?.includes(words[0]!) ? now : undefined
             },
             "its harness to run with the flags",
             45_000,
           )
-          expect(argv).toEqual(expect.arrayContaining([...args]))
+          expect(argv).toEqual(expect.arrayContaining([...words]))
         }
       }
-      await flagsReached(t2, worker)
+      await flagsReached(t2, worker, args)
 
       // After a restart, its resume gives back the flags its harness forgets, in the same words.
       await run.deck.restart()
@@ -117,7 +122,9 @@ describe.skipIf(!supported)("an agent started with flags of its own", () => {
       await prompted(again, setup)
       await again.submit("Still reading?")
       await again.until("Still reading.")
-      if (carried[setup.agent]) await flagsReached(again, resumed)
+      // Claude Code keeps its added prompt with the session, so only its tool rule is given back.
+      if (carried[setup.agent])
+        await flagsReached(again, resumed, setup.agent === "claude" ? args.slice(0, 2) : args)
     })
   }
 })

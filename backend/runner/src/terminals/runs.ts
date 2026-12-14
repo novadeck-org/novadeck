@@ -44,6 +44,19 @@ export const waitingToRun =
  * What an agent hears when its `open_agent` with flags of its own (`args`) waits for the
  * person, as `runNotice` for a command: `shown` is the agent and its flags as they were asked.
  */
+/** Another start of an agent with its own flags while one waits, as `waitingToRun` for a command. */
+export const waitingToStart =
+  "Your request to start another agent with flags of its own is still waiting for the user's " +
+  "answer, so nothing opened. Try again once it is answered." +
+  raiseHint
+
+/**
+ * An agent's start with its own flags as the person reads it: the program and each word, in
+ * double quotes where it holds a space or is empty, so each word shows where it ends.
+ */
+export const agentLine = (agent: string, args: readonly string[]): string =>
+  [agent, ...args.map((word) => (word === "" || /\s/.test(word) ? `"${word}"` : word))].join(" ")
+
 export const startNotice = {
   opened: (handle: string, line: string, task: SendAnswer | undefined): string =>
     noticeText("Terminals", {

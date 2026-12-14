@@ -160,6 +160,11 @@ export const approvalBar = (
   </SubjectBar>
 )
 
+// An agent's start with its own flags: the program and each word, in double quotes where it holds
+// a space or is empty, so each word shows where it ends (the runner's `agentLine`).
+const agentLine = (agent: string, args: readonly string[]): string =>
+  [agent, ...args.map((word) => (word === "" || /\s/.test(word) ? `"${word}"` : word))].join(" ")
+
 // The command exactly as the shell would be given it, with what draws as nothing written out,
 // its size, and a note until the person has scrolled to its end: the answer waits for that.
 const CommandView = ({
@@ -232,10 +237,15 @@ export const approvalDescription = ({ action, target }: ApprovalView): string | 
   if (action.type === "newer")
     return "Update Novadeck to answer it. Until then the agent waits, and Not now leaves it unanswered."
   if (action.type === "run") return null
-  if (action.type === "agent")
+  if (action.type === "agent") {
+    const on =
+      action.model === undefined
+        ? ""
+        : `, on ${clipped(action.model, 60)}${action.effort === undefined ? "" : ` at ${action.effort} effort`}`
     return action.resume === undefined
-      ? "In a new terminal, with its task and lead as the agent asked."
-      : `In a new terminal, resuming session ${clipped(action.resume, 60)}.`
+      ? `In a new terminal${on}, with its lead as the agent asked.${action.message === undefined ? "" : " Its task:"}`
+      : `In a new terminal${on}, resuming session ${clipped(action.resume, 60)}.${action.message === undefined ? "" : " Its task:"}`
+  }
   if (action.type === "take")
     return `It would own the worktree on branch “${clipped(action.branch, 60)}” from now on, and ${target ? short(target) : "its agent"} is told.`
   if (action.type === "lead")
@@ -267,12 +277,23 @@ export const approvalBody = (
     )
   if (action.type === "agent")
     return (
-      <CommandView
-        command={[action.agent, ...action.args].join(" ")}
-        cwd={action.cwd}
-        seen={seen.id === requestId}
-        onSeen={() => seen.mark(requestId)}
-      />
+      <>
+        <CommandView
+          command={agentLine(action.agent, action.args)}
+          cwd={action.cwd}
+          seen={seen.id === requestId}
+          onSeen={() => seen.mark(requestId)}
+        />
+        {action.message !== undefined && (
+          <pre
+            tabIndex={0}
+            aria-label="The task"
+            className="approval-brief m-0 max-h-[min(240px,40vh)] overflow-auto whitespace-pre-wrap break-words text-caption"
+          >
+            {action.message}
+          </pre>
+        )}
+      </>
     )
   if (action.type === "lead")
     return (

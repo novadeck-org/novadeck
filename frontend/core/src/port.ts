@@ -242,6 +242,9 @@ export type ApprovalAction =
       readonly args: readonly string[]
       readonly cwd: string
       readonly resume?: string | undefined
+      readonly message?: string | undefined
+      readonly model?: string | undefined
+      readonly effort?: string | undefined
     }
   // An action a newer Novadeck's runner asks about that this one doesn't know: the person is
   // told it needs a newer Novadeck to answer, and nothing is answered from here.

@@ -7,21 +7,31 @@ const owned: OwnedFlags = {
     "--model": useField("model"),
     "--resume": useField("resume"),
     "--bare": severs("it runs no hook"),
+    "-m": useField("model"),
+    "-r": useField("resume"),
   },
+  commands: { resume: useField("resume") },
   config: {
     options: ["-c", "--config"],
     keys: { model: useField("model"), "plugins.own.": "Novadeck sets its plugin itself." },
   },
 }
-const nonSession = { flags: ["-h", "--help"], print: ["-p", "--print"] }
+const nonSession = {
+  commands: ["update", "mcp"],
+  flags: ["-h", "--help"],
+  takesValue: ["-c", "--config", "--plugin-dir", "--add-dir", "--permission-mode", "--tools"],
+  takesMany: ["--add-dir", "--tools"],
+  print: ["-p", "--print"],
+}
 const refusal = (args: readonly string[], rules: OwnedFlags = owned) =>
   argsRefusal(args, rules, nonSession)
 
 describe("an agent's own launch flags", () => {
-  it("are taken as options with their values, a list's and an empty one too", () => {
+  it("are taken as options with their values, a list's too", () => {
     expect(refusal(["--plugin-dir", "/home/x/plugin"])).toBeUndefined()
     expect(refusal(["--add-dir", "/a", "/b", "--permission-mode", "plan"])).toBeUndefined()
-    expect(refusal(["--tools", ""])).toBeUndefined()
+    // A value named as a command is still a value.
+    expect(refusal(["--plugin-dir", "update", "--add-dir", "/a", "mcp"])).toBeUndefined()
     expect(refusal(["--plugin-dir=/home/x/plugin", "-c", "tui.theme=dark"])).toBeUndefined()
     expect(refusal(["--append-system-prompt", "You review, and never edit."])).toBeUndefined()
   })
@@ -29,6 +39,26 @@ describe("an agent's own launch flags", () => {
   it("start with an option: no prompt or command of their own", () => {
     expect(refusal(["mcp", "list"])).toMatch(/"mcp" isn't one/)
     expect(refusal(["do the thing"])).toMatch(/give a task in message/)
+  })
+
+  it("hold no command after an option that takes no value", () => {
+    expect(refusal(["--verbose", "update"])).toMatch(/"update" is a command/)
+    expect(refusal(["--search", "resume", "--last"])).toMatch(
+      /"resume" is a command, which args don't take: Novadeck resumes a session itself/,
+    )
+    expect(refusal(["--plugin-dir", "/p", "update"])).toMatch(/"update" is a command/)
+  })
+
+  it("hold no empty word, nor < or >, which Windows may pass a shim unquoted", () => {
+    expect(refusal(["--tools", ""])).toMatch(/no empty word/)
+    expect(refusal(["--append-system-prompt", "x>out.txt"])).toMatch(/<, >/)
+  })
+
+  it("refuse a short flag Novadeck owns with its value attached, as clap and Commander read it", () => {
+    expect(refusal(["-mo3"])).toMatch(/^-m isn't taken/)
+    expect(refusal(["-rabc"])).toMatch(/^-r isn't taken/)
+    expect(refusal(["-cmodel=o3"])).toMatch(/^-c model isn't taken/)
+    expect(refusal(["-c", " model=o3"])).toMatch(/^-c model isn't taken/)
   })
 
   it("never end the options with --, as Novadeck puts the task after them", () => {
@@ -58,7 +88,8 @@ describe("an agent's own launch flags", () => {
 
   it("read a Go-style one-dash long option as its two-dash spelling", () => {
     expect(refusal(["-model", "x"], { ...owned, oneDash: true })).toMatch(/^--model isn't taken/)
-    expect(refusal(["-model", "x"])).toBeUndefined()
+    // Elsewhere it is `-m` with `odel` attached, as clap reads it.
+    expect(refusal(["-model", "x"])).toMatch(/^-m isn't taken/)
   })
 
   it("hold only what every shell passes on as it is", () => {

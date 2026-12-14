@@ -449,6 +449,10 @@ describe("an agent asking again for what waits in the Inbox", () => {
     ).toBeUndefined()
     expect(approvals.again({ ...ask, action: { ...start, cwd: "/other" } })).toBeUndefined()
     expect(approvals.again({ ...ask, action: { ...start, resume: "s-1" } })).toBeUndefined()
+    // Another task, model or effort with the same flags is another agent to start.
+    expect(approvals.again({ ...ask, action: { ...start, message: "Fix it." } })).toBeUndefined()
+    expect(approvals.again({ ...ask, action: { ...start, model: "opus" } })).toBeUndefined()
+    expect(approvals.again({ ...ask, action: { ...start, effort: "high" } })).toBeUndefined()
     expect(approvals.again({ ...ask, action: { ...start, args: [...start.args] } })).toBe("raised")
     approvals.finish()
     await client.done

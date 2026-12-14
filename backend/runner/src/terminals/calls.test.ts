@@ -9,7 +9,7 @@ import { leadNotice } from "./leads.js"
 import type { Opener } from "./opens.js"
 import { sessionCommandRefusal } from "./opens.js"
 import { Claims } from "./resumes.js"
-import { runNotice, startNotice, waitingToRun } from "./runs.js"
+import { runNotice, startNotice, waitingToRun, waitingToStart } from "./runs.js"
 
 const token = "a".repeat(48)
 const call = { type: "models", terminalId: "t1", token, request: {} } as const
@@ -678,7 +678,7 @@ describe("the open call", () => {
       run.approvals.answer({ requestId: run.questions[0]!.requestId, approved: true }, "person")
       await settle()
       expect(run.asked[0]!.command).toMatch(
-        /^claude --plugin-dir \/work\/plugin --add-dir \/a \/b -- "<novadeck-doorbell from='' ring='[A-Za-z0-9]{6}'\/>"$/,
+        /^claude --plugin-dir \/work\/plugin --add-dir \/a \/b "--" "<novadeck-doorbell from='' ring='[A-Za-z0-9]{6}'\/>"$/,
       )
       expect(run.asked[0]!.opener).toMatchObject({ by: "t1", leads: true })
       expect(run.sent).toEqual([{ to: "fox", text: "Try it." }])
@@ -758,7 +758,7 @@ describe("the open call", () => {
       await settle()
       expect(run.asked).toEqual([])
       expect(run.notices).toEqual([
-        { to: "t1", text: startNotice.declined("pi --append-system-prompt Review only.") },
+        { to: "t1", text: startNotice.declined('pi --append-system-prompt "Review only."') },
       ])
     })
 
@@ -775,7 +775,7 @@ describe("the open call", () => {
       })
       expect(await run.open({ agent: "claude", args: ["--add-dir", "/b"] })).toEqual({
         ok: false,
-        reason: waitingToRun,
+        reason: waitingToStart,
       })
     })
   })

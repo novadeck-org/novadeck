@@ -10,6 +10,7 @@ import {
   quotedLine,
   replyDoorbell,
   replyLine,
+  resumeLine,
   startLine,
   withoutDoorbell,
   withoutDoorbellLines,
@@ -288,6 +289,24 @@ describe("quotedLine", () => {
   it("keeps a tool rule's parentheses and glob, which no shell reads in its quotes", () => {
     expect(quotedLine("Bash(git diff:*)")).toBe('"Bash(git diff:*)"')
     expect(quotedLine("*")).toBe('"*"')
+  })
+})
+
+describe("a resume's command line", () => {
+  it("gives plain words as they are, a Windows path's too, and quotes what a shell would read", () => {
+    expect(resumeLine(["claude", "--model", "opus", "--resume", "s-1"])).toBe(
+      "claude --model opus --resume s-1",
+    )
+    expect(resumeLine(["pi", "--session", "C:\\Users\\x\\s.jsonl"])).toBe(
+      "pi --session C:\\Users\\x\\s.jsonl",
+    )
+    expect(resumeLine(["claude", "--allowed-tools", "Bash(git diff:*)"])).toBe(
+      'claude --allowed-tools "Bash(git diff:*)"',
+    )
+    // zsh looks `=foo` up as a command, PowerShell splats `@foo`.
+    expect(resumeLine(["pi", "--append-system-prompt", "=foo", "@bar", "a=b"])).toBe(
+      'pi --append-system-prompt "=foo" "@bar" a=b',
+    )
   })
 })
 

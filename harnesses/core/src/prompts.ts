@@ -300,14 +300,17 @@ export const shellSafe = (word: string): boolean => /^[\w./-]+$/.test(word) || q
 
 /**
  * A resume's words as the command line a restored or woken terminal runs: each word of plain
- * characters as it is, as resumes always gave them (a Windows path's `\\` too); one with a
+ * characters as it is, as resumes always gave them (a Windows path's `\\` too), but one that
+ * starts with `=` (a path lookup in zsh), `@` (PowerShell's splatting) or `+`; one with a
  * space, a comma or a tool rule's characters, as an agent's own flags may hold (`texts` in
  * `kept-flags.ts`), in quotes every shell reads alike (`quotedLine`); and any other word as it is.
  */
 export const resumeLine = (argv: readonly string[]): string =>
   argv
     .map((word) =>
-      /^[A-Za-z0-9_.:@+=/\\-]+$/.test(word) || !quotable.test(word) ? word : `"${word}"`,
+      /^[A-Za-z0-9_./\\-][A-Za-z0-9_.:@+=/\\-]*$/.test(word) || !quotable.test(word)
+        ? word
+        : `"${word}"`,
     )
     .join(" ")
 

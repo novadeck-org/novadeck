@@ -307,6 +307,13 @@ const approvalAction = openUnion(
       args: z.array(z.string().max(4096)).min(1).max(64),
       cwd: directory,
       resume: agentSessionId.optional(),
+      // Its task, and the model and effort it starts on, as the agent asked.
+      message: z
+        .string()
+        .max(64 * 1024)
+        .optional(),
+      model: z.string().min(1).max(128).optional(),
+      effort: z.string().min(1).max(16).optional(),
     }),
   ],
   { since: 3, unknown: "placeholder" },
