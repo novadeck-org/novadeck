@@ -7,6 +7,7 @@ import type { TerminalEvent } from "@novadeck/protocol"
 import { command } from "@novadeck/terminal/testing"
 import { vi } from "vitest"
 
+import { fromWindow } from "../computer/input.js"
 import { started } from "../harnesses/activity.js"
 import type { Binding } from "../harnesses/bindings.js"
 import { submitWindowMs } from "../messaging/delivery.js"
@@ -54,13 +55,19 @@ describe("settling a draft kept only by doubt", () => {
     typing: {
       screenOf: (id: string) => Promise<unknown>
       settleBox: (record: unknown) => void
+      dialogsChanged: (id: string) => void
       dialogs: { changed: (id: string) => void }
     }
     messaging: {
       rooted: (id: string, changes: readonly unknown[]) => void
       observe: (id: string, events: readonly unknown[]) => void
       keys: (id: string, kinds: readonly string[], asked: boolean) => void
-      delivery: (id: string) => { state: string; epoch: number; box: { doubted: boolean } }
+      delivery: (id: string) => {
+        state: string
+        epoch: number
+        box: { doubted: boolean }
+        agentDraft?: boolean
+      }
       subscribe: (listener: (change: { kind: string; terminalId?: string }) => void) => unknown
     }
   }
@@ -144,6 +151,31 @@ describe("settling a draft kept only by doubt", () => {
       },
     }
   }
+
+  it.for(["empty", "typed", "changed"] as const)(
+    "checks a computer draft against two fresh screen reads (%s)",
+    async (which, { resources }) => {
+      const reading = await doubting(fixture(resources), [empty, which === "typed" ? typed : empty])
+      fakeClock(resources, faked)
+      const {
+        id,
+        inside: { typing, messaging },
+      } = reading
+      // Drive the redraw here. A late draw of the test shell would otherwise
+      // restart the quiet interval at an arbitrary point on the fake clock.
+      const redraw = typing.dialogsChanged.bind(typing)
+      typing.dialogsChanged = () => {}
+      fromWindow({ terminalId: id, by: "agent" }, () => messaging.keys(id, ["content"], false))
+      // Messaging captured its clock before the fake timers were installed.
+      vi.setSystemTime(Date.now() + 1000)
+      redraw(id)
+      await vi.advanceTimersByTimeAsync(350)
+      expect(!!messaging.delivery(id).agentDraft, reading.history()).toBe(true)
+      if (which === "changed") messaging.keys(id, ["content"], false)
+      await vi.advanceTimersByTimeAsync(100)
+      expect(!!messaging.delivery(id).agentDraft, reading.history()).toBe(which !== "empty")
+    },
+  )
 
   it("is Ready once the box reads empty twice running, and not after one empty read", async ({
     resources,

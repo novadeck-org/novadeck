@@ -1,9 +1,14 @@
 import { agentNames, type AgentName, type ComputerRequest } from "@novadeck/protocol"
 import { onTestFinished, vi } from "vitest"
 
+import { Messaging } from "../messaging/messaging.js"
+import { memoryMessages } from "../messaging/records.js"
 import { Approvals } from "../terminals/approvals.js"
+import { Reports, type ReportsHost } from "../terminals/binding/reports.js"
+import type { Record } from "../terminals/record.js"
 import { describe, expect, it } from "../test.js"
 import { Computer } from "./computer.js"
+import { fromWindow } from "./input.js"
 
 const revoked = "The user stopped computer use and took back this session's permission."
 const switchedOff = "The user turned off computer use and took back this session's permission."
@@ -191,6 +196,52 @@ describe("Computer use", () => {
       expect(notice.mock.calls.at(-1)?.[1]).toContain(revoked)
       expect((await stream.next()).value).toMatchObject({ type: "stop", keepHelper: false })
       await refusedUntilPrompt(revoked)
+    },
+  )
+
+  it.each(agentNames)(
+    "cannot lift Stop or give a shipping quote by typing in its own %s terminal",
+    async (agent) => {
+      const { computer, fox, allow, first, call, approvals } = setup(agent)
+      await allow()
+      const acting = call([{ action: "type", text: "ship this" }])
+      expect((await first()).value).toMatchObject({ type: "act" })
+      const messaging = new Messaging({ records: memoryMessages(), sweepMs: 0, restoreMs: 0 })
+      const id = fox.summary.id
+      const root = { ...fox.bound.binding, source: "binding" as const }
+      messaging.register(id, { projectId: "p", sessionId: "s" }, "fox", null)
+      messaging.rooted(id, [{ type: "new", root, ready: true, guess: false }])
+      const record = Object.assign(fox, { root, openerCommand: null }) as unknown as Record
+      const quote = vi.fn<() => void>()
+      const reports = new Reports({
+        messaging: () => messaging,
+        shipping: () => ({ enabled: () => true, quotes: { record: quote } }),
+      } as unknown as ReportsHost)
+      const before = record.personSaidAt
+      fromWindow({ terminalId: id, by: "agent" }, () =>
+        messaging.keys(id, ["content", "enter"], false),
+      )
+      computer.stop()
+      expect(await acting).toMatchObject({ ok: false, reason: expect.stringContaining(revoked) })
+      const event = {
+        ...fox.bound.binding,
+        type: "turn-started",
+        cause: "prompt",
+        startedAt: Date.now() + 1,
+        prompt: "ship this",
+      } as const
+      messaging.ask(id, {
+        agent,
+        event: agent === "agy" ? "PreInvocation" : "UserPromptSubmit",
+        events: [event],
+        version: null,
+        deadline: Date.now() + 3000,
+      })
+      reports.quoted(record, [event])
+      expect(quote).not.toHaveBeenCalled()
+      expect(record.personSaidAt).toBe(before)
+      expect(await call()).toEqual({ ok: false, reason: revoked })
+      expect(approvals.asks(id)).toBe(false)
     },
   )
 
