@@ -12,6 +12,74 @@ const relay = "backend/relay/src"
 // themselves are not traced, so a flow can go stale while its anchors still resolve.
 export const flows: (Omit<Flow, "steps"> & { steps: CuratedStep[] })[] = [
   {
+    id: "computer",
+    title: "Computer use",
+    summary: "An agent asks to see and control one screen.",
+    actors: ["agent", "relay", "runner", "renderer", "electron-main", "computer-use"],
+    steps: [
+      {
+        from: "agent",
+        to: "relay",
+        text: "The agent calls computer through Novadeck's MCP server.",
+        anchor: { file: `${runnerSrc}/shell/mcp.ts`, text: "const computer: Tool" },
+      },
+      {
+        from: "relay",
+        to: "runner",
+        text: "The relay carries the call on the terminal's connection.",
+        anchor: { file: `${relay}/mcp.rs`, text: "async fn carry(" },
+      },
+      {
+        from: "runner",
+        to: "renderer",
+        text: "The first call asks for confirmation for this session and runs no actions.",
+        anchor: { file: `${runnerSrc}/computer/computer.ts`, text: "private ask(" },
+      },
+      {
+        from: "renderer",
+        to: "runner",
+        text: "Only an answer from the client that got the request can grant control.",
+        anchor: {
+          file: `${runnerSrc}/terminals/approvals.ts`,
+          text: "answer(answer: ApprovalAnswer",
+        },
+      },
+      {
+        from: "runner",
+        to: "electron-main",
+        text: "While one agent holds the computer the runner sends its actions one by one.",
+        anchor: { file: `${runnerSrc}/computer/desktop.ts`, text: "act(lease:" },
+      },
+      {
+        from: "electron-main",
+        to: "computer-use",
+        text: "The app guards its own windows while the helper sends input.",
+        anchor: { file: `${desktop}/main/computer/control.ts`, text: "guard.run(" },
+      },
+      {
+        from: "computer-use",
+        to: "electron-main",
+        text: "The helper returns a PNG of one screen.",
+        anchor: { file: "backend/computer-use/src/session.rs", text: "fn screenshot(" },
+      },
+      {
+        from: "electron-main",
+        to: "runner",
+        text: "The app sends the picture in parts on the host's connection.",
+        anchor: { file: `${desktop}/main/computer/control.ts`, text: "png.slice(" },
+      },
+      {
+        from: "runner",
+        to: "agent",
+        text: "The MCP reply carries the outcome and the picture.",
+        anchor: {
+          file: `${runnerSrc}/computer/actions.ts`,
+          text: "const { picture, screen, error }",
+        },
+      },
+    ],
+  },
+  {
     id: "boot",
     title: "Boot",
     summary: "From launching the app to the UI showing the workspace.",

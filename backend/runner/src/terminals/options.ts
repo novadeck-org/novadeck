@@ -229,3 +229,12 @@ export type TerminalOptions = {
    */
   pty?: PtyOptions & { readonly trees?: ProcessTrees }
 }
+
+/** A session may have gone away since its terminal was opened. */
+export const safeFolder = (folder: TerminalOptions["projectFolder"]) => (sessionId: string) => {
+  try {
+    return folder?.(sessionId)
+  } catch {
+    return undefined
+  }
+}

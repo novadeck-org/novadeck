@@ -37,6 +37,7 @@ const handlers: Record<string, { readonly file: string; readonly method: string 
   show: { file: companionFile, method: "show" },
   showing: { file: companionFile, method: "showing" },
   look: { file: companionFile, method: "look" },
+  computer: { file: "backend/runner/src/computer/computer.ts", method: "call" },
   close: { file: companionFile, method: "closeShown" },
   open_terminal: { file: callsFile, method: "open" },
   open_agent: { file: callsFile, method: "open" },

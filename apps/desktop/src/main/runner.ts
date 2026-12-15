@@ -27,7 +27,7 @@ import {
   type RunnerReport,
 } from "../bridge.js"
 import { eachLine, logRunnerOutput } from "./logs/runner-output.js"
-import { followHost, type HostConnection, type HostRunner } from "./runner-host.js"
+import { followHost, type Control, type HostConnection, type HostRunner } from "./runner-host.js"
 
 export type RunnerProcess = {
   /**
@@ -142,6 +142,7 @@ export const logRunnerEvents = (logger: Logger, echo: boolean): RunnerEvents => 
 
 /** Starts the runner in a utility process and hands out one MessagePort per connection. */
 export const startRunner = (options: {
+  computer?: Control | undefined
   entry: string
   database: string
   relay: string
@@ -220,6 +221,7 @@ export const startRunner = (options: {
     const { port1, port2 } = channel()
     send(worker, { type: "connect" }, [port1])
     const connection = followHost({
+      computer: options.computer,
       transport: messagePort(mainPort(port2)),
       connect,
       transcriptKey: options.transcriptKey,

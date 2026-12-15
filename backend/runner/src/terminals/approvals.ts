@@ -428,7 +428,11 @@ export class Approvals {
       type: "request",
       requestId,
       ...rest,
-      stage: before?.stage ?? (this.host().asksAtOnce?.(item.from) ? "confirm" : "ask"),
+      stage:
+        before?.stage ??
+        (item.action.type === "computer" || this.host().asksAtOnce?.(item.from)
+          ? "confirm"
+          : "ask"),
       ...(why !== undefined && { why }),
       at: before?.at ?? madeAt,
     }
@@ -443,7 +447,7 @@ export class Approvals {
         this.pending.delete(requestId)
         // Settled as the runner stops, it waits on for the next start.
         if (!this.finished) stored(() => this.host().records?.dropApproval?.(requestId))
-        if (outcome === "confirmed")
+        if (outcome === "confirmed" && item.action.type !== "computer")
           this.allowed.push({
             from: item.from,
             terminalId: item.terminalId,
@@ -491,6 +495,13 @@ export class Approvals {
     for (const kept of [...this.dormant.values(), ...this.replaying.values()])
       if (holds(kept, kept.action)) return true
     return false
+  }
+
+  /** Computer use ends with its agent or switch. Unrelated requests stay. */
+  withdrawComputer(id: string): void {
+    for (const waiting of this.pending.values())
+      if (waiting.from === id && waiting.approval.action.type === "computer")
+        waiting.settle("withdrawn")
   }
 
   /** Takes back the requests that name `terminalId`, as the asker or the target, as it closes. */
