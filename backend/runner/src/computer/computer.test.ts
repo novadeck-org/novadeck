@@ -24,7 +24,7 @@ const setup = (agent: AgentName = "codex") => {
     ["fox", fox],
     ["owl", terminal("owl")],
   ])
-  const notice = vi.fn()
+  const notice = vi.fn<(id: string, text: string) => void>()
   const computer = new Computer({
     records: () => records,
     approvals: () => approvals,
@@ -33,7 +33,13 @@ const setup = (agent: AgentName = "codex") => {
   })
   const controller = new AbortController()
   const stream = computer.desktop.follow("main", controller.signal)
-  const first = stream.next()
+  const opening = stream.next()
+  const ready = async (request: ComputerRequest | void) => {
+    if (request?.type !== "open") throw Error("No open")
+    computer.desktop.reply("main", { type: "ready", lease: request.lease })
+    return stream.next()
+  }
+  const first = async () => ready((await opening).value)
   computer.switched(true)
   onTestFinished(() => {
     controller.abort()
@@ -84,6 +90,8 @@ const setup = (agent: AgentName = "codex") => {
     ask,
     allow,
     first,
+    opening,
+    ready,
     stream,
     controller,
     screenshot,
@@ -108,7 +116,7 @@ describe("Computer use", () => {
       const { computer, fox, call, allow, first, screenshot, stream, ask } = setup(agent)
       await allow()
       const result = call()
-      screenshot((await first).value)
+      screenshot((await first()).value)
       expect(await result).toMatchObject({ ok: true, picture: { data: "YWJjZGVm" } })
       expect(await call(shot, "owl")).toMatchObject({
         ok: false,
@@ -123,19 +131,23 @@ describe("Computer use", () => {
 
   it("drops the holder at turn end or after a minute, keeping the session's yes", async () => {
     vi.useFakeTimers()
-    const { computer, fox, call, allow, first, screenshot, stream } = setup()
+    const { computer, fox, call, allow, first, screenshot, stream, ready } = setup()
     await allow()
     const result = call()
-    screenshot((await first).value)
+    screenshot((await first()).value)
     await result
     fox.bound.activity.state = "idle"
     computer.changed(fox)
     expect((await stream.next()).value).toMatchObject({ type: "stop" })
     fox.bound.activity.state = "working"
     const again = call()
-    screenshot((await stream.next()).value)
+    const action = await ready((await stream.next()).value)
+    vi.advanceTimersByTime(10_000)
+    screenshot(action.value)
     expect(await again).toMatchObject({ ok: true })
-    vi.advanceTimersByTime(60_000)
+    vi.advanceTimersByTime(59_999)
+    expect(await call(shot, "owl")).toMatchObject({ ok: false })
+    vi.advanceTimersByTime(1)
     expect((await stream.next()).value).toMatchObject({ type: "stop" })
   })
 
@@ -143,7 +155,7 @@ describe("Computer use", () => {
     const { computer, allow, call, first, stream, ask } = setup()
     await allow()
     const result = call([{ action: "type", text: "hello" }])
-    expect((await first).value).toMatchObject({ type: "act" })
+    expect((await first()).value).toMatchObject({ type: "act" })
     computer.stop()
     expect(await result).toMatchObject({ ok: false, reason: expect.stringContaining("stopped") })
     expect((await stream.next()).value).toMatchObject({ type: "stop" })
@@ -155,7 +167,7 @@ describe("Computer use", () => {
     await allow()
     const click = { action: "click", x: 1, y: 2 }
     const early = call([click])
-    screenshot((await first).value)
+    screenshot((await first()).value)
     expect(await early).toMatchObject({
       ok: false,
       reason: expect.stringContaining("earlier call"),
@@ -193,11 +205,128 @@ describe("Computer use", () => {
     const { computer, allow, call, first, controller } = setup()
     await allow()
     const result = call()
-    await first
+    await first()
     controller.abort()
     expect(await result).toMatchObject({ ok: false })
     expect(computer.offered).toBe(false)
-    expect((await computer.state.watch(controller.signal).next()).value).toBeUndefined()
+    const state = computer.state.watch(new AbortController().signal)
+    expect((await state.next()).value).toEqual({ available: false, holder: null })
+    await state.return(undefined)
+  })
+
+  it("shows a registered shortcut only for its own hold", async () => {
+    const { computer, call, allow, first } = setup()
+    await allow()
+    const result = call()
+    const { value } = await first()
+    if (!value) throw Error("No action")
+    const state = computer.state.watch(new AbortController().signal)
+    expect((await state.next()).value).toEqual({
+      available: true,
+      holder: { terminalId: "fox", handle: "fox" },
+    })
+    computer.desktop.reply("main", {
+      type: "shortcut",
+      lease: value.lease,
+      stopKey: "Ctrl+Shift+F12",
+    })
+    expect((await state.next()).value).toMatchObject({ stopKey: "Ctrl+Shift+F12" })
+    computer.switched(false)
+    expect((await state.next()).value).toEqual({ available: true, holder: null })
+    await state.return(undefined)
+    expect(await result).toMatchObject({ ok: false })
+  })
+
+  it("lets a system picker outlive the call and turn, without replaying the input", async () => {
+    vi.useFakeTimers()
+    const { call, allow, opening, computer, fox, notice, stream, screenshot } = setup()
+    await allow()
+    const result = call([{ action: "type", text: "never" }])
+    const { value } = await opening
+    if (value?.type !== "open") throw Error("No open")
+    vi.advanceTimersByTime(15_000)
+    expect(await result).toMatchObject({
+      ok: true,
+      text: expect.stringContaining("No actions ran"),
+    })
+    fox.bound.activity.state = "idle"
+    computer.changed(fox)
+    vi.advanceTimersByTime(90_000)
+    expect(await call()).toMatchObject({
+      ok: true,
+      text: expect.stringContaining("share the screen"),
+    })
+    computer.desktop.reply("main", { type: "ready", lease: value.lease })
+    expect(notice.mock.calls.at(-1)?.[1]).toContain("ready")
+    const next = call()
+    screenshot((await stream.next()).value)
+    expect(await next).toMatchObject({ ok: true })
+  })
+
+  it("ends a slow picker after two minutes, keeps the grant and reports the failure", async () => {
+    vi.useFakeTimers()
+    const { call, allow, opening, stream, notice, ready, screenshot } = setup()
+    await allow()
+    const result = call()
+    await opening
+    vi.advanceTimersByTime(120_000)
+    await result
+    expect((await stream.next()).value).toMatchObject({ type: "stop" })
+    expect(notice.mock.calls.at(-1)?.[1]).toContain("too long")
+    const next = call()
+    screenshot((await ready((await stream.next()).value)).value)
+    expect(await next).toMatchObject({ ok: true })
+  })
+
+  it("takes permission back on Stop while opening", async () => {
+    const { call, allow, opening, computer, ask } = setup()
+    await allow()
+    const result = call()
+    await opening
+    computer.stop()
+    expect(await result).toMatchObject({ ok: false })
+    await ask()
+  })
+
+  it.each(["picker", "helper"])(
+    "reopens after a %s failure without a second approval",
+    async (failure) => {
+      const { call, allow, opening, first, computer, stream, ready, screenshot } = setup()
+      await allow()
+      const result = call()
+      const { value } = failure === "picker" ? await opening : await first()
+      if (!value) throw Error("No request")
+      computer.desktop.reply("main", {
+        type: "stopped",
+        lease: value.lease,
+        reason: "Unavailable",
+        revoked: false,
+      })
+      expect(await result).toMatchObject({
+        ok: false,
+        reason: expect.stringContaining("Unavailable"),
+      })
+      expect((await stream.next()).value).toMatchObject({ type: "stop" })
+      const next = call()
+      screenshot((await ready((await stream.next()).value)).value)
+      expect(await next).toMatchObject({ ok: true })
+    },
+  )
+
+  it("takes permission back when the user ends system sharing", async () => {
+    const { call, allow, first, computer, ask } = setup()
+    await allow()
+    const result = call()
+    const { value } = await first()
+    if (!value) throw Error("No request")
+    computer.desktop.reply("main", {
+      type: "stopped",
+      lease: value.lease,
+      reason: "Sharing ended",
+      revoked: true,
+    })
+    expect(await result).toMatchObject({ ok: false })
+    await ask()
   })
 
   it("bounds a call even if the desktop goes silent", async () => {
@@ -205,7 +334,7 @@ describe("Computer use", () => {
     const { call, allow, first, stream } = setup()
     await allow()
     const result = call([{ action: "key", keys: "enter" }])
-    await first
+    await first()
     vi.advanceTimersByTime(18_000)
     expect(await result).toMatchObject({ ok: false, reason: expect.stringContaining("time") })
     expect((await stream.next()).value).toMatchObject({ type: "stop" })

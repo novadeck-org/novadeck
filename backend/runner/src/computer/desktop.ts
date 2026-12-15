@@ -31,7 +31,8 @@ export class Desktop {
       shortcut(lease: string, stopKey: string): void
       connected(): void
       disconnected(): void
-      stopped(lease: string, reason: string): void
+      ready(lease: string): void
+      stopped(lease: string, reason: string, revoked: boolean): void
     },
   ) {}
 
@@ -67,6 +68,10 @@ export class Desktop {
     this.events.disconnected()
   }
 
+  open(lease: string) {
+    this.stream?.push({ type: "open", lease })
+  }
+
   stop(lease: string, error: string) {
     this.stream?.push({ type: "stop", lease })
     this.pending?.finish({ error })
@@ -78,7 +83,7 @@ export class Desktop {
     if (deadline <= Date.now()) return Promise.resolve({ error: late })
     return new Promise((resolve) => {
       const requestId = randomUUID()
-      const timer = setTimeout(() => this.events.stopped(lease, late), deadline - Date.now())
+      const timer = setTimeout(() => this.events.stopped(lease, late, false), deadline - Date.now())
       this.pending = {
         id: requestId,
         parts: [],
@@ -96,7 +101,9 @@ export class Desktop {
   reply(owner: string, reply: ComputerReply) {
     if (owner !== this.stream?.owner) throw new DomainError("FORBIDDEN")
     if (reply.type === "shortcut") return this.events.shortcut(reply.lease, reply.stopKey)
-    if (reply.type === "stopped") return this.events.stopped(reply.lease, reply.reason)
+    if (reply.type === "ready") return this.events.ready(reply.lease)
+    if (reply.type === "stopped")
+      return this.events.stopped(reply.lease, reply.reason, reply.revoked)
     const pending = this.pending
     if (!pending || pending.id !== reply.requestId) return
     if (reply.type === "part") {
@@ -111,7 +118,7 @@ export class Desktop {
     else
       pending.finish({
         screen: reply.screen,
-        picture: { data: pending.parts.join(""), mimeType: "image/png" },
+        picture: { data: pending.parts.join(""), mimeType: reply.mime ?? "image/png" },
       })
   }
 }

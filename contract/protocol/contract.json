@@ -15188,6 +15188,15 @@
           {
             "type": "object",
             "properties": {
+              "type": {"type":"string","const":"open"},
+              "lease": {"type":"string","format":"uuid"}
+            },
+            "required": ["type","lease"],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
               "type": {"type":"string","const":"act"},
               "lease": {"type":"string","format":"uuid"},
               "requestId": {"type":"string","format":"uuid"},
@@ -15299,6 +15308,15 @@
           {
             "type": "object",
             "properties": {
+              "type": {"type":"string","const":"ready"},
+              "lease": {"type":"string","format":"uuid"}
+            },
+            "required": ["type","lease"],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
               "type": {"type":"string","const":"shortcut"},
               "lease": {"type":"string","format":"uuid"},
               "stopKey": {"type":"string","minLength":1,"maxLength":64}
@@ -15326,6 +15344,7 @@
             "properties": {
               "type": {"type":"string","const":"done"},
               "requestId": {"type":"string","format":"uuid"},
+              "mime": {"type":"string","enum":["image/png","image/jpeg"]},
               "screen": {
                 "type": "object",
                 "properties": {
@@ -15346,9 +15365,10 @@
             "properties": {
               "type": {"type":"string","const":"stopped"},
               "lease": {"type":"string","format":"uuid"},
+              "revoked": {"type":"boolean"},
               "reason": {"type":"string","minLength":1,"maxLength":1024}
             },
-            "required": ["type","lease","reason"],
+            "required": ["type","lease","revoked","reason"],
             "additionalProperties": false
           }
         ]
