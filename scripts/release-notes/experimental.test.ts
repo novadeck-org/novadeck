@@ -46,6 +46,12 @@ describe("the features still behind Preferences > Experimental", () => {
       for (const path of paths) expect(existsSync(join(root, path)), `${id}: ${path}`).toBe(true)
   })
 
+  it("holds the desktop input gate with the rest of computer use", () => {
+    expect(checkoutExperimental().get("computer-use")?.paths).toContain(
+      "frontend/runner-adapter/src/computer-input.ts",
+    )
+  })
+
   it("refuses a list of the wrong shape", () => {
     const one = (feature: string) => `{"why": "x", "features": {${feature}}}`
     expect(() => parseExperimental(one(`"Tour": {"scopes": [], "paths": []}`))).toThrow(

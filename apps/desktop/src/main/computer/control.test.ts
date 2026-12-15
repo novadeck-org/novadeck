@@ -140,6 +140,22 @@ describe("desktop control", () => {
     await expect(helper.exited).resolves.toBeUndefined()
   })
 
+  it("ends the hold if a new pane opens developer tools despite the disabled menu", async () => {
+    const { ready, next, app, unregister } = setup("png")
+    const helper = await ready("hold")
+    const page = Object.assign(new EventEmitter(), {
+      isDestroyed: () => false,
+      closeDevTools: vi.fn<() => void>(),
+    })
+    app.emit("web-contents-created", {}, page)
+    page.emit("devtools-opened")
+    expect(await next()).toMatchObject({ type: "stopped", revoked: false, lease: "hold" })
+    expect(page.closeDevTools).toHaveBeenCalledOnce()
+    expect(page.listenerCount("devtools-opened")).toBe(0)
+    expect(unregister).toHaveBeenCalledOnce()
+    await helper.exited
+  })
+
   it("kills the helper and revokes permission on the stop key", async () => {
     const { ready, pressStop, next } = setup("png")
     const helper = await ready("hold")

@@ -2,6 +2,8 @@ import { existsSync } from "node:fs"
 
 import {
   ipcMain,
+  Menu,
+  webContents,
   type App,
   type GlobalShortcut,
   type WebContents,
@@ -35,7 +37,10 @@ export const desktopControl = (
   if (process.platform !== "linux" || !(process.env.DISPLAY || process.env.WAYLAND_DISPLAY)) return
   const path = helper()
   if (!existsSync(path)) return
-  const guard = new ComputerGuard(app, windows)
+  const guard = new ComputerGuard(app, windows, {
+    menu: () => Menu.getApplicationMenu(),
+    pages: () => webContents.getAllWebContents(),
+  })
   const shortcut = (stop: () => void) => registerStop(shortcuts, stop)
   return (host, signal) => control(host, { guard, path, shortcut }, signal)
 }

@@ -61,6 +61,8 @@ export type DeliveriesHost = {
   readonly stopped?: (terminalId: string) => void
 }
 
+const awaitingAgent = (live: Live) => live.submissions.some((entry) => entry.agent)
+
 /**
  * Each terminal's delivery state (`delivery.ts`), as its root session's turns, the
  * person's keys, its screen and the doorbell's rings move it, and what the doorbell asks
@@ -75,11 +77,13 @@ export class Deliveries {
   /** The terminal's delivery state, while it runs. */
   delivery(terminalId: string): Delivery | undefined {
     const live = this.host.sessions.get(terminalId)
-    if (!live || (!live.agentDraft && !live.agentQueued)) return live?.delivery
+    if (!live) return
+    const queued = live.agentQueued || awaitingAgent(live)
+    if (!queued && !live.agentDraft) return live.delivery
     return {
       ...live.delivery,
       ...(live.agentDraft && { agentDraft: true }),
-      ...(live.agentQueued && { agentQueued: true }),
+      ...(queued && { agentQueued: true }),
     }
   }
 
@@ -193,11 +197,26 @@ export class Deliveries {
     if (!live) return
     const at = this.host.now()
     live.keyedAt = at
-    if (kinds.length && agentTyping(terminalId)) live.agentDraft = true
+    const agent = agentTyping(terminalId)
     // Novadeck's own keys answering the request, as `pressing` tells; never once none waits.
     const pressed = asked && this.pressed.has(terminalId)
-    for (const key of kinds)
+    for (const key of kinds) {
+      if (agent) live.agentDraft = true
+      const before = live.delivery
       this.step(live, pressed ? { type: "pressed", key, at } : { type: "key", key, asked, at })
+      // One Enter may be followed by more before any prompt hook runs.
+      // Keep each source until its own hook, separately from the next draft.
+      if (
+        !asked &&
+        (key === "enter" || key === "queue") &&
+        live.delivery !== before &&
+        live.delivery.box.queuing &&
+        live.delivery.box.enteredAt === at
+      ) {
+        live.submissions.push({ at, agent: !!live.agentDraft })
+        live.agentDraft = false
+      }
+    }
   }
 
   /**
@@ -476,7 +495,7 @@ export class Deliveries {
    */
   pendingSubmission(terminalId: string, startedAt: number, firedAt?: number): number | undefined {
     const live = this.host.sessions.get(terminalId)
-    if (!live || live.agentDraft) return undefined
+    if (!live || live.agentDraft || awaitingAgent(live)) return undefined
     const { delivery } = live
     const fired = firing(
       { at: startedAt, ...(firedAt !== undefined && { firedAt }) },
@@ -543,14 +562,24 @@ export class Deliveries {
           ...(event.firedAt !== undefined && { firedAt: event.firedAt }),
         } as const
         const submitted = personSubmits(live.delivery, prompted, this.host.slackMs)
-        const theirs = submitted && !live.agentDraft
-        // Keys can arrive before the previous submission's hook. Keep the
-        // mark through a later draft, including a prompt the person finishes.
+        // A harness may join several queued messages in one prompt. Do not
+        // certify a person's words while any of those could be the agent's.
+        const agent = live.agentDraft || awaitingAgent(live)
+        const theirs = submitted && !agent
+        const first = live.submissions[0]
+        const fired = firing({ at: event.startedAt, firedAt: event.firedAt }, this.host.slackMs)
+        const queued = first && event.cause === "prompt" && first.at <= fired.at
+        if (queued) {
+          live.submissions.shift()
+          if (first.agent && running(live.delivery)) live.agentQueued = true
+        }
         const { typedSinceEnter, typedAt } = live.delivery.box
-        if (submitted && live.agentDraft && (running(live.delivery) || live.delivery.box.queued))
-          live.agentQueued = true
-        this.step(live, { ...prompted, agentDraft: live.agentDraft })
-        if (submitted && running(live.delivery) && !typedSinceEnter && typedAt === null)
+        this.step(live, {
+          ...prompted,
+          agentDraft: agent,
+          moreQueued: !!queued && live.submissions.length > 0,
+        })
+        if (!queued && submitted && running(live.delivery) && !typedSinceEnter && typedAt === null)
           live.agentDraft = false
         // The person's words, as a turn or into one Novadeck continued, which starts no turn of
         // its own: an Escape that left their prompt in the box took them back.
@@ -613,6 +642,7 @@ export class Deliveries {
     // that continued ended no turn, so nothing queued has run. Counted high, as where the harness
     // joins prompts in one turn, it keeps messages from a prompt's hook for that many Stops more.
     if (event.type === "stop" && !event.continued) {
+      live.agentQueued = false
       live.queueRunning = live.promptsQueued > 0 || live.delivery.box.queued
       live.promptsQueued = Math.max(live.promptsQueued - 1, 0)
       // Until the screen says what runs now (`queueSeen`), the count is all there is.
@@ -635,10 +665,20 @@ export class Deliveries {
     }
     if (live.delivery === before) return
     const { state } = live.delivery
-    if (event.type === "emptied" && live.delivery.box.empty) {
+    // A shell's launch line has gone. Input after that Enter, or the Enter
+    // of a first prompt that binds the session, still belongs to this box.
+    if (
+      (event.type === "bound" || event.type === "shown") &&
+      before.state === "unbound" &&
+      live.delivery.box.empty &&
+      live.delivery.box.enteredAt === null
+    )
       live.agentDraft = false
+    if (event.type === "unbound" || event.type === "emptied") {
+      live.submissions = []
       live.agentQueued = false
     }
+    if (event.type === "emptied" && live.delivery.box.empty) live.agentDraft = false
     live.viaScreen =
       (event.type === "emptied" && (state === "ready" || state === "settled")) ||
       (live.viaScreen &&

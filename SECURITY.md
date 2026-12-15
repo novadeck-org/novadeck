@@ -497,21 +497,27 @@ New windows read it before their page scripts run. The mark stays through queued
 page handlers and the resulting runner calls, including on Stop. A page that fails to
 respond stops the hold. The mark stays until the windows finish or close. The app checks long
 text against the keyboard layout before sending the first part and drains input after
-every 256 characters. Stop remains available by mouse or keyboard.
+every 256 characters. Stop remains available by mouse or keyboard. The app closes
+developer tools before the hold starts and disables them until it ends, including in
+page panes, popups and project windows. Opening them during the hold stops computer use.
 
 The desktop page refuses answers to approvals, harness dialogs and Inbox asks during that
 interval, including answers intended for another runner. It also refuses changes to computer
 use, the shipping gate, agent mode and settings that grant access to this computer. A person
 clicking at the same time can try again after the action or press Stop. A paired phone can
-still answer. The page marks terminal and chat input for the runner. A prompt containing
-agent input cannot count as the person's words or authorize shipping, even if the person
-submits it later. The runner refuses that input while the harness reports a pending request.
+still answer. The page marks terminal and chat input for the runner. The runner excludes
+drafts the agent edited from the person's words and shipping approvals, even when the
+person sends them later. If the person recalls an earlier agent prompt from the
+harness's history and sends it themselves, it counts as their own words. The runner
+refuses agent input while the harness reports a pending request.
 
 These checks depend on the trusted desktop page and on the harness reporting a request.
 They cannot protect a prompt before detection, arbitrary pi extension screens, programs
 outside the supported agents, native dialogs, other apps or Novadeck open in a browser
 on the same computer. Treat an approved session as able to act in any application the
-person can reach.
+person can reach. Allow covers access through on-screen apps such as a terminal or file
+manager even when the agent's other tools or its harness's permission mode restrict shell
+commands or access to files.
 
 The shell integration and hook live in the runner's own `shell` folder; the runner
 never writes to the user's rc files or dotfiles. Only when the person connects an agent
