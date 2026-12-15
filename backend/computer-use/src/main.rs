@@ -3,7 +3,7 @@ mod picture;
 pub mod platform;
 mod session;
 
-use platform::{Error, Result};
+use platform::{Error, Opened, Result, Stop};
 use serde_json::{Value, json};
 use session::{Action, Session};
 use std::{
@@ -40,10 +40,14 @@ fn parse(line: &str) -> (Value, Result<Action>) {
     )
 }
 
-fn dispatch(session: &mut Option<Session>, action: Action) -> Result<Value> {
+fn dispatch(
+    session: &mut Option<Session>,
+    action: Action,
+    open: &mut impl FnMut() -> Result<Opened>,
+) -> Result<Value> {
     match action {
-        Action::Open { restore_token } if session.is_none() => {
-            let (system, desktop) = platform::open(restore_token.as_deref())?;
+        Action::Open {} if session.is_none() => {
+            let (system, desktop) = open()?;
             let opened = Session::new(desktop);
             let info = opened.description(system)?;
             *session = Some(opened);
@@ -91,32 +95,43 @@ fn main() -> io::Result<()> {
             .lines()
             .map_while(std::result::Result::ok)
         {
-            let request = parse(&line);
-            let close = matches!(request.1, Ok(Action::Close));
-            if close {
-                STOP.store(true, Ordering::Release);
-            }
-            if tx.send(request).is_err() || close {
+            if tx.send(parse(&line)).is_err() {
                 return;
             }
         }
         STOP.store(true, Ordering::Release);
     });
-    let mut out = io::stdout().lock();
-    let mut session = None;
-    loop {
-        if session.as_ref().is_some_and(Session::stopped) {
-            drop(session);
-            writeln!(out, "{}", json!({"event":"stopped"}))?;
-            break;
-        }
+    let mut helper = platform::Helper::default();
+    serve(rx, io::stdout().lock(), || helper.open())
+}
+
+fn serve(
+    rx: mpsc::Receiver<(Value, Result<Action>)>,
+    mut out: impl Write,
+    mut open: impl FnMut() -> Result<Opened>,
+) -> io::Result<()> {
+    let mut session: Option<Session> = None;
+    while !stopping() {
         let (id, action) = match rx.recv_timeout(Duration::from_millis(100)) {
             Ok(request) => request,
-            Err(mpsc::RecvTimeoutError::Timeout) if !stopping() => continue,
+            Err(mpsc::RecvTimeoutError::Timeout) => {
+                if report_stop(&mut session, &mut out)? == Some(Stop::User) {
+                    break;
+                }
+                continue;
+            }
             Err(_) => break,
         };
         let close = matches!(action, Ok(Action::Close));
-        let result = action.and_then(|op| dispatch(&mut session, op));
+        let result = action.and_then(|op| dispatch(&mut session, op, &mut open));
+        // A terminal event also settles the in-flight action. Don't send
+        // a second reply that could be mistaken for the next hold's answer.
+        if let Some(stop) = report_stop(&mut session, &mut out)? {
+            if stop == Stop::User {
+                break;
+            }
+            continue;
+        }
         let mut reply = match result {
             Ok(mut info) => {
                 info["ok"] = json!(true);
@@ -130,11 +145,26 @@ fn main() -> io::Result<()> {
         reply["id"] = id;
         writeln!(out, "{reply}")?;
         out.flush()?;
-        if close {
-            break;
-        }
     }
     Ok(())
+}
+
+fn report_stop(session: &mut Option<Session>, out: &mut impl Write) -> io::Result<Option<Stop>> {
+    let stop = session.as_mut().and_then(Session::stopped);
+    if let Some(stop) = stop {
+        session.take();
+        let (by, reason) = match stop {
+            Stop::User => ("user", "Screen sharing was stopped from the desktop."),
+            Stop::System(reason) => ("system", reason),
+        };
+        writeln!(
+            out,
+            "{}",
+            json!({"event":"stopped", "by":by, "reason":reason})
+        )?;
+        out.flush()?;
+    }
+    Ok(stop)
 }
 
 #[cfg(test)]

@@ -26,7 +26,7 @@ fn accessibility_denied() -> Error {
     )
 }
 
-pub fn open(_token: Option<&str>) -> Result<Box<dyn Desktop>> {
+pub fn open() -> Result<Box<dyn Desktop>> {
     launch::check_responsibility()?;
     // Ask only for posting events (the Accessibility pane), never for
     // listening to input. Check on a signed Mac that both prompts name the helper.
@@ -55,8 +55,9 @@ struct Mac {
 }
 
 impl Desktop for Mac {
-    fn stopped(&self) -> bool {
-        self.display != CGMainDisplayID() || CGDisplayBounds(self.display) != self.bounds
+    fn stopped(&mut self) -> Option<Stop> {
+        (self.display != CGMainDisplayID() || CGDisplayBounds(self.display) != self.bounds)
+            .then_some(Stop::System("The primary display changed."))
     }
 
     fn screen(&self) -> Screen {
@@ -88,6 +89,10 @@ impl Desktop for Mac {
 
     fn key(&mut self, key: Key, down: bool) -> Result<()> {
         self.input.key(key, down)
+    }
+
+    fn check_text(&mut self, text: &str) -> Result<()> {
+        input::check_text(text)
     }
 
     fn type_text(&mut self, text: &str) -> Result<()> {
