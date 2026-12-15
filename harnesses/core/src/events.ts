@@ -412,6 +412,11 @@ export type ActivityEvent = EventBase &
          * isn't taken for its own.
          */
         readonly since?: number
+        /**
+         * Whether a loose result resolves every request it matches, not the oldest alone, as
+         * the end of a script does, which leaves none of its calls waiting.
+         */
+        readonly every?: true
         /** Whether the call failed as an abort, as Claude Code's `is_interrupt` says. */
         readonly interrupted?: true
         /** The part of a request asked in parts this answers, by its index (see `parts`). */

@@ -44,7 +44,7 @@ const decodeHook = ({ event, seq, instance, env, payload }: Report): readonly Ha
   const tool = text(payload.tool_name) ?? ""
   const actor = text(payload.agent_id) ?? null
   const input = payload.tool_input
-  const call = callOf(input)
+  const call = tool === stdinTool ? stdinCall(input) : callOf(input)
   switch (event) {
     case "SessionStart": {
       const cwd = absolute(payload.cwd)
@@ -154,15 +154,14 @@ const decodeHook = ({ event, seq, instance, env, payload }: Report): readonly Ha
     case "PermissionRequest": {
       // A patch's permission names the files it writes, from the directory it asked in: a
       // patch run through its shell fires no PostToolUse, so its write settles it. Codex
-      // fires it under its approval reviewer too, which then decides a command or a patch in
-      // the person's place (`reviewable`, see the rollout's `reviewer-observed`; probed
-      // 2026-12-13, 0.177.3). Another tool's, as an MCP server's, which Codex may still hand
-      // to the person, stays theirs.
+      // fires it under its approval reviewer too, which then decides it in the person's
+      // place whatever the tool (`reviewable`, see the rollout's `reviewer-observed`): a
+      // command, a patch, input to a running command or an MCP server's tool (probed
+      // 2026-12-13 and 2026-12-15, 0.177.3, fixtures/reviewed-calls.probe.json).
       const writes = tool === "apply_patch" ? patched(input, absolute(payload.cwd)) : []
-      const reviewable = tool === "Bash" || tool === "apply_patch"
       return [
         asked(base, actor, tool, input, call, "permission", {
-          ...(reviewable && { reviewable: true as const }),
+          reviewable: true,
           ...(writes.length > 0 && { writes }),
         }),
       ]
@@ -171,10 +170,11 @@ const decodeHook = ({ event, seq, instance, env, payload }: Report): readonly Ha
       // Two tools ask the person with no PermissionRequest: their dialog is up from the
       // call on, and its PostToolUse says it was answered. A third, the async question,
       // asks without waiting (see above). The hook is registered for these three alone.
+      // Codex's reviewer decides the permissions as it does a PermissionRequest.
       return tool === "request_user_input"
         ? [asked(base, actor, tool, input, call, "question")]
         : tool === "request_permissions"
-          ? [asked(base, actor, tool, input, call, "permission")]
+          ? [asked(base, actor, tool, input, call, "permission", { reviewable: true })]
           : tool === asyncTool
             ? [
                 // Named by its call alone, so the reply that answers it can find it. A call
@@ -249,6 +249,18 @@ export const callOf = (input: unknown): unknown =>
   typeof input === "object" && input !== null && "command" in input
     ? { command: (input as { command: unknown }).command }
     : input
+
+/** The tool that sends input to a command still running, whose hooks name it as its call does. */
+export const stdinTool = "write_stdin"
+
+/**
+ * A `write_stdin` call as its request and its rollout both know it: the request's hook adds
+ * the command's own details, as its directory, to the session and the input the call names.
+ */
+export const stdinCall = (input: unknown): unknown => {
+  const { session_id: session, chars } = isFields(input) ? input : {}
+  return { session, chars }
+}
 
 /**
  * A request waiting on the person for a tool call, named by its call unless `own` names it,

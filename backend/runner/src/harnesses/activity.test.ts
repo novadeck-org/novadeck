@@ -1099,9 +1099,33 @@ describe("a request its harness's reviewer decides", () => {
     ).toBeUndefined()
   })
 
-  it("leaves a request no reviewer may decide the person's, as request_permissions", () => {
+  it("leaves a request no reviewer may decide the person's, as a question", () => {
     const asked = steps(reviewer(true), permission("r1", 5, null, false))
     expect(summary(asked).attention.pending).toBe(1)
+  })
+
+  it("settles every request a loose result answers at once, of its tool, actor and time alone", () => {
+    const asked = steps(
+      codex({ type: "subagent-started", actor: "a", actorType: null, startedAt: 3 }),
+      permission("before", 4),
+      permission("r1", 6),
+      permission("r2", 7),
+      permission("sub", 7, "a"),
+      permission("after", 12),
+    )
+    const result = {
+      type: "attention-resolved",
+      requestId: "script",
+      actor: null,
+      toolName: "Bash",
+      loose: true,
+      every: true,
+      since: 5,
+      outcome: "settled",
+    } as const
+    const left = apply(asked, binding, codex({ ...result, startedAt: 10 }))!
+    expect(left.pending.map(({ requestId }) => requestId)).toEqual(["before", "sub", "after"])
+    expect(apply(left, binding, codex({ ...result, startedAt: 10 }))).toBeUndefined()
   })
 
   it("asks the person nothing for a subagent's request either", () => {

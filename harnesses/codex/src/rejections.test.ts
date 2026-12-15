@@ -363,3 +363,64 @@ const hookId = (command: string) => {
   const [request] = hook("PermissionRequest", { tool_name: "Bash", tool_input: { command } })
   return request?.type === "attention-requested" ? request.requestId : undefined
 }
+
+describe("input sent to a running command, as captured", () => {
+  const { scenarios } = loadProbe(import.meta.dirname, "reviewed-calls.probe.json") as {
+    scenarios: { [name: string]: Pick<Scenario, "hooks" | "rollout"> }
+  }
+  const requested = ({ hooks }: Pick<Scenario, "hooks">) => {
+    const { payload } = hooks.find(
+      ({ event, payload: { tool_name: tool } }) =>
+        event === "PermissionRequest" && tool === "write_stdin",
+    )!
+    const [request] = hook("PermissionRequest", { ...payload, session_id: "s" })
+    return request?.type === "attention-requested" ? request.requestId : undefined
+  }
+  const inputs = (events: readonly HarnessEvent[]) =>
+    settled(events).filter((event) => "toolName" in event && event.toolName === "write_stdin")
+
+  for (const [name, outcome] of [
+    ["stdin-tool-allow", "settled"],
+    ["stdin-tool-deny", "denied"],
+    // The person's own yes tells no more than the reviewer's.
+    ["stdin-tool-person", "settled"],
+  ] as const)
+    it(`settles its request by its call's output (${name})`, () => {
+      const scenario = scenarios[name]!
+      // No hook said it was decided: the request was left waiting until the turn's end.
+      expect(
+        scenario.hooks.filter(({ event }) => event === "PostToolUse").map(({ payload }) => payload),
+      ).toEqual([])
+      expect(inputs(replay(lines(scenario.rollout)))).toEqual([
+        expect.objectContaining({ requestId: requested(scenario), loose: false, outcome }),
+      ])
+    })
+
+  for (const name of ["stdin-code-allow", "stdin-code-deny", "stdin-code-person"])
+    it(`settles each a script asked once the script ends (${name})`, () => {
+      const at = Date.parse("2026-12-15T10:00:00Z")
+      const events = replay(lines(scenarios[name]!.rollout, at))
+      expect(inputs(events)).toEqual([
+        expect.objectContaining({ loose: true, every: true, since: at - 1000 }),
+      ])
+    })
+
+  it("waits for a yielded script to end, and reads one that runs a stored helper", () => {
+    const helper = script('await eval(load("send"))("y")')
+    expect(inputs(replay([helper, output("Script completed\nOutput:\n")]))).toHaveLength(1)
+    const going = [helper, output("Script running with cell ID 3\nOutput:\n"), wait("w", "3")]
+    expect(inputs(replay(going))).toEqual([])
+    expect(inputs(replay([...going, waited("w", "Script completed\nOutput:\n")]))).toHaveLength(1)
+  })
+
+  it("says nothing of a script that sends none", () => {
+    expect(
+      inputs(
+        replay([
+          script('text(await tools.exec_command({cmd:"ls"}))'),
+          output("Script completed\nOutput:\n"),
+        ]),
+      ),
+    ).toEqual([])
+  })
+})

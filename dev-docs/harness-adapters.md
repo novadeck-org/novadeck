@@ -1150,9 +1150,12 @@ what the rollout does say, for the root in its rollout and for a subagent in the
 
 While the reviewer decides, which takes seconds (6–7 s on the owner's machine), its request
 waits on no one the person can answer, so it asks nothing of them: the agent shows working,
-with no `!`, ping, Inbox entry or unreadable dialog. Codex's `PermissionRequest` for a command
-(`Bash`) or a patch (`apply_patch`), the calls its reviewer was seen to decide, is
-`reviewable`; another tool's, as an MCP server's, stays the person's. The rollout says who
+with no `!`, ping, Inbox entry or unreadable dialog. Every `PermissionRequest` is
+`reviewable`, as the reviewer was seen to decide a command (`Bash`), a patch (`apply_patch`),
+input to a running command (`write_stdin`) and an MCP server's tool, and so is
+`request_permissions`, asked from its `PreToolUse` (probed 2026-12-15, 0.177.3, "auto-reviewed
+… mode …: allow|deny" in the same probes, fixtures/reviewed-calls.probe.json); a question
+stays the person's. The rollout says who
 decides from each turn on: `turn_context`'s
 `approvals_reviewer`, or the `thread_settings_applied` a mid-session `/permissions` change
 writes (`reviewer-observed`, `auto_review` or `user`). The runner's activity marks a
@@ -1171,6 +1174,12 @@ reviewing request's own approval dialog show all the same, the dialog tracker re
 request reads the same dialog, which is then that one's. A dialog the adapter can't read (a
 Codex release that words it anew) hands nothing over: the request stays the reviewer's until
 it settles or its turn ends.
+
+Input to a running command fires no `PostToolUse` and writes no item once decided, whoever
+decides it (same fixture). Its call's output settles its request, by the session and the input
+it names. A code-mode script's output names neither, so a script's end settles every
+`write_stdin` request its actor asked since the script was called (`every`), where the script
+names the tool or runs a stored helper (`load(…)`), which may.
 
 A call Claude Code's auto mode classifier blocks leaves no request waiting, its turn still
 running (`e2e/probes/auto-mode-denial.e2e.ts`, 2.1.346). Antigravity raises a request only
