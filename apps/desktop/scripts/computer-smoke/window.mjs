@@ -60,6 +60,28 @@ const page = `<!doctype html>
   window.onmousemove = (event) => {
     if (computerActing() && event.buttons === 1) agentDrags++
   }
+  let agentDrop = ""
+  window.prepareDrop = () => {
+    button.draggable = true
+    button.ondragstart = (event) => event.dataTransfer.setData("text/plain", "deck")
+    field.ondragover = (event) => event.preventDefault()
+    field.ondrop = (event) => {
+      event.preventDefault()
+      if (computerActing()) agentDrop = event.dataTransfer.getData("text/plain")
+    }
+    const center = (node) => {
+      const rect = node.getBoundingClientRect()
+      return rect.y + rect.height / 2
+    }
+    return center(field) - center(button)
+  }
+  window.askForApproval = () => {
+    window.ask = true
+    button.draggable = false
+    button.removeAttribute("aria-label")
+    button.textContent = "Allow"
+    button.focus()
+  }
   window.onwheel = () => {
     if (computerActing()) agentWheels++
     wheels++
@@ -72,7 +94,7 @@ const page = `<!doctype html>
     }
     if (window.ask && event.key === "Enter") answer()
   }
-  window.seen = () => ({ clicks, wheels, keys, text: field.value, allowed,
+  window.seen = () => ({ clicks, wheels, keys, text: field.value, allowed, agentDrop,
     agentClicks, agentKeys, agentWheels, agentDrags, delivered, view: !document.querySelector("section").hidden })
 </script>`
 
@@ -203,6 +225,21 @@ const test = async (window) => {
     assert.ok(marked.agentWheels > 0)
     assert.equal(marked.delivered, 4)
     await ordinary("after", 3)
+    if (desktop === "darwin") {
+      // The drop stays inside the test page. Convert the field offset from
+      // logical points to pixels in the latest screenshot, including on Retina.
+      const offset = await window.webContents.executeJavaScript("prepareDrop()")
+      const toY = point.y + Math.round((offset * height) / screen.getPrimaryDisplay().bounds.height)
+      await guard.run(() => send("drag", { ...point, toX: point.x, toY }), options("drag"))
+      assert.equal((await seen()).agentDrop, "deck", "The page missed the agent's drop")
+      await window.webContents.executeJavaScript("askForApproval()")
+      await assert.rejects(guard.run(click, options("click")), /Only the person/)
+      await assert.rejects(
+        guard.run(() => send("key", { keys: "Enter" }), options("key")),
+        /Only the person/,
+      )
+      assert.equal((await seen()).allowed, 0, "The agent answered a personal request")
+    }
     if (desktop === "x11") {
       await guard.run(
         () => send("drag", { ...point, toX: point.x + 60, toY: point.y + 80 }),
@@ -272,9 +309,10 @@ const test = async (window) => {
     if (desktop === "x11" || desktop === "darwin") {
       assert.equal((await send("open")).system, opened.system)
       if (desktop === "darwin") {
+        const beforeCheck = await seen()
         await send("check", { text: "Zażółć 👍" })
         await capture("reopened")
-        assert.deepEqual(await seen(), after, "Text preflight sent input")
+        assert.deepEqual(await seen(), beforeCheck, "Text preflight sent input")
       }
       await send("close")
     }
@@ -295,7 +333,10 @@ const main = async () => {
   if (process.platform !== "linux" && !hosted) {
     const choice = await dialog.showMessageBox({
       buttons: ["Cancel", "Run test"],
-      message: "Capture your primary screen and send clicks, typing and scrolling?",
+      message:
+        desktop === "darwin"
+          ? "Capture your primary screen and test clicks, typing, scrolling and a text drop?"
+          : "Capture your primary screen and send clicks, typing and scrolling?",
       detail:
         "Close other apps and leave the mouse and keyboard alone during the test. Screenshots stay in memory.",
       defaultId: 0,
