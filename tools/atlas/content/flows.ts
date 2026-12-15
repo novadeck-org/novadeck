@@ -201,7 +201,7 @@ export const flows: (Omit<Flow, "steps"> & { steps: CuratedStep[] })[] = [
         text: "The attachment sends the data in a terminals.write call.",
         anchor: {
           file: "contract/runner-client/src/terminal.ts",
-          text: "await session.client.terminals.write({ terminalId: id, data })",
+          text: "await session.client.terminals.write(",
         },
       },
       {

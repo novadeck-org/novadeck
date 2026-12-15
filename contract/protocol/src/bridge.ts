@@ -75,6 +75,11 @@ export const parseKeepAwakeWish = (value: unknown): KeepAwakeWish | undefined =>
 }
 
 export type DesktopBridge = {
+  /** The desktop marks input before an approved agent acts and drains each page before clearing it. */
+  computerActing?(): boolean
+  computerRefused?(reason: string): void
+  trackComputer?(work: Promise<void>): void
+  onComputerDrain?(callback: () => Promise<void>): () => void
   requestRunner(id: string): void
   /**
    * Asks for a port to the followed machine whose runner id is `machine` (`machinePortMessage`).

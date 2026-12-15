@@ -2818,6 +2818,7 @@
       "input": {
         "type": "object",
         "properties": {
+          "by": {"type":"string","const":"agent"},
           "terminalId": {"type":"string","format":"uuid"},
           "data": {"type":"string","minLength":1,"maxLength":16384}
         },
@@ -4662,6 +4663,7 @@
       "input": {
         "type": "object",
         "properties": {
+          "by": {"type":"string","const":"agent"},
           "terminalId": {"type":"string","format":"uuid"},
           "text": {"type":"string","maxLength":16384},
           "images": {
@@ -4704,6 +4706,7 @@
       "input": {
         "type": "object",
         "properties": {
+          "by": {"type":"string","const":"agent"},
           "terminalId": {"type":"string","format":"uuid"},
           "keys": {"type":"string","minLength":1,"maxLength":1024}
         },
@@ -4715,7 +4718,10 @@
     "agents.takeBox": {
       "input": {
         "type": "object",
-        "properties": {"terminalId":{"type":"string","format":"uuid"}},
+        "properties": {
+          "by": {"type":"string","const":"agent"},
+          "terminalId": {"type":"string","format":"uuid"}
+        },
         "required": ["terminalId"],
         "additionalProperties": false
       },
@@ -4738,6 +4744,7 @@
       "input": {
         "type": "object",
         "properties": {
+          "by": {"type":"string","const":"agent"},
           "terminalId": {"type":"string","format":"uuid"},
           "text": {"type":"string","minLength":1,"maxLength":16384}
         },
@@ -4755,6 +4762,7 @@
       "input": {
         "type": "object",
         "properties": {
+          "by": {"type":"string","const":"agent"},
           "terminalId": {"type":"string","format":"uuid"},
           "seen": {"type":"string","minLength":1,"maxLength":16384}
         },
@@ -4893,6 +4901,7 @@
       "input": {
         "type": "object",
         "properties": {
+          "by": {"type":"string","const":"agent"},
           "terminalId": {"type":"string","format":"uuid"},
           "setAside": {
             "minItems": 1,

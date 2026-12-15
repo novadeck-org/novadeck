@@ -544,6 +544,7 @@ export type Runner = {
       terminalId: string,
       text: string,
       options?: {
+        readonly by?: "agent"
         readonly automatic?: true
         readonly along?: true
         readonly ref?: string
@@ -590,16 +591,20 @@ export type Runner = {
     interrupt(
       terminalId: string,
       options?: { readonly setAside?: readonly string[] },
+      by?: "agent",
     ): Promise<InterruptResult>
     /** Writes keys to the terminal's agent as the person's. */
-    keys(terminalId: string, keys: string): Promise<void>
-    takeBox(terminalId: string): Promise<{
+    keys(terminalId: string, keys: string, by?: "agent"): Promise<void>
+    takeBox(
+      terminalId: string,
+      by?: "agent",
+    ): Promise<{
       readonly returned: string | null
       readonly images?: readonly string[] | undefined
       readonly at?: readonly number[] | undefined
     }>
-    putBox(terminalId: string, text: string): Promise<{ readonly placed: boolean }>
-    clearBox(terminalId: string, seen: string): Promise<{ readonly cleared: boolean }>
+    putBox(terminalId: string, text: string, by?: "agent"): Promise<{ readonly placed: boolean }>
+    clearBox(terminalId: string, seen: string, by?: "agent"): Promise<{ readonly cleared: boolean }>
     /**
      * Installs or removes Novadeck's plugin in the agent through its own commands;
      * rejects with `AGENT_SETUP_FAILED` saying why when that did not work.
@@ -1421,9 +1426,10 @@ export const connectRunner = async (
         ),
       transcriptImage: (terminalId, { sessionId, offset, index }) =>
         call((client) => client.agents.transcriptImage({ terminalId, sessionId, offset, index })),
-      prompt: (terminalId, text, { automatic, along, ref, images, at, setAside } = {}) =>
+      prompt: (terminalId, text, { by, automatic, along, ref, images, at, setAside } = {}) =>
         call((client) =>
           client.agents.prompt({
+            ...(by && { by }),
             terminalId,
             text,
             ...(automatic && { automatic }),
@@ -1441,18 +1447,22 @@ export const connectRunner = async (
         call((client) => client.agents.saveDialog({ terminalId, request })),
       takeBack: (terminalId, permit) =>
         call((client) => client.agents.takeBack({ terminalId, permit })),
-      interrupt: (terminalId, { setAside } = {}) =>
+      interrupt: (terminalId, { setAside } = {}, by) =>
         call((client) =>
           client.agents.interrupt({
+            ...(by && { by }),
             terminalId,
             ...(setAside && setAside.length > 0 && { setAside: [...setAside] }),
           }),
         ),
-      keys: (terminalId, keys) => call((client) => client.agents.keys({ terminalId, keys })),
-      takeBox: (terminalId) => call((client) => client.agents.takeBox({ terminalId })),
-      putBox: (terminalId, text) => call((client) => client.agents.putBox({ terminalId, text })),
-      clearBox: (terminalId, seen) =>
-        call((client) => client.agents.clearBox({ terminalId, seen })),
+      keys: (terminalId, keys, by) =>
+        call((client) => client.agents.keys({ terminalId, keys, ...(by && { by }) })),
+      takeBox: (terminalId, by) =>
+        call((client) => client.agents.takeBox({ terminalId, ...(by && { by }) })),
+      putBox: (terminalId, text, by) =>
+        call((client) => client.agents.putBox({ terminalId, text, ...(by && { by }) })),
+      clearBox: (terminalId, seen, by) =>
+        call((client) => client.agents.clearBox({ terminalId, seen, ...(by && { by }) })),
       set: (agent, connected) => call((client) => client.agents.set({ agent, connected })),
     },
     forges: {
