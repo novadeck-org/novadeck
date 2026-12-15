@@ -31,6 +31,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     outputs:
+      computer: ${{ steps.plan.outputs.computer }}
       windows: ${{ steps.plan.outputs.windows }}
       macos: ${{ steps.plan.outputs.macos }}
       held: ${{ steps.plan.outputs.held }}
@@ -231,6 +232,79 @@ jobs:
           path: test-results/retried/
           retention-days: 30
 
+  # The helper and Electron's input guard share one test, on each desktop we support.
+  # Keep the GNOME 46.2 portal on Ubuntu 24.04. KDE needs Plasma 6 (6.6 on
+  # Ubuntu 26.04). KWin 5.27 granted control but its virtual output sent no frames.
+  computer:
+    needs: plan
+    if: ${{ !cancelled() && needs.plan.outputs.computer != 'false' }}
+    name: Computer use (${{ matrix.desktop }})
+    runs-on: ${{ matrix.desktop == 'KDE' && 'ubuntu-26.04' || 'ubuntu-24.04' }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        desktop: [GNOME, KDE, wlroots, x11]
+    steps:
+      - name: Check Out Repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set Up
+        uses: ./.github/actions/setup
+        with:
+          rust: true
+          electron: true
+
+      # GNOME and KDE share through PipeWire and their portals. Sway speaks wlroots'
+      # protocols directly. None needs a GPU or a login session.
+      - name: Install Desktop
+        timeout-minutes: 7
+        env:
+          DESKTOP: ${{ matrix.desktop }}
+        run: |
+          portal=(pipewire wireplumber xdg-desktop-portal python3-gi gir1.2-atspi-2.0 at-spi2-core)
+          case "$DESKTOP" in
+            GNOME) packages=("${portal[@]}" gnome-shell xdg-desktop-portal-gnome) ;;
+            KDE) packages=("${portal[@]}" kwin-wayland xdg-desktop-portal-kde plasma-workspace qt6-wayland qml6-module-org-kde-kirigami) ;;
+            wlroots) packages=(sway) ;;
+            x11) packages=(xvfb xauth libxtst6) ;;
+            *) exit 1 ;;
+          esac
+          # A third-party feed on the image can fail even when Ubuntu is reachable.
+          ubuntu=/etc/apt/sources.list.d/ubuntu.sources
+          [[ -f $ubuntu ]] || ubuntu=/etc/apt/sources.list
+          sources=(-o "Dir::Etc::sourcelist=$ubuntu" -o Dir::Etc::sourceparts=-)
+          sudo apt-get "${sources[@]}" update -qq
+          sudo env DEBIAN_FRONTEND=noninteractive apt-get "${sources[@]}" install -y --no-install-recommends \
+            dbus-daemon libgl1-mesa-dri libgtk-3-0t64 libasound2t64 "${packages[@]}"
+
+      # KWin only streams OpenGL outputs. Give it the VM's virtual graphics device.
+      - name: Set Up Virtual Graphics
+        if: matrix.desktop == 'KDE'
+        run: |
+          sudo modprobe vgem
+          sudo udevadm settle
+          for device in /dev/dri/card* /dev/dri/renderD*; do
+            [[ $(readlink -f "/sys/class/drm/${device##*/}/device") == */vgem* ]] || continue
+            sudo setfacl -m "u:$(id -un):rw" "$device"
+          done
+
+      # Leave time for the screenshots and logs even if Electron hangs.
+      - name: Test Desktop Input
+        timeout-minutes: 6
+        env:
+          COMPUTER_SMOKE_OUTPUT: ${{ runner.temp }}/computer
+          DESKTOP: ${{ matrix.desktop }}
+        run: node apps/desktop/scripts/computer-smoke.mjs "$DESKTOP"
+
+      - name: Upload Desktop Failure
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: computer-${{ matrix.desktop }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/computer
+          retention-days: 7
+
   # Windows's tests, unless the plan says the change can't break them: the `system` packages it
   # affects in one job (`test:system`, as the root's `test` runs them), or, where it says `all`
   # (a run that follows no change, or a fact it couldn't read), every test, as Linux's in three
@@ -416,7 +490,7 @@ jobs:
   # fail it.
   test:
     name: Test
-    needs: [plan, quality, windows, macos, contract]
+    needs: [plan, quality, computer, windows, macos, contract]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 1
@@ -426,6 +500,8 @@ jobs:
           PLAN_RESULT: ${{ needs.plan.result }}
           QUALITY_RESULT: ${{ needs.quality.result }}
           CONTRACT_RESULT: ${{ needs.contract.result }}
+          COMPUTER_RESULT: ${{ needs.computer.result }}
+          COMPUTER_PLANNED: ${{ needs.plan.outputs.computer != 'false' }}
           WINDOWS_RESULT: ${{ needs.windows.result }}
           # A plan that failed or left its outputs out runs both: planned unless it said not.
           WINDOWS_PLANNED: ${{ needs.plan.outputs.windows != 'false' }}
@@ -442,7 +518,7 @@ jobs:
             echo "draft: macOS not run, mark ready to run it" >> "${GITHUB_STEP_SUMMARY:-/dev/null}"
             exit 1
           fi
-          for job in "Windows $WINDOWS_PLANNED $WINDOWS_RESULT" "macOS $MACOS_PLANNED $MACOS_RESULT"; do
+          for job in "Computer $COMPUTER_PLANNED $COMPUTER_RESULT" "Windows $WINDOWS_PLANNED $WINDOWS_RESULT" "macOS $MACOS_PLANNED $MACOS_RESULT"; do
             read -r name planned result <<< "$job"
             case "$planned $result" in
               "true success" | "false skipped") ;;
