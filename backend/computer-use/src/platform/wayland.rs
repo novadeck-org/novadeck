@@ -1,12 +1,16 @@
 //! Input shared by the two Wayland transports. The compositor sends its XKB
 //! keymap even to a client without a surface. Only the focused client knows the
-//! active group, so the lookup uses the first group.
+//! active group. The portal looks it up separately when the desktop allows it.
+//! A virtual keyboard controls its own group and always selects the first.
 use super::{Button, Error, Key, Result};
 use std::{
     collections::{BTreeSet, HashMap},
-    ffi::CStr,
+    ffi::{CStr, CString, c_char},
     fs::File,
-    os::unix::fs::FileExt,
+    os::{
+        fd::{AsFd, AsRawFd},
+        unix::fs::FileExt,
+    },
 };
 use wayland_client::{
     Connection, Dispatch, QueueHandle, WEnum,
@@ -32,7 +36,10 @@ pub fn button_code(button: Button) -> u32 {
 }
 
 #[derive(Default)]
-struct Reader(Option<Vec<u8>>);
+struct Reader {
+    keyboard: bool,
+    map: Option<Vec<u8>>,
+}
 
 impl Dispatch<WlRegistry, GlobalListContents> for Reader {
     fn event(
@@ -47,7 +54,7 @@ impl Dispatch<WlRegistry, GlobalListContents> for Reader {
 }
 impl Dispatch<WlSeat, ()> for Reader {
     fn event(
-        _: &mut Self,
+        this: &mut Self,
         seat: &WlSeat,
         event: wl_seat::Event,
         _: &(),
@@ -59,6 +66,7 @@ impl Dispatch<WlSeat, ()> for Reader {
         } = event
             && has.contains(wl_seat::Capability::Keyboard)
         {
+            this.keyboard = true;
             seat.get_keyboard(q, ());
         }
     }
@@ -81,13 +89,26 @@ impl Dispatch<WlKeyboard, ()> for Reader {
         {
             let mut bytes = vec![0; size as usize];
             if File::from(fd).read_exact_at(&mut bytes, 0).is_ok() {
-                this.0 = Some(bytes);
+                this.map = Some(bytes);
             }
         }
     }
 }
 
-fn current_map() -> Result<Option<Vec<u8>>> {
+impl Reader {
+    fn start_keyboard(&self, keyboard: &mut dyn Keyboard) -> Result<bool> {
+        if self.keyboard || !keyboard.held().is_empty() {
+            return Ok(false);
+        }
+        // On a seat without a keyboard, Mutter creates the portal keyboard
+        // on its first key press. A release alone doesn't create it.
+        let pressed = keyboard.press(SHIFT);
+        pressed.and(keyboard.release_to(0))?;
+        Ok(true)
+    }
+}
+
+fn current_map(portal: Option<&mut dyn Keyboard>) -> Result<Option<Vec<u8>>> {
     let conn = Connection::connect_to_env().map_err(unavailable)?;
     let (globals, mut queue) = registry_queue_init::<Reader>(&conn).map_err(unavailable)?;
     let _seat: WlSeat = globals
@@ -95,28 +116,120 @@ fn current_map() -> Result<Option<Vec<u8>>> {
         .map_err(unavailable)?;
     let mut reader = Reader::default();
     queue.roundtrip(&mut reader).map_err(unavailable)?;
+    if let Some(keyboard) = portal
+        && reader.start_keyboard(keyboard)?
+    {
+        // The portal can reply before the seat announces its new capability.
+        // Wait on this private Wayland connection, then request the new keymap.
+        let mut fd = libc::pollfd {
+            fd: queue.as_fd().as_raw_fd(),
+            events: libc::POLLIN,
+            revents: 0,
+        };
+        // SAFETY: queue keeps the socket open and fd holds one pollfd.
+        if unsafe { libc::poll(&mut fd, 1, 500) } < 0 {
+            return Err(unavailable(std::io::Error::last_os_error()));
+        }
+        queue.roundtrip(&mut reader).map_err(unavailable)?;
+    }
     queue.roundtrip(&mut reader).map_err(unavailable)?;
-    Ok(reader.0)
+    Ok(reader.map)
 }
 
 const SHIFT: u32 = 42;
 const ALT_GR: u32 = 100;
 
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
 struct Stroke {
     key: u32,
     modifiers: &'static [u32],
 }
 
+pub enum Group {
+    Index(u32),
+    Source(String),
+}
+
+// GNOME packs sources into several maps, each with a fallback group. Resolve
+// the layout+variant to its XKB name, never a position in the settings list.
+// A duplicated name (often English US) keeps the intersection of those groups.
+unsafe fn matching_groups(
+    api: &xkb::XkbCommon,
+    ctx: *mut xkb::xkb_context,
+    map: *mut xkb::xkb_keymap,
+    source: &str,
+) -> Option<Vec<u32>> {
+    let (layout, variant) = source.split_once('+').unwrap_or((source, ""));
+    let layout = CString::new(layout).ok()?;
+    let variant = CString::new(variant).ok()?;
+    let names = xkb::xkb_rule_names {
+        rules: std::ptr::null(),
+        model: std::ptr::null(),
+        layout: layout.as_ptr(),
+        variant: variant.as_ptr(),
+        options: c"".as_ptr(),
+    };
+    // SAFETY: xkbcommon-dl omits this getter. Its borrowed name is valid
+    // while the keymap lives, and the two CStrings outlive compilation.
+    unsafe {
+        let library = libloading::Library::new("libxkbcommon.so.0").ok()?;
+        let name = library
+            .get::<unsafe extern "C" fn(*mut xkb::xkb_keymap, u32) -> *const c_char>(
+                b"xkb_keymap_layout_get_name",
+            )
+            .ok()?;
+        let expected = (api.xkb_keymap_new_from_names)(
+            ctx,
+            &names,
+            xkb::xkb_keymap_compile_flags::XKB_KEYMAP_COMPILE_NO_FLAGS,
+        );
+        if expected.is_null() {
+            return None;
+        }
+        let wanted = name(expected, 0);
+        let matches: Vec<_> = (0..(api.xkb_keymap_num_layouts)(map))
+            .filter(|&i| {
+                let actual = name(map, i);
+                !wanted.is_null()
+                    && !actual.is_null()
+                    && CStr::from_ptr(wanted) == CStr::from_ptr(actual)
+            })
+            .collect();
+        (api.xkb_keymap_unref)(expected);
+        (!matches.is_empty()).then_some(matches)
+    }
+}
+
 pub struct Layout {
-    #[allow(dead_code)] // Installed on wlroots virtual keyboards.
     pub keymap: Vec<u8>,
     strokes: HashMap<char, Stroke>,
+    shortcuts: HashMap<char, Stroke>,
 }
 
 impl Layout {
     pub fn read(virtual_keyboard: bool) -> Result<Self> {
-        let map = current_map()?;
+        Self::build(
+            current_map(None)?,
+            virtual_keyboard,
+            Some(Group::Index(0)),
+            false,
+        )
+    }
+    pub fn portal(
+        keyboard: &mut impl Keyboard,
+        active: Option<Group>,
+        caps_lock: bool,
+    ) -> Result<Self> {
+        let map = current_map(Some(keyboard))?;
+        Self::build(map, false, active, caps_lock)
+    }
+
+    fn build(
+        map: Option<Vec<u8>>,
+        virtual_keyboard: bool,
+        active: Option<Group>,
+        caps_lock: bool,
+    ) -> Result<Self> {
         if map.is_none() && !virtual_keyboard {
             return Err(Error::unavailable("Wayland didn't send a keyboard layout."));
         }
@@ -145,10 +258,27 @@ impl Layout {
             } else {
                 (api.xkb_keymap_new_from_names)(ctx, std::ptr::null(), flags)
             };
-            (api.xkb_context_unref)(ctx);
             if keymap.is_null() {
+                (api.xkb_context_unref)(ctx);
                 return Err(failed());
             }
+            let count = (api.xkb_keymap_num_layouts)(keymap);
+            let groups = match active {
+                Some(Group::Index(index)) if index < count => Some(vec![index]),
+                Some(Group::Source(source)) if count > 1 => {
+                    matching_groups(api, ctx, keymap, &source)
+                }
+                _ => None,
+            }
+            .unwrap_or_else(|| (0..count).collect());
+            (api.xkb_context_unref)(ctx);
+            let lock = if caps_lock {
+                1_u32
+                    .checked_shl((api.xkb_keymap_mod_get_index)(keymap, c"Lock".as_ptr()))
+                    .unwrap_or(0)
+            } else {
+                0
+            };
             let state = (api.xkb_state_new)(keymap);
             let text = (api.xkb_keymap_get_as_string)(keymap, format);
             (api.xkb_keymap_unref)(keymap);
@@ -162,25 +292,56 @@ impl Layout {
             let keymap = CStr::from_ptr(text).to_bytes_with_nul().to_vec();
             libc::free(text.cast_mut().cast());
             let mut strokes = HashMap::new();
-            for modifiers in [&[][..], &[SHIFT], &[ALT_GR], &[SHIFT, ALT_GR]] {
-                for &code in modifiers {
-                    (api.xkb_state_update_key)(
-                        state,
-                        code + 8,
-                        xkb::xkb_key_direction::XKB_KEY_DOWN,
-                    );
-                }
-                // XKB keycodes are evdev codes + 8. Skip keypad keys and
-                // control characters: they should never turn text into shortcuts.
-                for key in (1..=124).filter(|n| !matches!(n, 55 | 71..=83 | 96 | 98)) {
-                    if let Some(ch) = char::from_u32((api.xkb_state_key_get_utf32)(state, key + 8))
-                        && !ch.is_control()
-                    {
-                        strokes.entry(ch).or_insert(Stroke { key, modifiers });
+            let mut shortcuts = HashMap::new();
+            for group in 0..count {
+                (api.xkb_state_update_mask)(state, 0, 0, lock, 0, 0, group);
+                let mut candidates = HashMap::new();
+                let alt_gr = (api.xkb_state_key_get_one_sym)(state, ALT_GR + 8)
+                    == xkb::keysyms::ISO_Level3_Shift;
+                for modifiers in [&[][..], &[SHIFT], &[ALT_GR], &[SHIFT, ALT_GR]] {
+                    if !alt_gr && modifiers.contains(&ALT_GR) {
+                        continue;
+                    }
+                    for &code in modifiers {
+                        (api.xkb_state_update_key)(
+                            state,
+                            code + 8,
+                            xkb::xkb_key_direction::XKB_KEY_DOWN,
+                        );
+                    }
+                    // XKB keycodes are evdev codes + 8. Skip keypad keys and
+                    // control characters: they should never turn text into shortcuts.
+                    for key in (1..=124).filter(|n| !matches!(n, 55 | 71..=83 | 96 | 98)) {
+                        if let Some(ch) =
+                            char::from_u32((api.xkb_state_key_get_utf32)(state, key + 8))
+                            && !ch.is_control()
+                        {
+                            candidates.entry(ch).or_insert(Stroke { key, modifiers });
+                        }
+                    }
+                    for &code in modifiers.iter().rev() {
+                        (api.xkb_state_update_key)(
+                            state,
+                            code + 8,
+                            xkb::xkb_key_direction::XKB_KEY_UP,
+                        );
                     }
                 }
-                for &code in modifiers.iter().rev() {
-                    (api.xkb_state_update_key)(state, code + 8, xkb::xkb_key_direction::XKB_KEY_UP);
+                // Toolkits look for Latin shortcut letters in the other
+                // groups if the active one is non-Latin. Never use these
+                // alternatives for ordinary text or an unmodified key.
+                for (&ch, &stroke) in &candidates {
+                    if ch.is_ascii_alphabetic() && stroke.modifiers.is_empty() {
+                        shortcuts.entry(ch).or_insert(stroke);
+                    }
+                }
+                if !groups.contains(&group) {
+                    continue;
+                }
+                if groups.first() == Some(&group) {
+                    strokes = candidates;
+                } else {
+                    strokes.retain(|ch, stroke| candidates.get(ch) == Some(stroke));
                 }
             }
             (api.xkb_state_unref)(state);
@@ -193,7 +354,11 @@ impl Layout {
                     },
                 );
             }
-            Ok(Self { strokes, keymap })
+            Ok(Self {
+                strokes,
+                keymap,
+                shortcuts,
+            })
         }
     }
 
@@ -214,14 +379,21 @@ impl Layout {
                 .collect::<Vec<_>>()
                 .join(", ");
             return Err(Error::invalid(format!(
-                "Nothing typed. The keyboard layout can't type {names}."
+                "Nothing typed. The keyboard layout has no reliable keys for {names}."
             )));
         }
         Ok(strokes)
     }
 
-    fn stroke(&self, key: Key) -> Result<Stroke> {
+    fn stroke(&self, key: Key, shortcut: bool) -> Result<Stroke> {
         let key = match key {
+            Key::Char(c)
+                if shortcut
+                    && !self.strokes.contains_key(&c)
+                    && let Some(&stroke) = self.shortcuts.get(&c) =>
+            {
+                return Ok(stroke);
+            }
             Key::Char(c) => return Ok(self.text(&c.to_string())?[0]),
             Key::Ctrl => 29,
             Key::Alt => 56,
@@ -306,7 +478,8 @@ pub trait Keyboard {
         if !down {
             return self.release_to(0);
         }
-        let stroke = layout.stroke(key)?;
+        let shortcut = self.held().iter().any(|key| matches!(key, 29 | 56 | 125));
+        let stroke = layout.stroke(key, shortcut)?;
         for &code in stroke.modifiers {
             self.press(code)?;
         }
@@ -336,10 +509,24 @@ mod tests {
     }
 
     #[test]
+    fn only_a_missing_keyboard_needs_a_shift_tap() {
+        let mut keys = Fake::default();
+        let mut reader = Reader::default();
+        assert!(reader.start_keyboard(&mut keys).unwrap());
+        assert!(keys.held.is_empty());
+        // A keyboard with no usable keymap still counts as a keyboard.
+        reader.keyboard = true;
+        assert!(!reader.start_keyboard(&mut keys).unwrap());
+        assert_eq!(keys.events, [(SHIFT, true), (SHIFT, false)]);
+        assert!(Layout::build(None, false, None, false).is_err());
+    }
+
+    #[test]
     fn preflights_the_whole_string_and_cleans_up_after_transport_failure() {
         let mut keys = Fake::default();
         let layout = Layout {
             keymap: Vec::new(),
+            shortcuts: HashMap::new(),
             strokes: HashMap::from([(
                 'A',
                 Stroke {
@@ -358,5 +545,21 @@ mod tests {
             [(SHIFT, true), (30, true), (30, false), (SHIFT, false)]
         );
         assert!(keys.held.is_empty());
+    }
+
+    #[test]
+    fn only_a_shortcut_can_use_a_letter_from_another_group() {
+        let stroke = Stroke {
+            key: 47,
+            modifiers: &[],
+        };
+        let layout = Layout {
+            keymap: Vec::new(),
+            strokes: HashMap::new(),
+            shortcuts: HashMap::from([('v', stroke)]),
+        };
+        assert!(layout.text("v").is_err());
+        assert!(layout.stroke(Key::Char('v'), false).is_err());
+        assert_eq!(layout.stroke(Key::Char('v'), true).unwrap(), stroke);
     }
 }

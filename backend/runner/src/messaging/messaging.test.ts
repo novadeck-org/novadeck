@@ -5,7 +5,7 @@ import { join } from "node:path"
 import type { ActivityEvent, HarnessEvent } from "@novadeck/harness-core/events"
 import { doorbellLine } from "@novadeck/harness-core/prompts"
 import { consoleLogger, createLogger, logPath, type Entry } from "@novadeck/log"
-import { longHoldMs, type AgentName } from "@novadeck/protocol"
+import { agentNames, longHoldMs, type AgentName } from "@novadeck/protocol"
 import { keysOf } from "@novadeck/tui-input"
 import { afterEach, beforeEach, vi } from "vitest"
 
@@ -7122,6 +7122,20 @@ describe("the person's words the shipping gate takes", () => {
     setup.clock.now += 50
     setup.ask(terminalId, bound, promptHook(bound), [typed(bound, words)])
   }
+
+  it.each(agentNames)("recognises only the person's own root submission for %s", (agent) => {
+    const setup = create()
+    const { messaging, follow, ask } = setup
+    const bound = binding(agent, "root", "5")
+    messaging.register("C", here, "owl", null)
+    follow("C", bound)
+    ask("C", bound, promptHook(bound), [
+      { ...started(bound), cause: "doorbell", nonce: "n1" } as ActivityEvent,
+    ])
+    expect(messaging.personSaid("C")).toBeUndefined()
+    submit(setup, "C", bound, "Another task")
+    expect(messaging.personSaid("C")).toBe("Another task")
+  })
 
   for (const agent of ["claude", "codex"] as const)
     it(`takes ${agent}'s prompt typed into a turn Novadeck continued, not the turn's first`, () => {

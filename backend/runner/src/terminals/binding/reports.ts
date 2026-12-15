@@ -602,7 +602,7 @@ export class Reports {
   }
 
   /**
-   * The person's own root prompt goes into the shipping gate's ring of what they typed (see
+   * Mark the person's own root prompt and, with the shipping gate on, record what they typed (see
    * `Quotes`), whether it starts a turn or comes into one Novadeck continued: only what delivery
    * judges their own submission, never a doorbell or a delivery, nor the command-line prompt an
    * agent was opened with, nor an Inbox button's fixed line. `submission` says when the person
@@ -610,8 +610,6 @@ export class Reports {
    * (see `Quotes.said`).
    */
   quoted(record: Record, events: readonly HarnessEvent[], submission?: Submission): void {
-    const shipping = this.host.shipping()
-    if (!shipping?.enabled()) return
     const start = events.find(
       (event): event is Extract<HarnessEvent, { type: "turn-started" }> =>
         event.type === "turn-started" && event.cause === "prompt" && rootedIn(record.root, event),
@@ -623,6 +621,9 @@ export class Reports {
     if (text === undefined || this.byCommand(record, text)) return
     // An Inbox button's fixed line is an option label, never the person's words.
     if (submission?.fixed) return
+    record.personSaidAt = submission?.submittedAt ?? start.startedAt
+    const shipping = this.host.shipping()
+    if (!shipping?.enabled()) return
     shipping.quotes.record(
       record.summary.id,
       start.sessionId,

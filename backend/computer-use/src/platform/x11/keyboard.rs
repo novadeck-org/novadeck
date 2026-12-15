@@ -76,8 +76,8 @@ impl Keyboard {
         self.pressed[usize::from(code / 8)] & (1 << (code % 8)) == 0
     }
 
-    fn symbol(&self, key: &KeySymMap, mods: ModMask) -> Option<Keysym> {
-        let group = group_index(key.group_info, self.group)?;
+    fn symbol(&self, key: &KeySymMap, group: u8, mods: ModMask) -> Option<Keysym> {
+        let group = group_index(key.group_info, group)?;
         let kind = self.types.get(usize::from(*key.kt_index.get(group)?))?;
         let level = kind
             .map
@@ -93,16 +93,15 @@ impl Keyboard {
             .map(Keysym::new)
     }
 
-    fn find(&self, wanted: Keysym) -> Option<u8> {
+    fn find(&self, wanted: Keysym, group: u8) -> Option<u8> {
         self.keys.iter().find_map(|(code, key)| {
-            (self.available(*code) && self.symbol(key, Default::default()) == Some(wanted))
-                .then_some(*code)
+            (self.symbol(key, group, Default::default()) == Some(wanted)).then_some(*code)
         })
     }
 
     // Named chords describe keys. Shift and the other modifiers in a chord
     // are explicit, so resolve the base key independently of them.
-    pub fn code(&self, key: Key) -> Result<u8> {
+    pub fn code(&self, key: Key, held: &[(Key, u8)]) -> Result<u8> {
         let symbol = match key {
             Key::Ctrl => Keysym::Control_L,
             Key::Alt => Keysym::Alt_L,
@@ -126,9 +125,24 @@ impl Keyboard {
             Key::Function(n) => Keysym::new(key::F1 + u32::from(n) - 1),
             Key::Char(c) => Keysym::from_char(c),
         };
-        self.find(symbol).ok_or_else(|| {
-            Error::unsupported(format!("Key {key:?} isn't available on this keyboard."))
-        })
+        // Toolkits also look up letter shortcuts in other groups when
+        // the current one is non-Latin. Never switch the user's group.
+        self.find(symbol, self.group)
+            .or_else(|| {
+                if matches!(key, Key::Char(c) if c.is_ascii_alphabetic())
+                    && held
+                        .iter()
+                        .any(|(k, _)| matches!(k, Key::Ctrl | Key::Alt | Key::Meta))
+                {
+                    (0..4).find_map(|group| self.find(symbol, group))
+                } else {
+                    None
+                }
+            })
+            .filter(|&code| self.available(code))
+            .ok_or_else(|| {
+                Error::unsupported(format!("Key {key:?} isn't available on this keyboard."))
+            })
     }
 
     // Enumerate the levels reachable with momentary modifiers. A shortcut
@@ -140,7 +154,10 @@ impl Keyboard {
             Keysym::ISO_Level3_Shift,
             Keysym::ISO_Level5_Shift,
         ] {
-            let Some(code) = self.find(symbol) else {
+            let Some(code) = self
+                .find(symbol, self.group)
+                .filter(|&code| self.available(code))
+            else {
                 continue;
             };
             let Some(&(_, mask)) = self.modifiers.iter().find(|(k, _)| *k == code) else {
@@ -158,7 +175,7 @@ impl Keyboard {
                 if !self.available(*code) {
                     continue;
                 }
-                let Some(symbol) = self.symbol(key, mods) else {
+                let Some(symbol) = self.symbol(key, self.group, mods) else {
                     continue;
                 };
                 if symbol.is_keypad_key() {
@@ -294,10 +311,29 @@ mod tests {
     }
 
     #[test]
+    fn only_letter_shortcuts_can_fall_back_to_another_group() {
+        let mut keyboard = keyboard();
+        keyboard.keys[2].1.syms[4..].copy_from_slice(&[key::Cyrillic_ef, key::Cyrillic_EF, 0, 0]);
+        let a = Key::Char('a');
+        assert!(keyboard.plan("фa").is_err());
+        assert!(keyboard.code(a, &[]).is_err());
+        assert!(keyboard.code(a, &[(Key::Shift, 50)]).is_err());
+        for modifier in [Key::Ctrl, Key::Alt, Key::Meta] {
+            assert_eq!(keyboard.code(a, &[(modifier, 37)]).unwrap(), 38);
+        }
+        let mut other = keyboard.keys[2].1.clone();
+        other.syms[4] = key::a;
+        keyboard.keys.push((40, other));
+        assert_eq!(keyboard.code(a, &[(Key::Ctrl, 37)]).unwrap(), 40);
+        keyboard.pressed[40 / 8] = 1 << (40 % 8);
+        assert!(keyboard.code(a, &[(Key::Ctrl, 37)]).is_err());
+    }
+
+    #[test]
     fn never_presses_a_key_already_down() {
         let mut keyboard = keyboard();
         keyboard.pressed[38 / 8] = 1 << (38 % 8);
         assert!(keyboard.plan("a").is_err());
-        assert!(keyboard.code(Key::Char('a')).is_err());
+        assert!(keyboard.code(Key::Char('a'), &[]).is_err());
     }
 }

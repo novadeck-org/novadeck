@@ -191,12 +191,12 @@ describe("Novadeck's MCP server in a Novadeck terminal", () => {
         picture: { mimeType: "image/png", data: "YWJj" },
       }
       const args = { actions: [{ action: "click", x: 1, y: 2 }] }
-      const [tools, answer] = await session(terminal(), [
+      const [tools, outcome] = await session(terminal(), [
         list,
         { id: 3, method: "tools/call", params: { name: "computer", arguments: args } },
       ])
       expect(tools?.result?.tools?.map((tool) => tool.name)).toContain("computer")
-      expect(answer?.result).toEqual({
+      expect(outcome?.result).toEqual({
         isError: true,
         content: [
           { type: "text", text: "Novadeck blocked the click." },

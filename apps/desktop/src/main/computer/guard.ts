@@ -8,6 +8,7 @@ export type GuardOptions = {
   kind: Kind
   deadline: number
   stop: () => void
+  closing?: () => Promise<void> | undefined
 }
 
 const drainMs = 80
@@ -65,6 +66,8 @@ export class ComputerGuard {
       result = await Promise.race([act(), limit])
     } finally {
       clearTimeout(timer)
+      // Stop cancels the call immediately. The helper can still release keys or buttons on exit.
+      await options.closing?.()
       await delay(drainMs)
       this.active = false
     }

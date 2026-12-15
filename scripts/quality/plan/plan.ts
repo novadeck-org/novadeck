@@ -18,6 +18,17 @@ export type Facts = {
   readonly mobileOnly?: boolean
 }
 
+/** Only the helper, the desktop code that drives it and this smoke test need virtual desktops. */
+export const computerSmoke = (files: readonly string[] | undefined): boolean =>
+  files?.some(
+    (file) =>
+      !file.endsWith(".md") &&
+      (file.startsWith("backend/computer-use/") ||
+        file.startsWith("apps/desktop/src/main/computer/") ||
+        file.startsWith("apps/desktop/scripts/computer-smoke/") ||
+        file === "apps/desktop/scripts/computer-smoke.mjs"),
+  ) ?? true
+
 /** The complete PR diff must name only mobile files. The diff lists both sides of renames. */
 export const mobileOnlyPullRequest = (
   event: string,

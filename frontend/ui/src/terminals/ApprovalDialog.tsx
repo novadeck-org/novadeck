@@ -27,7 +27,7 @@ const reasonAndBody = (
   seen: { readonly id: string; readonly mark: (id: string) => void },
 ): React.ReactNode => (
   <>
-    {view.why !== undefined && (
+    {view.action.type !== "computer" && view.why !== undefined && (
       <p
         aria-label="The agent's reason"
         className="approval-why m-0 max-h-[min(160px,30vh)] overflow-auto whitespace-pre-wrap break-words text-caption"
@@ -67,6 +67,7 @@ export const ApprovalDialog = ({
   if (approval && approval.requestId !== generation.id)
     setGeneration({ id: approval.requestId, count: generation.count + 1 })
   const lead = approval?.action.type === "lead"
+  const computer = approval?.action.type === "computer"
   const run = approval?.action.type === "run"
   const take = approval?.action.type === "take"
   const join = approval?.action.type === "join"
@@ -86,6 +87,7 @@ export const ApprovalDialog = ({
       body={(view) => reasonAndBody(view, { id: seen, mark: setSeen })}
       confirmDisabled={
         ((lead || take || join || leave || hand) && !(approval?.asker && approval.target)) ||
+        (computer && !approval?.asker?.handle) ||
         (run && approval?.requestId !== seen)
       }
       armMs={armMs}
@@ -105,7 +107,7 @@ export const ApprovalDialog = ({
         approval && (newer ? onSetAside(approval.requestId) : onAnswer(approval.requestId, false))
       }
       widthClassName={
-        lead || run || take || join || leave || hand
+        computer || lead || run || take || join || leave || hand
           ? "w-[min(480px,calc(100vw-32px))]"
           : "w-[min(360px,calc(100vw-32px))]"
       }

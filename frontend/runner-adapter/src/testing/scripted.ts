@@ -5,6 +5,7 @@ import { createTerminalState, workspaceReducer, type WorkspaceAction } from "@no
 import type { CanvasLayout, Workspace } from "@novadeck/core/types"
 import type {
   AgentIntegration,
+  ComputerState,
   FeedbackDraft,
   ForgeIntegration,
   InboxEntry,
@@ -209,6 +210,7 @@ export const scriptedRunner = ({
   nova,
   tourHelp,
   tour,
+  computerUse,
   murmur,
   keepMain,
   shells,
@@ -240,6 +242,7 @@ export const scriptedRunner = ({
   tourHelp?: boolean
   // Whether Murmur's Experimental switch is on, as a runner from revision 20 says; absent, as one before it.
   murmur?: boolean
+  computerUse?: boolean
   // Whether Keep main current is on, as a runner from revision 24 says; absent, as one before it.
   keepMain?: boolean
   // The shell picked for new terminals and those offered, as a runner from revision 44 says;
@@ -293,6 +296,7 @@ export const scriptedRunner = ({
 }) => {
   // How the runner answers `preferences.set`, which a test may change as it goes.
   const answers: { preference: () => Promise<number> } = { preference: async () => 1 }
+  const computerChanges = channel<ComputerState>()
   const settingsChanges = channel<RunnerSettingsState>()
   const agentChanges = channel<AgentIntegration[]>()
   const preferenceChanges = channel<PreferenceChange>()
@@ -316,8 +320,9 @@ export const scriptedRunner = ({
   const api = {
     watch: () => statuses.iterator,
     supports: (path: string) =>
-      follows &&
-      (path === "settings.watch" || path === "preferences.get" || path === "agents.watch"),
+      (computerUse !== undefined && (path === "computer.watch" || path === "computer.stop")) ||
+      (follows &&
+        (path === "settings.watch" || path === "preferences.get" || path === "agents.watch")),
     preferences: {
       get: unused,
       set: note("preference", () => answers.preference()),
@@ -338,6 +343,10 @@ export const scriptedRunner = ({
       arrange: note("arrange sessions", async () => {}),
       // Kept apart from `calls`, which the tests read as what a terminal or item asked for.
       save: async (input: unknown) => void sessionSaves.push(input),
+    },
+    computer: {
+      watch: () => computerChanges.iterator,
+      stop: note("stop computer", async () => {}),
     },
     settings: {
       get: unused,
@@ -486,6 +495,7 @@ export const scriptedRunner = ({
       novaFetch: { state: nova ? ("ready" as const) : ("off" as const) },
     }),
     ...(tourHelp !== undefined && { tourHelp }),
+    ...(computerUse !== undefined && { computerUse }),
     ...(murmur !== undefined && { murmur }),
     ...(keepMain !== undefined && { keepMain }),
     ...(shells && { shell: shells.shell, shells: shells.shells }),
@@ -517,6 +527,7 @@ export const scriptedRunner = ({
       items,
       inbox,
       statuses,
+      computerChanges,
       settingsChanges,
       // What the test pushes as `agents.watch` (with `follows`).
       agentChanges,

@@ -9,6 +9,7 @@ import { actionOf } from "./inbox-text"
 
 export type TagWord =
   | "Command"
+  | "Computer"
   | "Edit"
   | "Tool"
   | "Plan"

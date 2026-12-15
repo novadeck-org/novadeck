@@ -40,6 +40,28 @@ const setup = () => {
 }
 
 describe("demo approvals", () => {
+  it("asks for the computer at once, and only shows the holder after Allow", async () => {
+    const { controls, run } = setup()
+    const { computer, computerUse } = controls.desktop
+    run("Ask without a reason")
+    const first = controls.approvals.pending.getSnapshot()[0]!
+    expect(first).toMatchObject({
+      stage: "confirm",
+      action: { type: "computer" },
+      from: "a",
+      terminalId: "a",
+    })
+    expect(first.why).toBeUndefined()
+    controls.approvals.answer(first.requestId, false)
+    expect(computer.state.getSnapshot().holder).toBeNull()
+    run("Ask to use the computer")
+    controls.approvals.answer("approval-2", true)
+    expect(computer.state.getSnapshot().holder).toEqual({ handle: "ay", terminalId: "a" })
+    await computer.stop()
+    expect(computer.state.getSnapshot().holder).toBeNull()
+    expect(computerUse.enabled.getSnapshot()).toBe(true)
+  })
+
   it("asks for the selected terminal from another one, and queues a second", () => {
     const { controls, run } = setup()
     run("Ask to close selected")

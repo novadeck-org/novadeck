@@ -24,6 +24,7 @@ import { HashRouter, MemoryRouter } from "react-router"
 import { dictationKeys } from "../interaction/shortcuts"
 import { cancelTerminalTransition } from "../layouts/transition"
 import { elsewhereSessionsText } from "../projects/session-marks"
+import { ComputerUse } from "../shell/ComputerUse"
 import { markLayout, useDesktop } from "../shell/desktop"
 import { HistoryDropNotice } from "../shell/HistoryDot"
 import { sidebarVisible } from "../shell/shell-state"
@@ -524,7 +525,10 @@ export const WorkspaceApp = ({ panel }: Pick<AppProps, "panel"> = {}): React.JSX
             <WorkspaceOverlays />
             <HistoryDropSection />
             <MainSyncNotices />
-            {voice && <DictationOverlay controller={voice} keys={dictationKeys()} />}
+            <div className="pointer-events-none fixed inset-x-0 bottom-10 z-40 flex flex-col items-center gap-2">
+              {voice && <DictationOverlay controller={voice} keys={dictationKeys()} />}
+              {backend.computer && <ComputerUse computer={backend.computer} />}
+            </div>
             <PanelSection panel={panel} />
           </main>
         </InboxHost>
