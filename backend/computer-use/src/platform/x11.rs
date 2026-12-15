@@ -1,6 +1,6 @@
 mod keyboard;
 
-use super::{Button, Desktop, Error, Key, Picture, Result, Screen};
+use super::{Button, Desktop, Error, Key, Picture, Result, Screen, Stop};
 use keyboard::Keyboard;
 use x11rb::{
     connection::Connection,
@@ -18,7 +18,7 @@ fn failed(error: impl std::fmt::Display) -> Error {
     Error::failed(format!("X11 request failed. {error}"))
 }
 
-pub fn open(_token: Option<&str>) -> Result<Box<dyn Desktop>> {
+pub fn open() -> Result<Box<dyn Desktop>> {
     let (connection, index) = x11rb::connect(None)
         .map_err(|e| Error::unavailable(format!("Couldn't open the X11 display. {e}")))?;
     connection
@@ -129,6 +129,13 @@ impl X11 {
 }
 
 impl Desktop for X11 {
+    fn stopped(&mut self) -> Option<Stop> {
+        self.connection
+            .poll_for_event()
+            .err()
+            .map(|_| Stop::System("The X11 connection was lost."))
+    }
+
     fn screen(&self) -> Screen {
         self.monitor().map_or(
             Screen {
@@ -241,6 +248,10 @@ impl Desktop for X11 {
             }
         }
         Ok(())
+    }
+
+    fn check_text(&mut self, text: &str) -> Result<()> {
+        Keyboard::read(&self.connection)?.plan(text).map(|_| ())
     }
 
     fn type_text(&mut self, text: &str) -> Result<()> {

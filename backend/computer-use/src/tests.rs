@@ -6,6 +6,8 @@ use std::{cell::RefCell, rc::Rc};
 struct Fake {
     events: Rc<RefCell<Vec<String>>>,
     moves: usize,
+    on_capture: Option<Stop>,
+    stop: Option<Stop>,
 }
 
 impl Desktop for Fake {
@@ -15,7 +17,14 @@ impl Desktop for Fake {
             height: 4,
         }
     }
+    fn stopped(&mut self) -> Option<Stop> {
+        self.stop
+    }
     fn capture(&mut self) -> Result<Picture> {
+        if let Some(reason) = self.on_capture {
+            self.stop = Some(reason);
+            return Err(Error::unavailable("Capture stopped."));
+        }
         Ok(Picture {
             width: 3072,
             height: 4,
@@ -41,6 +50,12 @@ impl Desktop for Fake {
         self.events.borrow_mut().push(format!("{key:?} {down}"));
         if down && key == Key::Enter {
             return Err(Error::failed("Key failed."));
+        }
+        Ok(())
+    }
+    fn check_text(&mut self, text: &str) -> Result<()> {
+        if text.contains('👍') {
+            return Err(Error::invalid("Can't type 👍."));
         }
         Ok(())
     }
@@ -127,4 +142,72 @@ fn identifies_unknown_keys_and_lists_alternatives() {
     let error = keys::chord("ctrl+foobar").unwrap_err();
     assert!(error.message.contains("foobar"));
     assert!(error.message.contains("enter"));
+}
+
+fn replies(ops: &[&str], on_capture: Option<Stop>) -> Vec<Value> {
+    let (tx, rx) = mpsc::channel();
+    for (id, op) in ops.iter().enumerate() {
+        tx.send(parse(&json!({"id":id, "op":op}).to_string()))
+            .unwrap();
+    }
+    drop(tx);
+    let mut out = Vec::new();
+    serve(rx, &mut out, || {
+        Ok((
+            "fake",
+            Box::new(Fake {
+                on_capture,
+                ..Default::default()
+            }),
+        ))
+    })
+    .unwrap();
+    out.split(|b| *b == b'\n')
+        .filter(|line| !line.is_empty())
+        .map(|line| serde_json::from_slice(line).unwrap())
+        .collect()
+}
+
+#[test]
+fn close_releases_the_desktop_and_allows_another_open() {
+    let r = replies(&["open", "close", "screenshot", "open", "close"], None);
+    assert_eq!(r.len(), 5);
+    assert_eq!(
+        r[0],
+        json!({"id":0, "system":"fake","screen":{"width":1536,"height":2},"ok":true})
+    );
+    assert_eq!(r[1], json!({"id":1, "ok":true}));
+    assert_eq!(r[2]["ok"], false);
+    assert_eq!(r[3]["ok"], true);
+    assert_eq!(r[4], json!({"id":4, "ok":true}));
+    assert!(
+        parse(r#"{"op":"open","id":0,"extra":"unexpected"}"#)
+            .1
+            .is_err()
+    );
+}
+
+#[test]
+fn system_stop_replaces_the_pending_reply_and_user_stop_exits() {
+    let ops = ["open", "screenshot", "open"];
+    let reason = "The output was removed.";
+    let r = replies(&ops, Some(Stop::System(reason)));
+    assert_eq!(r.len(), 3);
+    assert_eq!(
+        r[1],
+        json!({"event":"stopped","by":"system","reason":reason})
+    );
+    assert_eq!(r[2]["ok"], true);
+    let r = replies(&ops, Some(Stop::User));
+    assert_eq!(r.len(), 2);
+    assert_eq!(r[1]["by"], "user");
+    assert!(r[1]["reason"].is_string());
+}
+
+#[test]
+fn checking_a_long_string_never_types_the_prefix() {
+    let mut s = Session::new(Box::new(Fake::default()));
+    let line = json!({"op":"check", "id":1,"text":format!("{}\n👍","a".repeat(300))});
+    let error = s.run(parse(&line.to_string()).1.unwrap()).unwrap_err();
+    assert!(error.message.contains("👍"));
 }

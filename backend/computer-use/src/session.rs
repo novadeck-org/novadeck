@@ -11,9 +11,7 @@ use std::time::{Duration, Instant};
     deny_unknown_fields
 )]
 pub enum Action {
-    Open {
-        restore_token: Option<String>,
-    },
+    Open {},
     Screenshot,
     Move {
         x: u32,
@@ -36,6 +34,9 @@ pub enum Action {
         y: u32,
         right: i32,
         down: i32,
+    },
+    Check {
+        text: String,
     },
     Type {
         text: String,
@@ -70,16 +71,12 @@ impl Session {
         }
     }
 
-    pub fn stopped(&self) -> bool {
+    pub fn stopped(&mut self) -> Option<Stop> {
         self.desktop.stopped()
     }
 
     pub fn description(&self, system: &str) -> Result<Value> {
-        let mut reply = json!({"system":system,"screen":self.desktop.screen().scaled()?});
-        if let Some(token) = self.desktop.restore_token() {
-            reply["restoreToken"] = json!(token);
-        }
-        Ok(reply)
+        Ok(json!({"system":system,"screen":self.desktop.screen().scaled()?}))
     }
 
     fn set(&mut self, held: Held, down: bool) -> Result<()> {
@@ -109,8 +106,8 @@ impl Session {
         result
     }
 
-    fn check(&self) -> Result<()> {
-        if stopping() || self.stopped() {
+    fn check(&mut self) -> Result<()> {
+        if stopping() || self.stopped().is_some() {
             return Err(Error::unavailable("Desktop control stopped."));
         }
         Ok(())
@@ -221,6 +218,7 @@ impl Session {
                 self.desktop.move_to(x, y)?;
                 self.desktop.scroll(right, down)?;
             }
+            Check { text } => self.desktop.check_text(&text)?,
             Type { text } => self.desktop.type_text(&text)?,
             Key { keys } => {
                 for key in keys::chord(&keys)? {
