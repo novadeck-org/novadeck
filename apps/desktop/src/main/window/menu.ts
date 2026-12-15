@@ -10,7 +10,7 @@ export const viewMenu: MenuItemConstructorOptions = {
   submenu: [
     { role: "reload" },
     { role: "forceReload" },
-    { role: "toggleDevTools" },
+    { role: "toggleDevTools", id: "developer-tools" },
     { type: "separator" },
     { role: "togglefullscreen" },
   ],

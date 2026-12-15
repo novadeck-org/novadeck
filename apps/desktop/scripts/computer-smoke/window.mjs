@@ -7,10 +7,20 @@ import { createInterface } from "node:readline"
 import { setTimeout as delay } from "node:timers/promises"
 import { promisify } from "node:util"
 
-import { app, BrowserWindow, dialog, ipcMain, nativeImage, screen } from "electron"
+import {
+  app,
+  BrowserWindow,
+  dialog,
+  ipcMain,
+  Menu,
+  nativeImage,
+  screen,
+  webContents,
+} from "electron"
 
 import { ComputerGuard } from "../../src/main/computer/guard.ts"
 import { InputPages } from "../../src/main/computer/input-pages.ts"
+import { linuxMenu } from "../../src/main/window/menu.ts"
 
 const [binary, desktop, output] = process.argv.slice(-3)
 // Only an explicit workflow step on a GitHub-hosted runner has a disposable real desktop.
@@ -26,7 +36,10 @@ const windows = new InputPages(
       .map((window) => window.webContents),
   () => true,
 )
-const guard = new ComputerGuard(app, windows)
+const guard = new ComputerGuard(app, windows, {
+  menu: () => Menu.getApplicationMenu(),
+  pages: () => webContents.getAllWebContents(),
+})
 ipcMain.handle("smoke:round-trip", () => true)
 const page = `<!doctype html>
 <style>
@@ -186,6 +199,14 @@ const test = async (window) => {
     }
 
     await ordinary("ordinary", 1)
+    if (desktop === "x11") {
+      const openedTools = once(window.webContents, "devtools-opened")
+      window.webContents.openDevTools({ mode: "detach", activate: false })
+      await openedTools
+    }
+    const release = guard.hold((reason) => assert.fail(reason))
+    assert.equal(window.webContents.isDevToolsOpened(), false)
+    window.focus()
     await guard.run(click, options("click"))
     await guard.run(type, options("type"))
     await guard.run(wheel, options("scroll"))
@@ -213,6 +234,15 @@ const test = async (window) => {
       assert.equal(id, beforeCheck + 1, "The helper received input before rejecting the paste")
       await window.webContents.executeJavaScript("window.ask = true")
       await assert.rejects(guard.run(click, options("click")), /Only the person/)
+      let openedTools = false
+      window.webContents.once("devtools-opened", () => {
+        openedTools = true
+      })
+      await guard.run(() => send("key", { keys: "ctrl+shift+i" }), options("key"))
+      await delay(5000)
+      assert.equal(openedTools, false, "Developer tools opened during computer use")
+      assert.equal(window.webContents.isDevToolsOpened(), false)
+      assert.equal((await seen()).allowed, 0)
       const before = await seen()
       // Keep the main thread busy as X11 queues the entire paste, including Enter.
       const busy = setInterval(() => {
@@ -263,8 +293,10 @@ const test = async (window) => {
       await measure("Minimized")
       await assert.rejects(capture("minimized"), /no pink button/)
     }
+    release()
     await send("close")
     if (desktop === "x11") {
+      assert.equal(Menu.getApplicationMenu().getMenuItemById("developer-tools").enabled, true)
       assert.equal((await send("open")).system, desktop)
       await send("close")
     }
@@ -293,6 +325,8 @@ const main = async () => {
     })
     if (!choice.response) throw new Error("Smoke test cancelled.")
   }
+  if (desktop === "x11")
+    Menu.setApplicationMenu(Menu.buildFromTemplate(linuxMenu(() => app.quit())))
   const window = new BrowserWindow({
     width: 520,
     height: 330,

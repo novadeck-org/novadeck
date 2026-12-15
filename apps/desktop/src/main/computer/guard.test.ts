@@ -1,6 +1,6 @@
 import { EventEmitter } from "node:events"
 
-import type { App, IpcMain, WebContents } from "electron"
+import type { App, IpcMain, Menu, WebContents } from "electron"
 import { afterEach, describe, expect, it, vi } from "vitest"
 
 import { computerChannel } from "../../bridge"
@@ -53,6 +53,45 @@ const setup = () => {
 describe("ComputerGuard", () => {
   afterEach(() => {
     vi.useRealTimers()
+  })
+
+  it("shuts existing consoles and stops on a console opened in a new guest", () => {
+    const app = new EventEmitter()
+    const item = { enabled: true }
+    const menu = { getMenuItemById: () => item } as unknown as Menu
+    const make = () => {
+      let open = true
+      return Object.assign(new EventEmitter(), {
+        isDestroyed: () => false,
+        isDevToolsOpened: () => open,
+        closeDevTools: () => {
+          open = false
+        },
+      })
+    }
+    const page = make()
+    const guard = new ComputerGuard(app as App, undefined, {
+      menu: () => menu,
+      pages: () => [page as unknown as WebContents],
+    })
+    const stop = vi.fn<(reason: string) => void>()
+    const release = guard.hold(stop)
+    expect(item.enabled).toBe(false)
+    expect(page.isDevToolsOpened()).toBe(false)
+    const guest = make()
+    app.emit("web-contents-created", {}, guest)
+    const preventDefault = vi.fn<() => void>()
+    guest.emit("before-input-event", { preventDefault }, { key: "I", control: true, shift: true })
+    guest.emit("before-input-event", { preventDefault }, { key: "C", control: true, shift: true })
+    guest.emit("before-input-event", { preventDefault }, { key: "F12", control: true, shift: true })
+    expect(preventDefault).toHaveBeenCalledOnce()
+    guest.emit("devtools-opened")
+    expect(guest.isDevToolsOpened()).toBe(false)
+    expect(stop).toHaveBeenCalledOnce()
+    release()
+    expect(item.enabled).toBe(true)
+    expect(guest.listenerCount("devtools-opened")).toBe(0)
+    expect(page.listenerCount("before-input-event")).toBe(0)
   })
 
   it("waits for the page before input and for its calls before clearing the mark", async () => {

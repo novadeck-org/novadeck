@@ -20,6 +20,7 @@ const reasonOf = (error: unknown) =>
 
 /** One lease, from the first approved call until Stop, turn end or loss of the host. */
 class Hold {
+  private restoreTools: (() => void) | undefined
   private readonly cancel = new AbortController()
   private readonly shortcut: ReturnType<Options["shortcut"]>
 
@@ -37,6 +38,7 @@ class Hold {
   }
 
   async open(reply: (message: ComputerReply) => Promise<void>) {
+    this.restoreTools = this.options.guard.hold(this.stop)
     await this.helper.open()
     if (!this.cancel.signal.aborted) await reply({ type: "ready", lease: this.lease })
   }
@@ -44,6 +46,7 @@ class Hold {
   close() {
     this.cancel.abort()
     this.shortcut?.unregister()
+    this.restoreTools?.()
   }
 
   async act(
