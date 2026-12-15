@@ -57,6 +57,7 @@ pub struct Session {
     desktop: Box<dyn Desktop>,
     last: Option<(Screen, Screen)>,
     held: Vec<Held>,
+    last_input: Option<Instant>,
 }
 
 impl Session {
@@ -65,6 +66,7 @@ impl Session {
             desktop,
             last: None,
             held: Vec::new(),
+            last_input: None,
         }
     }
 
@@ -125,18 +127,28 @@ impl Session {
     }
 
     fn screenshot(&mut self) -> Result<Value> {
+        const STILL: Duration = Duration::from_millis(150);
+        if let Some(last) = self.last_input {
+            std::thread::sleep(STILL.saturating_sub(last.elapsed()));
+        }
         let start = Instant::now();
-        let mut frame = self.desktop.capture()?;
-        let still = loop {
+        let mut since = start;
+        let mut reference = self.desktop.capture()?;
+        let (frame, still) = loop {
             self.check()?;
-            std::thread::sleep(Duration::from_millis(70));
+            std::thread::sleep(Duration::from_millis(50));
             let next = self.desktop.capture()?;
-            if next == frame {
-                break true;
+            // Compare against the last meaningful change so a gradual fade counts.
+            let changed = reference.changed(&next);
+            if !changed && since.elapsed() >= STILL {
+                break (next, true);
             }
-            frame = next;
-            if start.elapsed() >= Duration::from_millis(700) {
-                break false;
+            if start.elapsed() >= Duration::from_secs(2) {
+                break (next, false);
+            }
+            if changed {
+                reference = next;
+                since = Instant::now();
             }
         };
         let (size, png) = frame.png()?;
@@ -148,8 +160,20 @@ impl Session {
 
     pub fn run(&mut self, action: Action) -> Result<Value> {
         self.release()?;
+        let input = matches!(
+            action,
+            Action::Click { .. }
+                | Action::Drag { .. }
+                | Action::Move { .. }
+                | Action::Scroll { .. }
+                | Action::Key { .. }
+                | Action::Type { .. }
+        );
         let result = self.act(action);
         let release = self.release();
+        if input {
+            self.last_input = Some(Instant::now());
+        }
         result.and_then(|value| release.map(|()| value))
     }
 
