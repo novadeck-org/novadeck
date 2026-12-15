@@ -3,6 +3,8 @@ import type { Runner } from "@novadeck/runner-client"
 import type { Transport } from "@novadeck/wire/client"
 
 /** What the main process asks of its runner over its own connection (`host.*`). */
+export type Control = (host: Runner["host"], signal: AbortSignal) => Promise<void>
+
 export type HostRunner = Pick<Runner, "host" | "close">
 
 /** The main process's connection to one start of the runner, as `followHost` makes it. */
@@ -28,6 +30,7 @@ const handshakeMs = 60_000
  * `agentRan` from its launch facts. The port is used once: the connection ends with the runner.
  */
 export const followHost = (options: {
+  readonly computer?: Control | undefined
   readonly transport: Transport
   readonly connect: (transport: Transport, options: { timeoutMs: number }) => Promise<HostRunner>
   readonly transcriptKey: Promise<string | null>
@@ -36,6 +39,7 @@ export const followHost = (options: {
   readonly agentRan: () => void
   readonly warn: (message: string, error: unknown) => void
 }): HostConnection => {
+  const controller = new AbortController()
   let ended = false
   let client: HostRunner | undefined
   const quietly = (message: string) => (error: unknown) => {
@@ -56,6 +60,9 @@ export const followHost = (options: {
     }
   })()
   const follow = async (runner: HostRunner) => {
+    void options
+      .computer?.(runner.host, controller.signal)
+      .catch(quietly("Desktop control stopped."))
     void options.transcriptKey
       .then((key) => (ended ? undefined : runner.host.transcriptKey(key)))
       .catch(quietly("The runner did not take the transcript key."))
@@ -76,6 +83,7 @@ export const followHost = (options: {
   }, quietly("The main process did not connect to its runner."))
   return {
     close(fallback) {
+      controller.abort()
       if (client === undefined || ended) return false
       client.host.close().catch((error: unknown) => {
         if (ended) return
@@ -86,6 +94,7 @@ export const followHost = (options: {
     },
     end() {
       ended = true
+      controller.abort()
       void client?.close().catch(() => {})
       client = undefined
     },

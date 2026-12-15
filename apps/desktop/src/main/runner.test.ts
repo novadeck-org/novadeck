@@ -47,6 +47,10 @@ class FakeHost {
   refuseClose = false
   readonly runner: HostRunner = {
     host: {
+      computer: async () => {
+        throw new Error("No desktop")
+      },
+      computerReply: async () => {},
       transcriptKey: (key) => {
         this.keys.push(key)
         return Promise.resolve()

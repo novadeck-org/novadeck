@@ -104,3 +104,26 @@ fn maps_only_valid_picture_positions_and_releases_a_failed_drag() {
         ["move 20.5 2.5", "Left true", "move 24.5 2.5", "Left false"]
     );
 }
+
+#[test]
+fn ignores_a_caret_but_counts_a_larger_redraw() {
+    let plain = Picture {
+        width: 30,
+        height: 30,
+        rgb: vec![0; 30 * 30 * 3],
+    };
+    let mut next = plain.clone();
+    next.rgb[..90].fill(200);
+    assert!(!plain.changed(&next));
+    next.rgb.fill(8);
+    assert!(!plain.changed(&next));
+    next.rgb[..1200].fill(9);
+    assert!(plain.changed(&next));
+}
+
+#[test]
+fn identifies_unknown_keys_and_lists_alternatives() {
+    let error = keys::chord("ctrl+foobar").unwrap_err();
+    assert!(error.message.contains("foobar"));
+    assert!(error.message.contains("enter"));
+}

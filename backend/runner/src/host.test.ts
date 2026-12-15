@@ -85,6 +85,35 @@ describe("what the app that started a runner hands it", () => {
     await expect(client.host.close()).rejects.toMatchObject({ code: "CONFLICT" })
   })
 
+  it("offers computer use only while a desktop follows, with the local switch off by default", async ({
+    resources,
+  }) => {
+    const client = await owned(resources, { host: {} })
+    const state = client.computer.watch()
+    expect((await state.next()).value).toEqual({ available: false, holder: null })
+    const stop = new AbortController()
+    const requests = await client.host.computer(stop.signal)
+    const first = requests[Symbol.asyncIterator]()
+      .next()
+      .catch(() => {})
+    expect((await state.next()).value).toEqual({ available: true, holder: null })
+    expect((await client.settings.get()).computerUse).toBe(false)
+    await client.settings.set({ computerUse: true })
+    expect((await client.settings.get()).computerUse).toBe(true)
+    await client.computer.stop()
+    stop.abort()
+    await first
+    expect((await state.next()).value).toEqual({ available: false, holder: null })
+    await state.return?.(undefined)
+  })
+
+  it("refuses a desktop connection on a standalone runner", async ({ resources }) => {
+    const client = await owned(resources)
+    await expect(client.host.computer(new AbortController().signal)).rejects.toMatchObject({
+      code: "CONFLICT",
+    })
+  })
+
   it("never takes a key that isn't 32 bytes of base64", async ({ resources }) => {
     const keys: unknown[] = []
     const client = await owned(resources, { host: { transcriptKey: (key) => keys.push(key) } })

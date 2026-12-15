@@ -287,6 +287,13 @@ export {
   type SignInRefusal,
   type SignInRequest,
 } from "./devices.js"
+export {
+  computerAction,
+  type ComputerState,
+  type ComputerAction,
+  type ComputerRequest,
+  type ComputerReply,
+} from "./computer.js"
 export { hostLaunch, hostTranscriptKey, type HostLaunch } from "./host.js"
 export {
   linkTunnelSince,

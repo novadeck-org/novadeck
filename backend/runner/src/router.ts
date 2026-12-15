@@ -22,6 +22,7 @@ import { implement, ORPCError, type Router } from "@orpc/server"
 import { savePlan } from "./companions/content.js"
 import type { CompanionItems } from "./companions/items.js"
 import { planSaveFolders } from "./companions/plan-folders.js"
+import type { Computer } from "./computer/computer.js"
 import type { Devices } from "./devices/devices.js"
 import { DomainError } from "./errors.js"
 import type { Forges } from "./forges/service.js"
@@ -274,6 +275,7 @@ const noDevices: RoutedDevices = {
 export const createRouter = (options: {
   store: WorkspaceStore
   terminals: Terminals
+  computer: Computer
   feedback: Feedback
   projects: Projects
   items: CompanionItems
@@ -339,9 +341,11 @@ export const createRouter = (options: {
    * What the app that started the runner hands it and follows of it (`host.*`); without it,
    * no agent ever works, nothing is found, and neither a key nor an end is taken.
    */
+  desktop?: boolean
   host?: Host
 }): Router<Omit<typeof contract, "wire">, SessionContext> => {
-  const { store, terminals, feedback, projects, items, agents, uploads, voice, murmur } = options
+  const { store, terminals, computer, feedback, projects, items, agents, uploads, voice, murmur } =
+    options
   const history = options.history ?? noHistory
   const works = options.works ?? noWorks
   const checkouts = options.checkouts ?? noCheckouts
@@ -794,6 +798,7 @@ export const createRouter = (options: {
         options.settingsSaved?.()
         if (nova === true) options.nova?.download()
         if (saved.shippingGate !== undefined) options.shippingSwitched?.()
+        if (saved.computerUse !== undefined) computer.switched(saved.computerUse)
         if (saved.murmur !== undefined) murmur.switched()
         if (saved.transcripts !== undefined) terminals.keepTranscripts(saved.transcripts)
         void tellSettings()
@@ -1002,7 +1007,20 @@ export const createRouter = (options: {
       artist: api.tour.artist.handler(({ input }) => tour.artist(input.terminalId)),
       keep: api.tour.keep.handler(() => tour.keep()),
     },
+    computer: {
+      watch: api.computer.watch.handler(({ signal }) =>
+        computer.state.watch(signal ?? new AbortController().signal),
+      ),
+      stop: api.computer.stop.handler(() => computer.stop()),
+    },
     host: {
+      computer: api.host.computer.handler(({ context, signal }) => {
+        if (!options.desktop) throw new DomainError("CONFLICT")
+        return computer.desktop.follow(context.session.id, signal)
+      }),
+      computerReply: api.host.computerReply.handler(({ input, context }) =>
+        computer.desktop.reply(context.session.id, input),
+      ),
       transcriptKey: api.host.transcriptKey.handler(({ input }) => host.transcriptKey(input.key)),
       close: api.host.close.handler(() => host.close()),
       working: api.host.working.handler(({ signal }) =>

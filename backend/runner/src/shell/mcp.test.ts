@@ -182,6 +182,33 @@ describe("Novadeck's MCP server in a Novadeck terminal", () => {
     NOVADECK_REPORT_TOKEN: token,
   })
 
+  it("offers computer only while available and returns one picture even after a blocked action", async () => {
+    try {
+      answersBy.worktrees = { ok: true, computer: true }
+      answersBy.computer = {
+        ok: false,
+        reason: "Novadeck blocked the click.",
+        picture: { mimeType: "image/png", data: "YWJj" },
+      }
+      const args = { actions: [{ action: "click", x: 1, y: 2 }] }
+      const [tools, answer] = await session(terminal(), [
+        list,
+        { id: 3, method: "tools/call", params: { name: "computer", arguments: args } },
+      ])
+      expect(tools?.result?.tools?.map((tool) => tool.name)).toContain("computer")
+      expect(answer?.result).toEqual({
+        isError: true,
+        content: [
+          { type: "text", text: "Novadeck blocked the click." },
+          { type: "image", mimeType: "image/png", data: "YWJj" },
+        ],
+      })
+    } finally {
+      delete answersBy.worktrees
+      delete answersBy.computer
+    }
+  })
+
   it("offers its presentation, terminal, messaging and Inbox tools", async () => {
     const [, tools] = await session(terminal(), [initialize, list])
     expect(tools?.result?.tools?.map((tool) => tool.name)).toEqual([
