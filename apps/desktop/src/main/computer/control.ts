@@ -88,22 +88,21 @@ class Hold {
           stop: timeout,
           closing: () => (signal.aborted ? this.helper.exited : undefined),
         }
-        const send = () => {
+        const send = (input: typeof action) => {
           check()
-          return this.helper.input(action)
+          return this.helper.input(input)
         }
         const { blocked } =
-          action.action === "scroll"
-            ? await guard.scroll(
-                action,
-                (x, y) => {
-                  check()
-                  return this.helper.input({ action: "move", x, y })
-                },
-                send,
-                options,
-              )
-            : await guard.run(send, options)
+          action.action === "type"
+            ? await guard.type(action.text, (text) => send({ action: "type", text }), options)
+            : action.action === "scroll"
+              ? await guard.scroll(
+                  action,
+                  (x, y) => send({ action: "move", x, y }),
+                  () => send(action),
+                  options,
+                )
+              : await guard.run(() => send(action), options)
         if (blocked) throw new Error("Novadeck blocked input to its own window.")
       }
       check()

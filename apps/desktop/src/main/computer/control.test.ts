@@ -24,7 +24,8 @@ require("node:readline").createInterface({input:process.stdin}).on("line", line 
     return send({event:"stopped"})
   }
   if (mode === "die") process.exit(1)
-  if (mode === "end") return send({event:"stopped"})
+  if (["user", "system", "missing"].includes(mode))
+    return send({event:"stopped", by:mode === "missing" ? undefined : mode, reason:"Sharing ended."})
   send({id, ok:true, width:2, height:2, still:true,
     png:mode === "jpeg" ? "/9j/AA==" : "iVBORw0KGgo=",
     mime:mode === "png" ? undefined : mode === "gif" ? "image/gif" : "image/jpeg"})
@@ -119,14 +120,21 @@ describe("desktop control", () => {
     expect(unregister).toHaveBeenCalledOnce()
   })
 
-  it.each(["die", "end"])("reports why the helper stopped (%s)", async (mode) => {
-    const { next, act, unregister } = setup(mode)
-    await next()
-    expect(await next()).toMatchObject({ type: "ready" })
-    act()
-    expect(await next()).toMatchObject({ type: "stopped", revoked: mode === "end" })
-    expect(unregister).toHaveBeenCalledOnce()
-  })
+  it.each(["die", "user", "system", "missing"])(
+    "reports why the helper stopped (%s)",
+    async (mode) => {
+      const { next, act, unregister } = setup(mode)
+      await next()
+      expect(await next()).toMatchObject({ type: "ready" })
+      act()
+      expect(await next()).toMatchObject({
+        type: "stopped",
+        revoked: mode === "user",
+        reason: mode === "die" ? "The desktop helper stopped." : "Sharing ended.",
+      })
+      expect(unregister).toHaveBeenCalledOnce()
+    },
+  )
 
   it.each(["png", "jpeg"])("returns a %s picture", async (mode) => {
     const { next, act } = setup(mode)

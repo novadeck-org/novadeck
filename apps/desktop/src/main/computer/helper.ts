@@ -48,7 +48,13 @@ export class Helper {
       } catch {
         return this.failed(invalid)
       }
-      if (reply?.event === "stopped") return this.failed("Desktop sharing ended.", true)
+      if (reply?.event === "stopped") {
+        const reason =
+          typeof reply.reason === "string" && reply.reason
+            ? reply.reason.slice(0, 1024)
+            : "Desktop sharing ended."
+        return this.failed(reason, reply.by === "user")
+      }
       if (!this.pending || reply?.id !== this.next || typeof reply.ok !== "boolean")
         return this.failed(invalid)
       const pending = this.pending
