@@ -18,7 +18,6 @@ import {
   type RunnerBackend,
   type RunnerBackendOptions,
 } from "./backend"
-import { computerInput } from "./computer-input"
 import { desktopOptions } from "./desktop/app"
 import { reportPoolTo, sizePoolTo } from "./desktop/renderer-pool"
 import { machineBrowsers, runnerCalls } from "./runners/browsers"
@@ -302,7 +301,6 @@ export const connectRunnerBackend = async (
   },
 ): Promise<BackendConnection> => {
   const app = desktopApp()
-  const input = app?.computerActing ? computerInput(app) : undefined
   // Before anything makes the page's pool (the backend's views do, below).
   sizePoolTo(app)
   let runner: Runner
@@ -310,7 +308,6 @@ export const connectRunnerBackend = async (
     if (connect) runner = await connect(signal)
     else if (transport) runner = await connectRunner(transport(), { signal })
     else throw new WireError<RunnerErrorCode>("CLOSED", "No runner to connect to.")
-    if (input) runner = input.access(runner)
   } catch (error) {
     throw unavailable(error)
   }
@@ -333,15 +330,12 @@ export const connectRunnerBackend = async (
       following = followMachines<Loaded>({
         own: runner,
         transport: machines.transport,
-        ...(input && {
-          connect: async (wire, options) => input.access(await connectRunner(wire, options)),
-        }),
         load: async (each) => ({
           listing: await loadListing(each, newId, Date.now, undefined, false),
           options: await runnerSettings(each),
         }),
         ...(machines.access && { access: machines.access }),
-        ...(machines.signIn && { signIn: input ? input.only(machines.signIn) : machines.signIn }),
+        ...(machines.signIn && { signIn: machines.signIn }),
         ...(machines.refused && { refused: machines.refused }),
       })
       following.follow(true)
@@ -352,11 +346,7 @@ export const connectRunnerBackend = async (
       runnerSettings(runner),
       followed,
     ])
-    const appOptions = {
-      ...desktopOptions(app),
-      ...(input && { input }),
-      ...(updates && { updates }),
-    }
+    const appOptions = { ...desktopOptions(app), ...(updates && { updates }) }
     reportPoolTo(app)
     // What windows gone for good kept in this device's storage goes, once the app says which
     // windows it still has.
@@ -372,11 +362,6 @@ export const connectRunnerBackend = async (
     // What else stops with the connection, as a server's page following its version.
     const stopsMade: (() => void)[] = []
     const notesMade: SignInNotes[] = []
-    const stopDrain = input?.drain(() => [
-      runner,
-      ...(following?.reached().map((each) => each.runner) ?? []),
-    ])
-    if (stopDrain) stopsMade.push(stopDrain)
     // Whether following is on, as the app last turned it, for a backend created later.
     let followingOn = false
     return {
@@ -540,7 +525,7 @@ export const connectRunnerBackend = async (
           }
         } else next = runnerBackend(runner, listing, ownOptions)
         created.push(next)
-        return input ? input.protect(next.backend) : next.backend
+        return next.backend
       },
       // A link refused for good once connected, as when this device's credential is revoked.
       ended: (listener) => watchEnd(runner, listener),

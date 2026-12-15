@@ -82,9 +82,6 @@ const answerAsk = (
 
 // The streams and calls the Inbox needs of the runner.
 export type InboxStreams = {
-  readonly person?: () => string | undefined
-  readonly acting?: () => boolean
-  readonly actingDisplay?: Store<boolean>
   readonly inbox: {
     readonly watch: () => AsyncIterableIterator<WireEntry[], undefined>
     readonly answer: (id: string, answer: AskAnswer) => Promise<void>
@@ -109,7 +106,7 @@ export type InboxStreams = {
   readonly send: (
     key: TerminalKey,
     text: string,
-    options?: { readonly automatic?: true; readonly by?: "agent" },
+    options?: { readonly automatic?: true },
   ) => Promise<unknown>
   readonly interrupt: (key: TerminalKey) => Promise<string | null>
   // The messages' own, which track their progress in the messages state.
@@ -581,29 +578,10 @@ export const createRunnerInbox = (
       ?.history.find((session) => session.id === source.workspaceSessionId)
       ?.state.roster.terminals.find((terminal) => terminal.id === source.terminalId)
 
-  // Only clear our own refusal, never a later answer's failure.
-  const refused = new Map<string, string>()
-  const blocked = (id: string): boolean => {
-    const why = streams.person?.()
-    if (!why) return false
-    refused.set(id, why)
-    tracker.fail(id, why)
-    return true
-  }
-  const clearRefusals = () => {
-    if (streams.actingDisplay?.getSnapshot() || !refused.size) return
-    for (const [id, why] of refused) if (state.getSnapshot().failed[id] === why) tracker.forgive(id)
-    refused.clear()
-    recompute()
-  }
   const answer = (id: string, given: InboxAnswer): void => {
     const item = find(id)
     // A resolved entry is no longer the agent's to be answered.
     if (!item || item.settled || !binding || state.getSnapshot().answering[id]) return
-    if (given.kind === "ask" || given.kind === "request" || given.kind === "approval") {
-      if (blocked(id)) return
-    }
-    const agent = streams.acting?.()
     const key = keyOf(item)
     if (item.kind === "ask" && given.kind === "ask") {
       replies.delete(id)
@@ -644,8 +622,7 @@ export const createRunnerInbox = (
         for (const each of ids) tracker.call(each, () => streams.inbox.read([each]))
       },
       forget: hide,
-      send: (at, text, options) =>
-        streams.send(at, text, agent ? { ...options, by: "agent" } : options),
+      send: (at, text, options) => streams.send(at, text, options),
       interrupt: (at) => streams.interrupt(at),
       approve: (requestId, approved) => {
         endings.note(id, "answered", approvalLine(approved))
@@ -724,7 +701,6 @@ export const createRunnerInbox = (
         state.getSnapshot().answering[id]
       )
         return
-      if (blocked(id)) return
       tracker.call(id, () => streams.inbox.dismiss(id), { silent: true })
     },
     bind: (next) => {
@@ -732,7 +708,6 @@ export const createRunnerInbox = (
       unsubscribe = [
         next.workspace.subscribe(recompute),
         messages.subscribe(recompute),
-        ...(streams.actingDisplay ? [streams.actingDisplay.subscribe(clearRefusals)] : []),
         ...(streams.gate ? [streams.gate.subscribe(recompute)] : []),
         ...(streams.approvals ? [streams.approvals.pending.subscribe(recompute)] : []),
       ]

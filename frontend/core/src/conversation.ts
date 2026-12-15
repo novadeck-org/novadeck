@@ -406,11 +406,7 @@ export const noConversation: Conversation = {
 // receipt for it (`Conversation.prompts`, by the `ref` it was sent with) follows. A backend
 // that follows none resolves with nothing. `returned`, where the message took words out of the
 // agent's box to go (see `ChatBox`), are those words, for the chat's box.
-export type SendResult = {
-  readonly by?: "agent"
-  readonly tracked: boolean
-  readonly returned?: string | null
-}
+export type SendResult = { readonly tracked: boolean; readonly returned?: string | null }
 
 // What came back out of the agent's box, for the chat's: the `words` (null where none came, and
 // for a message of images alone) and the `images`, as the paths `Conversations.uploadImage`
@@ -419,7 +415,6 @@ export type SendResult = {
 // `at` says where each image stood in the words (UTF-16 offsets into `words`, or into nothing
 // where they are null, one per image, never back); absent, they all led.
 export type BoxReturn = {
-  readonly by?: "agent"
   readonly words: string | null
   readonly images?: readonly string[]
   readonly at?: readonly number[]
@@ -427,8 +422,6 @@ export type BoxReturn = {
 
 // Where a backend's conversations come from, and how the chat talks back to the agent.
 export type Conversations = {
-  // Read when editing or queuing, before a later handover or send.
-  readonly computerActing?: () => boolean
   // The conversation of the agent in a terminal, following the terminal from session to
   // session: the same store for the same terminal while anyone subscribes. Reading starts
   // with its first subscriber and stops once its last leaves.
@@ -449,7 +442,6 @@ export type Conversations = {
     key: TerminalKey,
     text: string,
     options?: {
-      readonly by?: "agent"
       readonly automatic?: true
       readonly along?: true
       readonly setAside?: readonly string[]
@@ -484,32 +476,25 @@ export type Conversations = {
   readonly interrupt: (
     key: TerminalKey,
     options?: { readonly setAside?: readonly string[] },
-    by?: "agent",
   ) => Promise<BoxReturn>
   // Writes keys to the agent's terminal as the person's, for what shows in `slice`: a key or
   // an edit a call, in order. Where the backend has none, the chat keeps to its own menus' rule
   // (`refused`). Rejects as `send` does.
-  readonly keys?: (key: TerminalKey, keys: string, by?: "agent") => Promise<void>
+  readonly keys?: (key: TerminalKey, keys: string) => Promise<void>
   // Takes what the agent's own box holds out of it for the chat's, where it can be read whole
   // and the backend has a box: the words, or null where nothing was taken, which `box` then
   // still shows.
-  readonly takeBox?: (key: TerminalKey, by?: "agent") => Promise<BoxReturn>
+  readonly takeBox?: (key: TerminalKey) => Promise<BoxReturn>
   // Puts the chat's draft in the agent's own box, with no Enter, as the person goes to its
   // terminal: whether it went. Where not, the draft stays the chat's.
-  // The handover captures either author before waiting for a take already in flight.
-  readonly putBox?: (key: TerminalKey, text: string, by?: "agent" | "person") => Promise<boolean>
+  readonly putBox?: (key: TerminalKey, text: string) => Promise<boolean>
   // Empties the agent's own box, as the person asked, of the text `box` showed them: whether
   // it reads empty now. Words gone are gone. Rejects as `send` does.
-  readonly clearBox?: (key: TerminalKey, seen: string, by?: "agent") => Promise<boolean>
+  readonly clearBox?: (key: TerminalKey, seen: string) => Promise<boolean>
   // Answers a request through its dialog in the agent's TUI, as the person would with its
   // keys, resolving once it took. Rejects as `send` does; a dialog that can't be answered
   // safely turns `raw`, for the person to answer in the terminal.
-  readonly answer: (
-    key: TerminalKey,
-    request: string,
-    answer: ChatAnswer,
-    by?: "agent",
-  ) => Promise<void>
+  readonly answer: (key: TerminalKey, request: string, answer: ChatAnswer) => Promise<void>
   // Optional. Writes a request's raw dialog (one no adapter read) and the screen it is on to a
   // file the person can attach to a bug report, on their own action, resolving with its path
   // on the runner's machine. Rejects with why not. Absent where a backend can't.
@@ -603,20 +588,14 @@ export class InDoubt extends Error {
 
 // A failure with the words the message took out of the agent's box before it failed, which the
 // chat's box takes all the same: they are in the agent's no longer.
-export const withReturned = <E extends Error>(
-  failure: E,
-  returned: string | undefined,
-  by?: "agent",
-): E => (returned === undefined ? failure : Object.assign(failure, { returned, ...(by && { by }) }))
+export const withReturned = <E extends Error>(failure: E, returned: string | undefined): E =>
+  returned === undefined ? failure : Object.assign(failure, { returned })
 
 // The words a failure came with (`withReturned`), if any.
 export const returnedBy = (failure: unknown): string | undefined => {
   const { returned } = (failure ?? {}) as { readonly returned?: unknown }
   return typeof returned === "string" ? returned : undefined
 }
-
-export const returnedByAgent = (failure: unknown): boolean =>
-  (failure as { readonly by?: unknown } | null)?.by === "agent"
 
 // Stop took the turn's Escape, but the words queued behind it are still in the agent's box, for
 // the terminal or the next message to see to.

@@ -53,13 +53,13 @@ export const flows: (Omit<Flow, "steps"> & { steps: CuratedStep[] })[] = [
       {
         from: "electron-main",
         to: "computer-use",
-        text: "All app windows acknowledge the agent's input mark before the helper acts.",
-        anchor: { file: `${desktop}/main/computer/control.ts`, text: "guard.run(" },
+        text: "The app passes each action to the helper, which sends the input.",
+        anchor: { file: `${desktop}/main/computer/control.ts`, text: "this.helper.input(" },
       },
       {
         from: "computer-use",
         to: "electron-main",
-        text: "The helper returns one screen as PNG or JPEG.",
+        text: "The helper returns a PNG of one screen.",
         anchor: { file: "backend/computer-use/src/session.rs", text: "fn screenshot(" },
       },
       {
@@ -201,7 +201,7 @@ export const flows: (Omit<Flow, "steps"> & { steps: CuratedStep[] })[] = [
         text: "The attachment sends the data in a terminals.write call.",
         anchor: {
           file: "contract/runner-client/src/terminal.ts",
-          text: "await session.client.terminals.write(",
+          text: "await session.client.terminals.write({ terminalId: id, data })",
         },
       },
       {
@@ -219,7 +219,7 @@ export const flows: (Omit<Flow, "steps"> & { steps: CuratedStep[] })[] = [
         to: "agent",
         label: "write to PTY",
         text: "Unless a doorbell or answer holds the input, the terminal writes the data to the PTY.",
-        anchor: { file: `${terminalHost}/terminal.ts`, text: "input: (data, refuseHold) => {" },
+        anchor: { file: `${terminalHost}/terminal.ts`, text: "input: (data) => {" },
       },
       {
         from: "agent",

@@ -9,7 +9,6 @@ import { agentNames, longHoldMs, type AgentName } from "@novadeck/protocol"
 import { keysOf } from "@novadeck/tui-input"
 import { afterEach, beforeEach, vi } from "vitest"
 
-import { fromWindow } from "../computer/input.js"
 import {
   apply as applyActivity,
   started as freshActivity,
@@ -7123,46 +7122,6 @@ describe("the person's words the shipping gate takes", () => {
     setup.clock.now += 50
     setup.ask(terminalId, bound, promptHook(bound), [typed(bound, words)])
   }
-
-  it.each([true, false])(
-    "clears an agent draft only with a fresh empty reading (fresh %s)",
-    (fresh) => {
-      const setup = create()
-      const { messaging, clock: time, codex } = setup
-      const epoch = messaging.delivery("B")!.epoch
-      const readAt = time.now
-      fromWindow({ terminalId: "B", by: "agent" }, () => messaging.keys("B", ["content"], false))
-      time.now += 500
-      messaging.emptied("B", epoch, fresh ? time.now : readAt)
-      submit(setup, "B", codex, "After the edit")
-      expect(messaging.personSaid("B")).toBe(fresh ? "After the edit" : undefined)
-    },
-  )
-
-  it.each(agentNames)(
-    "keeps a mixed %s prompt out of the person's words, even on a later Enter",
-    async (agent) => {
-      const setup = create()
-      const { messaging, follow, ask } = setup
-      const bound = binding(agent, "root", "5")
-      messaging.register("C", here, "owl", null)
-      follow("C", bound)
-      messaging.keys("C", ["content"], false)
-      await fromWindow({ terminalId: "C", by: "agent" }, async () => {
-        await Promise.resolve()
-        messaging.keys("C", ["content"], false)
-      })
-      setup.clock.now += 60_000
-      messaging.keys("C", ["content", "enter"], false)
-      expect(messaging.pendingSubmission("C", setup.clock.now)).toBeUndefined()
-      ask("C", bound, promptHook(bound), [typed(bound, "yes, ship this")])
-      expect(messaging.personSaid("C")).toBeUndefined()
-      expect(messaging.personPrompt("C")).toBeUndefined()
-      setup.clock.now += 3000
-      submit(setup, "C", bound, "My own words")
-      expect(messaging.personSaid("C")).toBe("My own words")
-    },
-  )
 
   it.each(agentNames)("recognises only the person's own root submission for %s", (agent) => {
     const setup = create()

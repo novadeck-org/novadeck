@@ -94,10 +94,6 @@ impl Desktop for Mac {
         self.input.key(key, down)
     }
 
-    fn check_text(&mut self, text: &str) -> Result<()> {
-        input::check_text(text)
-    }
-
     fn type_text(&mut self, text: &str) -> Result<()> {
         self.input.type_text(text)
     }

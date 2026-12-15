@@ -22,7 +22,6 @@ import type { ChatReply } from "./replies"
 //   (`questionsToSetAside`), which the words go over, setting them aside: their cards go
 //   meanwhile.
 export type ChatSend = {
-  readonly by?: "agent"
   readonly ref: string
   readonly draft: string
   readonly text: string

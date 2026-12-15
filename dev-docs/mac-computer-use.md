@@ -37,10 +37,6 @@ copies of the app. A screenshot goes to the agent you approve.
    fail without a prompt.
 5. In a disposable project, have the approved agent switch views, type into an unsent
    draft, scroll and drop plain text in Novadeck. Each action should reach the page.
-   After that turn ends and the agent releases the desktop, have a second test agent
-   request computer use. Leave its request pending. The first agent's click on
-   **Allow** and its Enter key with **Allow** focused must each leave the request
-   unanswered. Decline it yourself.
 6. In TextEdit, time five identical agent clicks in a blank document with Novadeck
    visible beside it. Repeat with TextEdit fully covering Novadeck, then with Novadeck
    minimized. Keep TextEdit in front and use the same point in all three runs. Compare

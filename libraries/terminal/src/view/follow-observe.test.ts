@@ -193,29 +193,6 @@ describe("following a terminal this client only observes", () => {
       followed.stop()
     })
 
-    it("keeps each writer and the input order across a change of control", async () => {
-      const stream = observer()
-      const { log, screen } = watching()
-      let source = "first"
-      const followed = followTerminal(
-        optionsOf({
-          attach: async () => stream.attached,
-          captureInput: () => {
-            const own = source
-            return (target, text) => target.write(own + text)
-          },
-        }),
-        key,
-        screen,
-      )
-      await vi.waitFor(() => expect(log).toContain("write:$ "))
-      followed.input("a")
-      source = "second"
-      followed.input("b")
-      await vi.waitFor(() => expect(stream.written).toEqual(["firsta", "secondb"]))
-      followed.stop()
-    })
-
     it("delivers nothing and says so when the controller is busy", async () => {
       const refused = vi
         .fn<NonNullable<AttachStream["take"]>>()

@@ -444,10 +444,9 @@ Agents:
   which puts it aside); "Withdraw approvals" takes them back.
   "Ask to use the computer" asks at once for the selected agent. "Ask without a reason"
   leaves out its words. "Computer request in Inbox" shows the same request in the sheet
-  alone. Allow shows the agent with Stop, as "Computer in use" does. "Answer while an
-  agent acts" keeps the request open when you answer. Press Stop and answer again.
-  "Computer in use with stop key" adds the shortcut beside Stop. "Computer in use, Stop
-  fails once" lets you retry Stop. "Computer use unavailable" hides the switch under
+  alone. Allow shows the agent with Stop, as "Computer in use" does. "Computer in use with
+  stop key" adds the shortcut beside Stop. "Computer in use,
+  Stop fails once" lets you retry Stop. "Computer use unavailable" hides the switch under
   Preferences > Experimental unless it’s on. "Computer use available" brings it back.
   These actions simulate control and never read or operate the desktop.
 - **A newer Novadeck's values:** the placeholders for what a newer runner sends that this build

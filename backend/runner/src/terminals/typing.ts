@@ -24,7 +24,6 @@ import type {
 } from "@novadeck/tui-input"
 import { isEmpty, newTurn, type BoxProfile, type TurnStatus } from "@novadeck/tui-input/box"
 
-import { agentTyping, checkInput, writeInput } from "../computer/input.js"
 import { DomainError } from "../errors.js"
 import { blocking, type Activity } from "../harnesses/activity.js"
 import { versionOf } from "../harnesses/bindings.js"
@@ -173,7 +172,6 @@ export type PromptInput = {
  * took out of the agent's box to go, null for none.
  */
 export type Prompted = {
-  readonly by?: "agent"
   readonly ref: string
   readonly tracked: boolean
   readonly returned: string | null
@@ -181,7 +179,6 @@ export type Prompted = {
 
 /** What `takeBox` gives: the words, and the image files that led them in the box. */
 export type TakenBox = {
-  readonly by?: "agent"
   readonly returned: string | null
   readonly images?: string[]
   /** Where each of `images` stood in `returned`; absent where they led it, or none were. */
@@ -269,8 +266,6 @@ export class Typing {
   readonly handovers: Handovers
   /** When each terminal's last prompt had its Enter, whose text its box may still show. */
   private readonly entered = new Map<string, number>()
-  /** A redraw after computer input can show the box has been cleared. */
-  private readonly draftChecks = new Map<string, NodeJS.Timeout>()
   /** The terminals whose box `settleBox` is looking at. */
   private readonly settling = new Set<string>()
   /**
@@ -364,7 +359,6 @@ export class Typing {
     // has, so nothing given after it goes before it. Its receipt is set up beside it: what
     // the record was is looked at long before any key of it lands.
     const claimed = ref ?? freshRef()
-    const fromAgent = this.agentWords(terminalId)
     this.receipts.claim(terminalId, claimed)
     this.givenBack.sent(terminalId, text)
     const following = this.receipts.expect(terminalId, text, claimed, files, at)
@@ -424,15 +418,6 @@ export class Typing {
       // A failure that says to look at the box comes after what the box holds.
       if (error instanceof DomainError && lookAtBox.has(error.reason ?? ""))
         await this.boxes.refresh(terminalId)
-      if (
-        error instanceof DomainError &&
-        taken &&
-        taken.returned !== undefined &&
-        (fromAgent || this.agentWords(terminalId))
-      )
-        throw new DomainError(error.code, error.message, { ...taken, by: "agent" }, error.reason, {
-          cause: error,
-        })
       throw error
     }
     if (answered) {
@@ -450,17 +435,7 @@ export class Typing {
     if (out !== undefined) this.receipts.taken(terminalId, out, receipt.ref)
     this.entered.set(terminalId, Date.now())
     this.receipts.sent(terminalId, receipt.ref)
-    return {
-      ...receipt,
-      returned,
-      ...(returned !== null &&
-        (fromAgent || this.agentWords(terminalId)) && { by: "agent" as const }),
-    }
-  }
-
-  private agentWords(terminalId: string) {
-    const delivery = this.host.messaging().delivery(terminalId)
-    return agentTyping(terminalId) || delivery?.agentDraft || delivery?.agentQueued
+    return { ...receipt, returned }
   }
 
   /**
@@ -469,7 +444,6 @@ export class Typing {
    */
   async takeBox(terminalId: string): Promise<TakenBox> {
     this.promptable(terminalId)
-    const fromAgent = this.agentWords(terminalId)
     const boxed = await this.handovers.take(terminalId)
     if (boxed === undefined) return { returned: null }
     // The images in the box come out with the words: the files they were pasted from go back.
@@ -477,7 +451,6 @@ export class Typing {
     const given = this.receipts.boxGiven(terminalId, marks, words, false, places)
     this.receipts.taken(terminalId, words, undefined, marks, places)
     return {
-      ...((fromAgent || this.agentWords(terminalId)) && { by: "agent" as const }),
       returned: (given.text ?? words) || null,
       ...(given.files.length > 0 && { images: [...given.files] }),
       ...(given.at && { at: given.at }),
@@ -506,7 +479,7 @@ export class Typing {
         undefined,
         "pending",
       )
-    writeInput(record, keys)
+    record.terminal.input(keys)
   }
 
   /** Puts a client's draft in the agent's box, with no Enter (see `Handovers.put`). */
@@ -522,16 +495,11 @@ export class Typing {
    */
   async clearBox(terminalId: string, seen: string): Promise<{ cleared: boolean }> {
     this.promptable(terminalId)
-    const messaging = this.host.messaging()
-    const before = messaging.delivery(terminalId)
-    const readAt = Date.now()
     const { cleared, went } = await this.handovers.clear(
       terminalId,
       (box, tail) => shownBox(box, seen) && !(tail && this.receipts.waiting(terminalId)),
     )
     if (went !== undefined) this.receipts.taken(terminalId, went)
-    if (cleared && (before?.agentDraft || before?.agentQueued))
-      messaging.emptied(terminalId, before.epoch, readAt)
     return { cleared }
   }
 
@@ -568,7 +536,6 @@ export class Typing {
    */
   async interrupt(terminalId: string, setAside?: readonly string[]): Promise<InterruptResult> {
     this.promptable(terminalId, setAside)
-    let fromAgent = this.agentWords(terminalId)
     let since = Date.now()
     let ended = noStop
     // The words as the agent's box held them, with any doorbell line a hook may still tell of.
@@ -576,7 +543,6 @@ export class Typing {
     // The prompt that started the turn, as its hook told it, before the Stop changes that.
     const result = await this.inputs
       .run(terminalId, async (entry) => {
-        fromAgent ||= this.agentWords(terminalId)
         since = Date.now()
         ended = this.givenBack.begin(terminalId, since)
         if (setAside && (await this.answers.setAside(entry, terminalId, setAside)) === "dismissed")
@@ -609,8 +575,6 @@ export class Typing {
     if (result.returned !== null || marks > 0)
       this.receipts.withdraw(terminalId, result.returned ?? "", since, marks, places)
     return {
-      ...((result.returned !== null || marks > 0) &&
-        (fromAgent || this.agentWords(terminalId)) && { by: "agent" as const }),
       returned: (given.text ?? result.returned) || null,
       ...(given.files.length > 0 && { images: [...given.files] }),
       ...(given.at && { at: given.at }),
@@ -637,40 +601,6 @@ export class Typing {
     const record = this.host.live(terminalId)
     if (record) bannerDrawn(record)
     this.boxes.changed(terminalId)
-    const delivery = this.host.messaging().delivery(terminalId)
-    if (record && (delivery?.agentDraft || delivery?.agentQueued)) this.checkDraft(record)
-  }
-
-  // A quiet redraw, then two matching empty reads. A key after the redraw
-  // invalidates both. Never drop the mark on a queue, dialog or unreadable box.
-  private checkDraft(record: Record) {
-    const id = record.summary.id
-    const messaging = this.host.messaging()
-    const readAt = Date.now()
-    const before = messaging.delivery(id)
-    if (!before || !["drafting", "fresh", "unknown"].includes(before.state)) return
-    clearTimeout(this.draftChecks.get(id))
-    const check = async () => {
-      this.draftChecks.delete(id)
-      if (messaging.delivery(id)?.box !== before.box) return
-      const empty = async () => {
-        if (this.inputs.busy(id) || record.bound?.activity.pending.length) return false
-        const screen = await this.screenOf(id)
-        const profile = screen && this.boxOf(record)
-        if (!screen || !profile || profile.queued(screen)) return false
-        const box = profile.read(screen)
-        return box?.mode === "prompt" && isEmpty(box)
-      }
-      if (!(await empty())) return
-      await sleep(100, undefined, { ref: false })
-      if (
-        this.host.live(id) === record &&
-        (await empty()) &&
-        messaging.delivery(id)?.box === before.box
-      )
-        messaging.emptied(id, before.epoch, readAt)
-    }
-    this.draftChecks.set(id, setTimeout(() => void check().catch(() => undefined), 300).unref())
   }
 
   /** The terminal's agent changed what it does, or its session: its receipts look again. */
@@ -686,16 +616,12 @@ export class Typing {
     this.receipts.forget(terminalId)
     this.givenBack.forget(terminalId)
     this.boxes.forget(terminalId)
-    clearTimeout(this.draftChecks.get(terminalId))
-    this.draftChecks.delete(terminalId)
     this.entered.delete(terminalId)
     this.queueLooks.delete(terminalId)
   }
 
   /** Stops the doorbell and the receipts, as the runner shuts down. */
   close(): void {
-    for (const timer of this.draftChecks.values()) clearTimeout(timer)
-    this.draftChecks.clear()
     this.doorbell?.close()
     this.receipts.close()
     this.boxes.close()
@@ -740,7 +666,6 @@ export class Typing {
         undefined,
         "no-agent",
       )
-    checkInput(record)
     const asking = blocking(record.bound?.activity.pending)
     const { binding } = record.bound ?? {}
     const aside = (request: (typeof asking)[number]) =>
@@ -889,7 +814,6 @@ export class Typing {
   private typed(terminalId: string, data: string): boolean {
     const record = this.host.live(terminalId)
     if (!record) return false
-    checkInput(record)
     this.host.keyed(record, data)
     record.terminal.type(data)
     return true
@@ -969,7 +893,6 @@ export class Typing {
   private written(terminalId: string, data: string): boolean {
     const record = this.host.live(terminalId)
     if (!record) return false
-    checkInput(record)
     record.terminal.type(data)
     return true
   }

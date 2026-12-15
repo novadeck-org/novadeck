@@ -57,8 +57,6 @@ pub trait Desktop {
     fn button(&mut self, button: Button, down: bool) -> Result<()>;
     fn scroll(&mut self, right: i32, down: i32) -> Result<()>;
     fn key(&mut self, key: Key, down: bool) -> Result<()>;
-    /// Use the same layout checks as type_text without sending input.
-    fn check_text(&mut self, text: &str) -> Result<()>;
     /// Validate the entire text first. Release any internally pressed keys on error or stop.
     fn type_text(&mut self, text: &str) -> Result<()>;
     fn stopped(&mut self) -> Option<Stop> {

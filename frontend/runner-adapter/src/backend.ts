@@ -71,7 +71,6 @@ import { createRunnerCompanions } from "./companions/content"
 import { createRunnerItems } from "./companions/items"
 import { answerLook, type Looks } from "./companions/looks"
 import { runnerComputer } from "./computer"
-import type { ComputerInput } from "./computer-input"
 import { createRunnerFiles } from "./files"
 import { createRunnerHistory } from "./history"
 import { createRunnerMachineLinks } from "./machine-links"
@@ -176,7 +175,6 @@ export const runnerTour = (
 })
 
 export type RunnerBackendOptions = {
-  readonly input?: ComputerInput
   readonly newId?: () => string
   // How long saving waits for more changes, in milliseconds.
   readonly saveDelay?: number
@@ -520,7 +518,6 @@ export const runnerSlice = (
   listing: RunnerListing,
   options: RunnerBackendOptions,
 ): RunnerBackend => {
-  const input = options.input
   const newId = options.newId ?? (() => crypto.randomUUID())
   const now = options.now ?? Date.now
   // Whether the person's settings changes carry this page's time (`SlicePerson.stamp`).
@@ -1671,14 +1668,13 @@ export const runnerSlice = (
       slice: (terminalId, screen) => runner.agents.slice(terminalId, screen),
       transcript: (terminalId, actor) => runner.agents.transcript(terminalId, actor),
       transcriptImage: (terminalId, image) => runner.agents.transcriptImage(terminalId, image),
-      ...(input && { inputRefused: input.report }),
       prompt: (terminalId, text, given) => runner.agents.prompt(terminalId, text, given),
       upload: (terminalId, file) => runner.terminals.upload(terminalId, file),
-      interrupt: (terminalId, given, by) => runner.agents.interrupt(terminalId, given, by),
-      keys: (terminalId, keys, by) => runner.agents.keys(terminalId, keys, by),
-      takeBox: (terminalId, by) => runner.agents.takeBox(terminalId, by),
-      putBox: (terminalId, text, by) => runner.agents.putBox(terminalId, text, by),
-      clearBox: (terminalId, seen, by) => runner.agents.clearBox(terminalId, seen, by),
+      interrupt: (terminalId, given) => runner.agents.interrupt(terminalId, given),
+      keys: (terminalId, keys) => runner.agents.keys(terminalId, keys),
+      takeBox: (terminalId) => runner.agents.takeBox(terminalId),
+      putBox: (terminalId, text) => runner.agents.putBox(terminalId, text),
+      clearBox: (terminalId, seen) => runner.agents.clearBox(terminalId, seen),
       answer: (terminalId, request, answer) => runner.agents.answer(terminalId, request, answer),
       saveDialog: (terminalId, request) => runner.agents.saveDialog(terminalId, request),
       ...(takeBack && { takeBack }),
@@ -1717,17 +1713,15 @@ export const runnerSlice = (
         }
       })
   }
-  const inboxChat = input?.chat(runner, conversations, { inbox: true }) ?? conversations
   const inbox = createRunnerInbox(
     {
       inbox: runner.inbox,
-      ...(input && { person: input.person, acting: input.acting, actingDisplay: input.display }),
       detail: (terminalId) => runner.agents.detail(terminalId),
       ...(takeBack && switches.shippingGate && { takeBack, gate: switches.shippingGate.enabled }),
       approvals: { pending: approvals, answer: answerApproval },
       answer: (key, request, answer) => conversations.answer(key, request, answer),
-      send: (key, text, sending) => inboxChat.send(key, text, sending),
-      interrupt: async (key) => (await inboxChat.interrupt(key)).words,
+      send: (key, text, sending) => conversations.send(key, text, sending),
+      interrupt: async (key) => (await conversations.interrupt(key)).words,
       release: messages.release,
       stop: messages.stop,
     },
@@ -2600,12 +2594,6 @@ export const runnerSlice = (
     theme: options.theme,
     messages: messages.state,
     elsewhere: options.elsewhere !== undefined,
-    ...(input && {
-      captureInput: () => {
-        const agent = input.acting()
-        return (attached, data) => input.input(runner, agent, (by) => attached.write(data, by))
-      },
-    }),
   })
   const screens = createTerminalScreens(screenOptions)
   const backend: Backend = {
@@ -2658,7 +2646,7 @@ export const runnerSlice = (
       inOrder: items.inOrder,
     }),
     messages,
-    conversations: input?.chat(runner, answeringChat) ?? answeringChat,
+    conversations: answeringChat,
     inbox: snoozable(
       inboxOrder
         ? {

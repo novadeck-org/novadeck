@@ -45,35 +45,6 @@ vi.hoisted(() => {
 afterEach(closeScreens)
 
 describe("pasting into a terminal's screen", () => {
-  it("keeps the writer from the paste while the upload is pending", async () => {
-    const { attached, written } = streamOf([snapshot("$ ready")])
-    let source = "first"
-    const opened = openedTerminals()
-    const screens = screensOf(
-      optionsOf({
-        attach: async () => attached,
-        captureInput: () => {
-          const own = source
-          return (stream, data) => stream.write(own + data)
-        },
-        paste: { ...optionsOf().paste, upload: async () => "/upload" },
-      }),
-    )
-    const { element } = shown(screens, "a")
-    await eventually(() =>
-      expect(opened[0]!.buffer.active.getLine(0)?.translateToString()).toContain("ready"),
-    )
-    const event = new Event("paste", { bubbles: true, cancelable: true })
-    Object.defineProperty(event, "clipboardData", {
-      value: { files: [new File(["x"], "x.txt")], items: [], getData: () => "" },
-    })
-    inputOf(element).dispatchEvent(event)
-    source = "second"
-    await eventually(() => expect(written).toEqual(["first/upload "]))
-    opened[0]!.paste("more")
-    await eventually(() => expect(written).toEqual(["first/upload ", "secondmore"]))
-  })
-
   context("when a pasted image can't be saved", () => {
     // Pastes an image into a screen whose upload is refused with `error`.
     const pasteRefused = (error: unknown) => {
