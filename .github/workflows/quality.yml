@@ -137,7 +137,7 @@ jobs:
             browser: true
             command: npm run build:try && npm run poster:try
     # The same steps for every job that checks or tests (`windows` and `macos` below), each
-    # job's matrix saying what it needs: a browser, the relay's tests built, Electron.
+    # job's matrix saying what it needs: a browser, the Rust tests built, Electron.
     steps: &steps
       # Two commits deep: a pull request checks out its merge commit, whose first parent is
       # the base branch as it is now, which the ratchet (scripts/ratchet) reads its budgets against.
@@ -146,12 +146,12 @@ jobs:
         with:
           fetch-depth: 2
 
-      # The toolchain with its retry, the relay's Rust and its build restored, and what the row
+      # The toolchain with its retry, Rust and its builds restored, and what the row
       # asks for: a browser (its system packages on Linux, from their own cache), Electron, fish
       # on each of Linux's test parts, as the runner's tests of the shells the person may pick
       # fall in whichever part their file does (.github/actions/setup, as Nightly Quality). Every job restores the
-      # relay's build; a key it lacks falls back to the newest entry of this platform. Only the
-      # jobs that build the relay's tests save (below): a key is never replaced, and an entry
+      # Rust builds; a key it lacks falls back to the newest entry of this platform. Only the
+      # jobs that build the Rust tests save (below): a key is never replaced, and an entry
       # saved by a job that built no tests left the tests' job compiling them cold beside the
       # PTY tests. A row that runs the runner's tests (`node: runner`) runs on the Node the
       # desktop app runs the runner on (backend/runner/node.json), every other on the repository's.
@@ -165,14 +165,15 @@ jobs:
           electron: ${{ matrix.electron || false }}
           fish: ${{ matrix.shard >= 1 }}
 
-      # The relay's tests compile here, alone, before the tests run in parallel: compiled cold
+      # Both Rust packages compile their tests here, before the tests run in parallel: compiled cold
       # beside them they took the CPU the native PTY tests wait on (Windows, 1/3).
-      - name: Build Relay Tests
+      - name: Build Rust Tests
         id: relay-build
         if: matrix.relay
         shell: bash
-        working-directory: backend/relay
-        run: cargo test --locked --no-run
+        run: |
+          (cd backend/relay && cargo test --locked --no-run)
+          (cd backend/computer-use && cargo test --locked --no-run)
 
       # Three minutes inside the job's own limit, so a hung test ends this step and the
       # failures' upload below still runs, rather than the whole job being cancelled.
@@ -203,6 +204,7 @@ jobs:
             ~/.cargo/registry
             ~/.cargo/git
             backend/relay/target
+            backend/computer-use/target
           key: ${{ steps.setup.outputs.rust-key }}
 
       # A failed UI spec leaves its screenshot, and its trace when one was recorded.

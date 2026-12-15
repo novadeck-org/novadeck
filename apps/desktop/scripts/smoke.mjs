@@ -176,6 +176,25 @@ try {
   fail(`The relay didn't answer as an MCP server and hook: ${error}`)
 }
 
+// This package check never opens a desktop or asks the system for permission.
+const computer = join(resources, "computer-use")
+const shipsComputer = process.platform === "linux"
+if (shipsComputer) {
+  if (!existsSync(join(computer, "RUST_LIBRARY_NOTICES.html")))
+    fail("The Rust standard library's notices are missing beside the desktop control helper.")
+  const helper = join(computer, "novadeck-computer-use")
+  try {
+    const version = execFileSync(helper, ["--version"], {
+      timeout: 10_000,
+      encoding: "utf8",
+    }).trim()
+    if (!/^novadeck-computer-use \S+ \(protocol 1\)$/.test(version)) throw new Error(version)
+    console.log(`The packaged helper answers: ${version}`)
+  } catch (error) {
+    fail(`The desktop control helper didn't answer --version: ${error}`)
+  }
+} else if (existsSync(computer)) fail(`Unexpected desktop control helper: ${computer}`)
+
 // An engine's manifest, when the build ships one, names the archive it downloads.
 for (const [name, label] of [
   ["voice", "voice engine"],
@@ -306,6 +325,15 @@ process.stdout.write(readFileSync(process.argv[2], "utf8"))
         ...(process.platform === "linux" ? ["musl libc"] : []),
       ],
     ],
+    ...(shipsComputer
+      ? [
+          [
+            "desktop control helper",
+            join(computer, "THIRD_PARTY_NOTICES.txt"),
+            ["image", "png", "Rust standard library"],
+          ],
+        ]
+      : []),
   ]) {
     const text = read(file)
     if (!text.startsWith("Third-party software"))

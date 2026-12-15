@@ -1,13 +1,20 @@
 import { join } from "node:path"
 
+import { computerUsePath } from "@novadeck/computer-use"
 import * as murmur from "@novadeck/murmur"
 import * as whisper from "@novadeck/whisper"
 
 import { describe, expect, it } from "../test"
-import { builtEngine } from "./resources"
+import { builtComputerUse, builtEngine } from "./resources"
 
 // The app's folder, as a development run's app.getAppPath() gives it.
 const appPath = join(import.meta.dirname, "..", "..")
+
+describe("the desktop control helper", () => {
+  it("finds the binary built by the workspace package in development", () => {
+    expect(builtComputerUse(appPath)).toBe(computerUsePath)
+  })
+})
 
 describe("where a development run finds an engine", () => {
   it.each([

@@ -82,8 +82,9 @@ jobs:
             ~/.cargo/registry
             ~/.cargo/git
             backend/relay/target
-          key: relay-${{ runner.os }}-${{ hashFiles('backend/relay/Cargo.lock', 'backend/relay/Cargo.toml', 'backend/relay/rust-toolchain.toml') }}
-          restore-keys: relay-${{ runner.os }}-
+            backend/computer-use/target
+          key: rust-${{ runner.os }}-${{ hashFiles('backend/relay/Cargo.lock', 'backend/relay/Cargo.toml', 'backend/relay/rust-toolchain.toml', 'backend/computer-use/Cargo.lock', 'backend/computer-use/Cargo.toml', 'backend/computer-use/rust-toolchain.toml') }}
+          restore-keys: rust-${{ runner.os }}-
 
       - name: Locate Test Browser
         id: playwright

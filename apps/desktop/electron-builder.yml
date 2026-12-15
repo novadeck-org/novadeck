@@ -213,6 +213,13 @@ nsis:
 toolsets:
   appimage: 1.0.3
 linux:
+  extraResources:
+    - from: ../../backend/computer-use/dist
+      to: computer-use
+      filter:
+        - novadeck-computer-use
+        - THIRD_PARTY_NOTICES.txt
+        - RUST_LIBRARY_NOTICES.html
   icon: resources/icons
   # koffi is loaded on Windows only.
   files:

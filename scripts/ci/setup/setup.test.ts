@@ -83,7 +83,7 @@ describe("the workflows' setup", () => {
     expect(step).toContain("fish: ${{ matrix.shard >= 1 }}")
   })
 
-  it("has Quality save the relay's build under the action's key, only where it wasn't restored", () => {
+  it("has Quality save the Rust builds under the action's key, only where it wasn't restored", () => {
     const quality = jobsOf(read(".github/workflows/quality.yml")).get("quality")!
     expect(quality).toContain(
       "if: ${{ !cancelled() && steps.relay-build.outcome == 'success' && steps.setup.outputs.rust-cache-hit != 'true' }}",
@@ -92,6 +92,22 @@ describe("the workflows' setup", () => {
     expect(quality).toContain(
       "NOVADECK_REQUIRE_FISH: ${{ steps.setup.outputs.fish == 'true' && '1' || '' }}",
     )
+  })
+
+  it("restores and saves both Rust builds under the same key", () => {
+    const setup = read(".github/actions/setup/action.yml")
+    const key = /KEY: (rust-.+)/.exec(setup)?.[1]
+    for (const folder of ["backend/relay", "backend/computer-use"]) {
+      for (const file of ["Cargo.lock", "Cargo.toml", "rust-toolchain.toml"])
+        expect(key).toContain(`${folder}/${file}`)
+      expect(setup).toContain(`${folder}/target`)
+      expect(read(".github/workflows/quality.yml")).toContain(`${folder}/target`)
+      for (const name of ["warm", "timing"]) {
+        const job = read(`.github/workflows/${name}.yml`)
+        expect(job).toContain(`key: ${key}`)
+        expect(job).toContain(`${folder}/target`)
+      }
+    }
   })
 
   it("is an action that takes what the workflows pass and gives what they read", () => {

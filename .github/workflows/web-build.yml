@@ -86,11 +86,11 @@ jobs:
           git worktree add --quiet --detach "$RUNNER_TEMP/plan" FETCH_HEAD
           node "$RUNNER_TEMP/plan/scripts/package/plan/main.ts"
 
-      # The packages the page is built from, in their order. Not the relay, which no page
-      # carries: it is Rust, and built where it is packaged.
+      # The packages the page is built from, in their order. Both Rust binaries are built
+      # where they are packaged.
       - name: Build Packages
         if: steps.plan.outputs.package != 'false'
-        run: pnpm --filter "@novadeck/desktop^..." --filter "!@novadeck/relay" build
+        run: pnpm --filter "@novadeck/desktop^..." --filter "!@novadeck/relay" --filter "!@novadeck/computer-use" build
 
       # In an environment of its own, with nothing of this run's but where its tools are: the
       # page takes no setting from who builds it (scripts/build-server/web.ts drops every
