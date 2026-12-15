@@ -690,6 +690,8 @@ export const contract = {
       .input(z.strictObject({ by: z.literal("agent").optional(), terminalId: id }))
       .output(
         z.strictObject({
+          // Keep the draft's source even when the person switches to chat later.
+          by: z.literal("agent").optional(),
           returned: z.string().nullable(),
           images: z.array(directory).optional(),
           // Where each of `images` stood in `returned` (see `imagePlaces`); absent where they led.

@@ -12,6 +12,7 @@
       "x-optional": true,
       "type": "object",
       "properties": {
+        "by": {"type":"string","const":"agent"},
         "reason": {
           "type": "string",
           "enum": [
@@ -66,7 +67,11 @@
     "PROMPT_FAILED": {
       "x-optional": true,
       "type": "object",
-      "properties": {"returned":{"type":"string"},"reason":{"type":"string"}},
+      "properties": {
+        "by": {"type":"string","const":"agent"},
+        "returned": {"type":"string"},
+        "reason": {"type":"string"}
+      },
       "additionalProperties": false
     },
     "PROMPT_REFUSED": null,
@@ -4694,6 +4699,7 @@
       "output": {
         "type": "object",
         "properties": {
+          "by": {"type":"string","const":"agent"},
           "ref": {"type":"string","pattern":"^[A-Za-z0-9_-]{16}$"},
           "tracked": {"type":"boolean"},
           "returned": {"type":["string","null"]}
@@ -4728,6 +4734,7 @@
       "output": {
         "type": "object",
         "properties": {
+          "by": {"type":"string","const":"agent"},
           "returned": {"type":["string","null"]},
           "images": {"type":"array","items":{"type":"string","minLength":1,"maxLength":4096}},
           "at": {
@@ -4916,6 +4923,7 @@
       "output": {
         "type": "object",
         "properties": {
+          "by": {"type":"string","const":"agent"},
           "returned": {"type":["string","null"]},
           "images": {"type":"array","items":{"type":"string","minLength":1,"maxLength":4096}},
           "at": {

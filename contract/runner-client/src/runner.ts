@@ -27,6 +27,7 @@ import {
   type HistoryChange,
   type InboxEntry,
   type InterruptResult,
+  type PromptResult,
   type QuestionsAnswer,
   type ChangeFileDiff,
   type ChangeRange,
@@ -559,7 +560,7 @@ export type Runner = {
          */
         readonly setAside?: readonly string[]
       },
-    ): Promise<{ readonly ref: string; readonly tracked: boolean }>
+    ): Promise<PromptResult>
     /**
      * Answers a request waiting on the person through its dialog in the agent's TUI, by the
      * ref `detail` names it by. Rejects with `NOT_FOUND` for a request it doesn't have,
@@ -599,6 +600,7 @@ export type Runner = {
       terminalId: string,
       by?: "agent",
     ): Promise<{
+      readonly by?: "agent" | undefined
       readonly returned: string | null
       readonly images?: readonly string[] | undefined
       readonly at?: readonly number[] | undefined
