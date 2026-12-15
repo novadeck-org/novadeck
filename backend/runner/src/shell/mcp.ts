@@ -411,7 +411,6 @@ const computer: Tool<Listing & { readonly picture?: Picture }> = {
   description:
     "See and control one screen of the user's computer. The first call asks the user in Novadeck. " +
     "No actions run until they approve this agent session. Only one agent at a time can use the computer. " +
-    "Only the user can answer Novadeck's requests and questions. Novadeck refuses answers while you act. " +
     "Actions run in order, stopping at the first failure, then one screenshot comes back. " +
     "Positions are pixels from the top left of your last screenshot. A screenshot alone takes a look. " +
     "Click, move and scroll take x and y. Drag goes from x and y to toX and toY. " +

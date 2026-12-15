@@ -250,10 +250,6 @@ impl Desktop for X11 {
         Ok(())
     }
 
-    fn check_text(&mut self, text: &str) -> Result<()> {
-        Keyboard::read(&self.connection)?.plan(text).map(|_| ())
-    }
-
     fn type_text(&mut self, text: &str) -> Result<()> {
         let keyboard = Keyboard::read(&self.connection)?;
         let strokes = keyboard.plan(text)?;

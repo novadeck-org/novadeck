@@ -367,9 +367,6 @@ impl Desktop for Portal {
         let layout = self.layout(false)?;
         wayland::Keyboard::key(self, &layout, key, true)
     }
-    fn check_text(&mut self, text: &str) -> Result<()> {
-        self.layout(true)?.check_text(text)
-    }
     fn type_text(&mut self, text: &str) -> Result<()> {
         let layout = self.layout(true)?;
         wayland::Keyboard::type_text(self, &layout, text)

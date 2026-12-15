@@ -362,10 +362,6 @@ impl Layout {
         }
     }
 
-    pub fn check_text(&self, text: &str) -> Result<()> {
-        self.text(text).map(|_| ())
-    }
-
     fn text(&self, text: &str) -> Result<Vec<Stroke>> {
         let mut missing = BTreeSet::new();
         let mut strokes = Vec::new();

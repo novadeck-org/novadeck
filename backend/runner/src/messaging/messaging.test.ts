@@ -9,7 +9,6 @@ import { agentNames, longHoldMs, type AgentName } from "@novadeck/protocol"
 import { keysOf } from "@novadeck/tui-input"
 import { afterEach, beforeEach, vi } from "vitest"
 
-import { fromWindow } from "../computer/input.js"
 import {
   apply as applyActivity,
   started as freshActivity,
@@ -7123,122 +7122,6 @@ describe("the person's words the shipping gate takes", () => {
     setup.clock.now += 50
     setup.ask(terminalId, bound, promptHook(bound), [typed(bound, words)])
   }
-
-  it.each([true, false])(
-    "clears an agent draft only with a fresh empty reading (fresh %s)",
-    (fresh) => {
-      const setup = create()
-      const { messaging, clock: time, codex } = setup
-      const epoch = messaging.delivery("B")!.epoch
-      const readAt = time.now
-      fromWindow({ terminalId: "B", by: "agent" }, () => messaging.keys("B", ["content"], false))
-      time.now += 500
-      messaging.emptied("B", epoch, fresh ? time.now : readAt)
-      submit(setup, "B", codex, "After the edit")
-      expect(messaging.personSaid("B")).toBe(fresh ? "After the edit" : undefined)
-    },
-  )
-
-  it.each(agentNames)(
-    "keeps a mixed %s prompt out of the person's words, even on a later Enter",
-    async (agent) => {
-      const setup = create()
-      const { messaging, follow, ask } = setup
-      const bound = binding(agent, "root", "5")
-      messaging.register("C", here, "owl", null)
-      follow("C", bound)
-      messaging.keys("C", ["content"], false)
-      await fromWindow({ terminalId: "C", by: "agent" }, async () => {
-        await Promise.resolve()
-        messaging.keys("C", ["content"], false)
-      })
-      setup.clock.now += 60_000
-      messaging.keys("C", ["content", "enter"], false)
-      expect(messaging.pendingSubmission("C", setup.clock.now)).toBeUndefined()
-      ask("C", bound, promptHook(bound), [typed(bound, "yes, ship this")])
-      expect(messaging.personSaid("C")).toBeUndefined()
-      expect(messaging.personPrompt("C")).toBeUndefined()
-      setup.clock.now += 3000
-      submit(setup, "C", bound, "My own words")
-      expect(messaging.personSaid("C")).toBe("My own words")
-    },
-  )
-
-  it.each(agentNames)("does not carry a shell launch into the first %s prompt", (agent) => {
-    const setup = create()
-    const { messaging, clock: time } = setup
-    messaging.register("C", here, "owl", null)
-    fromWindow({ terminalId: "C", by: "agent" }, () =>
-      messaging.keys("C", ["content", "enter"], false),
-    )
-    time.now += 60_000
-    const bound = binding(agent, "root", "5")
-    messaging.rooted("C", [
-      { type: "new", root: { ...bound, source: "binding" }, ready: true, guess: false },
-    ])
-    time.now += 60_000
-    messaging.emptied("C", messaging.delivery("C")!.epoch)
-    submit(setup, "C", bound, "My own words")
-    expect(messaging.personSaid("C")).toBe("My own words")
-  })
-
-  it.each(agentNames)("keeps a draft typed in a shown %s box across binding", (agent) => {
-    const setup = create()
-    const { messaging, clock: time } = setup
-    messaging.register("C", here, "owl", null)
-    messaging.shown("C", agent, null)
-    fromWindow({ terminalId: "C", by: "agent" }, () => messaging.keys("C", ["content"], false))
-    time.now += 60_000
-    const bound = binding(agent, "root", "5")
-    setup.follow("C", bound)
-    submit(setup, "C", bound, "Mixed")
-    expect(messaging.personSaid("C")).toBeUndefined()
-  })
-
-  const queued = (agent: AgentName) => {
-    const setup = create()
-    const { messaging, follow, ask, stop, clock: time } = setup
-    const bound = binding(agent, "root", "5")
-    messaging.register("C", here, "owl", null)
-    follow("C", bound)
-    submit(setup, "C", bound, "go")
-    expect(messaging.personSaid("C")).toBe("go")
-    const enqueue = (by?: "agent") => {
-      time.now += 1000
-      fromWindow({ terminalId: "C", by }, () =>
-        messaging.keys("C", ["content", agent === "codex" ? "queue" : "enter"], false),
-      )
-    }
-    const run = (words: string) => {
-      time.now += 10_000
-      stop("C", bound)
-      time.now += 50
-      ask("C", bound, promptHook(bound), [typed(bound, words)])
-      return messaging.personSaid("C")
-    }
-    time.now += 10_000
-    return { messaging, enqueue, run, end: () => stop("C", bound) }
-  }
-
-  it.each(agentNames)("keeps both %s queued agent prompts out of the person's words", (agent) => {
-    const { enqueue, run } = queued(agent)
-    enqueue("agent")
-    enqueue("agent")
-    expect(run("first")).toBeUndefined()
-    enqueue()
-    expect(run("second")).toBeUndefined()
-    expect(run("my own")).toBe("my own")
-  })
-
-  it.each(agentNames)("forgets the queued %s author once the queue ran", (agent) => {
-    const { messaging, enqueue, run, end } = queued(agent)
-    enqueue("agent")
-    expect(run("agent")).toBeUndefined()
-    end()
-    messaging.keys("C", ["content"], false)
-    expect(messaging.delivery("C")?.agentQueued).toBeFalsy()
-    expect(messaging.delivery("C")?.agentDraft).toBeFalsy()
-  })
 
   it.each(agentNames)("recognises only the person's own root submission for %s", (agent) => {
     const setup = create()

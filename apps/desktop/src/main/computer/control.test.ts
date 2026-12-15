@@ -1,13 +1,9 @@
-import { EventEmitter } from "node:events"
 import { PassThrough } from "node:stream"
-import { setTimeout as delay } from "node:timers/promises"
 
 import type { ComputerReply, ComputerRequest } from "@novadeck/protocol"
-import type { App } from "electron"
 import { describe, expect, it, onTestFinished, vi } from "vitest"
 
 import { control } from "./control"
-import { ComputerGuard } from "./guard"
 import { Helper } from "./helper"
 
 // A real pipe, including EOF and a process dying with an input outstanding.
@@ -16,12 +12,11 @@ const send = answer => console.log(JSON.stringify(answer))
 const mode = process.argv[1]
 let open = false
 require("node:readline").createInterface({input:process.stdin}).on("line", line => {
-  const {id, op, text} = JSON.parse(line)
+  const {id, op} = JSON.parse(line)
   if (op === "close") {
     if (mode === "stuck") return
     return setTimeout(() => { open = false; send({id, ok:true}) }, 40)
   }
-  if (op === "check" && text.includes("👍")) return send({id, ok:false, message:"Cannot type 👍."})
   if (op === "open") {
     if (open) return send({id, ok:false, message:"Previous session still open."})
     open = true
@@ -52,8 +47,6 @@ const setup = (mode: string) => {
   const replies = new PassThrough({ objectMode: true })
   const unregister = vi.fn<() => void>()
   let stopKey: () => void
-  const app = new EventEmitter()
-  const guard = new ComputerGuard(app as App)
   const running = control(
     {
       computer: async () => requests,
@@ -64,7 +57,6 @@ const setup = (mode: string) => {
     {
       path: process.execPath,
       args: ["-e", script, mode],
-      guard,
       shortcut: (stop) => {
         stopKey = stop
         return { stopKey: "Ctrl+Shift+F12", unregister }
@@ -105,8 +97,6 @@ const setup = (mode: string) => {
     act,
     send,
     unregister,
-    app,
-    guard,
     ready,
     controller,
     requests,
@@ -140,22 +130,6 @@ describe("desktop control", () => {
     await expect(helper.exited).resolves.toBeUndefined()
   })
 
-  it("ends the hold if a new pane opens developer tools despite the disabled menu", async () => {
-    const { ready, next, app, unregister } = setup("png")
-    const helper = await ready("hold")
-    const page = Object.assign(new EventEmitter(), {
-      isDestroyed: () => false,
-      closeDevTools: vi.fn<() => void>(),
-    })
-    app.emit("web-contents-created", {}, page)
-    page.emit("devtools-opened")
-    expect(await next()).toMatchObject({ type: "stopped", revoked: false, lease: "hold" })
-    expect(page.closeDevTools).toHaveBeenCalledOnce()
-    expect(page.listenerCount("devtools-opened")).toBe(0)
-    expect(unregister).toHaveBeenCalledOnce()
-    await helper.exited
-  })
-
   it("kills the helper and revokes permission on the stop key", async () => {
     const { ready, pressStop, next } = setup("png")
     const helper = await ready("hold")
@@ -185,22 +159,6 @@ describe("desktop control", () => {
     await expect(helper.exited).resolves.toBeUndefined()
   })
 
-  it("checks the entire text before sending a first chunk containing Enter", async () => {
-    const { ready, next, send } = setup("png")
-    const helper = await ready("hold")
-    const input = vi.spyOn(helper, "input")
-    const text = "command\n" + "a".repeat(291) + "👍"
-    send({
-      type: "act",
-      lease: "hold",
-      requestId: "one",
-      action: { action: "type", text },
-      deadline: Date.now() + 5000,
-    })
-    expect(await next()).toMatchObject({ type: "done", error: "Cannot type 👍." })
-    expect(input).not.toHaveBeenCalled()
-  })
-
   it("can stop during a slow open without sending a late ready", async () => {
     const { next, send, unregister } = setup("slow")
     expect(await next()).toMatchObject({ type: "shortcut" })
@@ -209,27 +167,6 @@ describe("desktop control", () => {
     expect(await next()).toMatchObject({ type: "shortcut", lease: "again" })
     expect(unregister).toHaveBeenCalledOnce()
     expect(await next()).toEqual({ type: "ready", lease: "again" })
-  })
-
-  it("guards input until a helper ignoring EOF has exited and its events have drained", async () => {
-    const { next, act, app, guard } = setup("hang")
-    const run = vi.spyOn(guard, "run")
-    const page = new EventEmitter()
-    app.emit("web-contents-created", {}, page)
-    const preventDefault = vi.fn<() => void>()
-    const type = () => page.emit("before-input-event", { preventDefault }, { type: "keyDown" })
-    await next()
-    await next()
-    act()
-    expect(await next()).toMatchObject({ type: "stopped" })
-    // Past the normal drain, before the forced exit.
-    await delay(150)
-    type()
-    expect(page.listenerCount("before-input-event")).toBe(1)
-    await expect(run.mock.results[0]?.value).rejects.toThrow("helper stopped")
-    type()
-    expect(preventDefault).not.toHaveBeenCalled()
-    expect(page.listenerCount("before-input-event")).toBe(0)
   })
 
   it("closes after a refusal", async () => {

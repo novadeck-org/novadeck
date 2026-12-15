@@ -97,14 +97,6 @@ export class Helper {
     await this.send({ op: "open" })
   }
 
-  async check(text: string) {
-    await this.send({ op: "check", text })
-  }
-
-  get settled() {
-    return this.closed ? this.exited : this.closing
-  }
-
   release() {
     // Don't queue a close behind input, an open picker or another slow close.
     // EOF interrupts them and a later hold starts a fresh process.

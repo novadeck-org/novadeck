@@ -37,7 +37,6 @@ try {
   buildSync({
     entryPoints: {
       main: join(here, "window.mjs"),
-      preload: join(here, "preload.mjs"),
     },
     bundle: true,
     platform: "node",

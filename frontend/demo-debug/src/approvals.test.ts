@@ -40,16 +40,6 @@ const setup = () => {
 }
 
 describe("demo approvals", () => {
-  it("leaves an answer to the person until Stop", async () => {
-    const { controls, run } = setup()
-    run("Answer while an agent acts")
-    expect(controls.approvals.answer("approval-1", false)).toContain("press Stop")
-    expect(controls.approvals.pending.getSnapshot()).toHaveLength(1)
-    await controls.desktop.computer.stop()
-    controls.approvals.answer("approval-1", false)
-    expect(controls.approvals.pending.getSnapshot()).toHaveLength(0)
-  })
-
   it("asks for the computer at once, and only shows the holder after Allow", async () => {
     const { controls, run } = setup()
     const { computer, computerUse } = controls.desktop

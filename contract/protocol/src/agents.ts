@@ -406,7 +406,6 @@ export const agentIntegration = z.strictObject({
  * Other conflicts carry no data; a client must take a reason it doesn't know as none.
  */
 export const conflictReason = z.strictObject({
-  by: z.literal("agent").optional(),
   reason: z.enum([
     "pending",
     "ringing",
@@ -429,7 +428,6 @@ export const conflictReason = z.strictObject({
  * person's draft: they are in the box no longer.
  */
 export const promptFailure = z.object({
-  by: z.literal("agent").optional(),
   returned: z.string().optional(),
   /**
    * Why, as a CONFLICT says (`conflictReason`) of a send that took words out first, or
@@ -471,7 +469,6 @@ export const placesFit = (
  * `returned` may be null with `images` given, for a message of images alone.
  */
 export const interruptResult = z.strictObject({
-  by: z.literal("agent").optional(),
   returned: z.string().nullable(),
   images: z.array(directory).optional(),
   // Where each of `images` stood among the words (see `imagePlaces`): in `returned` (or
@@ -486,7 +483,6 @@ export const interruptResult = z.strictObject({
  * draft. Null where it took none; absent from a runner from before it.
  */
 export const promptResult = z.strictObject({
-  by: z.literal("agent").optional(),
   ref: agentRef,
   tracked: z.boolean(),
   returned: z.string().nullable().optional(),

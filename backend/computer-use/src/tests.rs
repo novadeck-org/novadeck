@@ -53,12 +53,6 @@ impl Desktop for Fake {
         }
         Ok(())
     }
-    fn check_text(&mut self, text: &str) -> Result<()> {
-        if text.contains('👍') {
-            return Err(Error::invalid("Can't type 👍."));
-        }
-        Ok(())
-    }
     fn type_text(&mut self, _: &str) -> Result<()> {
         unreachable!()
     }
@@ -202,12 +196,4 @@ fn system_stop_replaces_the_pending_reply_and_user_stop_exits() {
     assert_eq!(r.len(), 2);
     assert_eq!(r[1]["by"], "user");
     assert!(r[1]["reason"].is_string());
-}
-
-#[test]
-fn checking_a_long_string_never_types_the_prefix() {
-    let mut s = Session::new(Box::new(Fake::default()));
-    let line = json!({"op":"check", "id":1,"text":format!("{}\n👍","a".repeat(300))});
-    let error = s.run(parse(&line.to_string()).1.unwrap()).unwrap_err();
-    assert!(error.message.contains("👍"));
 }

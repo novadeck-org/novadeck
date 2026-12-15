@@ -71,12 +71,6 @@ export type Live = Scope & {
    * or came into one Novadeck continued, until `takeSaid` takes them for the shipping gate.
    */
   said: string | null
-  /** A draft the computer tool touched, until a submission or an empty screen confirms it went. */
-  agentDraft?: boolean
-  /** The input behind a running turn, in submission order, until its prompt hooks arrive. */
-  submissions: { at: number; agent: boolean }[]
-  /** A Stop may return a prompt whose hook ran when it was queued. */
-  agentQueued?: boolean
   /**
    * The person's prompt whose asks are yet to be withdrawn with their notice: when they
    * submitted it, and the delivery epoch of the turn it started, which alone may pay it.
@@ -153,7 +147,6 @@ export const started = (
   prompt: null,
   automatic: [],
   said: null,
-  submissions: [],
   withdrawing: null,
   keyedAt: 0,
   waits: null,

@@ -32,13 +32,8 @@ export type ViewEvents<K> = {
   readonly attached?: (key: K, stream: AttachStream) => () => void
 }
 
-type InputWriter = (stream: AttachStream, data: string) => Promise<void>
-const writeInput: InputWriter = (stream, data) => stream.write(data)
-
 // What following a terminal asks of its owner.
 export type FollowOptions<K> = {
-  // Captures how to write this input before it waits for an upload or for control.
-  readonly captureInput?: () => InputWriter
   readonly attach: (key: K) => Promise<AttachStream>
   readonly lifecycle: (key: K) => Lifecycle | undefined
   // How the link is doing; a stream takes up again when it comes back.
@@ -96,7 +91,7 @@ const gatherCap = 256 * 1024
 
 export type FollowedTerminal = {
   // Sends typed input; dropped while there is no attachment.
-  readonly input: (data: string, write?: InputWriter) => void
+  readonly input: (data: string) => void
   // Tells the owner the size that fits now, and the stream if it changed. Whether it sent
   // the stream a size it had not sent before. While the stream only observes, it sends
   // nothing and draws the pty's size scaled into the frame instead.
@@ -446,7 +441,7 @@ export const followTerminal = <K>(
   // is still waiting, even after control has come, so what is typed lands in order.
   let queue: Promise<void> = Promise.resolve()
   let waiting = 0
-  const enqueue = (stream: AttachStream, data: string, write: InputWriter): void => {
+  const enqueue = (stream: AttachStream, data: string): void => {
     const kind = classifyInput(data)
     // The emulator's own reports go to a controller alone.
     if (kind === "report" && stream.mode === "observe") return
@@ -471,18 +466,18 @@ export const followTerminal = <K>(
         }
         // A key that took control is not delivered; the next one goes through.
         if (took && kind === "key") return screen.took?.()
-        await write(stream, data).catch(() => {})
+        await stream.write(data).catch(() => {})
       } finally {
         waiting -= 1
       }
     })
   }
   return {
-    input: (data, write = options.captureInput?.() ?? writeInput) => {
+    input: (data) => {
       const entry = lifecycle(key)
       if (!attachment || !entry || entry.closed) return
-      if (attachment.mode === "observe" || waiting > 0) return enqueue(attachment, data, write)
-      void write(attachment, data).catch(() => {})
+      if (attachment.mode === "observe" || waiting > 0) return enqueue(attachment, data)
+      void attachment.write(data).catch(() => {})
     },
     take: async (asked) => {
       const stream = attachment

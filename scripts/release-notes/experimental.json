@@ -31,7 +31,6 @@
         "contract/protocol/src/computer.ts",
         "frontend/demo/src/computer.ts",
         "frontend/runner-adapter/src/computer.ts",
-        "frontend/runner-adapter/src/computer-input.ts",
         "frontend/specs/src/agents/computer-use.spec.tsx",
         "frontend/ui/src/shell/ComputerUse.tsx",
         "frontend/ui/src/shell/computer-use.css"

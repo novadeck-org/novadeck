@@ -12,7 +12,6 @@
       "x-optional": true,
       "type": "object",
       "properties": {
-        "by": {"type":"string","const":"agent"},
         "reason": {
           "type": "string",
           "enum": [
@@ -67,11 +66,7 @@
     "PROMPT_FAILED": {
       "x-optional": true,
       "type": "object",
-      "properties": {
-        "by": {"type":"string","const":"agent"},
-        "returned": {"type":"string"},
-        "reason": {"type":"string"}
-      },
+      "properties": {"returned":{"type":"string"},"reason":{"type":"string"}},
       "additionalProperties": false
     },
     "PROMPT_REFUSED": null,
@@ -2823,7 +2818,6 @@
       "input": {
         "type": "object",
         "properties": {
-          "by": {"type":"string","const":"agent"},
           "terminalId": {"type":"string","format":"uuid"},
           "data": {"type":"string","minLength":1,"maxLength":16384}
         },
@@ -4668,7 +4662,6 @@
       "input": {
         "type": "object",
         "properties": {
-          "by": {"type":"string","const":"agent"},
           "terminalId": {"type":"string","format":"uuid"},
           "text": {"type":"string","maxLength":16384},
           "images": {
@@ -4699,7 +4692,6 @@
       "output": {
         "type": "object",
         "properties": {
-          "by": {"type":"string","const":"agent"},
           "ref": {"type":"string","pattern":"^[A-Za-z0-9_-]{16}$"},
           "tracked": {"type":"boolean"},
           "returned": {"type":["string","null"]}
@@ -4712,7 +4704,6 @@
       "input": {
         "type": "object",
         "properties": {
-          "by": {"type":"string","const":"agent"},
           "terminalId": {"type":"string","format":"uuid"},
           "keys": {"type":"string","minLength":1,"maxLength":1024}
         },
@@ -4724,17 +4715,13 @@
     "agents.takeBox": {
       "input": {
         "type": "object",
-        "properties": {
-          "by": {"type":"string","const":"agent"},
-          "terminalId": {"type":"string","format":"uuid"}
-        },
+        "properties": {"terminalId":{"type":"string","format":"uuid"}},
         "required": ["terminalId"],
         "additionalProperties": false
       },
       "output": {
         "type": "object",
         "properties": {
-          "by": {"type":"string","const":"agent"},
           "returned": {"type":["string","null"]},
           "images": {"type":"array","items":{"type":"string","minLength":1,"maxLength":4096}},
           "at": {
@@ -4751,7 +4738,6 @@
       "input": {
         "type": "object",
         "properties": {
-          "by": {"type":"string","const":"agent"},
           "terminalId": {"type":"string","format":"uuid"},
           "text": {"type":"string","minLength":1,"maxLength":16384}
         },
@@ -4769,7 +4755,6 @@
       "input": {
         "type": "object",
         "properties": {
-          "by": {"type":"string","const":"agent"},
           "terminalId": {"type":"string","format":"uuid"},
           "seen": {"type":"string","minLength":1,"maxLength":16384}
         },
@@ -4908,7 +4893,6 @@
       "input": {
         "type": "object",
         "properties": {
-          "by": {"type":"string","const":"agent"},
           "terminalId": {"type":"string","format":"uuid"},
           "setAside": {
             "minItems": 1,
@@ -4923,7 +4907,6 @@
       "output": {
         "type": "object",
         "properties": {
-          "by": {"type":"string","const":"agent"},
           "returned": {"type":["string","null"]},
           "images": {"type":"array","items":{"type":"string","minLength":1,"maxLength":4096}},
           "at": {

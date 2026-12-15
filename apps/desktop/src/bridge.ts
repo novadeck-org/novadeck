@@ -47,7 +47,6 @@ export const webglContextsArgumentPrefix = "--novadeck-webgl-contexts="
 export const logArgumentPrefix = "--novadeck-log="
 
 /** Renderer-to-main request for a runner port; the answer arrives on the same channel. */
-export const computerChannel = "novadeck:computer-input"
 export const runnerPortChannel = "novadeck:runner-port"
 
 /**

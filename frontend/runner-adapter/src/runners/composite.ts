@@ -397,10 +397,7 @@ export function compositeBackend(
 
   const conversations: Conversations | undefined =
     ownBackend.conversations &&
-    byTarget(ownBackend.conversations, (backend) => backend.conversations, [
-      "refused",
-      "computerActing",
-    ])
+    byTarget(ownBackend.conversations, (backend) => backend.conversations, ["refused"])
 
   const messagesOf = (thread: string): Messages | undefined =>
     holder((backend) => {
