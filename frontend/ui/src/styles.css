@@ -86,6 +86,7 @@
 @import "@novadeck/items/messages.css" layer(components);
 @import "./app/visitor.css" layer(components);
 @import "./shell/region.css" layer(components);
+@import "./shell/computer-use.css" layer(components);
 @import "./shell/footer-murmur.css" layer(components);
 @import "./shell/footer-awake.css" layer(components);
 @import "./terminals/name-chip.css" layer(components);

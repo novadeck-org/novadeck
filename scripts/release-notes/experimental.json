@@ -22,6 +22,17 @@
         "frontend/ui/src/app/murmur-offer.ts"
       ]
     },
+    "computer-use": {
+      "scopes": ["computer"],
+      "paths": [
+        "contract/protocol/src/computer.ts",
+        "frontend/demo/src/computer.ts",
+        "frontend/runner-adapter/src/computer.ts",
+        "frontend/specs/src/agents/computer-use.spec.tsx",
+        "frontend/ui/src/shell/ComputerUse.tsx",
+        "frontend/ui/src/shell/computer-use.css"
+      ]
+    },
     "machines": {
       "scopes": ["links", "machines"],
       "paths": [

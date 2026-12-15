@@ -442,6 +442,13 @@ Agents:
   and `hand_lead` (confirming sets the asker's lead in the demo workspace); "Ask for something
   newer" raises the placeholder for an action a newer Novadeck's runner asks about (only Not now,
   which puts it aside); "Withdraw approvals" takes them back.
+  "Ask to use the computer" asks at once for the selected agent. "Ask without a reason"
+  leaves out its words. "Computer request in Inbox" shows the same request in the sheet
+  alone. Allow shows the agent with Stop, as "Computer in use" does. "Computer in use with
+  stop key" adds the shortcut beside Stop. "Computer in use,
+  Stop fails once" lets you retry Stop. "Computer use unavailable" hides the switch under
+  Preferences > Experimental unless it’s on. "Computer use available" brings it back.
+  These actions simulate control and never read or operate the desktop.
 - **A newer Novadeck's values:** the placeholders for what a newer runner sends that this build
   doesn't know show nowhere by default, so a visitor to the public demo never meets "update
   Novadeck"; each has an action: the approval above; the Inbox group's "Ask in a shape from a newer

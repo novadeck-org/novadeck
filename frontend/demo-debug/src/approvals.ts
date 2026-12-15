@@ -7,10 +7,11 @@ import type {
 } from "@novadeck/core/port"
 import { createStore } from "@novadeck/core/store"
 import type { Workspace } from "@novadeck/core/types"
+import { demoComputer } from "@novadeck/demo/computer"
 import { terminalOf } from "@novadeck/demo/workspace"
 
 import { othersOf, sessionTarget } from "./terminals"
-import type { DemoActionGroup } from "./types"
+import type { DemoAction, DemoActionGroup } from "./types"
 
 // A brief as an agent would write one: long enough that the dialog has to scroll it.
 const demoBrief = [
@@ -34,6 +35,7 @@ const demoCommand =
 
 // Why an agent asks, as one would put it, by what it asks for: the Inbox sheet shows it.
 const demoWhy: Partial<Record<Approval["action"]["type"], string>> = {
+  computer: "I want to check the checkout form in your browser and try placing a test order.",
   close:
     "Its review of the billing migration is done and reported. It holds a dev server on :5173 that the next run needs.",
   lead: "The schema work needs one agent directing both sides of the migration.",
@@ -52,6 +54,8 @@ export const createDemoApprovals = (
   dispatch: () => BackendSink["dispatch"] | undefined,
   workspace: () => Workspace | undefined = () => undefined,
 ): {
+  readonly desktop: ReturnType<typeof demoComputer>
+  readonly askToUse: (from: TerminalKey, stage: ApprovalStage, reason?: boolean) => void
   readonly approvals: Approvals
   // Makes `from` ask to close `terminal`, queued behind the approvals already waiting.
   readonly askToClose: (from: TerminalKey, terminal: TerminalKey) => void
@@ -90,6 +94,7 @@ export const createDemoApprovals = (
   // Takes back every approval waiting, as the runner does when the terminals closed.
   readonly withdraw: () => void
 } => {
+  const desktop = demoComputer()
   const pending = createStore<readonly Approval[]>([])
   // Where each approval's terminal lives, to act on it on a confirmation.
   const targets = new Map<string, { terminal: TerminalKey; from: TerminalKey }>()
@@ -101,7 +106,7 @@ export const createDemoApprovals = (
     terminal: TerminalKey,
     action: Approval["action"],
     stage: ApprovalStage = "ask",
-    why: string | undefined = demoWhy[action.type],
+    why: string | null | undefined = demoWhy[action.type],
   ): void => {
     count += 1
     const requestId = `approval-${count}`
@@ -114,12 +119,18 @@ export const createDemoApprovals = (
         terminalId: terminal.terminalId,
         action,
         stage,
-        ...(why !== undefined && { why }),
+        ...(why != null && { why }),
         at: Date.now(),
       },
     ])
   }
   return {
+    desktop,
+    askToUse: (from, stage, reason = true) => {
+      desktop.offer(true)
+      desktop.computerUse.set(true)
+      queue(from, from, { type: "computer" }, stage, reason ? demoWhy.computer : null)
+    },
     approvals: {
       pending,
       answer: (requestId, approved) => {
@@ -130,6 +141,16 @@ export const createDemoApprovals = (
         heard.get(requestId)?.(approved)
         heard.delete(requestId)
         if (!approved || !found || !action) return
+        if (action.type === "computer") {
+          const handle = terminalOf(workspace(), found.from)?.handle
+          if (
+            handle &&
+            desktop.computerUse.enabled.getSnapshot() &&
+            desktop.computer.state.getSnapshot().available
+          )
+            desktop.hold({ terminalId: found.from.terminalId, handle })
+          return
+        }
         // A run's terminal would be new: the demo opens none.
         if (action.type === "run") return
         // The demo has no worktrees: the answer only goes away.
@@ -209,6 +230,19 @@ export const createDemoApprovals = (
     },
   }
 }
+
+// Only a terminal with a handle can stand in for the agent asking to use the computer.
+const onAgent =
+  (
+    workspace: () => Workspace | undefined,
+    run: (key: TerminalKey, handle: string) => void,
+  ): DemoAction["run"] =>
+  ({ selected, note }) => {
+    const key = selected()
+    const handle = key && terminalOf(workspace(), key)?.handle
+    if (!key || !handle) return note("Select a terminal with a handle first.")
+    run(key, handle)
+  }
 
 // The Agents group for approvals, in the Inbox and then the dialog: the selected terminal is the one asked about,
 // and another terminal of its session is the agent that asks.
@@ -299,6 +333,55 @@ export const approvalGroups = (
           if (!key) return note("Select a terminal first.")
           controls.askToRun(key, demoCommand, "~/projects/billing")
         },
+      },
+      {
+        label: "Ask to use the computer",
+        hint: "The selected agent asks in the dialog and Inbox. Allow shows the agent with Stop.",
+        run: onAgent(workspace, (key) => controls.askToUse(key, "confirm")),
+      },
+      {
+        label: "Ask without a reason",
+        hint: "The computer request says the agent didn't say why.",
+        run: onAgent(workspace, (key) => controls.askToUse(key, "confirm", false)),
+      },
+      {
+        label: "Computer request in Inbox",
+        hint: "The same request waits in the Inbox without the dialog.",
+        run: onAgent(workspace, (key) => controls.askToUse(key, "ask")),
+      },
+      {
+        label: "Computer in use",
+        hint: "The selected agent is using the computer. Stop ends it.",
+        run: onAgent(workspace, (key, handle) =>
+          controls.desktop.hold({ terminalId: key.terminalId, handle }),
+        ),
+      },
+      {
+        label: "Computer in use with stop key",
+        hint: "Stop shows the keyboard shortcut the app registered.",
+        run: onAgent(workspace, (key, handle) =>
+          controls.desktop.hold(
+            { terminalId: key.terminalId, handle },
+            { stopKey: "Ctrl+Shift+F12" },
+          ),
+        ),
+      },
+      {
+        label: "Computer in use, Stop fails once",
+        hint: "Stop shows an error. Press it again to stop the selected agent.",
+        run: onAgent(workspace, (key, handle) =>
+          controls.desktop.hold({ terminalId: key.terminalId, handle }, { failOnce: true }),
+        ),
+      },
+      {
+        label: "Computer use unavailable",
+        hint: "Stop disappears. Computer use stays in Preferences only if on.",
+        run: () => controls.desktop.offer(false),
+      },
+      {
+        label: "Computer use available",
+        hint: "Preferences shows Computer use while Experimental is on.",
+        run: () => controls.desktop.offer(true),
       },
       {
         label: "Ask for something newer",
