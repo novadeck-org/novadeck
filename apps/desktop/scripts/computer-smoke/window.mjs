@@ -192,8 +192,13 @@ const test = async (window) => {
       await drops(() => send("drag", { x: 160, y: 80, toX: 640, toY: 80 }), options)
     }
     await send("close")
-    if (desktop === "x11") {
-      assert.equal((await send("open")).system, desktop)
+    if (desktop === "x11" || desktop === "darwin") {
+      assert.equal((await send("open")).system, opened.system)
+      if (desktop === "darwin") {
+        await send("check", { text: "Zażółć 👍" })
+        await capture("reopened")
+        assert.deepEqual(await seen(), after, "Text preflight sent input")
+      }
       await send("close")
     }
     console.log(`PASS: ${desktop} captured the window and delivered input only outside the guard.`)
