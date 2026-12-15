@@ -82,8 +82,14 @@ export type PageSession = Page & {
 
 const backoff = (attempt: number): number => Math.min(30_000, 1_000 * 2 ** Math.min(attempt, 5))
 
+const unauthorizedWire = (error: unknown): WireError<"UNAUTHORIZED"> | undefined => {
+  for (let each: unknown = error; each instanceof WireError; each = each.cause)
+    if (hasCode(each, "UNAUTHORIZED")) return each
+  return undefined
+}
+
 const unauthorized = (error: unknown): error is WireError =>
-  error instanceof WireError && hasCode(error, "UNAUTHORIZED")
+  unauthorizedWire(error) !== undefined
 
 // The page is waiting on its runner: checking a sign-in it holds, or trading a code.
 const asking = (state: PageState): boolean => state === "checking" || state === "signing-in"
@@ -297,7 +303,7 @@ export const pageSession = (options: PageOptions): PageSession => {
         movedLast.update(() => true)
         refused("revoked")
       } else if (unauthorized(error) && !(options.tunnel && hostRefused(error)))
-        refused(refusalOf(error), as)
+        refused(refusalOf(unauthorizedWire(error)), as)
       else {
         set("unreachable")
         uncheckedLast.update(() => unchecked(error))

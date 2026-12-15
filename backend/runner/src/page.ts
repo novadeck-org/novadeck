@@ -181,8 +181,14 @@ export const servePage = (app: Hono, options: PageOptions): void => {
     }
     const headers = pageHeaders(folder, file, body)
     if (headers === undefined) return context.notFound()
+    let served = body
+    if (headers["Content-Type"]?.startsWith("text/html")) {
+      const polyfill = '<script src="/crypto-randomuuid-polyfill.js"></script>'
+      const text = Buffer.from(body).toString("utf8")
+      served = Buffer.from(text.replace(/<head(\s[^>]*)?>/i, (head) => `${head}${polyfill}`))
+    }
     // Hono answers a HEAD without the body, as Node's server does.
-    return context.body(new Uint8Array(body), 200, headers)
+    return context.body(new Uint8Array(served), 200, headers)
   }
   app.on(["GET", "HEAD"], "*", serve)
 }

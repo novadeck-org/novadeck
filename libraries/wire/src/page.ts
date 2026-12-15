@@ -1,4 +1,5 @@
 import type { MessagePortLike } from "./channel.js"
+import { randomId } from "./random-id.js"
 import { messagePort, type Transport } from "./transport.js"
 
 type PortMessage = {
@@ -33,7 +34,7 @@ export const brokeredPort = (options: {
           reject(signal.reason)
           return
         }
-        const id = crypto.randomUUID()
+        const id = randomId()
         let cancelled = false
         let expiry: ReturnType<typeof setTimeout> | undefined
         const stop = () => {
