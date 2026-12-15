@@ -59,7 +59,11 @@ pub fn chord(keys: &str) -> Result<Vec<Key>> {
             {
                 Char(s.as_bytes()[0] as char)
             }
-            _ => return Err(Error::invalid("Unknown key.")),
+            _ => {
+                return Err(Error::invalid(format!(
+                    "Unknown key {part:?}. Use a letter, digit, punctuation key, F1–F12, enter, tab, space, backspace, delete, escape, insert, home, end, pageup, pagedown or an arrow (left, right, up, down). Prefix with ctrl, alt, shift or meta and +."
+                )));
+            }
         };
         if result.contains(&key)
             || (parts.peek().is_some() && !matches!(key, Ctrl | Alt | Shift | Meta))

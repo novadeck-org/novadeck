@@ -8,7 +8,7 @@ pub struct Screen {
     pub height: u32,
 }
 
-#[derive(PartialEq)]
+#[derive(Clone, PartialEq)]
 pub struct Picture {
     pub width: u32,
     pub height: u32,
@@ -44,6 +44,27 @@ impl Screen {
 }
 
 impl Picture {
+    pub fn changed(&self, other: &Self) -> bool {
+        if self.width != other.width
+            || self.height != other.height
+            || self.rgb.len() != other.rgb.len()
+        {
+            return true;
+        }
+        if self.rgb == other.rgb {
+            return false;
+        }
+        // Ignore a blinking caret or minor colour noise.
+        self.rgb
+            .as_chunks::<3>()
+            .0
+            .iter()
+            .zip(other.rgb.as_chunks::<3>().0.iter())
+            .filter(|(a, b)| a.iter().zip(*b).any(|(a, b)| a.abs_diff(*b) > 8))
+            .nth(300)
+            .is_some()
+    }
+
     pub fn png(self) -> Result<(Screen, String)> {
         let size = Screen {
             width: self.width,
