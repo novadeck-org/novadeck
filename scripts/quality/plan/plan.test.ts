@@ -586,6 +586,7 @@ describe("the plan script", () => {
 describe("the computer smoke tests", () => {
   it.each([
     "backend/computer-use/src/platform/x11.rs",
+    "backend/computer-use/src/platform/windows.rs",
     "backend/computer-use/Cargo.lock",
     "apps/desktop/src/main/computer/guard.ts",
     "apps/desktop/scripts/computer-smoke.mjs",
@@ -705,9 +706,9 @@ describe("Quality's workflow", () => {
     return workflow.slice(start, end < 0 ? undefined : end)
   }
 
-  it("gates the four private desktops on the plan", () => {
+  it("gates the desktop input tests on the plan", () => {
     expect(job("computer")).toContain("needs.plan.outputs.computer != 'false'")
-    expect(job("computer")).toContain("desktop: [GNOME, KDE, wlroots, x11]")
+    expect(job("computer")).toContain("desktop: [GNOME, KDE, wlroots, x11, Windows]")
     expect(job("test")).toContain("COMPUTER_PLANNED: ${{ needs.plan.outputs.computer != 'false' }}")
   })
 

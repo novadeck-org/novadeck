@@ -239,12 +239,17 @@ jobs:
     needs: plan
     if: ${{ !cancelled() && needs.plan.outputs.computer != 'false' }}
     name: Computer use (${{ matrix.desktop }})
-    runs-on: ${{ matrix.desktop == 'KDE' && 'ubuntu-26.04' || 'ubuntu-24.04' }}
+    runs-on: ${{ matrix.os || 'ubuntu-24.04' }}
     timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
-        desktop: [GNOME, KDE, wlroots, x11]
+        desktop: [GNOME, KDE, wlroots, x11, Windows]
+        include:
+          - desktop: KDE
+            os: ubuntu-26.04
+          - desktop: Windows
+            os: windows-latest
     steps:
       - name: Check Out Repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -258,6 +263,7 @@ jobs:
       # GNOME and KDE share through PipeWire and their portals. Sway speaks wlroots'
       # protocols directly. None needs a GPU or a login session.
       - name: Install Desktop
+        if: runner.os == 'Linux'
         timeout-minutes: 7
         env:
           DESKTOP: ${{ matrix.desktop }}
@@ -292,7 +298,9 @@ jobs:
       # Leave time for the screenshots and logs even if Electron hangs.
       - name: Test Desktop Input
         timeout-minutes: 6
+        shell: bash
         env:
+          COMPUTER_SMOKE_HOSTED: ${{ runner.os == 'Windows' && '1' || '0' }}
           COMPUTER_SMOKE_OUTPUT: ${{ runner.temp }}/computer
           DESKTOP: ${{ matrix.desktop }}
         run: node apps/desktop/scripts/computer-smoke.mjs "$DESKTOP"
