@@ -7,6 +7,7 @@ import { afterEach, beforeEach, vi } from "vitest"
 
 import {
   apiUrlArgumentPrefix,
+  computerChannel,
   feedbackAboutChannel,
   extraWindowArgumentPrefix,
   windowKeyArgumentPrefix,
@@ -95,6 +96,7 @@ vi.mock("electron", async () => {
       },
     },
     ipcRenderer: Object.assign(renderer, {
+      sendSync: () => false,
       send: (channel: string, ...values: unknown[]) => {
         electron.sent.push(channel)
         if (values.length) electron.messages.push([channel, values[0]])
@@ -122,6 +124,23 @@ beforeEach(async () => {
 })
 afterEach(() => {
   process.argv.splice(process.argv.indexOf(argument), 1)
+})
+
+it("publishes changes only after the new input mark is readable", () => {
+  const page = electron.exposed
+  const changes: boolean[] = []
+  const unsubscribe = page.onComputerActing!((acting) => {
+    expect(page.computerActing!()).toBe(acting)
+    changes.push(acting)
+  })
+  expect(page.computerActing!()).toBe(false)
+  electron.renderer.emit(computerChannel, {}, "begin", 1)
+  electron.renderer.emit(computerChannel, {}, "begin", 2)
+  electron.renderer.emit(computerChannel, {}, "end")
+  unsubscribe()
+  electron.renderer.emit(computerChannel, {}, "begin", 3)
+  expect(changes).toEqual([true, false])
+  expect(page.computerActing!()).toBe(true)
 })
 
 // The main process asks the page to save before quitting, and counts the answers it got.

@@ -130,7 +130,7 @@ export const runtime: {
       to: "computer-use",
       channel: "JSON lines over stdio",
       summary:
-        "Electron opens and closes each share through the helper and guards Novadeck's windows during input.",
+        "Electron marks agent input in each window and waits for its runner calls before clearing the mark.",
       anchor: { file: "apps/desktop/src/main/computer/helper.ts", text: "class Helper" },
     },
     {
