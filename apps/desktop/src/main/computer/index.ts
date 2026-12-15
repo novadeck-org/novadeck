@@ -14,13 +14,14 @@ export const desktopControl = (
   shortcuts: GlobalShortcut,
   helper: () => string,
 ): Control | undefined => {
-  if (process.platform !== "linux" || !(process.env.DISPLAY || process.env.WAYLAND_DISPLAY)) return
+  const linux = process.platform === "linux" && (process.env.DISPLAY || process.env.WAYLAND_DISPLAY)
+  if (!linux && process.platform !== "darwin") return
   const path = helper()
   if (!existsSync(path)) return
   const guard = new ComputerGuard(app)
   const tokenFile = join(app.getPath("userData"), "computer-use-token")
   const shortcut = (stop: () => void) => {
-    if (!process.env.WAYLAND_DISPLAY && shortcuts.register(stopKey, stop))
+    if ((!linux || !process.env.WAYLAND_DISPLAY) && shortcuts.register(stopKey, stop))
       return () => shortcuts.unregister(stopKey)
     return () => {}
   }
