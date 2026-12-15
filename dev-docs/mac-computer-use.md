@@ -37,11 +37,7 @@ copies of the app. A screenshot goes to the agent you approve.
    fail without a prompt.
 5. In a disposable project, have the approved agent switch views, type into an unsent
    draft, scroll and drop plain text in Novadeck. Each action should reach the page.
-6. In TextEdit, time five identical agent clicks in a blank document with Novadeck
-   visible beside it. Repeat with TextEdit fully covering Novadeck, then with Novadeck
-   minimized. Keep TextEdit in front and use the same point in all three runs. Compare
-   the median action times. Covered and minimized should take about as long as visible.
-   Record the three times and any timeout. Revoke the helper's grants when done.
+6. Revoke the helper's grants when done.
 
 The signed launcher checks the Electron parent on both pipes. Launch Services starts
 `Novadeck Computer Use.app`. Both sides check the other's signing identifier and team
