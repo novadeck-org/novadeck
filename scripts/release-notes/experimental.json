@@ -23,8 +23,11 @@
       ]
     },
     "computer-use": {
-      "scopes": ["computer"],
+      "scopes": ["computer", "computer-use"],
       "paths": [
+        "apps/desktop/src/main/computer/",
+        "backend/computer-use/",
+        "backend/runner/src/computer/",
         "contract/protocol/src/computer.ts",
         "frontend/demo/src/computer.ts",
         "frontend/runner-adapter/src/computer.ts",
