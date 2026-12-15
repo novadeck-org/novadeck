@@ -1,6 +1,6 @@
 //! SCStream also works on Ventura, where SCScreenshotManager isn't available.
 //! Request a fresh frame, then stop. No background capture between screenshots.
-use super::{Error, Picture, Result, Screen};
+use super::{Error, Picture, Result, Screen, Stop};
 use block2::RcBlock;
 use dispatch2::DispatchQueue;
 use objc2::{
@@ -13,6 +13,7 @@ use objc2_core_video::*;
 use objc2_foundation::{NSArray, NSError, NSObject, NSObjectProtocol};
 use objc2_screen_capture_kit::*;
 use std::sync::mpsc::{self, SyncSender};
+use std::sync::{Arc, OnceLock};
 use std::time::Duration;
 
 const TIMEOUT: Duration = Duration::from_secs(3);
@@ -26,6 +27,7 @@ unsafe impl Send for Display {}
 pub struct Capture {
     filter: Retained<SCContentFilter>,
     config: Retained<SCStreamConfiguration>,
+    stop: Arc<OnceLock<Stop>>,
 }
 
 impl Capture {
@@ -73,13 +75,25 @@ impl Capture {
             config.setHeight(size.height as usize);
             config.setPixelFormat(kCVPixelFormatType_32BGRA);
             config.setShowsCursor(true);
-            Ok(Self { filter, config })
+            Ok(Self {
+                filter,
+                config,
+                stop: Arc::default(),
+            })
         }
+    }
+
+    pub fn stopped(&self) -> Option<Stop> {
+        self.stop.get().copied()
     }
 
     pub fn frame(&self) -> Result<Picture> {
         let (tx, rx) = mpsc::sync_channel(1);
-        let output = Output::alloc().set_ivars(tx.clone());
+        let callbacks = Callbacks {
+            tx,
+            stop: self.stop.clone(),
+        };
+        let output = Output::alloc().set_ivars(callbacks.clone());
         // SAFETY: The superclass is NSObject. The output lives through stop,
         // and any callbacks outliving it own their channel handles.
         unsafe {
@@ -99,8 +113,8 @@ impl Capture {
                 )
                 .map_err(|e| Error::failed(e.to_string()))?;
             let started = RcBlock::new(move |error: *mut NSError| {
-                if !error.is_null() {
-                    let _ = tx.try_send(Err(capture_error(error)));
+                if let Some(error) = error.as_ref() {
+                    callbacks.failed(error);
                 }
             });
             stream.startCaptureWithCompletionHandler(Some(&started));
@@ -122,25 +136,75 @@ unsafe fn capture_error(error: *mut NSError) -> Error {
     }
 }
 
+// The stream can stop just as the frame arrives. Preserve an explicit stop
+// even if the bounded channel already holds the pixels. Only a new hold
+// creates fresh state, so a late callback cannot stop a later session.
+#[derive(Clone)]
+struct Callbacks {
+    tx: SyncSender<Result<Picture>>,
+    stop: Arc<OnceLock<Stop>>,
+}
+
+impl Callbacks {
+    fn failed(&self, error: &NSError) {
+        // SAFETY: ScreenCaptureKit exports a constant error domain.
+        if &*error.domain() == unsafe { SCStreamErrorDomain }
+            && let Some(stop) = stream_stop(SCStreamErrorCode(error.code()))
+        {
+            let _ = self.stop.set(stop);
+        }
+        let _ = self.tx.try_send(Err(Error::unavailable(error.to_string())));
+    }
+}
+
+fn stream_stop(code: SCStreamErrorCode) -> Option<Stop> {
+    match code {
+        SCStreamErrorCode::UserStopped | SCStreamErrorCode::UserDeclined => Some(Stop::User),
+        SCStreamErrorCode::SystemStoppedStream => {
+            Some(Stop::System("macOS stopped screen sharing."))
+        }
+        _ => None,
+    }
+}
+
+#[test]
+fn separates_user_stops_from_system_stops_and_frame_errors() {
+    assert_eq!(
+        stream_stop(SCStreamErrorCode::UserStopped),
+        Some(Stop::User)
+    );
+    assert_eq!(
+        stream_stop(SCStreamErrorCode::UserDeclined),
+        Some(Stop::User)
+    );
+    assert!(matches!(
+        stream_stop(SCStreamErrorCode::SystemStoppedStream),
+        Some(Stop::System(_))
+    ));
+    assert_eq!(stream_stop(SCStreamErrorCode::InvalidParameter), None);
+}
+
 define_class!(
     // SAFETY: NSObject has no subclassing requirements. Both callbacks
-    // use only the thread-safe sender and borrow the sample during delivery.
+    // share only a thread-safe sender and stop flag. Samples stay borrowed.
     #[unsafe(super = NSObject)]
     #[name = "NovadeckScreenOutput"]
-    #[ivars = SyncSender<Result<Picture>>]
+    #[ivars = Callbacks]
     struct Output;
     unsafe impl NSObjectProtocol for Output {}
     unsafe impl SCStreamDelegate for Output {
         #[unsafe(method(stream:didStopWithError:))]
         fn stopped(&self, _stream: &SCStream, error: &NSError) {
-            let _ = self.ivars().try_send(Err(Error::unavailable(error.to_string())));
+            self.ivars().failed(error);
         }
     }
     unsafe impl SCStreamOutput for Output {
         #[unsafe(method(stream:didOutputSampleBuffer:ofType:))]
         fn receive(&self, _stream: &SCStream, sample: &CMSampleBuffer, kind: SCStreamOutputType) {
-            if kind == SCStreamOutputType::Screen && let Some(result) = frame(sample) {
-                let _ = self.ivars().try_send(result);
+            if kind == SCStreamOutputType::Screen
+                && let Some(result) = frame(sample)
+            {
+                let _ = self.ivars().tx.try_send(result);
             }
         }
     }

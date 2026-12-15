@@ -56,6 +56,9 @@ struct Mac {
 
 impl Desktop for Mac {
     fn stopped(&mut self) -> Option<Stop> {
+        if let Some(stop) = self.capture.stopped() {
+            return Some(stop);
+        }
         (self.display != CGMainDisplayID() || CGDisplayBounds(self.display) != self.bounds)
             .then_some(Stop::System("The primary display changed."))
     }
