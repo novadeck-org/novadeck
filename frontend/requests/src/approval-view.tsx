@@ -82,6 +82,8 @@ export const approvalTitle = ({ action, asker, target }: ApprovalView): string =
     return asker
       ? `${short(asker)} asks for something this Novadeck can't show`
       : "An agent asks for something this Novadeck can't show"
+  if (action.type === "computer")
+    return `Let ${asker ? short(asker) : "an agent"} use ${action.machine ? visibleText(action.machine) : "your computer"}?`
   if (action.type === "run") return "Run this in a new terminal?"
   if (action.type === "take")
     return asker && target
@@ -146,14 +148,18 @@ export const approvalBar = (
 ): React.JSX.Element => (
   <SubjectBar terminal>
     <Side terminal={asker} unknown="An agent" draw={draw} />
-    <SubjectArrow />
-    {action.type === "run" ? (
-      <SubjectSide>
-        <Terminal size={14} strokeWidth={1.5} aria-hidden="true" />
-        <SubjectNew>new terminal</SubjectNew>
-      </SubjectSide>
-    ) : (
-      <Side terminal={target} unknown="A terminal" draw={draw} />
+    {action.type !== "computer" && (
+      <>
+        <SubjectArrow />
+        {action.type === "run" ? (
+          <SubjectSide>
+            <Terminal size={14} strokeWidth={1.5} aria-hidden="true" />
+            <SubjectNew>new terminal</SubjectNew>
+          </SubjectSide>
+        ) : (
+          <Side terminal={target} unknown="A terminal" draw={draw} />
+        )}
+      </>
     )}
   </SubjectBar>
 )
@@ -229,6 +235,8 @@ const CommandView = ({
 export const approvalDescription = ({ action, target }: ApprovalView): string | null => {
   if (action.type === "newer")
     return "Update Novadeck to answer it. Until then the agent waits, and Not now leaves it unanswered."
+  if (action.type === "computer")
+    return `For the rest of this agent’s session, it can see one whole screen and use the mouse and keyboard in every app on it. Screenshots go to the agent’s model provider. Stop${action.machine ? ` on ${visibleText(action.machine)}` : ""} takes this permission back.`
   if (action.type === "run") return null
   if (action.type === "take")
     return `It would own the worktree on branch “${clipped(action.branch, 60)}” from now on, and ${target ? short(target) : "its agent"} is told.`
@@ -247,9 +255,22 @@ export const approvalDescription = ({ action, target }: ApprovalView): string | 
 
 // What shows under the words: the command and where it runs, or the brief.
 export const approvalBody = (
-  { action, requestId }: ApprovalView,
+  { action, requestId, why, asker }: ApprovalView,
   seen: { readonly id: string; readonly mark: (id: string) => void },
 ): React.ReactNode => {
+  if (action.type === "computer")
+    return why ? (
+      <blockquote
+        aria-label="The agent's reason"
+        className="approval-brief m-0 max-h-[min(160px,30vh)] overflow-auto whitespace-pre-wrap break-words text-caption"
+      >
+        <strong>{asker ? short(asker) : "The agent"}</strong>
+        {" · "}
+        <bdi>{visibleText(why)}</bdi>
+      </blockquote>
+    ) : (
+      <p className="m-0 text-caption">It didn't say why.</p>
+    )
   if (action.type === "run")
     return (
       <CommandView
@@ -294,6 +315,7 @@ export const approvalBody = (
 export const approvalAnswers: Readonly<
   Record<Exclude<ApprovalAction["type"], "newer">, { readonly yes: string; readonly no: string }>
 > = {
+  computer: { yes: "Allow", no: "Don't allow" },
   close: { yes: "Close terminal", no: "Keep open" },
   run: { yes: "Run command", no: "Don't run" },
   lead: { yes: "Let it lead", no: "Decline" },

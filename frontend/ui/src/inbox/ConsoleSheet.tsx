@@ -349,7 +349,12 @@ const ApprovalThing = ({
       <p className="request-subject">
         <Text text={approvalTitle(view)} />
       </p>
-      {entry.approval.why ? <Prose text={entry.approval.why} /> : <Note>It didn't say why.</Note>}
+      {view.action.type !== "computer" &&
+        (entry.approval.why ? (
+          <Prose text={entry.approval.why} />
+        ) : (
+          <Note>It didn't say why.</Note>
+        ))}
       {description && <Note>{description}</Note>}
       {body && <div className="inbox-approval-body">{body}</div>}
     </div>

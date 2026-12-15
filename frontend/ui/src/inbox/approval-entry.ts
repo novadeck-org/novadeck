@@ -11,6 +11,7 @@ export type ApprovalEntry = Extract<InboxEntry, { readonly kind: "approval" }>
 export const namedView = (entry: ApprovalEntry): ApprovalView => ({
   requestId: entry.approval.requestId,
   action: entry.approval.action,
+  why: entry.approval.why,
   asker: { named: true, handle: entry.source.handle || null, name: entry.source.title },
   // A run's terminal is its asker's own: the one it asks for doesn't exist yet.
   target:
@@ -22,6 +23,10 @@ export const namedView = (entry: ApprovalEntry): ApprovalView => ({
 // What the agent wants, as the small line over the sheet's title says it.
 export const approvalLabel = (entry: ApprovalEntry): string => {
   switch (entry.approval.action.type) {
+    case "computer":
+      return entry.approval.action.machine
+        ? "Wants to use a linked computer"
+        : "Wants to use your computer"
     case "close":
       return "Wants to close a terminal"
     case "lead":
@@ -44,6 +49,8 @@ export const approvalLabel = (entry: ApprovalEntry): string => {
 // The tag's one word, by what is asked.
 export const approvalWord = (entry: ApprovalEntry): TagWord => {
   switch (entry.approval.action.type) {
+    case "computer":
+      return "Computer"
     case "close":
       return "Close"
     case "lead":

@@ -289,21 +289,26 @@ export const menuOf = (entry: OwnEntry, now: number, facts: MenuFacts = {}): Men
 const approvalMenu = (entry: ApprovalEntry, facts: MenuFacts): Menu => {
   const { action } = entry.approval
   if (action.type === "newer") return { rows: [], hard: false }
-  const who = `@${entry.source.handle}`
+  const who = entry.source.handle ? `@${entry.source.handle}` : "The agent"
   const { yes, no } = approvalAnswers[action.type]
-  const unread = action.type === "run" && !facts.commandSeen
+  const blocked =
+    action.type === "run" && !facts.commandSeen
+      ? "Read the command to its end first."
+      : action.type === "computer" && !entry.source.handle
+        ? "Waiting for the agent’s handle."
+        : undefined
   return {
     rows: [
       {
         type: "answer",
         label: yes,
-        effect: unread ? "Read the command to its end first." : `${who} is told.`,
+        effect: blocked ?? `${who} is told.`,
         pick: false,
         details: null,
         answer: { kind: "approval", approved: true },
         receipt: `Allowed ${who}'s request.`,
         hard: true,
-        ...(unread && { blocked: true as const }),
+        ...(blocked && { blocked: true as const }),
       },
       {
         type: "answer",

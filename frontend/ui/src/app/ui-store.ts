@@ -543,7 +543,7 @@ export const switchOffMurmur = (murmurSwitch: Backend["murmurSwitch"]): void => 
 // The Experimental features a backend keeps as settings, which all go off with the switch.
 export type ExperimentalFeatures = Pick<
   Backend,
-  "shippingGate" | "nova" | "tourHelp" | "murmurSwitch"
+  "shippingGate" | "nova" | "tourHelp" | "murmurSwitch" | "computerUse"
 >
 
 export const switchOffExperimental = ({
@@ -551,7 +551,9 @@ export const switchOffExperimental = ({
   nova,
   tourHelp,
   murmurSwitch,
+  computerUse,
 }: ExperimentalFeatures): void => {
+  if (computerUse?.enabled.getSnapshot()) computerUse.set(false)
   switchOffShippingGate(shippingGate)
   switchOffNova(nova, tourHelp)
   switchOffTourHelp(tourHelp)
@@ -560,8 +562,7 @@ export const switchOffExperimental = ({
 
 // Asks the backend once, as the workspace comes up, whether the desktop app follows experimental
 // builds, which is what turns IS_EXPERIMENTAL on, through `set`. A desktop app that fails to say
-// leaves it off. A channel found stable, or unreadable, also turns the shipping gate,
-// Nova and Murmur's switch off.
+// leaves it off. A stable or unreadable channel also turns off the Experimental switches.
 export const watchExperimental = (
   updates: Backend["updates"],
   set: (on: boolean) => void,
