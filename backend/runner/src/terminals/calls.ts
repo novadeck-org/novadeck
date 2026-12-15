@@ -8,6 +8,7 @@ import { isAgentName, type AgentName } from "@novadeck/protocol"
 import type { Trees } from "@novadeck/terminal/pty"
 import { freshNonce } from "@novadeck/tui-input"
 
+import { Computer } from "../computer/computer.js"
 import { agents, harnesses } from "../harnesses/registry.js"
 import type { Feedback } from "../messaging/feedback.js"
 import type { Inbox } from "../messaging/inbox.js"
@@ -167,6 +168,7 @@ export class Calls {
   private readonly selfClosing = new Set<string>()
 
   /** Leads formed and ended after the fact. */
+  readonly computer: Computer
   readonly leads: Leads
   /** Joining, leaving and handing on a team, by its members and leads. */
   private readonly teams: Teams
@@ -178,6 +180,7 @@ export class Calls {
     private readonly openMs: number,
     readonly host: CallsHost,
   ) {
+    this.computer = new Computer(host)
     this.leads = new Leads(host)
     this.teams = new Teams(host, this.leads)
     this.worktrees = new WorktreeCalls(host)
@@ -205,6 +208,7 @@ export class Calls {
    * nothing left to confirm. One let go rests, and what names it may still be done.
    */
   forgetOpener(terminalId: string, { closed = true } = {}): void {
+    this.computer.forget(terminalId)
     this.openers.delete(terminalId)
     if (closed) this.host.approvals().withdraw(terminalId)
     else this.host.approvals().withdrawAsker(terminalId)
@@ -918,6 +922,8 @@ export class Calls {
         return this.host.companion().show(call)
       case "showing":
         return Promise.resolve(this.host.companion().showing(call))
+      case "computer":
+        return this.computer.call(call)
       case "look":
         return this.host.companion().look(call)
       case "closeShown":
@@ -940,7 +946,13 @@ export class Calls {
         // Also whether the Experimental shipping gate is on, which lists `request_permit`.
         const listed = this.worktrees.listed(call)
         return Promise.resolve(
-          listed.ok ? { ...listed, gate: this.host.shipping()?.enabled() === true } : listed,
+          listed.ok
+            ? {
+                ...listed,
+                gate: this.host.shipping()?.enabled() === true,
+                ...(this.computer.offered && { computer: true }),
+              }
+            : listed,
         )
       }
       case "permit": {

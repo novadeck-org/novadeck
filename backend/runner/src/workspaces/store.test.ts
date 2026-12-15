@@ -4803,6 +4803,7 @@ describe("saved terminals", () => {
       nova: true,
       tourHelp: false,
       murmur: false,
+      computerUse: false,
       shell: "system",
     })
     workspace.settings.saveRunner({ transcripts: false })
@@ -4822,6 +4823,7 @@ describe("saved terminals", () => {
       nova: true,
       tourHelp: false,
       murmur: false,
+      computerUse: false,
       shell: "system",
     })
   })
@@ -5049,6 +5051,7 @@ describe("the messages", () => {
       nova: true,
       tourHelp: false,
       murmur: false,
+      computerUse: false,
       shell: "system",
     })
     expect(reopened.terminalIdentity("a")).toMatchObject({ handle: "moth" })

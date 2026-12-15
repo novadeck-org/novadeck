@@ -10,7 +10,9 @@ export const sameToken = (a: string, b: string): boolean =>
  * The record of the terminal a call came from, when it still runs there and the call
  * carries its shell's own token; a call without it learns nothing more.
  */
-export const callerOf = <R extends Pick<Record, "terminal" | "token">>(
+export const callerOf = <
+  R extends Pick<Record, "token"> & { terminal: Pick<Record["terminal"], "exiting"> },
+>(
   records: ReadonlyMap<string, R>,
   call: { readonly terminalId: string; readonly token: string },
 ): R | undefined => {

@@ -99,6 +99,18 @@ impl X11 {
             .map_err(failed)
     }
 
+    // XTEST takes physical button numbers. Reverse the server's mapping
+    // for a logical left click on a swapped mouse (and for remapped wheels).
+    fn pointer_map(&self) -> Result<Vec<u8>> {
+        Ok(self
+            .connection
+            .get_pointer_mapping()
+            .map_err(failed)?
+            .reply()
+            .map_err(failed)?
+            .map)
+    }
+
     fn stroke(&self, codes: &[u8]) -> Result<()> {
         let mut result = Ok(());
         let mut pressed = 0;
@@ -180,6 +192,7 @@ impl Desktop for X11 {
             if u16::from(state.mask) & (1 << (code + 7)) != 0 {
                 return Err(Error::failed("Release the mouse button first."));
             }
+            let code = physical(&self.pointer_map()?, code)?;
             self.input(BUTTON_PRESS_EVENT, code, 0, 0)?;
             self.button = Some(code);
         } else if let Some(code) = self.button {
@@ -190,10 +203,15 @@ impl Desktop for X11 {
     }
 
     fn scroll(&mut self, right: i32, down: i32) -> Result<()> {
+        let map = self.pointer_map()?;
         for (steps, button) in [
             (down, if down < 0 { 4 } else { 5 }),
             (right, if right < 0 { 6 } else { 7 }),
         ] {
+            if steps == 0 {
+                continue;
+            }
+            let button = physical(&map, button)?;
             for _ in 0..steps.unsigned_abs() {
                 if crate::stopping() {
                     return Err(Error::unavailable("Desktop control stopped."));
@@ -329,4 +347,20 @@ fn captures_padded_rgb565_in_either_byte_order() {
         .unwrap();
         assert_eq!(picture(&image, colors).rgb, [255, 0, 0, 0, 255, 255]);
     }
+}
+
+fn physical(map: &[u8], logical: u8) -> Result<u8> {
+    (1..=u8::MAX)
+        .zip(map)
+        .find_map(|(code, &button)| (button == logical).then_some(code))
+        .ok_or_else(|| Error::unsupported(format!("X11 has no mapping for button {logical}.")))
+}
+
+#[test]
+fn uses_the_physical_button_for_a_remapped_pointer() {
+    let map = [3, 0, 1, 5, 4, 7, 6];
+    assert_eq!(physical(&map, 1).unwrap(), 3);
+    assert_eq!(physical(&map, 3).unwrap(), 1);
+    assert_eq!(physical(&map, 6).unwrap(), 7);
+    assert!(physical(&map, 2).is_err());
 }

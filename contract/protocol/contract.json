@@ -1,5 +1,5 @@
 {
-  "revision": 57,
+  "revision": 58,
   "oldestClient": 11,
   "oldestRunner": 12,
   "errors": {
@@ -2001,6 +2001,12 @@
                   {
                     "type": "object",
                     "properties": {"type":{"type":"string","const":"hand"}},
+                    "required": ["type"],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {"type":{"type":"string","const":"computer"}},
                     "required": ["type"],
                     "additionalProperties": false
                   },
@@ -9225,6 +9231,7 @@
           "nova": {"type":"boolean"},
           "tourHelp": {"type":"boolean"},
           "murmur": {"type":"boolean"},
+          "computerUse": {"type":"boolean"},
           "shell": {"type":"string","enum":["system","bash","zsh","fish","pwsh","powershell","cmd"]},
           "fromAnywhere": {"type":"boolean"},
           "transcriptsAvailable": {"type":"boolean"},
@@ -9317,6 +9324,7 @@
           "nova": {"type":"boolean"},
           "tourHelp": {"type":"boolean"},
           "murmur": {"type":"boolean"},
+          "computerUse": {"type":"boolean"},
           "shell": {"type":"string","enum":["system","bash","zsh","fish","pwsh","powershell","cmd"]},
           "fromAnywhere": {"type":"boolean"},
           "at": {"type":"integer","minimum":0,"maximum":8640000000000000},
@@ -9360,6 +9368,7 @@
           "nova": {"type":"boolean"},
           "tourHelp": {"type":"boolean"},
           "murmur": {"type":"boolean"},
+          "computerUse": {"type":"boolean"},
           "shell": {"type":"string","enum":["system","bash","zsh","fish","pwsh","powershell","cmd"]},
           "fromAnywhere": {"type":"boolean"},
           "transcriptsAvailable": {"type":"boolean"},
@@ -15142,6 +15151,199 @@
       "output": {"x-optional":true}
     },
     "tour.keep": {"input":{"x-optional":true},"output":{"x-optional":true}},
+    "computer.watch": {
+      "since": 58,
+      "input": {"x-optional":true},
+      "yields": {
+        "type": "object",
+        "properties": {
+          "available": {"type":"boolean"},
+          "holder": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "terminalId": {"type":"string","format":"uuid"},
+                  "handle": {"type":"string","pattern":"^[a-z]{2,12}(?:[2-9]|[1-9][0-9]{1,8})?$"}
+                },
+                "required": ["terminalId","handle"],
+                "additionalProperties": false
+              },
+              {"type":"null"}
+            ]
+          }
+        },
+        "required": ["available","holder"],
+        "additionalProperties": false
+      }
+    },
+    "computer.stop": {"since":58,"input":{"x-optional":true},"output":{"x-optional":true}},
+    "host.computer": {
+      "since": 58,
+      "scope": "owner",
+      "input": {"x-optional":true},
+      "yields": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "type": {"type":"string","const":"act"},
+              "lease": {"type":"string","format":"uuid"},
+              "requestId": {"type":"string","format":"uuid"},
+              "action": {
+                "oneOf": [
+                  {
+                    "type": "object",
+                    "properties": {"action":{"type":"string","const":"screenshot"}},
+                    "required": ["action"],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "action": {"type":"string","const":"click"},
+                      "x": {"type":"integer","minimum":0,"maximum":1535},
+                      "y": {"type":"integer","minimum":0,"maximum":1535},
+                      "button": {"type":"string","enum":["left","middle","right"]},
+                      "count": {"type":"integer","minimum":1,"maximum":3}
+                    },
+                    "required": ["action","x","y"],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "action": {"type":"string","const":"move"},
+                      "x": {"type":"integer","minimum":0,"maximum":1535},
+                      "y": {"type":"integer","minimum":0,"maximum":1535}
+                    },
+                    "required": ["action","x","y"],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "action": {"type":"string","const":"drag"},
+                      "x": {"type":"integer","minimum":0,"maximum":1535},
+                      "y": {"type":"integer","minimum":0,"maximum":1535},
+                      "toX": {"type":"integer","minimum":0,"maximum":1535},
+                      "toY": {"type":"integer","minimum":0,"maximum":1535}
+                    },
+                    "required": ["action","x","y","toX","toY"],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "action": {"type":"string","const":"scroll"},
+                      "x": {"type":"integer","minimum":0,"maximum":1535},
+                      "y": {"type":"integer","minimum":0,"maximum":1535},
+                      "down": {"type":"integer","minimum":-100,"maximum":100},
+                      "right": {"type":"integer","minimum":-100,"maximum":100}
+                    },
+                    "required": ["action","x","y"],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "action": {"type":"string","const":"type"},
+                      "text": {"type":"string","minLength":1,"maxLength":8192}
+                    },
+                    "required": ["action","text"],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "action": {"type":"string","const":"key"},
+                      "keys": {"type":"string","minLength":1,"maxLength":128}
+                    },
+                    "required": ["action","keys"],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "action": {"type":"string","const":"wait"},
+                      "ms": {"type":"integer","minimum":0,"maximum":3000}
+                    },
+                    "required": ["action","ms"],
+                    "additionalProperties": false
+                  }
+                ]
+              },
+              "deadline": {"type":"integer","exclusiveMinimum":0,"maximum":9007199254740991}
+            },
+            "required": ["type","lease","requestId","action","deadline"],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "type": {"type":"string","const":"stop"},
+              "lease": {"type":"string","format":"uuid"}
+            },
+            "required": ["type","lease"],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
+    "host.computerReply": {
+      "since": 58,
+      "scope": "owner",
+      "input": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "type": {"type":"string","const":"part"},
+              "requestId": {"type":"string","format":"uuid"},
+              "data": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 196608,
+                "pattern": "^[A-Za-z0-9+/]+=*$"
+              }
+            },
+            "required": ["type","requestId","data"],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "type": {"type":"string","const":"done"},
+              "requestId": {"type":"string","format":"uuid"},
+              "screen": {
+                "type": "object",
+                "properties": {
+                  "width": {"type":"integer","minimum":1,"maximum":1536},
+                  "height": {"type":"integer","minimum":1,"maximum":1536},
+                  "still": {"type":"boolean"}
+                },
+                "required": ["width","height","still"],
+                "additionalProperties": false
+              },
+              "error": {"type":"string","minLength":1,"maxLength":1024}
+            },
+            "required": ["type","requestId"],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "type": {"type":"string","const":"stopped"},
+              "lease": {"type":"string","format":"uuid"},
+              "reason": {"type":"string","minLength":1,"maxLength":1024}
+            },
+            "required": ["type","lease","reason"],
+            "additionalProperties": false
+          }
+        ]
+      },
+      "output": {"x-optional":true}
+    },
     "host.transcriptKey": {
       "since": 41,
       "scope": "owner",

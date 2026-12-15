@@ -20,6 +20,7 @@ import {
   BrowserWindow,
   crashReporter,
   dialog,
+  globalShortcut,
   ipcMain,
   type IpcMainEvent,
   Menu,
@@ -61,6 +62,7 @@ import {
   registerKeepAwakeIpc,
   tellKeepAwake,
 } from "./awake/keep-awake.js"
+import { desktopControl } from "./computer/index.js"
 import { dataFolderName, logsFolder } from "./data-folder.js"
 import { feedbackAbout, feedbackOrigin, registerFeedbackIpc, sendFeedback } from "./feedback.js"
 import { detectSoftwareGraphics } from "./graphics/software.js"
@@ -101,6 +103,7 @@ import { notQuitting } from "./quitting.js"
 import {
   developmentOrigin,
   murmurEngine,
+  computerUsePath,
   relayPath,
   tourAssets,
   webFolder,
@@ -672,6 +675,7 @@ const launch = async (): Promise<void> => {
     entry: join(currentDirectory, "runner.js"),
     database: join(app.getPath("userData"), "workspace.sqlite"),
     relay: relayPath(),
+    computer: desktopControl(app, globalShortcut, computerUsePath),
     tour: JSON.stringify(tourAssets()),
     web: webFolder(),
     engine: voice.manifest,
