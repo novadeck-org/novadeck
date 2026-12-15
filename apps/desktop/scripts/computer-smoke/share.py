@@ -66,5 +66,11 @@ if gnome:
     monitor, = [c for (role, _), c in buttons.items() if role == "toggle button"]
     if not monitor.get_state_set().contains(Atspi.StateType.PRESSED):
         monitor.do_action(0)
-if not buttons["push button", "Share" if gnome else "Approve"].do_action(0):
+# GTK and Qt expose different role names for buttons across AT-SPI versions.
+label = "Share" if gnome else "Approve"
+matches = [c for (_, name), c in buttons.items()
+           if name.replace("&", "") == label and "Action" in c.get_interfaces()]
+if len(matches) != 1:
+    raise RuntimeError(f"No unique {label} button among {list(buttons)}")
+if not matches[0].do_action(0):
     raise RuntimeError("Couldn't share the virtual monitor")
