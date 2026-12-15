@@ -23,6 +23,7 @@ import { savePlan } from "./companions/content.js"
 import type { CompanionItems } from "./companions/items.js"
 import { planSaveFolders } from "./companions/plan-folders.js"
 import type { Computer } from "./computer/computer.js"
+import { fromWindow } from "./computer/input.js"
 import type { Devices } from "./devices/devices.js"
 import { DomainError } from "./errors.js"
 import type { Forges } from "./forges/service.js"
@@ -557,7 +558,7 @@ export const createRouter = (options: {
         options.seen?.report(context.session.id, input.terminalIds),
       ),
       write: api.terminals.write.handler(({ input, context }) =>
-        terminals.write(input, context.session.id),
+        fromWindow(input, () => terminals.write(input, context.session.id)),
       ),
       resize: api.terminals.resize.handler(({ input, context }) =>
         terminals.resize(input, context.session.id),
@@ -596,14 +597,20 @@ export const createRouter = (options: {
       ),
       prompt: api.agents.prompt.handler(async ({ input }) => {
         // Only images this runner saved are pasted into an agent's box.
-        if (!input.images) return terminals.prompt(input)
+        if (!input.images) return fromWindow(input, () => terminals.prompt(input))
         const images = await uploads.checkImages(input.images)
-        return terminals.prompt({ ...input, images, files: input.images })
+        return fromWindow(input, () => terminals.prompt({ ...input, images, files: input.images }))
       }),
-      keys: api.agents.keys.handler(({ input }) => terminals.keys(input)),
-      takeBox: api.agents.takeBox.handler(({ input }) => terminals.takeBox(input.terminalId)),
-      putBox: api.agents.putBox.handler(({ input }) => terminals.putBox(input)),
-      clearBox: api.agents.clearBox.handler(({ input }) => terminals.clearBox(input)),
+      keys: api.agents.keys.handler(({ input }) => fromWindow(input, () => terminals.keys(input))),
+      takeBox: api.agents.takeBox.handler(({ input }) =>
+        fromWindow(input, () => terminals.takeBox(input.terminalId)),
+      ),
+      putBox: api.agents.putBox.handler(({ input }) =>
+        fromWindow(input, () => terminals.putBox(input)),
+      ),
+      clearBox: api.agents.clearBox.handler(({ input }) =>
+        fromWindow(input, () => terminals.clearBox(input)),
+      ),
       answer: api.agents.answer.handler(({ input, context }) =>
         terminals.answer(input, context.session.id),
       ),
@@ -614,7 +621,9 @@ export const createRouter = (options: {
         if (ended === undefined) throw new DomainError("NOT_FOUND", "That terminal isn't open.")
         return { ended }
       }),
-      interrupt: api.agents.interrupt.handler(({ input }) => terminals.interrupt(input)),
+      interrupt: api.agents.interrupt.handler(({ input }) =>
+        fromWindow(input, () => terminals.interrupt(input)),
+      ),
       set: api.agents.set.handler(async ({ input }) => {
         const result = await agents.set(input.agent, input.connected)
         if (!result.connected) terminals.forgetAgent(input.agent)

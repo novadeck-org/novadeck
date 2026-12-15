@@ -31,6 +31,7 @@ import { keysOf } from "@novadeck/tui-input"
 import type { PlanText } from "../companions/content.js"
 import type { CompanionItems, TerminalPlace } from "../companions/items.js"
 import type { ItemRecord } from "../companions/records.js"
+import { writeInput } from "../computer/input.js"
 import { DomainError } from "../errors.js"
 import { blocking } from "../harnesses/activity.js"
 import { deliveredKeys, harnesses } from "../harnesses/registry.js"
@@ -1103,9 +1104,8 @@ export class Terminals {
     this.controls.wrote(record.terminal, ownerId)
     // A woken shell has yet to read its resume command: keys would take its place.
     if (this.sleepers.holdsKeys(record)) return
-    // While the doorbell's test paste, or an answer's keys, are on screen, the person's
-    // keys wait their turn (see `keyed`, which they reach when they count).
-    record.terminal.input(input.data)
+    // A hold defers the person’s keys but refuses input from computer use.
+    writeInput(record, input.data)
   }
 
   /**
@@ -1127,7 +1127,7 @@ export class Terminals {
   }
 
   /** Takes what the agent's box holds, for the client's draft (see `Typing.takeBox`). */
-  takeBox(terminalId: string): Promise<{ returned: string | null; images?: string[] }> {
+  takeBox(terminalId: string): ReturnType<Typing["takeBox"]> {
     return this.typing.takeBox(terminalId)
   }
 

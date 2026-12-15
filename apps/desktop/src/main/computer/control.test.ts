@@ -209,10 +209,11 @@ describe("desktop control", () => {
     // Past the normal drain, before the forced exit.
     await delay(150)
     type()
-    expect(preventDefault).toHaveBeenCalledOnce()
+    expect(page.listenerCount("before-input-event")).toBe(1)
     await expect(run.mock.results[0]?.value).rejects.toThrow("helper stopped")
     type()
-    expect(preventDefault).toHaveBeenCalledOnce()
+    expect(preventDefault).not.toHaveBeenCalled()
+    expect(page.listenerCount("before-input-event")).toBe(0)
   })
 
   it("closes after a refusal", async () => {

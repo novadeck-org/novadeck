@@ -1233,8 +1233,18 @@ connection comes up, before the window's.
 `available` means the app can take requests, independently of the Experimental switch.
 `holder` is null or `{ terminalId, handle }`, including while the system asks which screen
 to share. The shortcut appears only if main registered it for this hold. `computer.stop`
-interrupts the holder and takes back that session's permission. With no holder it does
-nothing. See [Computer use](agent-messaging.md#computer-use) for the approval and lifetimes.
+interrupts the holder and takes back that session's permission. With no holder it ends any
+idle helper. See [Computer use](agent-messaging.md#computer-use) for the approval and lifetimes.
+
+From revision 58, `terminals.write` and `agents.prompt`, `keys`, `putBox`, `takeBox`,
+`clearBox` and `interrupt` accept `by: "agent"`. The desktop sends this for computer
+input on both its own and linked runners. For an older runner it refuses the input.
+The mark follows the call through any input queue. A pending harness dialog refuses
+agent input with `CONFLICT` and reason `pending`, including a prompt or interrupt with
+`setAside`. Marked input cannot establish the person's authorship of a submission.
+When `takeBox`, `interrupt` or `prompt` hands agent text back, the result carries
+`by: "agent"` too, including a failed prompt's error data. A client keeps the mark when
+it joins that text with another draft and sends it back on `putBox` or `prompt`.
 
 ### Server updates
 

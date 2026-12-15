@@ -64,10 +64,12 @@ export type ConversationStreams = {
     terminalId: string,
     image: { readonly sessionId: string; readonly offset: number; readonly index: number },
   ) => Promise<TranscriptImageResult>
+  readonly inputRefused?: (error: unknown) => void
   readonly prompt: (
     terminalId: string,
     text: string,
     options?: {
+      readonly by?: "agent"
       readonly automatic?: true
       readonly along?: true
       readonly setAside?: readonly string[]
@@ -78,6 +80,7 @@ export type ConversationStreams = {
   ) => Promise<{
     readonly ref: string
     readonly tracked: boolean
+    readonly by?: "agent" | undefined
     readonly returned?: string | null | undefined
   }>
   // Saves a pasted image on the runner's machine; resolves with its path there.
@@ -88,19 +91,33 @@ export type ConversationStreams = {
   readonly interrupt: (
     terminalId: string,
     options?: { readonly setAside?: readonly string[] },
+    by?: "agent",
   ) => Promise<{
+    readonly by?: "agent" | undefined
     readonly returned: string | null
     readonly images?: readonly string[] | undefined
     readonly at?: readonly number[] | undefined
   }>
-  readonly keys: (terminalId: string, keys: string) => Promise<void>
-  readonly takeBox: (terminalId: string) => Promise<{
+  readonly keys: (terminalId: string, keys: string, by?: "agent") => Promise<void>
+  readonly takeBox: (
+    terminalId: string,
+    by?: "agent",
+  ) => Promise<{
+    readonly by?: "agent" | undefined
     readonly returned: string | null
     readonly images?: readonly string[] | undefined
     readonly at?: readonly number[] | undefined
   }>
-  readonly putBox: (terminalId: string, text: string) => Promise<{ readonly placed: boolean }>
-  readonly clearBox: (terminalId: string, seen: string) => Promise<{ readonly cleared: boolean }>
+  readonly putBox: (
+    terminalId: string,
+    text: string,
+    by?: "agent",
+  ) => Promise<{ readonly placed: boolean }>
+  readonly clearBox: (
+    terminalId: string,
+    seen: string,
+    by?: "agent",
+  ) => Promise<{ readonly cleared: boolean }>
   readonly answer: (terminalId: string, request: string, answer: RequestAnswer) => Promise<void>
   readonly saveDialog: (terminalId: string, request: string) => Promise<{ readonly path: string }>
   // Takes a shipping permit back; absent where the runner has no such call.
@@ -305,10 +322,16 @@ const conflictReasonOf = (error: { readonly data: unknown }) =>
   readTolerantly(conflictReason, error.data)?.reason
 
 // The words a prompt took out of the agent's box before it failed, where it says.
-// A conflict's data has its own `reason`, so only `returned` is read, whatever else is there.
-const wordsOf = (error: { readonly data: unknown }): string | undefined => {
-  const { returned } = (error.data ?? {}) as { readonly returned?: unknown }
-  return typeof returned === "string" ? returned : undefined
+// Read only the words and their author. A conflict's `reason` is separate.
+const wordsOf = (error: { readonly data: unknown }) => {
+  const { returned, by } = (error.data ?? {}) as {
+    readonly returned?: unknown
+    readonly by?: unknown
+  }
+  return [
+    typeof returned === "string" ? returned : undefined,
+    by === "agent" ? by : undefined,
+  ] as const
 }
 
 // What the person is told when the agent can't take what they sent.
@@ -329,19 +352,19 @@ const failure = (
   )
     return withReturned(
       new Error("The agent didn't accept the image. It is back in the box."),
-      wordsOf(error),
+      ...wordsOf(error),
     )
   // Refused before anything was written: the text has a shape the agent reads as more than
   // a message, or the agent can't take one now, for the reason the runner gives.
   if (hasCode(error, "PROMPT_REFUSED")) return new Error(said(error) ?? promptRefusal)
   if (hasCode(error, "CONFLICT"))
-    return withReturned(conflictFailure(conflictReasonOf(error), action), wordsOf(error))
+    return withReturned(conflictFailure(conflictReasonOf(error), action), ...wordsOf(error))
   // Stopped, but the words queued behind the turn stay in the agent's own box.
   if (hasCode(error, "BOX_NOT_CLEARED")) return notCleared()
   if (hasCode(error, "PROMPT_FAILED"))
     return withReturned(
       new SettleInTerminal("The prompt didn't reach the agent's box. It may be there as a draft."),
-      wordsOf(error),
+      ...wordsOf(error),
     )
   // Keys went to set a question aside and it didn't go as expected: the question may still be
   // up, or no longer readable, and the terminal is where it is settled.
@@ -350,7 +373,7 @@ const failure = (
       new SettleInTerminal(
         `The question couldn't be set aside. Answer it in the terminal, then ${action === "stop" ? "stop it" : "send"} again.`,
       ),
-      wordsOf(error),
+      ...wordsOf(error),
     )
   return new Error(`Couldn't ${what} the agent.`)
 }
@@ -785,6 +808,11 @@ export const createRunnerConversations = (
   // answer the link lost is said to be in doubt only then, so the conversation has caught up.
   connected: () => Promise<void> = async () => {},
 ): RunnerConversations => {
+  // Report the wire refusal before chat translates it or returns an empty box.
+  const input = <T>(work: Promise<T>, by?: "agent") => {
+    if (by && streams.inputRefused) void work.catch(streams.inputRefused)
+    return track(work)
+  }
   // A call the link dropped under, the runner going on with it as it does: in doubt once the
   // link is back (see `InDoubt`).
   const lost = async (error: unknown): Promise<boolean> => {
@@ -893,8 +921,8 @@ export const createRunnerConversations = (
     imageTypes: promptImageTypes,
     maxImages: maxPromptImages,
     send: ({ terminalId }, text, options) =>
-      track(streams.prompt(terminalId, text, options)).then(
-        ({ tracked, returned }) => ({ tracked, returned: returned ?? null }),
+      input(streams.prompt(terminalId, text, options), options?.by).then(
+        ({ tracked, returned, by }) => ({ tracked, returned: returned ?? null, ...(by && { by }) }),
         async (error: unknown) => {
           // Only a prompt named by its ref can be told by its receipt.
           if (options?.ref !== undefined && (await lost(error))) throw new InDoubt()
@@ -902,7 +930,7 @@ export const createRunnerConversations = (
         },
       ),
     // Nothing here is the person's to act on: words not moved stay where they are.
-    keys: ({ terminalId }, keys) => {
+    keys: ({ terminalId }, keys, ...source) => {
       // In order, each after the one before; Enter on its own, a moment behind them.
       const last = passing.get(terminalId) ?? { done: Promise.resolve(), at: 0 }
       const done = last.done
@@ -910,7 +938,7 @@ export const createRunnerConversations = (
         .then(async () => {
           const wait = keys === "\r" ? last.at + enterGapMs - Date.now() : 0
           if (wait > 0) await new Promise((resolve) => setTimeout(resolve, wait))
-          await track(streams.keys(terminalId, keys))
+          await input(streams.keys(terminalId, keys, ...source), ...source)
           entry.at = Date.now()
         })
       const entry = { done, at: last.at }
@@ -919,30 +947,34 @@ export const createRunnerConversations = (
         throw failure(error, "reach", "send")
       })
     },
-    takeBox: ({ terminalId }) =>
-      track(streams.takeBox(terminalId)).then(
-        ({ returned, images, at }) => ({
+    takeBox: ({ terminalId }, ...source) =>
+      input(streams.takeBox(terminalId, ...source), ...source).then(
+        ({ returned, images, at, by }) => ({
+          ...(by && { by }),
           words: returned,
           ...(images && { images }),
           ...(images && at && { at }),
         }),
         () => ({ words: null }),
       ),
-    putBox: ({ terminalId }, text) =>
-      track(streams.putBox(terminalId, text)).then(
+    putBox: ({ terminalId }, text, by) => {
+      const source = by === "agent" ? ([by] as const) : ([] as const)
+      return input(streams.putBox(terminalId, text, ...source), ...source).then(
         ({ placed }) => placed,
         () => false,
-      ),
-    clearBox: ({ terminalId }, seen) =>
-      track(streams.clearBox(terminalId, seen)).then(
+      )
+    },
+    clearBox: ({ terminalId }, seen, ...source) =>
+      input(streams.clearBox(terminalId, seen, ...source), ...source).then(
         ({ cleared }) => cleared,
         (error: unknown) => {
           throw failure(error, "reach", "send")
         },
       ),
-    interrupt: ({ terminalId }, options) =>
-      track(streams.interrupt(terminalId, options)).then(
-        ({ returned, images, at }) => ({
+    interrupt: ({ terminalId }, options, ...source) =>
+      input(streams.interrupt(terminalId, options, ...source), ...source).then(
+        ({ returned, images, at, by }) => ({
+          ...(by && { by }),
           words: returned,
           ...(images && { images }),
           ...(images && at && { at }),

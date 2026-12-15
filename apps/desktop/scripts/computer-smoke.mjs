@@ -37,8 +37,7 @@ try {
   buildSync({
     entryPoints: {
       main: join(here, "window.mjs"),
-      source: join(here, "source.mjs"),
-      "guard-drops": join(here, "../../src/preload/guard-drops.ts"),
+      preload: join(here, "preload.mjs"),
     },
     bundle: true,
     platform: "node",
