@@ -255,9 +255,13 @@ export const pasteFiles = async (
 // an image alone, reads the clipboard's images, and says so when it can't. That empty
 // paste goes to the program only when no image's path does, as some read the clipboard
 // themselves on one, and would take the image twice. Returns the undo.
-export const takeFilePastes = (container: HTMLElement, target: PasteTarget): (() => void) => {
+export const takeFilePastes = (
+  container: HTMLElement,
+  source: PasteTarget | (() => PasteTarget),
+): (() => void) => {
   const listener = (event: ClipboardEvent): void => {
     if (pastedText(event.clipboardData)) return
+    const target = typeof source === "function" ? source() : source
     const files = pastedFiles(event.clipboardData)
     if (files.length > 0) {
       event.preventDefault()

@@ -1,6 +1,7 @@
 import {
   boxNotCleared,
   returnedBy,
+  returnedByAgent,
   InDoubt,
   RingUnderWay,
   promptRef,
@@ -25,6 +26,7 @@ import {
 } from "./attachments"
 import { withValue } from "./by-terminal"
 import {
+  agentDraft,
   chatDraftOf,
   joinDraft,
   mixes,
@@ -184,6 +186,7 @@ const backInBox = (
   back: { readonly text: string; readonly images: readonly Attachment[] },
   max: number,
   join: (earlier: string, later: string) => string,
+  agent = false,
 ): Pick<ChatState, "attachments" | "imageNotes" | "drafts"> => {
   const { draft, images, over } = comeBack(
     back,
@@ -194,7 +197,7 @@ const backInBox = (
   )
   releaseImages(over)
   return {
-    drafts: setChatDraft(state.drafts, context, terminalId, draft),
+    drafts: setChatDraft(state.drafts, context, terminalId, draft, agent),
     attachments: setChatAttachments(state.attachments, context, terminalId, images),
     imageNotes:
       over.length > 0
@@ -240,6 +243,9 @@ export const createChatCommands = ({
   // A send, a Stop or a take of the box carries on with the key it began with: what it says
   // of the chat's state goes where the terminal is now, as it may have moved meanwhile, and
   // nowhere once it closed.
+  const acting = () => conversations?.computerActing?.() === true
+  const fromAgent = (context: string, terminalId: string) =>
+    acting() || agentDraft(chat.store.getSnapshot().drafts, context, terminalId)
   const terminalOpen = (key: TerminalKey): boolean => locate(key) !== null
   // The session context a terminal's chat state is kept under, where it is now.
   const contextOf = (key: TerminalKey): string => {
@@ -316,7 +322,16 @@ export const createChatCommands = ({
       )
       return {
         ...state,
-        ...(open && backInBox(state, context, terminalId, words, most(), joinDraft)),
+        ...(open &&
+          backInBox(
+            state,
+            context,
+            terminalId,
+            words,
+            most(),
+            joinDraft,
+            back.some((send) => send.by === "agent"),
+          )),
         sends: setChatSends(state.sends, context, terminalId, left),
       }
     })
@@ -344,7 +359,7 @@ export const createChatCommands = ({
 
   // Words a prompt took out of the agent's box are the person's again, ahead of what the box
   // holds now. Nothing goes back for a terminal that closed meanwhile.
-  const wordsBack = (key: TerminalKey, words: string): void => {
+  const wordsBack = (key: TerminalKey, words: string, agent: boolean): void => {
     if (!terminalOpen(key)) return
     const context = contextOf(key)
     const { terminalId } = key
@@ -355,6 +370,7 @@ export const createChatCommands = ({
         context,
         terminalId,
         joinDraft(words, chatDraftOf(state.drafts, context, terminalId)),
+        agent,
       ),
     }))
   }
@@ -571,6 +587,7 @@ export const createChatCommands = ({
     conversations!
       .send(key, next.text, {
         ref: next.ref,
+        ...(next.by && { by: next.by }),
         ...(shown && { along: true }),
         ...(setAside.length > 0 && { setAside }),
         ...(next.images.length > 0 && {
@@ -584,7 +601,8 @@ export const createChatCommands = ({
           const settle = settles.get(next.ref)
           settles.delete(next.ref)
           settle?.resolve(true)
-          if (result?.returned) wordsBack(key, result.returned)
+          if (result?.returned)
+            wordsBack(key, result.returned, next.by === "agent" || result.by === "agent")
           if (!sendsOf(key).some((send) => send.ref === next.ref)) return
           if (!result?.tracked && next.images.length === 0) return finished(key, next.ref, false)
           update(key, (all) =>
@@ -606,7 +624,7 @@ export const createChatCommands = ({
               })),
             )
             const words = returnedBy(failure)
-            if (words) wordsBack(key, words)
+            if (words) wordsBack(key, words, next.by === "agent" || returnedByAgent(failure))
             holdForRing(key, next.ref, ringRetryMs)
             return
           }
@@ -636,7 +654,7 @@ export const createChatCommands = ({
             failure,
           ])
           const taken = returnedBy(failure)
-          if (taken) wordsBack(key, taken)
+          if (taken) wordsBack(key, taken, next.by === "agent" || returnedByAgent(failure))
         },
       )
   }
@@ -648,17 +666,32 @@ export const createChatCommands = ({
       throw new Error("Your last answer is still on its way. Send again once it arrives.")
     // The draft as typed goes back on a failure, not the words as sent, trimmed.
     const draft = chatDraftOf(chat.store.getSnapshot().drafts, context, terminalId) || text
+    const agent = fromAgent(context, terminalId)
     const ref = promptRef()
     chat.update((state) => ({
       ...state,
       drafts: setChatDraft(state.drafts, context, terminalId, ""),
       sends: setChatSends(state.sends, context, terminalId, [
         ...chatSendsOf(state.sends, context, terminalId),
-        { ref, draft, text, images: [], at: [], to, phase: "typing" },
+        {
+          ref,
+          draft,
+          text,
+          images: [],
+          at: [],
+          to,
+          phase: "typing",
+          ...(agent && { by: "agent" as const }),
+        },
       ]),
     }))
     try {
-      await conversations!.answer(key, to.request, replyAnswer(to, text))
+      await conversations!.answer(
+        key,
+        to.request,
+        replyAnswer(to, text),
+        ...(agent ? (["agent"] as const) : []),
+      )
     } catch (failure) {
       handBack(key, (send) => send.ref === ref)
       throw failure
@@ -770,7 +803,7 @@ export const createChatCommands = ({
           return {
             ...state,
             imageNotes: withValue(state.imageNotes, context, terminalId, undefined),
-            drafts: setChatDraft(state.drafts, context, terminalId, put.text),
+            drafts: setChatDraft(state.drafts, context, terminalId, put.text, acting()),
             attachments: setChatAttachments(state.attachments, context, terminalId, [
               ...chatAttachmentsOf(state.attachments, context, terminalId),
               ...added.map(({ attachment }) => attachment),
@@ -805,6 +838,7 @@ export const createChatCommands = ({
                 context,
                 terminalId,
                 withoutMark(chatDraftOf(state.drafts, context, terminalId), image.n),
+                acting(),
               ),
               imageNotes: withValue(state.imageNotes, context, terminalId, undefined),
             }
@@ -820,6 +854,7 @@ export const createChatCommands = ({
           { text: withMissingMarks(words, images, joinDraft), images },
           most(),
           joinDraft,
+          acting(),
         ),
       })),
     setChatPassing: (terminalId, state) => {
@@ -829,7 +864,7 @@ export const createChatCommands = ({
     setChatDraft: (terminalId, text, given) => {
       const context = given ?? currentContext()
       chat.update((state) => {
-        const drafts = setChatDraft(state.drafts, context, terminalId, text)
+        const drafts = setChatDraft(state.drafts, context, terminalId, text, acting())
         if (drafts === state.drafts) return state
         const held = chatReplyOf(state.replies, context, terminalId) === "held"
         // An image whose placeholder the edit took out goes with it.
@@ -856,7 +891,13 @@ export const createChatCommands = ({
         const draft = chatDraftOf(state.drafts, context, terminalId)
         return {
           ...state,
-          drafts: setChatDraft(state.drafts, context, terminalId, joinDraft(draft, words)),
+          drafts: setChatDraft(
+            state.drafts,
+            context,
+            terminalId,
+            joinDraft(draft, words),
+            acting(),
+          ),
         }
       }),
     tellChatDraft: (context, terminalId, words) => {
@@ -870,7 +911,7 @@ export const createChatCommands = ({
         const next = toldDraft(chatDraftOf(state.drafts, context, terminalId), words)
         return next === null
           ? state
-          : { ...state, drafts: setChatDraft(state.drafts, context, terminalId, next) }
+          : { ...state, drafts: setChatDraft(state.drafts, context, terminalId, next, acting()) }
       })
       return true
     },
@@ -889,9 +930,10 @@ export const createChatCommands = ({
       if ((passed === "ending" || lately) && held && draft !== "") {
         if (held.startsWith(draft) || draft.startsWith(held)) return false
       }
+      const agent = acting()
       const taking = (
         conversations?.takeBox?.(key) ?? Promise.resolve<BoxReturn>({ words: null })
-      ).then(({ words, images: paths, at }) => {
+      ).then(({ words, images: paths, at, by }) => {
         const images = imagesFor(key, paths)
         if ((!words && images.length === 0) || !terminalOpen(key)) return false
         const context = contextOf(key)
@@ -905,6 +947,7 @@ export const createChatCommands = ({
             withMarks(words ?? "", images, at),
             most(),
             ahead && images.length === 0 ? typedOn : takenDraft,
+            agent || by === "agent",
           ),
         }))
         return true
@@ -914,6 +957,7 @@ export const createChatCommands = ({
     },
     putDraft: async (key) => {
       // Words on their way from the agent's box are part of what goes back.
+      const agent = acting()
       await takes.get(key.terminalId)
       const context = contextOf(key)
       const { terminalId } = key
@@ -925,7 +969,8 @@ export const createChatCommands = ({
       // Its placeholders mean nothing in the agent's box, which takes no images from here.
       const imaged = chatAttachmentsOf(state.attachments, context, terminalId).length > 0
       if (!draft.trim() || busy || imaged || sendsOf(key).length > 0) return
-      if (!(await conversations?.putBox?.(key, draft))) return
+      const marked = agent || agentDraft(state.drafts, context, terminalId)
+      if (!(await conversations?.putBox?.(key, draft, marked ? "agent" : "person"))) return
       chat.update((now) =>
         chatDraftOf(now.drafts, context, terminalId) === draft
           ? { ...now, drafts: setChatDraft(now.drafts, context, terminalId, "") }
@@ -968,6 +1013,8 @@ export const createChatCommands = ({
       // A message sent while the agent asks a question goes over it, setting it aside, as the
       // person saw it asked; a shell command never does, nor words queued before it was asked.
       const setAside = shell ? [] : questionsAsked(key)
+      const agent =
+        acting() || (own && agentDraft(chat.store.getSnapshot().drafts, context, terminalId))
       chat.update((state) => ({
         ...state,
         drafts: setChatDraft(state.drafts, context, terminalId, ""),
@@ -987,6 +1034,7 @@ export const createChatCommands = ({
             at: places,
             to: null,
             phase: "queued",
+            ...(agent && { by: "agent" as const }),
             ...(setAside.length > 0 && { setAside }),
           },
         ]),
@@ -1009,6 +1057,7 @@ export const createChatCommands = ({
     stopChat: async (key) => {
       if (!conversations) throw new Error("This backend can't reach the agent.")
       // Out of the queue at once, so none goes while the turn is being stopped.
+      let agent = acting()
       const queued = sendsOf(key).filter((send) => send.phase === "queued")
       const refs = new Set(queued.map((send) => send.ref))
       update(key, (sends) =>
@@ -1034,6 +1083,7 @@ export const createChatCommands = ({
           key,
           asked.length > 0 ? { setAside: asked } : undefined,
         )
+        agent ||= result.by === "agent"
         returned = result.words
         handed = result.images
         places = result.at
@@ -1061,7 +1111,15 @@ export const createChatCommands = ({
         if (open && (back.text || back.images.length > 0))
           chat.update((state) => ({
             ...state,
-            ...backInBox(state, context, terminalId, back, most(), joinDraft),
+            ...backInBox(
+              state,
+              context,
+              terminalId,
+              back,
+              most(),
+              joinDraft,
+              agent || queued.some((send) => send.by === "agent"),
+            ),
           }))
         for (const send of queued) {
           settles.get(send.ref)?.resolve(false)
