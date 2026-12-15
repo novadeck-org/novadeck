@@ -483,6 +483,19 @@ quoted into the shell only from characters no shell expands. The approval certif
 command, not what it runs: a script it calls, a git filter (the `show` tool's `changes` runs
 `git diff` with the folder's filters on) or a harness's settings in a folder an agent can write
 can still run more, so an agent that edits files unattended remains a way around it.
+Computer use is off by default. When enabled, a person must approve the agent session in
+Novadeck before it can see a screen or send input. A process with that terminal's token
+can use the same permission. Screenshots go to the agent and may reach its model provider.
+Stop interrupts control and withdraws the session's permission.
+
+During keyboard or pointer input the desktop app blocks that kind of input in its own web
+contents, including page panes and popups, and briefly drains pending events. The mouse stays
+available for Stop during typing. Electron does not report wheel events to this guard, so the
+app probes the target with pointer movement before scrolling. A window that moves under the
+pointer after that probe can still receive the scroll. The guard does not protect native
+system dialogs, other apps or Novadeck open in a browser. Treat an approved session as able
+to act in any application the person can reach.
+
 The shell integration and hook live in the runner's own `shell` folder; the runner
 never writes to the user's rc files or dotfiles. Only when the person connects an agent
 does it install Novadeck's plugin into that agent, through the agent's own plugin
