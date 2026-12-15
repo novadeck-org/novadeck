@@ -41,9 +41,12 @@ const page = `<!doctype html>
 
 // Read the helper's screenshot in its own pixel coordinates, even on a scaled display.
 // The button has no text or border. Look for its longest horizontal run of pink.
-const target = ({ png, width, height }, name) => {
+const target = ({ png, mime, width, height }, name) => {
   const bytes = Buffer.from(png, "base64")
-  if (process.platform === "linux" || hosted) writeFileSync(join(output, name + ".png"), bytes)
+  assert.ok(mime === "image/png" || mime === "image/jpeg")
+  if (process.platform === "linux" || hosted) {
+    writeFileSync(join(output, name + (mime === "image/jpeg" ? ".jpg" : ".png")), bytes)
+  }
   const picture = nativeImage.createFromBuffer(bytes)
   assert.deepEqual(picture.getSize(), { width, height })
   assert.ok(Math.max(width, height) <= 1536)
