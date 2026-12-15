@@ -588,7 +588,7 @@ describe("the computer smoke tests", () => {
     "backend/computer-use/src/platform/x11.rs",
     "backend/computer-use/src/platform/windows.rs",
     "backend/computer-use/Cargo.lock",
-    "apps/desktop/src/main/computer/guard.ts",
+    "apps/desktop/src/main/computer/control.ts",
     "apps/desktop/scripts/computer-smoke.mjs",
     "apps/desktop/scripts/computer-smoke/share.py",
   ])("runs every desktop when %s changes", (file) => {

@@ -117,13 +117,9 @@ fn validate(text: &str) -> Result<()> {
     }
 }
 
-pub fn check_text(text: &str) -> Result<()> {
-    validate(text)?;
-    ready()
-}
-
 pub fn type_text(text: &str) -> Result<()> {
-    check_text(text)?;
+    validate(text)?;
+    ready()?;
     // Keep surrogate pairs together, but let Stop interrupt a long string
     // between small batches. Verify VK_PACKET handling in Electron on Windows.
     let mut events = Vec::with_capacity(66);

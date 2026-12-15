@@ -1,17 +1,9 @@
 import { existsSync } from "node:fs"
 
-import {
-  ipcMain,
-  type App,
-  type GlobalShortcut,
-  type WebContents,
-  type IpcMainEvent,
-} from "electron"
+import type { GlobalShortcut } from "electron"
 
 import type { Control } from "../runner-host.js"
 import { control } from "./control.js"
-import { ComputerGuard } from "./guard.js"
-import { InputPages } from "./input-pages.js"
 
 const registerStop = (shortcuts: GlobalShortcut, stop: () => void) => {
   const stopKey = "Ctrl+Shift+F12"
@@ -25,18 +17,13 @@ const registerStop = (shortcuts: GlobalShortcut, stop: () => void) => {
 }
 
 export const desktopControl = (
-  app: App,
   shortcuts: GlobalShortcut,
   helper: () => string,
-  pages: () => WebContents[],
-  trusted: (event: IpcMainEvent) => boolean,
 ): Control | undefined => {
-  const windows = new InputPages(ipcMain, pages, trusted)
   const linux = process.platform === "linux" && (process.env.DISPLAY || process.env.WAYLAND_DISPLAY)
   if (process.platform !== "win32" && !linux) return
   const path = helper()
   if (!existsSync(path)) return
-  const guard = new ComputerGuard(app, windows)
   const shortcut = (stop: () => void) => registerStop(shortcuts, stop)
-  return (host, signal) => control(host, { guard, path, shortcut }, signal)
+  return (host, signal) => control(host, { path, shortcut }, signal)
 }

@@ -300,11 +300,6 @@ impl Desktop for Wlroots {
         result.and(self.sync())
     }
 
-    fn check_text(&mut self, text: &str) -> Result<()> {
-        self.sync()?;
-        self.layout.check_text(text)
-    }
-
     fn type_text(&mut self, text: &str) -> Result<()> {
         self.sync()?;
         let result = self.keys.type_text(&self.layout, text);

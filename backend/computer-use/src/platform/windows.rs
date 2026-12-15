@@ -211,10 +211,6 @@ impl Desktop for Windows {
         Ok(())
     }
 
-    fn check_text(&mut self, text: &str) -> Result<()> {
-        keyboard::check_text(text)
-    }
-
     fn type_text(&mut self, text: &str) -> Result<()> {
         keyboard::type_text(text)
     }

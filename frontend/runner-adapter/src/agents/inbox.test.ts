@@ -15,7 +15,6 @@ import type { AgentStatus, AgentTurnEnd, TerminalMetadata, Workspace } from "@no
 import { longHoldMs, type AgentDetail, type InboxEntry } from "@novadeck/protocol"
 import { afterEach, beforeEach, expectTypeOf, vi } from "vitest"
 
-import { computerInput } from "../computer-input"
 import { describe, expect, it } from "../test"
 import { channel } from "../testing/channel"
 import { catchReports } from "../testing/reported"
@@ -194,7 +193,7 @@ const setup = (
   unread: Marks = {},
   messages: MessagesState = noMessages,
   options: Parameters<typeof createRunnerInbox>[2] = {},
-  more: Partial<Pick<InboxStreams, "takeBack" | "gate" | "person" | "actingDisplay">> = {},
+  more: Partial<Pick<InboxStreams, "takeBack" | "gate">> = {},
 ) => {
   const details: ReturnType<typeof channel<AgentDetail>>[] = []
   const feed = channel<InboxEntry[]>()
@@ -1373,36 +1372,6 @@ describe("Inbox entries", () => {
     accepted!()
     await settle()
     expect(inbox.state.getSnapshot().answering).toEqual({})
-  })
-
-  it("leaves asks and questions open during computer input, including a dismissal", async () => {
-    let acting = true
-    const report = vi.fn<(why: string) => void>()
-    const gate = computerInput({ computerActing: () => acting, computerRefused: report })
-    const actingDisplay = createStore(true)
-    const { entries, inbox, streams, ids } = setup(
-      workspaceOf(agentTerminal(1)),
-      {},
-      noMessages,
-      {},
-      { person: gate.person, actingDisplay },
-    )
-    entries.push([entry()])
-    await settle()
-    inbox.answer("entry-1", { kind: "ask", answer: { type: "questions", answers: [] } })
-    inbox.answer("entry-1", { kind: "ask", answer: { type: "done" } })
-    inbox.dismiss!("entry-1")
-    expect(streams.inbox.answerQuestions).not.toHaveBeenCalled()
-    expect(streams.inbox.answer).not.toHaveBeenCalled()
-    expect(streams.inbox.dismiss).not.toHaveBeenCalled()
-    expect(report).toHaveBeenCalledTimes(3)
-    expect(ids()).toEqual(["entry-1"])
-    expect(inbox.state.getSnapshot().failed["entry-1"]).toContain("An agent is using")
-    acting = false
-    actingDisplay.update(() => false)
-    expect(inbox.state.getSnapshot().failed).toEqual({})
-    inbox.dismiss!("entry-1")
-    expect(streams.inbox.dismiss).toHaveBeenCalledOnce()
   })
 
   it("sends the answers to several questions by their own procedure", async () => {

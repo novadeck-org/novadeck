@@ -232,7 +232,7 @@ jobs:
           path: test-results/retried/
           retention-days: 30
 
-  # The helper and Electron's input guard share one test, on each desktop we support.
+  # Exercise the helper against an Electron window on each supported desktop.
   # Keep the GNOME 46.2 portal on Ubuntu 24.04. KDE needs Plasma 6 (6.6 on
   # Ubuntu 26.04). KWin 5.27 granted control but its virtual output sent no frames.
   computer:

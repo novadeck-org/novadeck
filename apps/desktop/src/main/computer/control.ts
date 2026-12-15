@@ -3,14 +3,12 @@ import { setTimeout as delay } from "node:timers/promises"
 import { maxUploadPartLength, type ComputerReply, type ComputerRequest } from "@novadeck/protocol"
 import type { Runner } from "@novadeck/runner-client"
 
-import type { ComputerGuard } from "./guard.js"
 import { Helper } from "./helper.js"
 
 type Act = Extract<ComputerRequest, { type: "act" }>
 type Host = Pick<Runner["host"], "computer" | "computerReply">
 type Options = {
   path: string
-  guard: ComputerGuard
   shortcut: (stop: () => void) => { stopKey: string; unregister: () => void } | undefined
   args?: string[]
 }
@@ -72,30 +70,7 @@ class Hold {
         return
       }
       if (action.action === "wait") await delay(action.ms, undefined, { signal })
-      else {
-        const { guard } = this.options
-        const options = {
-          kind: action.action,
-          deadline,
-          stop: (reason?: string) => this.stop(reason ?? "The desktop action ran out of time."),
-          closing: () => (signal.aborted ? this.helper.settled : undefined),
-        }
-        const send = (input: typeof action) => {
-          check()
-          return this.helper.input(input)
-        }
-        if (action.action === "type") {
-          await guard.type(
-            action.text,
-            (text) => send({ action: "type", text }),
-            options,
-            () => {
-              check()
-              return this.helper.check(action.text)
-            },
-          )
-        } else await guard.run(() => send(action), options)
-      }
+      else await this.helper.input(action)
       check()
       await reply(done)
     } catch (error) {

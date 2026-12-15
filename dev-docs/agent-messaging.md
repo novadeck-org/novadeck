@@ -3886,20 +3886,6 @@ The runner uses the same root prompt attribution as the shipping gate, even with
 gate off. A notice, a message from another agent or a fixed Inbox button line never counts.
 The next request still needs approval.
 
-An approved agent can open views and type in Novadeck itself. The desktop marks each input
-action in all windows before sending it. The page refuses to answer for the person, even
-on a linked runner, and identifies the agent's terminal and chat input to the runner.
-A draft the agent touched stays the agent's through a move between chat and terminal
-and a later submission by the person. A confirmed submission or a fresh reading of
-the cleared box ends the mark for the next draft.
-A request a harness reports as pending prevents the agent from typing through its dialog.
-A paired phone can still answer. See [SECURITY.md](../SECURITY.md) for the limits.
-
-The desktop checks the whole text before typing it in parts of up to 256 characters.
-After each part or pointer or keyboard action, the app waits for input to go quiet and
-for the windows to finish their runner calls. A refusal ends the list with the action
-number and reason. Stop remains available throughout.
-
 The next approved call opens the desktop for one agent at a time. Another caller hears who holds
 it. The system can take two minutes to ask which screen to share. After 15 seconds the
 tool answers without running any actions, and a notice follows when sharing starts or

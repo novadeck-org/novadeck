@@ -92,7 +92,6 @@ export const screensOptions = (
     theme,
     messages,
     elsewhere = false,
-    captureInput,
   }: {
     pool?: RendererPool
     cap?: number
@@ -100,16 +99,9 @@ export const screensOptions = (
     messages?: Store<MessagesState>
     // Whether the runner is on another machine than this page's, where a path here names nothing.
     elsewhere?: boolean
-    captureInput?: () => (attached: AttachedTerminal, data: string) => Promise<void>
   },
 ): TerminalScreensOptions<TerminalKey> => ({
   keyOf: terminalKeyId,
-  ...(captureInput && {
-    captureInput: () => {
-      const write = captureInput()
-      return (stream, data) => write(attachments.get(stream)!, data)
-    },
-  }),
   emulator: openEmulator({ pool, screenReader: true }),
   ...(messages && {
     overlay: (key, view) => ringRows(view, { feed: ringFeed(messages, key.terminalId), theme }),

@@ -746,7 +746,6 @@ export const WorkspaceOverlays = memo((): React.JSX.Element => {
       {backend.approvals && (
         <ApprovalDialog
           approval={approval}
-          desktop={backend.computer}
           onAnswer={backend.approvals.answer}
           onSetAside={(requestId) =>
             setSetAside((held) =>

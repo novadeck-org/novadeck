@@ -35,9 +35,6 @@ pub enum Action {
         right: i32,
         down: i32,
     },
-    Check {
-        text: String,
-    },
     Type {
         text: String,
     },
@@ -218,7 +215,6 @@ impl Session {
                 self.desktop.move_to(x, y)?;
                 self.desktop.scroll(right, down)?;
             }
-            Check { text } => self.desktop.check_text(&text)?,
             Type { text } => self.desktop.type_text(&text)?,
             Key { keys } => {
                 for key in keys::chord(&keys)? {

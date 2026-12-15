@@ -4,8 +4,6 @@ import {
   contract,
   compatibility,
   type AgentName,
-  type Approval,
-  type ApprovalAnswer,
   type Machine,
   type TerminalChange,
   type TerminalEvent,
@@ -68,10 +66,8 @@ export const scriptedRunner = ({
   project = "Agents",
   agents,
   machines,
-  revision = compatibility.revision,
 }: {
   readonly terminals: number
-  readonly revision?: number
   // Opens the session in Canvas, laid out so.
   readonly canvas?: CanvasLayout
   // Who the runner says it is in its handshake; none says nothing, as before revision 30.
@@ -124,9 +120,6 @@ export const scriptedRunner = ({
   const screens = new Map(terminalIds.map((terminalId) => [terminalId, [] as string[]]))
   // Each attached stream's queue, by terminal.
   const streams = new Map<string, Set<ReturnType<typeof channel<TerminalEvent>>>>()
-  const approvals = channel<Approval>()
-  const answers: ApprovalAnswer[] = []
-  let stopped = 0
   const watchers = new Set<ReturnType<typeof channel<TerminalChange>>>()
   const unscripted: string[] = []
   let bytes = 0
@@ -177,7 +170,7 @@ export const scriptedRunner = ({
     wire: {
       handshake: api.wire.handshake.handler(() => ({
         epoch: id(ids + 99),
-        protocolVersion: revision,
+        protocolVersion: compatibility.revision,
         ...(server && { server }),
       })),
     },
@@ -211,17 +204,8 @@ export const scriptedRunner = ({
       create: api.terminals.create.handler(unplayed("terminals.create")),
       requests: api.terminals.requests.handler(idle),
       answerRequest: api.terminals.answerRequest.handler(unplayed("terminals.answerRequest")),
-      approvals: api.terminals.approvals.handler(async function* ({ signal }) {
-        for (;;) {
-          // eslint-disable-next-line no-await-in-loop -- Requests arrive in order.
-          const next = await nextOrAbort(approvals.iterator.next(), signal)
-          if (!next || next.done) return
-          yield next.value
-        }
-      }),
-      answerApproval: api.terminals.answerApproval.handler(({ input }) => {
-        answers.push(input)
-      }),
+      approvals: api.terminals.approvals.handler(idle),
+      answerApproval: api.terminals.answerApproval.handler(unplayed("terminals.answerApproval")),
       release: api.terminals.release.handler(unplayed("terminals.release")),
       move: api.terminals.move.handler(unplayed("terminals.move")),
       active: api.terminals.active.handler(() => {}),
@@ -275,8 +259,8 @@ export const scriptedRunner = ({
           streaming -= 1
         }
       }),
-      write: api.terminals.write.handler(({ input: { terminalId, data, by } }) => {
-        typed.push({ terminalId, data, ...(by && { by }) })
+      write: api.terminals.write.handler(({ input: { terminalId, data } }) => {
+        typed.push({ terminalId, data })
       }),
       // As the runner does: the terminal takes the size, the watch announces it, then its
       // streams hear of it, the same size included.
@@ -518,9 +502,7 @@ export const scriptedRunner = ({
         yield { available: false, holder: null }
         await nextOrAbort(new Promise<never>(() => {}), signal)
       }),
-      stop: api.computer.stop.handler(() => {
-        stopped += 1
-      }),
+      stop: api.computer.stop.handler(unplayed("computer.stop")),
     },
     host: {
       computer: api.host.computer.handler(unplayed("host.computer")),
@@ -556,7 +538,7 @@ export const scriptedRunner = ({
     },
   })
   // What the app typed into the terminals.
-  const typed: { terminalId: string; data: string; by?: "agent" }[] = []
+  const typed: { terminalId: string; data: string }[] = []
   // The files the app saved on the runner, in order, and where.
   const uploads: { terminalId: string; path: string }[] = []
   let connections = 0
@@ -608,25 +590,7 @@ export const scriptedRunner = ({
     // The bytes written to the terminals' screens, whoever streams them.
     written: () => written,
     // What the app typed into the terminals, in order.
-    typed: (): readonly {
-      readonly terminalId: string
-      readonly data: string
-      readonly by?: "agent"
-    }[] => typed,
-    ask: (stage: "ask" | "confirm") => {
-      const from = terminalIds[0]!
-      approvals.push({
-        type: "request",
-        requestId: id(ids + 90),
-        from,
-        terminalId: from,
-        sessionId,
-        stage,
-        action: { type: "computer" },
-      })
-    },
-    answers: () => answers,
-    stopped: () => stopped,
+    typed: (): readonly { readonly terminalId: string; readonly data: string }[] => typed,
     // The files the app saved on the runner, in order, and where.
     uploads: (): readonly { readonly terminalId: string; readonly path: string }[] => uploads,
     // How many terminals' streams are attached now.

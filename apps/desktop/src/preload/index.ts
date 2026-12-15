@@ -108,7 +108,6 @@ import {
   windowControlsPlaceChannel,
 } from "../bridge.js"
 import { captionView, relayCaptionRoom } from "./caption-room.js"
-import { computerBridge } from "./computer.js"
 
 // The edge of the page's top the window's own controls sit over, if they sit over it.
 const controlsSide = windowControlsSide(process.platform)
@@ -266,7 +265,6 @@ const pageLookOf = (look: unknown): DesktopPageLook => {
 }
 
 const bridge = {
-  ...computerBridge(ipcRenderer),
   // The page asks for each port to the runner; its answer comes as a window message.
   requestRunner: relayPorts({ channel: runnerPortChannel, message: runnerPortMessage }),
   // The same for another machine the app follows, named by its runner id.
