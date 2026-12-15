@@ -2,7 +2,7 @@ mod capture;
 mod keyboard;
 
 use super::{
-    Button, Desktop, Error, Key, Picture, Result, Screen,
+    Button, Desktop, Error, Key, Picture, Result, Screen, Stop,
     wayland::{Keyboard, Layout, button_code, unavailable},
 };
 use keyboard::Keys;
@@ -39,7 +39,27 @@ fn memory_file() -> Result<File> {
     }
 }
 
-pub fn open(_token: Option<&str>) -> Result<Box<dyn Desktop>> {
+// A portal can lose its stream instead of renegotiating after a rotation.
+// Only identify the monitor when the compositor advertises exactly one.
+pub(super) fn single_output() -> Option<(u32, Screen)> {
+    let connection = Connection::connect_to_env().ok()?;
+    let (globals, mut queue) = registry_queue_init::<State>(&connection).ok()?;
+    let name = globals.contents().with_list(|list| {
+        let mut outputs = list.iter().filter(|g| g.interface == "wl_output");
+        let name = outputs.next()?.name;
+        outputs.next().is_none().then_some(name)
+    })?;
+    let _output: WlOutput = globals.bind(&queue.handle(), 2..=4, ()).ok()?;
+    let mut state = State {
+        name,
+        ..Default::default()
+    };
+    queue.roundtrip(&mut state).ok()?;
+    let size = state.display.screen();
+    (!state.gone && size.width > 0 && size.height > 0).then_some((name, size))
+}
+
+pub fn open() -> Result<Box<dyn Desktop>> {
     let connection = Connection::connect_to_env().map_err(unavailable)?;
     let (globals, mut queue) = registry_queue_init::<State>(&connection).map_err(unavailable)?;
     let q = queue.handle();
@@ -64,9 +84,7 @@ pub fn open(_token: Option<&str>) -> Result<Box<dyn Desktop>> {
     let output: WlOutput = globals.bind(&q, 2..=4, ()).map_err(unavailable)?;
     let mut state = State {
         name,
-        gone: false,
-        display: Display::default(),
-        frame: Default::default(),
+        ..Default::default()
     };
     queue.roundtrip(&mut state).map_err(unavailable)?;
     state.display.screen().scaled()?;
@@ -136,6 +154,7 @@ impl Display {
     }
 }
 
+#[derive(Default)]
 struct State {
     name: u32,
     gone: bool,
@@ -281,13 +300,32 @@ impl Desktop for Wlroots {
         result.and(self.sync())
     }
 
+    fn check_text(&mut self, text: &str) -> Result<()> {
+        self.sync()?;
+        self.layout.check_text(text)
+    }
+
     fn type_text(&mut self, text: &str) -> Result<()> {
         self.sync()?;
         let result = self.keys.type_text(&self.layout, text);
         result.and(self.sync())
     }
 
-    fn stopped(&self) -> bool {
-        self.state.gone
+    fn stopped(&mut self) -> Option<Stop> {
+        // Output removal must also reach an idle session. This socket is
+        // nonblocking, so no round trip is needed to drain notifications.
+        let lost = Some(Stop::System("The Wayland connection was lost."));
+        if let Some(reader) = self.queue.prepare_read()
+            && let Err(error) = reader.read()
+            && !matches!(error, wayland_client::backend::WaylandError::Io(e) if e.kind() == std::io::ErrorKind::WouldBlock)
+        {
+            return lost;
+        }
+        if self.queue.dispatch_pending(&mut self.state).is_err() {
+            return lost;
+        }
+        self.state
+            .gone
+            .then_some(Stop::System("The Wayland output was removed."))
     }
 }

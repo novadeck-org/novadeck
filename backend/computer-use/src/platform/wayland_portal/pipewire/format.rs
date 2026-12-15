@@ -1,4 +1,4 @@
-use crate::platform::Picture;
+use crate::platform::{Picture, Screen};
 
 const RGBX: u32 = 7;
 const BGRX: u32 = 8;
@@ -30,6 +30,13 @@ pub struct Format {
 }
 
 impl Format {
+    pub fn size(self) -> Screen {
+        Screen {
+            width: self.width,
+            height: self.height,
+        }
+    }
+
     pub fn parse(pod: &[u32]) -> Option<Self> {
         let [_, 15, 0x40003, _, fields @ ..] = pod else {
             return None;
