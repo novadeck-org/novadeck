@@ -405,27 +405,13 @@ jobs:
             pnpm --filter @novadeck/murmur build:engine
           fi
 
-      # Neither engine may need a glibc newer than the build image's (ENGINE_GLIBC_FLOOR), or
-      # it fails to load on the desktops that have that or older.
-      - name: Check Engines' glibc (Linux)
+      - name: Extract Engines for Library Checks (Linux)
         if: matrix.target == 'linux'
         run: |
-          floor="$ENGINE_GLIBC_FLOOR"
           engines="$RUNNER_TEMP/engines-glibc"
           mkdir -p "$engines/whisper" "$engines/murmur"
           tar -xzf engines/whisper/dist/novadeck-whisper-*.tar.gz -C "$engines/whisper"
           tar -xzf engines/murmur/dist/novadeck-murmur-*.tar.gz -C "$engines/murmur"
-          failed=0
-          while IFS= read -r -d '' file; do
-            [[ "$(head -c 4 "$file")" == $'\x7fELF' ]] || continue
-            needs="$({ objdump -T "$file" 2>/dev/null || true; } | { grep -o 'GLIBC_[0-9.]*' || true; } | sed 's/GLIBC_//' | sort -uV | tail -n 1)"
-            echo "${needs:-none} ${file#"$engines"/}"
-            if [[ -n "$needs" && "$(printf '%s\n' "$floor" "$needs" | sort -V | tail -n 1)" != "$floor" ]]; then
-              echo "::error::${file#"$engines"/} needs glibc $needs, newer than $floor."
-              failed=1
-            fi
-          done < <(find "$engines" -type f -print0)
-          exit "$failed"
 
       # The engines run on people's desktops, not on the image that built them, which has more
       # libraries than a desktop may. So on Linux they are checked in the build image's clean
@@ -452,7 +438,7 @@ jobs:
             sleep 20
           done
           engines="$RUNNER_TEMP/engines-glibc"
-          # Every ELF file, as the glibc check finds them; none found is a failure, not a pass.
+          # Every ELF file, as the later glibc check finds them; none found is a failure, not a pass.
           docker run --rm --network none -v "$engines:$engines:ro" novadeck-engine-check bash -c '
             status=0
             count=0
@@ -755,6 +741,30 @@ jobs:
           pnpm --dir apps/desktop exec electron-builder --win --x64 --publish never "${feed[@]}" \
             "-c.win.signtoolOptions.sign=./scripts/sign-windows.mjs" \
             "-c.win.signtoolOptions.publisherName=$AZURE_SIGNING_PUBLISHER"
+
+      # The helper is built on the runner. Like both engines, it must load on the build
+      # image's Ubuntu, even after the runner image or a Rust dependency changes.
+      - name: Check Engine and Desktop Helper glibc Requirements (Linux)
+        if: matrix.target == 'linux'
+        run: |
+          floor="$ENGINE_GLIBC_FLOOR"
+          engines="$RUNNER_TEMP/engines-glibc"
+          helper="apps/desktop/release/linux-unpacked/resources/computer-use/novadeck-computer-use"
+          if [[ ! -x "$helper" ]] || ! objdump -T "$helper" > /dev/null; then
+            echo "::error::Missing or unreadable desktop control helper: $helper"
+            exit 1
+          fi
+          failed=0
+          while IFS= read -r -d '' file; do
+            [[ "$(head -c 4 "$file")" == $'\x7fELF' ]] || continue
+            needs="$({ objdump -T "$file" 2>/dev/null || true; } | { grep -o 'GLIBC_[0-9.]*' || true; } | sed 's/GLIBC_//' | sort -uV | tail -n 1)"
+            echo "${needs:-none} ${file#"$engines"/}"
+            if [[ -n "$needs" && "$(printf '%s\n' "$floor" "$needs" | sort -V | tail -n 1)" != "$floor" ]]; then
+              echo "::error::${file#"$engines"/} needs glibc $needs, newer than $floor."
+              failed=1
+            fi
+          done < <(find "$engines" "$helper" -type f -print0)
+          exit "$failed"
 
       # The installers, install.sh and the app's update feed all fetch these names, so a
       # rename in the builder's configuration fails here rather than on a person's computer.
