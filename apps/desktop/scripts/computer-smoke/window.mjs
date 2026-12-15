@@ -1,0 +1,178 @@
+import assert from "node:assert/strict"
+import { execFile, spawn } from "node:child_process"
+import { once } from "node:events"
+import { openSync, writeFileSync } from "node:fs"
+import { join } from "node:path"
+import { createInterface } from "node:readline"
+import { setTimeout as delay } from "node:timers/promises"
+import { promisify } from "node:util"
+
+import { app, BrowserWindow, dialog, nativeImage } from "electron"
+
+import { ComputerGuard } from "../../src/main/computer/guard.ts"
+
+const [binary, desktop, output] = process.argv.slice(-3)
+const guard = new ComputerGuard(app)
+const page = `<!doctype html>
+<style>
+  body { display: grid; justify-items: center; gap: 30px; padding: 45px; font: 20px sans-serif }
+  button { width: 200px; height: 80px; background: #fa13b3; border: 0 }
+  input { font: inherit }
+</style>
+<button aria-label="Focus the field"></button>
+<input readonly>
+<script>
+  const button = document.querySelector("button")
+  const field = document.querySelector("input")
+  let clicks = 0, wheels = 0, keys = 0
+  button.onclick = () => {
+    clicks++
+    field.readOnly = false
+    field.focus()
+  }
+  window.onwheel = () => wheels++
+  window.onkeydown = () => keys++
+  window.seen = () => ({ clicks, wheels, keys, text: field.value })
+</script>`
+
+// Read the helper's screenshot in its own pixel coordinates, even on a scaled display.
+// The button has no text or border. Look for its longest horizontal run of pink.
+const target = ({ png, width, height }, name) => {
+  const bytes = Buffer.from(png, "base64")
+  if (process.platform === "linux") writeFileSync(join(output, name + ".png"), bytes)
+  const picture = nativeImage.createFromBuffer(bytes)
+  assert.deepEqual(picture.getSize(), { width, height })
+  assert.ok(Math.max(width, height) <= 1536)
+  const pixels = picture.toBitmap()
+  let first, last
+  for (let y = 0; y < height; y++) {
+    let run = 0
+    for (let x = 0; x < width; x++) {
+      const i = (y * width + x) * 4
+      const pink = pixels[i + 2] > 220 && pixels[i + 1] < 48 && Math.abs(pixels[i] - 179) < 30
+      run = pink ? run + 1 : 0
+      if (run >= 20 && (!first || run >= first.run)) {
+        if (!first || run > first.run) first = { x, y, run }
+        last = y
+      }
+    }
+  }
+  assert.ok(first && last - first.y > 5, `${name}: no pink button in the screenshot`)
+  return { x: first.x - Math.floor(first.run / 2), y: Math.floor((first.y + last) / 2) }
+}
+
+const test = async (window) => {
+  const child = spawn(binary, [], {
+    stdio: ["pipe", "pipe", openSync(join(output, "helper.log"), "w")],
+  })
+  const lines = createInterface({ input: child.stdout })[Symbol.asyncIterator]()
+  const stop = () => child.kill()
+  const options = (kind) => ({ kind, deadline: Date.now() + 18000, stop })
+  let id = 0
+  const send = async (op, data = {}) => {
+    console.log(`> ${op}`, data)
+    child.stdin.write(JSON.stringify({ id: ++id, op, ...data }) + "\n")
+    const { value } = await lines.next()
+    assert.ok(value, `The helper exited during ${op}. Check helper.log.`)
+    const reply = JSON.parse(value)
+    assert.equal(reply.id, id, `${op}: unexpected reply or event ${reply.event}`)
+    assert.ok(reply.ok, `${op}: ${reply.code}: ${reply.message}`)
+    return reply
+  }
+  const seen = () => window.webContents.executeJavaScript("seen()")
+  const capture = async (name) => target(await send("screenshot"), name)
+  const timer = setTimeout(() => {
+    console.error(`Timed out at request ${id}. Check helper.log.`)
+    stop()
+    app.exit(1)
+  }, 60000)
+  try {
+    const [opened] = await Promise.all([
+      send("open"),
+      process.env.SMOKE_PORTAL &&
+        promisify(execFile)("/usr/bin/python3", [process.env.SMOKE_PORTAL]),
+    ])
+    const expected = {
+      GNOME: "wayland-portal",
+      KDE: "wayland-portal",
+      darwin: "macos",
+      win32: "windows",
+    }
+    assert.equal(opened.system, expected[desktop] ?? desktop)
+    console.log("Opened", opened.system, opened.screen)
+    window.show()
+    window.focus()
+    await delay(700)
+    const point = await capture("before")
+    const click = () => send("click", { ...point, button: "left", count: 1 })
+    const type = () => send("type", { text: "deck" })
+    const wheel = () => send("scroll", { ...point, down: 1, right: 0 })
+    const ordinary = async (name, count) => {
+      await click()
+      await delay(150)
+      await type()
+      await wheel()
+      await capture(name)
+      const state = await seen()
+      console.log(name, state)
+      assert.equal(state.clicks, count)
+      assert.equal(state.text, "deck".repeat(count))
+      assert.ok(state.wheels >= count)
+      return state
+    }
+
+    const before = await ordinary("ordinary", 1)
+    const clickResult = await guard.run(click, options("click"))
+    const typeResult = await guard.run(type, options("type"))
+    const scrollResult = await guard.scroll(
+      point,
+      (x, y) => send("move", { x, y }),
+      wheel,
+      options("scroll"),
+    )
+    await capture("guarded")
+    const blocked = [clickResult.blocked, typeResult.blocked, scrollResult.blocked]
+    console.log("Guard refused click, typing and scroll", blocked)
+    assert.deepEqual(await seen(), before, "Input reached the page with the guard on")
+    assert.ok(
+      blocked.every((n) => n > 0),
+      "The guard missed an action",
+    )
+    await ordinary("after", 2)
+    await send("close")
+    console.log(`PASS: ${desktop} captured the window and delivered input only outside the guard.`)
+  } finally {
+    clearTimeout(timer)
+    child.stdin.end()
+    if (child.exitCode === null && !child.signalCode) {
+      const kill = setTimeout(stop, 2000)
+      await once(child, "exit")
+      clearTimeout(kill)
+    }
+  }
+}
+
+const main = async () => {
+  await app.whenReady()
+  if (process.platform !== "linux") {
+    const choice = await dialog.showMessageBox({
+      buttons: ["Cancel", "Run test"],
+      message: "Capture your primary screen and send clicks, typing and scrolling?",
+      detail:
+        "Close other apps and leave the mouse and keyboard alone during the test. Screenshots stay in memory.",
+      defaultId: 0,
+      cancelId: 0,
+    })
+    if (!choice.response) throw new Error("Smoke test cancelled.")
+  }
+  const window = new BrowserWindow({ width: 520, height: 330, show: false, frame: false })
+  await window.loadURL("data:text/html;charset=utf-8," + encodeURIComponent(page))
+  await test(window)
+}
+main().then(
+  () => app.exit(0),
+  (error) => {
+    console.error(error)
+    app.exit(1)
+  },
+)
