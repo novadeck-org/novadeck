@@ -38,6 +38,7 @@ export const computerAction = z.discriminatedUnion("action", [
 // A lease belongs to one holder. Ending it closes the helper even between calls.
 // The deadline travels with each action so queued work can't outlive the caller.
 export const computerRequest = z.discriminatedUnion("type", [
+  z.strictObject({ type: z.literal("open"), lease: id }),
   z.strictObject({
     type: z.literal("act"),
     lease: id,
@@ -50,6 +51,7 @@ export const computerRequest = z.discriminatedUnion("type", [
 
 // A picture can be larger than one wire message. Parts arrive in order, then done.
 export const computerReply = z.discriminatedUnion("type", [
+  z.strictObject({ type: z.literal("ready"), lease: id }),
   z.strictObject({ type: z.literal("shortcut"), lease: id, stopKey }),
   z.strictObject({
     type: z.literal("part"),
@@ -63,6 +65,7 @@ export const computerReply = z.discriminatedUnion("type", [
   z.strictObject({
     type: z.literal("done"),
     requestId: id,
+    mime: z.enum(["image/png", "image/jpeg"]).optional(),
     screen: z
       .strictObject({
         width: z.int().min(1).max(1536),
@@ -72,7 +75,12 @@ export const computerReply = z.discriminatedUnion("type", [
       .optional(),
     error: z.string().min(1).max(1024).optional(),
   }),
-  z.strictObject({ type: z.literal("stopped"), lease: id, reason: z.string().min(1).max(1024) }),
+  z.strictObject({
+    type: z.literal("stopped"),
+    lease: id,
+    revoked: z.boolean(),
+    reason: z.string().min(1).max(1024),
+  }),
 ])
 
 export type ComputerState = z.infer<typeof computerState>

@@ -1195,6 +1195,15 @@ process makes its own connection to each start of its runner, over the first por
 port, which still carries the window's ports, the main process's beats, a save before the
 system session ends, the runner's `ready`, and the close where that connection isn't up:
 
+- `host.computer` (revision 58) advertises desktop control for as long as main follows
+  it. A second follower gets CONFLICT. Only the connection following it can answer with
+  `host.computerReply`. The runner sends `open` with a fresh lease, waits for `ready`,
+  sends one `act` at a time with a request id and an absolute deadline in Unix milliseconds,
+  and sends `stop` to end the lease. Main can report a registered `shortcut` while opening.
+  A screenshot comes back in ordered base64 `part` replies, then `done` with the screen
+  dimensions, whether it settled and the MIME type (PNG by default, or JPEG). Other actions
+  get just `done`, with an error on failure. Main can end a lease with `stopped` at any time.
+  Its `revoked` flag distinguishes a person stopping control from a helper failure.
 - `host.transcriptKey` hands over the key transcripts are sealed with, base64 of 32 bytes, or
   null; the first settles it. A runner that keeps its own key (a standalone runner's key file)
   is a CONFLICT.
@@ -1211,6 +1220,15 @@ start; any other from the first to ask, a watcher or a callback (`RunnerOptions.
 `agentsFound`, `agentRan`). The desktop app's window reaches its runner as the owner too, so
 it may make these calls as main does; the first key settles it, and main hands it over as its
 connection comes up, before the window's.
+
+### Computer use
+
+`computer.watch` (revision 58) streams `{ available, holder, stopKey? }` from the start.
+`available` means the app can take requests, independently of the Experimental switch.
+`holder` is null or `{ terminalId, handle }`, including while the system asks which screen
+to share. The shortcut appears only if main registered it for this hold. `computer.stop`
+interrupts the holder and takes back that session's permission. With no holder it does
+nothing. See [Computer use](agent-messaging.md#computer-use) for the approval and lifetimes.
 
 ### Server updates
 
@@ -3169,7 +3187,7 @@ one from an earlier runner.
   the plans its bar mirrored of the earlier one go; moved ones stay.
 
 - `settings.get()` and
-  `settings.set({ transcripts?, welcomed?, inboxOrder?, inboxSnoozed?, inboxHistory?, hibernateAfterMinutes?, worktrees?, keepMain?, agentModes?, agentMode?, shippingGate?, nova?, murmur?, shell? })`
+  `settings.set({ transcripts?, welcomed?, inboxOrder?, inboxSnoozed?, inboxHistory?, hibernateAfterMinutes?, worktrees?, keepMain?, agentModes?, agentMode?, shippingGate?, nova?, murmur?, computerUse?, shell? })`
   read and change whether transcripts are kept (unless turned off; turning them off forgets
   every saved transcript), whether the person has seen the first-run choice of agents, the
   Inbox entries that ask in the order the person dragged them into, and the entries they snoozed
@@ -3187,7 +3205,8 @@ one from an earlier runner.
   launch had saved it off), `agentModes` (always true from revision 31, when agent modes left
   Experimental; a UI before it reads it as its switch, and a runner from 31 ignores a `set` of it), whether the shipping gate is on
   (`shippingGate`, off until the person turns it on in the same tab; see "The shipping gate" in
-  agent-messaging.md), whether Murmur may be installed (`murmur`, revision 20, off until the person
+  agent-messaging.md), whether agents may ask to use the desktop
+  (`computerUse`, revision 58, off by default), whether Murmur may be installed (`murmur`, revision 20, off until the person
   turns it on in the same tab; a Murmur already on disk runs either way; see [murmur.md](murmur.md)), and how agents work with each other,
   `"herd"` until the person picks `"solo"` or `"swarm"` (see "Herd, Solo and Swarm" in agent-messaging.md), and the
   shell new terminals start in (`shell`, revision 44, in Preferences' Terminal tab): `"system"`

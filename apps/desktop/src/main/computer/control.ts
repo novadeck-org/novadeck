@@ -25,27 +25,27 @@ class Hold {
   private helper: Helper
   private readonly cancel = new AbortController()
   private readonly shortcut: ReturnType<Options["shortcut"]>
-  private readonly ready: Promise<void>
 
   constructor(
     readonly lease: string,
     private readonly options: Options,
-    private readonly stop: (reason: string) => void,
+    private readonly stop: (reason: string, revoked?: boolean) => void,
   ) {
     this.helper = new Helper(options.path, stop, options.args)
-    this.shortcut = options.shortcut(() => stop("Computer use stopped."))
-    this.ready = this.open()
+    this.shortcut = options.shortcut(() => stop("Computer use stopped.", true))
   }
 
   get stopKey() {
     return this.shortcut?.stopKey
   }
 
-  private async open() {
+  async open(reply: (message: ComputerReply) => Promise<void>) {
     const file = this.options.tokenFile
     const token = await readFile(file, "utf8").catch(() => undefined)
+    this.cancel.signal.throwIfAborted()
     const next = await this.helper.open(token)
     if (next) await writeFile(file, next, { mode: 0o600 }).catch(() => {})
+    if (!this.cancel.signal.aborted) await reply({ type: "ready", lease: this.lease })
   }
 
   close() {
@@ -67,17 +67,16 @@ class Hold {
     const timeout = () => this.stop("The desktop action ran out of time.")
     const timer = setTimeout(timeout, Math.max(0, deadline - Date.now()))
     try {
-      await this.ready
       check()
       if (action.action === "screenshot") {
-        const { png, screen } = await this.helper.screenshot()
+        const { png, mime, screen } = await this.helper.screenshot()
         for (let i = 0; i < png.length; i += maxUploadPartLength) {
           check()
           // eslint-disable-next-line no-await-in-loop -- Keep a single ordered frame in flight.
           await reply({ type: "part", requestId, data: png.slice(i, i + maxUploadPartLength) })
         }
         check()
-        await reply({ ...done, screen })
+        await reply({ ...done, mime, screen })
         return
       }
       if (action.action === "wait") await delay(action.ms, undefined, { signal })
@@ -129,26 +128,28 @@ export const control = async (host: Host, options: Options, signal: AbortSignal)
         if (hold?.lease === lease) clear()
         continue
       }
-      if (request.deadline <= Date.now()) {
-        void reply({
-          type: "done",
-          requestId: request.requestId,
-          error: "The action expired before it could run.",
-        }).catch(clear)
-        continue
-      }
-      const stop = (reason: string) => {
+      const stop = (reason: string, revoked = false) => {
         if (hold?.lease !== lease) return
         clear()
-        void reply({ type: "stopped", lease, reason }).catch(() => {})
+        void reply({ type: "stopped", lease, reason, revoked }).catch(() => {})
       }
-      if (hold?.lease !== lease) {
+      if (request.type === "open") {
         clear()
         hold = new Hold(lease, options, stop)
         if (hold.stopKey)
           void reply({ type: "shortcut", lease, stopKey: hold.stopKey }).catch(() =>
             stop("The desktop connection was lost."),
           )
+        void hold.open(reply).catch((error) => stop(reasonOf(error)))
+        continue
+      }
+      if (hold?.lease !== lease || request.deadline <= Date.now()) {
+        void reply({
+          type: "done",
+          requestId: request.requestId,
+          error: "The action expired before it could run.",
+        }).catch(() => stop("The desktop connection was lost."))
+        continue
       }
       void hold.act(request, reply).catch((error) => stop(reasonOf(error)))
     }
