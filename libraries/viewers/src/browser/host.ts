@@ -19,7 +19,7 @@ export { webAddress } from "./address.js"
 
 // The browser viewer's lockdown, in Electron's main process. Live pages load in a
 // <webview>: a browser view apart from the app's own page. Whatever the element asks for,
-// each gets no preload, no Node, a sandbox, and the pages' session, kept on disk so a
+// each gets no app preload, no Node, a sandbox, and the pages' session, kept on disk so a
 // person signed in to a site stays signed in, in every page view and after a restart,
 // and where every permission and download is refused and no file loads. It goes only to
 // http(s) addresses by its own links and redirects. A window it opens right after the

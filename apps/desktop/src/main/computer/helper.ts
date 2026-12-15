@@ -9,18 +9,19 @@ type Pending = { resolve: (reply: Reply) => void; reject: (error: Error) => void
 const lost = "The desktop helper stopped."
 const invalid = "The desktop helper sent an unreadable answer."
 
-/** A single helper per hold. Nothing it reads, types or returns goes to a log. */
+/** One helper per desktop connection. Only the helper knows how to restore a share. */
 export class Helper {
   readonly exited: Promise<void>
   private readonly child: Child
   private next = 0
   private pending: Pending | undefined
   private closed = false
+  private closing: Promise<void> | undefined
   private buffer = ""
 
   constructor(
     path: string,
-    private readonly stopped: (reason: string, revoked: boolean) => void,
+    private readonly stopped: (reason: string, revoked: boolean, reusable: boolean) => void,
     args: string[] = [],
   ) {
     const child = spawn(path, args, { stdio: ["pipe", "pipe", "ignore"], windowsHide: true })
@@ -48,7 +49,19 @@ export class Helper {
       } catch {
         return this.failed(invalid)
       }
-      if (reply?.event === "stopped") return this.failed("Desktop sharing ended.", true)
+      if (reply?.event === "stopped") {
+        const reason =
+          typeof reply.reason === "string" && reply.reason
+            ? reply.reason.slice(0, 1024)
+            : "Desktop sharing ended."
+        if (reply.by === "user") return this.failed(reason, true)
+        // The helper has already released the session. This event also replaces
+        // the answer to any request in flight.
+        this.pending?.reject(new Error(reason))
+        this.pending = undefined
+        this.stopped(reason, false, true)
+        continue
+      }
       if (!this.pending || reply?.id !== this.next || typeof reply.ok !== "boolean")
         return this.failed(invalid)
       const pending = this.pending
@@ -68,7 +81,7 @@ export class Helper {
   private failed(reason: string, revoked = false) {
     if (this.closed) return
     this.close()
-    this.stopped(reason, revoked)
+    this.stopped(reason, revoked, false)
   }
 
   private send(request: Reply): Promise<Reply> {
@@ -79,9 +92,32 @@ export class Helper {
     })
   }
 
-  async open(restoreToken?: string) {
-    const reply = await this.send({ op: "open", restoreToken })
-    return typeof reply.restoreToken === "string" ? reply.restoreToken : undefined
+  async open() {
+    await this.closing
+    await this.send({ op: "open" })
+  }
+
+  async check(text: string) {
+    await this.send({ op: "check", text })
+  }
+
+  get settled() {
+    return this.closed ? this.exited : this.closing
+  }
+
+  release() {
+    // Don't queue a close behind input, an open picker or another slow close.
+    // EOF interrupts them and a later hold starts a fresh process.
+    if (this.pending) return this.failed(lost)
+    const timeout = setTimeout(() => this.failed(lost), 1000)
+    this.closing = this.send({ op: "close" }).then(
+      () => clearTimeout(timeout),
+      () => {
+        clearTimeout(timeout)
+        this.failed(lost)
+        return this.exited
+      },
+    )
   }
 
   async screenshot(): Promise<{

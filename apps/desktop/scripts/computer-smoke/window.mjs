@@ -7,8 +7,9 @@ import { createInterface } from "node:readline"
 import { setTimeout as delay } from "node:timers/promises"
 import { promisify } from "node:util"
 
-import { app, BrowserWindow, dialog, nativeImage, screen } from "electron"
+import { app, BrowserWindow, dialog, ipcMain, nativeImage, screen } from "electron"
 
+import { guardDrops } from "../../src/main/computer/drops.ts"
 import { ComputerGuard } from "../../src/main/computer/guard.ts"
 
 const [binary, desktop, output] = process.argv.slice(-3)
@@ -17,6 +18,7 @@ const hosted =
   process.env.RUNNER_ENVIRONMENT === "github-hosted" && process.env.COMPUTER_SMOKE_HOSTED === "1"
 if (desktop === "x11") app.disableHardwareAcceleration()
 const guard = new ComputerGuard(app)
+guardDrops(app, ipcMain, guard, join(__dirname, "guard-drops.cjs"))
 const page = `<!doctype html>
 <style>
   body { display: grid; justify-items: center; gap: 30px; padding: 45px; font: 20px sans-serif }
@@ -80,7 +82,7 @@ const test = async (window) => {
     if (process.platform !== "linux" && !["open", "screenshot", "close"].includes(op)) {
       assert.ok(window.isFocused(), "The smoke window lost focus. Stopping input.")
     }
-    console.log(`> ${op}`, data)
+    console.log(`> ${op}`, data.text?.length > 100 ? data.text.length : data)
     child.stdin.write(JSON.stringify({ id: ++id, op, ...data }) + "\n")
     const { value } = await lines.next()
     assert.ok(value, `The helper exited during ${op}. Check helper.log.`)
@@ -165,8 +167,30 @@ const test = async (window) => {
       blocked.every((n) => n > 0),
       "The guard missed an action",
     )
-    await ordinary("after", 2)
+    const after = await ordinary("after", 2)
+    if (desktop === "x11") {
+      const text = "a".repeat(8188) + "END\n"
+      const typeText = (part) => send("type", { text: part })
+      const paste = (value) =>
+        guard.type(value, typeText, options("type"), () => send("check", { text: value }))
+      const beforeCheck = id
+      await assert.rejects(paste("a".repeat(255) + "\n" + "b".repeat(43) + "👍"), /👍/)
+      assert.equal(id, beforeCheck + 1, "The helper received input before rejecting the paste")
+      const chunked = await paste(text)
+      assert.equal(chunked.blocked, 256, "Typing continued past the first blocked chunk")
+      // Even if the helper queues every key at once, wait for the full Electron backlog.
+      const raw = await guard.run(() => typeText(text), options("type"))
+      assert.ok(raw.blocked >= text.length)
+      await delay(500)
+      assert.deepEqual(await seen(), after, "Keys escaped the guard, possibly including Enter")
+      window.hide()
+      await drops(() => send("drag", { x: 160, y: 80, toX: 640, toY: 80 }), options)
+    }
     await send("close")
+    if (desktop === "x11") {
+      assert.equal((await send("open")).system, desktop)
+      await send("close")
+    }
     console.log(`PASS: ${desktop} captured the window and delivered input only outside the guard.`)
   } finally {
     clearTimeout(timer)
@@ -176,6 +200,77 @@ const test = async (window) => {
       await once(child, "exit")
       clearTimeout(kill)
     }
+  }
+}
+
+// Xvfb has no window manager. Source and target are 600 pixels apart on a
+// 1920-wide desktop, with input coordinates scaled to a screenshot width of 1536.
+const drops = async (drag, options) => {
+  const source = spawn(
+    process.execPath,
+    [
+      "--no-sandbox",
+      "--ozone-platform=x11",
+      "--user-data-dir=" + join(app.getPath("home"), "source"),
+      join(__dirname, "source.cjs"),
+    ],
+    { stdio: ["ignore", "pipe", "inherit"] },
+  )
+  try {
+    await once(source.stdout, "data")
+    await dropTarget(false, drag, options)
+    await dropTarget(true, drag, options)
+  } finally {
+    source.kill()
+  }
+}
+
+const url = (html) => "data:text/html," + encodeURIComponent(html)
+const dropTarget = async (pane, drag, options) => {
+  const window = new BrowserWindow({
+    x: 600,
+    y: 0,
+    width: 500,
+    height: 300,
+    frame: false,
+    webPreferences: { webviewTag: pane },
+  })
+  const fieldUrl = url('<textarea id="field" style="width:95%;height:260px"></textarea>')
+  try {
+    const attached = pane && once(window.webContents, "did-attach-webview")
+    await window.loadURL(
+      pane
+        ? url(
+            `<webview partition="persist:pages" style="width:100%;height:100%" src="${fieldUrl}"></webview>`,
+          )
+        : fieldUrl,
+    )
+    const contents = attached ? (await attached)[1] : window.webContents
+    const value = () => contents.executeJavaScript("document.querySelector('textarea').value")
+    await delay(500)
+    // An X11 drag can miss. Prove the same gesture inserts text without the guard.
+    for (let i = 0; i < 5; i++) {
+      // eslint-disable-next-line no-await-in-loop -- Retry only if the previous drag missed.
+      await drag()
+      // eslint-disable-next-line no-await-in-loop -- Let Chromium deliver the drop.
+      await delay(350)
+      // eslint-disable-next-line no-await-in-loop -- Check each attempt.
+      if (await value()) break
+    }
+    assert.equal(await value(), "DROPPED")
+    await contents.executeJavaScript("document.querySelector('textarea').value = ''")
+    let blocked = 0
+    for (let i = 0; i < 3; i++) {
+      // eslint-disable-next-line no-await-in-loop -- Drag one item at a time.
+      blocked += (await guard.run(drag, options("drag"))).blocked
+      // eslint-disable-next-line no-await-in-loop -- Wait for any late drop.
+      await delay(350)
+    }
+    assert.ok(blocked > 0, "No drag reached the guard")
+    assert.equal(await value(), "", "A drop reached Novadeck")
+    console.log("Blocked drag events", pane ? "page pane" : "window", blocked)
+  } finally {
+    window.destroy()
   }
 }
 

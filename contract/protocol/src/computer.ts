@@ -35,7 +35,7 @@ export const computerAction = z.discriminatedUnion("action", [
   z.strictObject({ action: z.literal("wait"), ms: z.int().min(0).max(3000) }),
 ])
 
-// A lease belongs to one holder. Ending it closes the helper even between calls.
+// A lease belongs to one holder. A null lease stops an idle helper.
 // The deadline travels with each action so queued work can't outlive the caller.
 export const computerRequest = z.discriminatedUnion("type", [
   z.strictObject({ type: z.literal("open"), lease: id }),
@@ -46,7 +46,7 @@ export const computerRequest = z.discriminatedUnion("type", [
     action: computerAction,
     deadline: z.int().positive(),
   }),
-  z.strictObject({ type: z.literal("stop"), lease: id }),
+  z.strictObject({ type: z.literal("stop"), lease: id.nullable(), keepHelper: z.boolean() }),
 ])
 
 // A picture can be larger than one wire message. Parts arrive in order, then done.
@@ -79,6 +79,7 @@ export const computerReply = z.discriminatedUnion("type", [
     type: z.literal("stopped"),
     lease: id,
     revoked: z.boolean(),
+    reusable: z.literal(true).optional(),
     reason: z.string().min(1).max(1024),
   }),
 ])
