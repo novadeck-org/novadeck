@@ -15158,6 +15158,7 @@
         "type": "object",
         "properties": {
           "available": {"type":"boolean"},
+          "stopKey": {"type":"string","minLength":1,"maxLength":64},
           "holder": {
             "anyOf": [
               {
@@ -15295,6 +15296,16 @@
       "scope": "owner",
       "input": {
         "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "type": {"type":"string","const":"shortcut"},
+              "lease": {"type":"string","format":"uuid"},
+              "stopKey": {"type":"string","minLength":1,"maxLength":64}
+            },
+            "required": ["type","lease","stopKey"],
+            "additionalProperties": false
+          },
           {
             "type": "object",
             "properties": {

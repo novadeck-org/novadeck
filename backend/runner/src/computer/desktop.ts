@@ -28,6 +28,7 @@ export class Desktop {
 
   constructor(
     private readonly events: {
+      shortcut(lease: string, stopKey: string): void
       connected(): void
       disconnected(): void
       stopped(lease: string, reason: string): void
@@ -94,6 +95,7 @@ export class Desktop {
 
   reply(owner: string, reply: ComputerReply) {
     if (owner !== this.stream?.owner) throw new DomainError("FORBIDDEN")
+    if (reply.type === "shortcut") return this.events.shortcut(reply.lease, reply.stopKey)
     if (reply.type === "stopped") return this.events.stopped(reply.lease, reply.reason)
     const pending = this.pending
     if (!pending || pending.id !== reply.requestId) return
