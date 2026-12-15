@@ -137,6 +137,40 @@ describe("an on-screen keyboard over a terminal", () => {
     expect(field.value).toBe("")
   })
 
+  it("leaves a paste to the emulator, which took it already", () => {
+    edit("ls")
+    field.value = "ls -la"
+    field.dispatchEvent(new InputEvent("input", { bubbles: true, inputType: "insertFromPaste" }))
+    expect(sent).toEqual(["ls"])
+    expect(field.value).toBe("")
+  })
+
+  context("when the emulator put selected text in the field", () => {
+    it("never erases it from the program's line", () => {
+      edit("ls")
+      field.value = "selected"
+      edit("y")
+      expect(sent).toEqual(["ls", "y"])
+    })
+
+    it("deletes the program's last letter, and not the selected text", () => {
+      field.value = "selected"
+      field.dispatchEvent(
+        new InputEvent("beforeinput", { bubbles: true, inputType: "deleteContentBackward" }),
+      )
+      field.dispatchEvent(
+        new InputEvent("input", { bubbles: true, inputType: "deleteContentBackward" }),
+      )
+      expect(sent).toEqual(["\x7f"])
+    })
+
+    it("gives the emulator a Backspace key", () => {
+      field.value = "selected"
+      expect(press("Backspace")).toBe(false)
+      expect(field.value).toBe("")
+    })
+  })
+
   context("anywhere but on Android", () => {
     it("leaves every key and edit to the emulator", () => {
       keyboard.undo()

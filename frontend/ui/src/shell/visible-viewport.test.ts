@@ -97,12 +97,17 @@ const fakeWindow = (touch: boolean) => {
     page.activeElement = element
     page.dispatchEvent(new Event("focusin"))
   }
+  const blur = async (): Promise<void> => {
+    page.dispatchEvent(new Event("focusout"))
+    page.activeElement = document.body
+    await Promise.resolve()
+  }
   // The whole layout changes size, as the Android app's does for its keyboard or a turn.
   const relayout = (clientWidth: number, clientHeight: number): void => {
     page.documentElement = { clientWidth, clientHeight }
     resize(clientHeight)
   }
-  return { view, resize, relayout, scrollTo, focus }
+  return { view, resize, relayout, scrollTo, focus, blur }
 }
 
 describe("following the part of the page in view", () => {
@@ -126,11 +131,34 @@ describe("following the part of the page in view", () => {
   it("knows the keyboard by a layout that shrank, and a turned phone by its new width", () => {
     const page = fakeWindow(true)
     undos.push(watchVisibleViewport(page.view, root))
+    page.focus(document.createElement("textarea"))
     page.relayout(744, 350)
     expect(root.dataset.visible).toBeUndefined()
     page.relayout(744, 122)
     expect(root.dataset.visible).toBe("short")
     page.relayout(744, 350)
+    expect(root.dataset.visible).toBeUndefined()
+  })
+
+  it("knows a keyboard that stayed up as the phone was turned", () => {
+    const page = fakeWindow(true)
+    undos.push(watchVisibleViewport(page.view, root))
+    page.focus(document.createElement("textarea"))
+    page.relayout(390, 430)
+    page.relayout(744, 122)
+    expect(root.dataset.visible).toBe("short")
+    page.relayout(744, 350)
+    expect(root.dataset.visible).toBeUndefined()
+  })
+
+  it("takes a window made short for what it is while no field is in use", async () => {
+    const page = fakeWindow(true)
+    undos.push(watchVisibleViewport(page.view, root))
+    page.relayout(390, 330)
+    expect(root.dataset.visible).toBeUndefined()
+    page.focus(document.createElement("textarea"))
+    expect(root.dataset.visible).toBe("short")
+    await page.blur()
     expect(root.dataset.visible).toBeUndefined()
   })
 

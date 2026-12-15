@@ -57,7 +57,7 @@ describe("the Android app's sources", () => {
     expect(page).toContain(
       "val mayTake = main && !signingOut && views.isLive(this) && views.navigation.onOrigin(origin, source.toString())",
     )
-    expect(page).toContain("if (mayTake) images = reply")
+    expect(page).toContain("if (mayTake) { images = reply")
     expect(page).toContain("takes = { !closed && images != null }")
     expect(page).toMatch(/override fun onPageStarted\([^)]*\) \{ images = null/)
     const view = code(join(main, "java/dev/novadeck/app/computerview/PageView.kt"))

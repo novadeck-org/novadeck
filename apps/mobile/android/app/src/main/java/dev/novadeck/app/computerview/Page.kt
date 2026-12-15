@@ -11,6 +11,7 @@ import android.net.Uri
 import android.net.http.SslError
 import android.os.Message
 import android.view.ViewGroup
+import android.view.inputmethod.InputMethodManager
 import android.webkit.ConsoleMessage
 import android.webkit.GeolocationPermissions
 import android.webkit.PermissionRequest
@@ -105,7 +106,11 @@ internal class Page(
                     val mayTake = main && !signingOut && views.isLive(this) &&
                         views.navigation.onOrigin(origin, source.toString()) &&
                         WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_ARRAY_BUFFER)
-                    if (mayTake) images = reply
+                    if (mayTake) {
+                        images = reply
+                        // A field already in use told the keyboard that it takes none.
+                        views.activity.getSystemService(InputMethodManager::class.java).restartInput(webView)
+                    }
                     return@addWebMessageListener respond(if (mayTake) "1 ok" else "1 refused")
                 }
                 val request = channel.request(
