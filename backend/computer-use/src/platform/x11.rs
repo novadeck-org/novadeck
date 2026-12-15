@@ -4,7 +4,7 @@ use super::{Button, Desktop, Error, Key, Picture, Result, Screen};
 use keyboard::Keyboard;
 use x11rb::{
     connection::Connection,
-    image::{Image, PixelLayout},
+    image::{BitsPerPixel, ColorComponent, Image, ImageOrder, PixelLayout},
     protocol::{
         randr::{ConnectionExt as _, MonitorInfo},
         xkb::ConnectionExt as _,
@@ -239,6 +239,42 @@ impl Desktop for X11 {
 }
 
 fn picture(image: &Image<'_>, colors: PixelLayout) -> Picture {
+    let pixels = usize::from(image.width()) * usize::from(image.height());
+    let rgb = if image.bits_per_pixel() == BitsPerPixel::B32
+        && image.byte_order() == ImageOrder::LsbFirst
+        && colors == bgrx()
+    {
+        // A 32-bit pixel already satisfies every X11 scanline alignment.
+        let mut rgb = vec![0; pixels * 3];
+        for (src, dst) in image
+            .data()
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .zip(rgb.as_chunks_mut::<3>().0)
+        {
+            *dst = [src[2], src[1], src[0]];
+        }
+        rgb
+    } else {
+        decode(image, colors)
+    };
+    Picture {
+        width: image.width().into(),
+        height: image.height().into(),
+        rgb,
+    }
+}
+
+fn bgrx() -> PixelLayout {
+    PixelLayout::new(
+        ColorComponent::new(8, 16).unwrap(),
+        ColorComponent::new(8, 8).unwrap(),
+        ColorComponent::new(8, 0).unwrap(),
+    )
+}
+
+fn decode(image: &Image<'_>, colors: PixelLayout) -> Vec<u8> {
     let mut rgb = Vec::with_capacity(usize::from(image.width()) * usize::from(image.height()) * 3);
     // Image handles byte order and scanline padding. PixelLayout uses the
     // root visual's masks and expands 5, 6, 8 or 10 bit channels to 16.
@@ -248,11 +284,22 @@ fn picture(image: &Image<'_>, colors: PixelLayout) -> Picture {
             rgb.extend([r, g, b].map(|c| (c >> 8) as u8));
         }
     }
-    Picture {
-        width: image.width().into(),
-        height: image.height().into(),
-        rgb,
-    }
+    rgb
+}
+
+#[test]
+fn packed_bgrx_matches_the_visual_decoder() {
+    let image = Image::new(
+        7,
+        3,
+        x11rb::image::ScanlinePad::Pad32,
+        24,
+        BitsPerPixel::B32,
+        ImageOrder::LsbFirst,
+        (0..84).collect::<Vec<_>>().into(),
+    )
+    .unwrap();
+    assert_eq!(picture(&image, bgrx()).rgb, decode(&image, bgrx()));
 }
 
 #[test]
