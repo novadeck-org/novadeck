@@ -359,11 +359,14 @@ class ComputerViews(val activity: AppCompatActivity, private val listener: Liste
         for (index in 0 until content.childCount)
             content.getChildAt(index).importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
         // Edge to edge: the screen keeps clear of the bars and the keyboard itself, so a page's
-        // own viewport follows the keyboard.
+        // own viewport follows the keyboard. Capacitor's SystemBars has already padded the whole
+        // window for what it took of them, the keyboard among it, and still passes the keyboard
+        // on, so only the rest is this screen's: both in full would take its height twice.
         ViewCompat.setOnApplyWindowInsetsListener(made) { view, insets ->
             val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())
             val keyboard = insets.getInsets(WindowInsetsCompat.Type.ime())
-            view.setPadding(bars.left, bars.top, bars.right, maxOf(bars.bottom, keyboard.bottom))
+            val taken = activity.window.decorView.paddingBottom
+            view.setPadding(bars.left, bars.top, bars.right, maxOf(0, maxOf(bars.bottom, keyboard.bottom) - taken))
             WindowInsetsCompat.CONSUMED
         }
         content.addView(made, MATCH_PARENT, MATCH_PARENT)

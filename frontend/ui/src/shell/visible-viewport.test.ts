@@ -38,6 +38,16 @@ describe("the part of the page in view", () => {
     })
   })
 
+  context("where the layout itself shrank for the keyboard, as in the Android app", () => {
+    it("is short by the height the layout had, with nothing covered", () => {
+      expect(visibleOf({ height: 122, scale: 1 }, 122, true, 360)).toEqual({
+        height: 122,
+        below: 0,
+        short: true,
+      })
+    })
+  })
+
   context("on a tablet with its keyboard up, with room left", () => {
     it("isn't short", () => {
       expect(visibleOf({ height: 400, scale: 1 }, 744, true).short).toBe(false)
@@ -65,7 +75,7 @@ const fakeWindow = (touch: boolean) => {
   const pointer = Object.assign(new EventTarget(), { matches: touch })
   const scrollTo = vi.fn<(x: number, y: number) => void>()
   const page = Object.assign(new EventTarget(), {
-    documentElement: { clientHeight: 744 },
+    documentElement: { clientWidth: 390, clientHeight: 744 },
     body: document.body,
     activeElement: document.body as Element | null,
   })
@@ -87,7 +97,12 @@ const fakeWindow = (touch: boolean) => {
     page.activeElement = element
     page.dispatchEvent(new Event("focusin"))
   }
-  return { view, resize, scrollTo, focus }
+  // The whole layout changes size, as the Android app's does for its keyboard or a turn.
+  const relayout = (clientWidth: number, clientHeight: number): void => {
+    page.documentElement = { clientWidth, clientHeight }
+    resize(clientHeight)
+  }
+  return { view, resize, relayout, scrollTo, focus }
 }
 
 describe("following the part of the page in view", () => {
@@ -105,6 +120,17 @@ describe("following the part of the page in view", () => {
     page.resize(300)
     expect(root.dataset.visible).toBe("short")
     page.resize(744)
+    expect(root.dataset.visible).toBeUndefined()
+  })
+
+  it("knows the keyboard by a layout that shrank, and a turned phone by its new width", () => {
+    const page = fakeWindow(true)
+    undos.push(watchVisibleViewport(page.view, root))
+    page.relayout(744, 350)
+    expect(root.dataset.visible).toBeUndefined()
+    page.relayout(744, 122)
+    expect(root.dataset.visible).toBe("short")
+    page.relayout(744, 350)
     expect(root.dataset.visible).toBeUndefined()
   })
 

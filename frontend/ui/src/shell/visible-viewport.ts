@@ -6,7 +6,8 @@
 // on a phone held sideways, `data-visible="short"` on the root lets the header and footer step
 // aside while it's up (shell/visible-viewport.css), so the terminal keeps what room there is.
 // What the keyboard covers below the visible part (`--visible-below`) lifts what is fixed to the
-// page's bottom above it.
+// page's bottom above it. The Android app, and a page that asks to, shrink the layout itself for
+// the keyboard, so nothing is covered, and only the height the layout had before tells.
 
 // The visual viewport's facts that matter here, as `window.visualViewport` reports them.
 export type Viewport = { readonly height: number; readonly scale: number }
@@ -28,16 +29,19 @@ const shortHeight = 360
 // What the workspace takes from the visual viewport, in a layout `layoutHeight` tall. A
 // pinch-zoomed page (scale above 1) shows part of a layout that keeps its size, so it keeps the
 // page's own height. The height rounds down, as a page a fraction taller than the view scrolls.
+// `fullHeight` is the layout's with no keyboard up.
 export const visibleOf = (
   viewport: Viewport | undefined,
   layoutHeight: number,
   touch: boolean,
+  fullHeight = layoutHeight,
 ): Visible => {
   if (!viewport || Math.abs(viewport.scale - 1) > 0.01)
     return { height: undefined, below: 0, short: false }
   const height = Math.floor(viewport.height)
   const below = Math.max(0, layoutHeight - height)
-  return { height, below, short: touch && below >= keyboardHeight && height < shortHeight }
+  const keyboard = Math.max(layoutHeight, fullHeight) - height >= keyboardHeight
+  return { height, below, short: touch && keyboard && height < shortHeight }
 }
 
 // Keeps `--visible-height`, `--visible-below` and `data-visible` on `root` in step with the
@@ -47,9 +51,13 @@ export const watchVisibleViewport = (view: Window, root: HTMLElement): (() => vo
   const viewport = view.visualViewport
   if (!viewport) return () => {}
   const touch = view.matchMedia("(pointer: coarse)")
+  // The tallest the layout has been at its width: turning the phone starts it over.
+  let full = { width: 0, height: 0 }
   const apply = (): void => {
     const page = view.document
-    const visible = visibleOf(viewport, page.documentElement.clientHeight, touch.matches)
+    const { clientWidth: width, clientHeight: layout } = page.documentElement
+    full = { width, height: width === full.width ? Math.max(full.height, layout) : layout }
+    const visible = visibleOf(viewport, layout, touch.matches, full.height)
     if (visible.height === undefined) root.style.removeProperty("--visible-height")
     else root.style.setProperty("--visible-height", `${visible.height}px`)
     if (visible.below === 0) root.style.removeProperty("--visible-below")
