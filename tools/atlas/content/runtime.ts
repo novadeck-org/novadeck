@@ -13,7 +13,7 @@ export const runtime: {
       title: "Computer use",
       kind: "process",
       summary:
-        "The Linux desktop helper captures the selected screen and sends input until the app closes its pipe.",
+        "The desktop helper captures the selected screen and sends input only during an approved hold.",
       anchor: { file: "backend/computer-use/src/main.rs", text: "fn main()" },
       position: { x: 40, y: 465 },
     },
@@ -130,7 +130,7 @@ export const runtime: {
       to: "computer-use",
       channel: "JSON lines over stdio",
       summary:
-        "Electron starts a helper for an approved hold and guards Novadeck's windows during input.",
+        "Electron opens and closes each share through the helper and guards Novadeck's windows during input.",
       anchor: { file: "apps/desktop/src/main/computer/helper.ts", text: "class Helper" },
     },
     {

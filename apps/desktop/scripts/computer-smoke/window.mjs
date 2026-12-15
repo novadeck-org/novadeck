@@ -171,7 +171,12 @@ const test = async (window) => {
     if (desktop === "x11") {
       const text = "a".repeat(8188) + "END\n"
       const typeText = (part) => send("type", { text: part })
-      const chunked = await guard.type(text, typeText, options("type"))
+      const paste = (value) =>
+        guard.type(value, typeText, options("type"), () => send("check", { text: value }))
+      const beforeCheck = id
+      await assert.rejects(paste("a".repeat(255) + "\n" + "b".repeat(43) + "👍"), /👍/)
+      assert.equal(id, beforeCheck + 1, "The helper received input before rejecting the paste")
+      const chunked = await paste(text)
       assert.equal(chunked.blocked, 256, "Typing continued past the first blocked chunk")
       // Even if the helper queues every key at once, wait for the full Electron backlog.
       const raw = await guard.run(() => typeText(text), options("type"))
@@ -182,6 +187,10 @@ const test = async (window) => {
       await drops(() => send("drag", { x: 160, y: 80, toX: 640, toY: 80 }), options)
     }
     await send("close")
+    if (desktop === "x11") {
+      assert.equal((await send("open")).system, desktop)
+      await send("close")
+    }
     console.log(`PASS: ${desktop} captured the window and delivered input only outside the guard.`)
   } finally {
     clearTimeout(timer)

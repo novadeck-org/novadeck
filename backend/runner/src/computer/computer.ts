@@ -96,8 +96,8 @@ export class Computer {
     ready: (lease) => {
       if (this.holder?.lease === lease) this.holder.opening?.()
     },
-    stopped: (lease, reason, revoked) => {
-      if (this.holder?.lease === lease) this.stop(reason, revoked)
+    stopped: (lease, reason, revoked, keepHelper) => {
+      if (this.holder?.lease === lease) this.stop(reason, revoked, keepHelper)
     },
   })
 
@@ -106,8 +106,10 @@ export class Computer {
   }
 
   switched(on: boolean) {
+    if (this.on === on) return
     this.on = on
     if (on) return
+    if (!this.holder) this.desktop.stop(null, switchedOff, false)
     for (const [id, permission] of this.permissions) {
       if (permission.state === "refused") continue
       this.refuse(
@@ -126,7 +128,7 @@ export class Computer {
       reason,
     })
     if (permission.state === "waiting") this.host.approvals().withdrawComputer(id)
-    if (this.holder?.terminalId === id) this.release(reason)
+    if (this.holder?.terminalId === id) this.release(reason, false)
     this.tell(id, reason)
   }
 
@@ -168,7 +170,7 @@ export class Computer {
 
   private idle(holder: Holder) {
     if (this.holder !== holder || holder.opening) return
-    holder.timer = setTimeout(() => this.release(), 60_000)
+    holder.timer = setTimeout(() => this.release(stopped, true), 60_000)
     holder.timer.unref()
   }
 
@@ -262,7 +264,7 @@ export class Computer {
       this.permissions.delete(id)
     else if (this.holder?.terminalId === id) {
       const working = record.bound?.activity.state === "working"
-      if (!working && this.holder.working && !this.holder.opening) this.release()
+      if (!working && this.holder.working && !this.holder.opening) this.release(stopped, true)
       else this.holder.working = working
     }
   }
@@ -270,26 +272,30 @@ export class Computer {
   forget(id: string) {
     if (!this.permissions.delete(id)) return
     this.host.approvals().withdrawComputer(id)
-    if (this.holder?.terminalId === id) this.release()
+    if (this.holder?.terminalId === id) this.release(stopped, true)
   }
 
-  stop(reason = stopped, revoked = true) {
-    if (!this.holder) return
+  stop(reason = stopped, revoked = true, keepHelper = false) {
+    if (!this.holder) {
+      // A click on Stop can cross a turn end on its way from the UI.
+      if (revoked) this.desktop.stop(null, reason, false)
+      return
+    }
     const { terminalId } = this.holder
     const permission = this.permissions.get(terminalId)
     if (revoked && permission) return this.refuse(terminalId, permission, revokedByUser)
-    this.release(reason)
+    this.release(reason, !revoked && keepHelper)
     this.tell(terminalId, reason)
   }
 
-  private release(reason = stopped) {
+  private release(reason: string, keepHelper: boolean) {
     const holder = this.holder
     if (!holder) return
     this.holder = undefined
     holder.ended = reason
     clearTimeout(holder.timer)
     holder.opening?.(reason)
-    this.desktop.stop(holder.lease, reason)
+    this.desktop.stop(holder.lease, reason, keepHelper)
     void this.state.changed()
   }
 }
