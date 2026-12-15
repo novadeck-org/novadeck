@@ -79,6 +79,7 @@
       "files": [
         "harnesses/agy/**",
         "harnesses/opencode/**",
+        "harnesses/cursor/**",
         "harnesses/pi/**",
         "harnesses/nova/**"
       ],

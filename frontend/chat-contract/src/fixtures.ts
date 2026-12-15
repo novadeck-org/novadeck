@@ -225,6 +225,7 @@ export const outcomeFixtures: readonly Fixture[] = [
   outcomeFixture("agy", 17),
   outcomeFixture("opencode", 25, () => recordedFixture("opencode-outcomes.json")),
   outcomeFixture("pi", 19, () => recordedFixture("pi-outcomes.json")),
+  outcomeFixture("cursor", 19, () => recordedFixture("cursor-outcomes.json")),
 ]
 
 export const fixtures: readonly Fixture[] = [

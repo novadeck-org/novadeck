@@ -249,7 +249,7 @@ describe("what peers read of a terminal", () => {
     // What each harness's decoder gives for a shell, in the shape of its own ids. opencode and pi run
     // no shell past their call (their bash has no background), so they have none to list.
     const shells: Record<
-      Exclude<AgentName, "opencode" | "pi">,
+      Exclude<AgentName, "opencode" | "pi" | "cursor">,
       { ids: readonly [string, string, string]; secret: string }
     > = {
       claude: { ids: ["bk1x2y3z4", "bq9w8e7r6", "bt5y4u3i2"], secret: "sk-live-9f8e7d6c5b4a3210" },

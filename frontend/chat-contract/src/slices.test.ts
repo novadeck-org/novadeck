@@ -3,6 +3,7 @@ import { box as claudeBox, slice as claudeSlice } from "@novadeck/harness-claude
 import { box as codexBox, slice as codexSlice } from "@novadeck/harness-codex/box"
 import { loadProbe } from "@novadeck/harness-core/testing/probes"
 import { replaySlices, type SliceFixture } from "@novadeck/harness-core/testing/slices"
+import { box as cursorBox, slice as cursorSlice } from "@novadeck/harness-cursor/box"
 import { box as opencodeBox, slice as opencodeSlice } from "@novadeck/harness-opencode/box"
 import { box as piBox, slice as piSlice } from "@novadeck/harness-pi/box"
 import { agentNames, type AgentName } from "@novadeck/protocol/harnesses"
@@ -20,6 +21,7 @@ const profiles = {
   codex: { box: codexBox, slice: codexSlice, folder: "codex" },
   agy: { box: agyBox, slice: agySlice, folder: "agy" },
   opencode: { box: opencodeBox, slice: opencodeSlice, folder: "opencode" },
+  cursor: { box: cursorBox, slice: cursorSlice, folder: "cursor" },
   pi: { box: piBox, slice: piSlice, folder: "pi" },
 } as const satisfies Record<AgentName, unknown>
 

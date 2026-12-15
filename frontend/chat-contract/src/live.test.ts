@@ -34,6 +34,7 @@ const piMidTurn = (records: readonly object[]): readonly object[] => {
   return records.slice(0, first)
 }
 const piTurns = recordedScenarios("pi-tools.json")
+const cursorTurns = recordedScenarios("cursor-tools.json")
 
 const conversations: Readonly<Record<AgentName, readonly Conversation[]>> = {
   claude: [
@@ -149,6 +150,13 @@ const conversations: Readonly<Record<AgentName, readonly Conversation[]>> = {
   ],
   // Recorded turns (src/recorded/pi-tools.json: long-a, long-b and short), the last one's calls
   // still running.
+  cursor: [
+    {
+      name: "long-run",
+      records: [...cursorTurns["long-a"]!, ...piMidTurn(cursorTurns["long-b"]!)],
+    },
+    { name: "short-run", records: piMidTurn(cursorTurns.short!) },
+  ],
   pi: [
     {
       name: "long-run",

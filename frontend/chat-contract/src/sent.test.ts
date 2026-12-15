@@ -41,8 +41,8 @@ const opencodeRecorded = (): readonly string[] => {
 
 // pi's: the same two recorded prompts and the answer to the first (src/recorded/pi-words.json),
 // their times set where the others' are: pi keeps a message's own time beside its record's.
-const piRecorded = (): readonly string[] => {
-  const words = recordedScenarios("pi-words.json")
+const wordsRecorded = (file: string): readonly string[] => {
+  const words = recordedScenarios(file)
   type Record = {
     type: string
     timestamp?: string
@@ -62,6 +62,8 @@ const piRecorded = (): readonly string[] => {
     return JSON.stringify(record)
   })
 }
+const piRecorded = (): readonly string[] => wordsRecorded("pi-words.json")
+const cursorRecorded = (): readonly string[] => wordsRecorded("cursor-words.json")
 
 // The person asks, the agent answers, and the person asks again: the record's own items.
 const recorded: Readonly<Record<AgentName, readonly string[]>> = {
@@ -112,6 +114,7 @@ const recorded: Readonly<Record<AgentName, readonly string[]>> = {
     },
   ].map((step) => JSON.stringify(step)),
   opencode: opencodeRecorded(),
+  cursor: cursorRecorded(),
   pi: piRecorded(),
 }
 

@@ -5,6 +5,7 @@ import { agentName, groupItems } from "@novadeck/core/conversation/turns"
 import { transcripts as agy } from "@novadeck/harness-agy/transcripts"
 import { transcripts as claude } from "@novadeck/harness-claude/transcripts"
 import { transcripts as codex } from "@novadeck/harness-codex/transcripts"
+import { transcripts as cursor } from "@novadeck/harness-cursor/transcripts"
 import type { TranscriptDecoder, TranscriptEntry } from "@novadeck/harness-core/harness"
 import { transcripts as opencode } from "@novadeck/harness-opencode/transcripts"
 import { transcripts as pi } from "@novadeck/harness-pi/transcripts"
@@ -24,6 +25,7 @@ export const transcriptsOf: Readonly<Record<AgentName, Transcripts>> = {
   codex,
   agy,
   opencode,
+  cursor,
   pi,
 }
 

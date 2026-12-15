@@ -4,6 +4,7 @@ import { ClaudeIcon } from "@novadeck/toolkit/icons/ClaudeIcon"
 import { CodexIcon } from "@novadeck/toolkit/icons/CodexIcon"
 import { OpencodeIcon } from "@novadeck/toolkit/icons/OpencodeIcon"
 import { PiIcon } from "@novadeck/toolkit/icons/PiIcon"
+import { Sparkles } from "lucide-react"
 import { Switch } from "@novadeck/toolkit/Switch"
 import type { ComponentType } from "react"
 
@@ -22,6 +23,7 @@ const icons: Readonly<Record<AgentName, ComponentType<{ size?: number; strokeWid
   codex: CodexIcon,
   agy: AntigravityIcon,
   opencode: OpencodeIcon,
+  cursor: Sparkles,
   pi: PiIcon,
 }
 

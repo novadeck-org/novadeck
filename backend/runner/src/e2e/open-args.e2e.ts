@@ -26,6 +26,7 @@ const carried: Record<AgentName, boolean> = {
   codex: true,
   agy: false,
   opencode: false,
+  cursor: true,
   pi: true,
 }
 
@@ -36,6 +37,7 @@ const flagsFor = (agent: AgentName, folder: string): readonly string[] =>
     codex: ["--add-dir", folder],
     agy: ["--add-dir", folder],
     opencode: ["--agent", "plan"],
+    cursor: ["--append-system-prompt", said],
     pi: ["--append-system-prompt", said],
   })[agent]
 

@@ -92,6 +92,11 @@ const base: { readonly [agent in AgentName]: Case } = {
     kept: ["--agent", "plan"],
     shows: /\bplan\b/i,
   },
+  cursor: {
+    typed: "--no-plan",
+    kept: ["--no-plan"],
+    shows: /./,
+  },
   // pi has no permission mode or sandbox to carry: its model and thinking level are what a
   // resume gives back, and its footer says the level (`fake-sonnet • high`, probed 1.6.0).
   pi: {

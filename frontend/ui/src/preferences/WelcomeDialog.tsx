@@ -16,6 +16,7 @@ import {
   Monitor,
   Moon,
   ScrollText,
+  Sparkles,
   Sun,
   type LucideIcon,
 } from "lucide-react"
@@ -76,6 +77,7 @@ const icons = {
   codex: CodexIcon,
   agy: AntigravityIcon,
   opencode: OpencodeIcon,
+  cursor: Sparkles,
   pi: PiIcon,
 }
 

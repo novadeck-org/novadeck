@@ -124,6 +124,8 @@ const hooksOff: { readonly [agent in AgentName]: (run: E2E) => Promise<void> } =
   // The setup's seed turns its plugin off for the launch (OPENCODE_PURE), the one way a
   // person's launch can leave it unloaded without a file of theirs.
   opencode: async () => {},
+  // Bundled Novadeck plugin; disconnect is `agent plugin uninstall novadeck` (not probed in e2e yet).
+  cursor: async () => {},
   // Its extension comes with its shim's `-e`, so a launch past the shim has none (`bypassed`).
   pi: async () => {},
 }
@@ -324,6 +326,11 @@ const signedOut: {
     gated(
       e2e(setup),
       "it shows no sign-in screen: a missing or refused key is its first turn's error",
+    )(`reads its sign-in screen as signed out${typed(how)}`, async () => {}),
+  cursor: (setup, how) =>
+    gated(
+      e2e(setup),
+      "Grok Build e2e not probed: no sign-in screen expectations in the scaffold harness",
     )(`reads its sign-in screen as signed out${typed(how)}`, async () => {}),
   // Its prompt comes up with no model and no sign-in screen of its own: "No models available.
   // Use /login" is a row under the box, and the first prompt fails (probed 2026-11-24, 1.6.0).

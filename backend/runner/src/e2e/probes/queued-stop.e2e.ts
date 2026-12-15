@@ -13,6 +13,7 @@ import { box as agyBox } from "@novadeck/harness-agy/box"
 import { box as claudeBox } from "@novadeck/harness-claude/box"
 import { box as codexBox } from "@novadeck/harness-codex/box"
 import { screenRecord } from "@novadeck/harness-core/testing/probes"
+import { box as cursorBox } from "@novadeck/harness-cursor/box"
 import { box as opencodeBox } from "@novadeck/harness-opencode/box"
 import { box as piBox } from "@novadeck/harness-pi/box"
 
@@ -27,6 +28,7 @@ const profiles = {
   codex: codexBox,
   agy: agyBox,
   opencode: opencodeBox,
+  cursor: cursorBox,
   pi: piBox,
 }
 const ESC = "\x1b"

@@ -18,6 +18,7 @@
     "@novadeck/harness-claude": "workspace:*",
     "@novadeck/harness-codex": "workspace:*",
     "@novadeck/harness-core": "workspace:*",
+    "@novadeck/harness-cursor": "workspace:*",
     "@novadeck/harness-opencode": "workspace:*",
     "@novadeck/harness-pi": "workspace:*",
     "@novadeck/protocol": "workspace:*",

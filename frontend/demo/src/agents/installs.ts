@@ -12,6 +12,7 @@ export const demoInstallers: Readonly<Record<AgentName, string>> = {
   codex: "curl -fsSL https://chatgpt.com/codex/install.sh | sh",
   agy: "curl -fsSL https://antigravity.google/cli/install.sh | bash",
   opencode: "curl -fsSL https://opencode.ai/install | bash",
+  cursor: "curl -fsSL https://cursor.com/install | bash",
   pi: "curl -fsSL https://pi.dev/install.sh | sh",
 }
 
@@ -49,6 +50,11 @@ const downloads: Readonly<Record<AgentName, readonly string[]>> = {
   opencode: [
     "Installing opencode version: 1.19.6",
     "Successfully added opencode to $PATH in ~/.zshrc",
+  ],
+  cursor: [
+    "Installing Grok Build CLI...",
+    "Installed to ~/.local/bin/agent",
+    "Installed to ~/.local/bin/cursor-agent",
   ],
   pi: [
     "Installing pi 1.6.0 (Node 22.19.0 found)",

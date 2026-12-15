@@ -489,6 +489,15 @@ const records: Readonly<
       },
     },
   ],
+  cursor: (name, input) => [
+    {
+      type: "message",
+      message: {
+        role: "assistant",
+        content: [{ type: "toolCall", id: "call_1", name, arguments: input }],
+      },
+    },
+  ],
 }
 
 // A way a harness writes a call: each harness's own above, and Codex's others below.
@@ -604,6 +613,7 @@ const emits: Readonly<Record<AgentName, ReadonlySet<string>>> = {
   opencode: new Set(["websearch", "task"]),
   // Its tools read their input's own keys (`path`, `edits`), which the old table didn't.
   pi: new Set(),
+  cursor: new Set(),
 }
 
 // The Novadeck MCP spellings: Claude Code's plugin, Codex's namespace (joined by its

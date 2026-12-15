@@ -451,6 +451,7 @@ describe.skipIf(process.platform === "win32" || !existsSync(bash))(
           { id: "sonnet", efforts: [] },
         ],
         opencode: [{ id: "opencode/big-pickle", efforts: [] }],
+        cursor: [{ id: "auto", efforts: [] }],
         pi: [{ id: "openai/gpt-6-luna", efforts: ["low", "medium"] }],
       } as const
       const manager = shell.manager({
@@ -565,6 +566,7 @@ describe.skipIf(process.platform === "win32" || !existsSync(bash))(
         codex: [{ id: "gpt-a", efforts: ["low", "high"] }],
         agy: [{ id: "flash-high", efforts: ["high"] }],
         opencode: [{ id: "anthropic/claude-sonnet-4-5", efforts: ["high", "max"] }],
+        cursor: [{ id: "auto", efforts: [] }],
         pi: [{ id: "anthropic/claude-sonnet-4-5", efforts: ["high", "max"] }],
       } as const
       const manager = shell.manager({
@@ -774,8 +776,9 @@ describe.skipIf(process.platform === "win32" || !existsSync(bash))(
               codex: [{ id: "gpt-a", efforts: [] }],
               agy: [],
               opencode: [],
+              cursor: [],
               pi: [],
-            }[name],
+            }[name] ?? [],
           ),
       })
       const terminal = await create(manager, shell)

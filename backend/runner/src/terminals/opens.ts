@@ -126,6 +126,7 @@ const printForms: { readonly [agent in AgentName]: string } = {
   codex: "codex exec",
   agy: "agy -p",
   opencode: "opencode run",
+  cursor: "agent -p",
   pi: "pi -p",
 }
 

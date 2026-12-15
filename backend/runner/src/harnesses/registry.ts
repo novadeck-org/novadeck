@@ -1,6 +1,7 @@
 import { agy } from "@novadeck/harness-agy/index"
 import { claude } from "@novadeck/harness-claude/index"
 import { codex } from "@novadeck/harness-codex/index"
+import { cursor } from "@novadeck/harness-cursor/index"
 import type { Harness, MessagingProfile } from "@novadeck/harness-core/harness"
 import { withNova } from "@novadeck/harness-nova/extension"
 import { opencode } from "@novadeck/harness-opencode/index"
@@ -14,6 +15,7 @@ export const harnesses: { readonly [agent in AgentName]: Harness } = {
   codex,
   agy,
   opencode,
+  cursor,
   // Nova is agent pi: the adapter carries the model it runs on.
   pi: withNova(pi),
 }

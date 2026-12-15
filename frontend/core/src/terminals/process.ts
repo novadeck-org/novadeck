@@ -76,8 +76,14 @@ export const isShellProcess = (program: string): boolean => shells.has(program)
 // The agents Novadeck hears from through their hooks, by program name.
 const agentPrograms: ReadonlySet<string> = new Set(harnesses.map(({ id }) => id))
 
+const agentProgramAliases: ReadonlyMap<string, string> = new Map([
+  ["agent", "cursor"],
+  ["cursor-agent", "cursor"],
+])
+
 // Takes a name from `programName`.
-export const isAgentProgram = (program: string): boolean => agentPrograms.has(program)
+export const isAgentProgram = (program: string): boolean =>
+  agentPrograms.has(program) || agentProgramAliases.has(program)
 
 // A Node harness's package, as its script's path names it: "@anthropic-ai/claude-code" from
 // "/@anthropic-ai/claude-code/cli.js". What `npx`, `pnpm dlx` and `bunx` are given to run.

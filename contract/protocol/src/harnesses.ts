@@ -79,6 +79,16 @@ export const harnesses = [
     recordsShell: true,
   },
   {
+    id: "cursor",
+    menus: { leading: ["/"], words: ["@"] },
+    name: "Grok Build",
+    shortName: "Grok",
+    nodeScript: undefined,
+    inheritedEnv: ["CURSOR_VERSION"],
+    logins: [],
+    recordsShell: true,
+  },
+  {
     id: "pi",
     menus: { leading: ["/"], words: ["@"] },
     name: "Pi",

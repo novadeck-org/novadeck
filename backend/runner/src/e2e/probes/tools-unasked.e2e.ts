@@ -158,6 +158,8 @@ const cases: { readonly [agent in AgentName]: readonly Case[] } = {
   // Novadeck's plugin adds its tools' allow to the configuration opencode loaded, so the
   // bare launch is the one that matters.
   opencode: [{ label: "bare", words: () => "" }],
+  // Plugin installs via `agent plugin install`; bare launch not probed yet.
+  cursor: [{ label: "bare", words: () => "" }],
   // None: Novadeck's tools are its extension's, which only the shim loads (`-e`), so past the shim
   // pi has none of them to ask about, and binds no session (nightly, 2026-11-25, 1.6.0). With the
   // shim the extension registers them, with nothing for the person to allow.
@@ -208,6 +210,7 @@ const past: { readonly [agent in AgentName]: string } = {
   codex: `NOVADECK_SHIMS= codex --no-daemon -c "tui.terminal_title=['status','thread-id']"`,
   agy: "NOVADECK_SHIMS= agy",
   opencode: "NOVADECK_SHIMS= opencode",
+  cursor: "NOVADECK_SHIMS= agent",
   pi: "NOVADECK_SHIMS= pi",
 }
 

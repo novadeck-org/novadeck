@@ -9,8 +9,9 @@ import { codex } from "@novadeck/harness-codex/index"
 import type { DialogAdapter, RequestFacts } from "@novadeck/harness-core/dialogs"
 import { loadProbe } from "@novadeck/harness-core/testing/probes"
 import { hookReport } from "@novadeck/harness-core/testing/reports"
-import { opencode } from "@novadeck/harness-opencode/index"
-import { pi } from "@novadeck/harness-pi/index"
+import { dialogs as cursorDialogs } from "@novadeck/harness-cursor/dialogs"
+import { dialogs as opencodeDialogs } from "@novadeck/harness-opencode/dialogs"
+import { dialogs as piDialogs } from "@novadeck/harness-pi/dialogs"
 import { agentNames, type AgentName } from "@novadeck/protocol/harnesses"
 
 import { harnessSources } from "./harnesses.test-support"
@@ -248,7 +249,7 @@ const profiles: Record<
   // It draws no plan dialog: its plan agent asks no more than a question (dialogs.ts, probed
   // 2026-11-22, 1.19.6), and its permission dialog finds the selected choice by the cells' background.
   opencode: {
-    dialogs: opencode.dialogs,
+    dialogs: opencodeDialogs,
     requests: () => [],
     unrecorded: opencodeUnrecorded,
     folder: "opencode",
@@ -256,9 +257,18 @@ const profiles: Record<
     cells: true,
     kinds: ["permission"],
   },
+  cursor: {
+    dialogs: cursorDialogs,
+    requests: () => [],
+    unrecorded: [],
+    folder: "cursor",
+    files: /^dialogs\.probe\.json$/,
+    cells: false,
+    kinds: [],
+  },
   // Its selects, inputs and editors are questions, and the trust prompt too; it has no plan mode.
   pi: {
-    dialogs: pi.dialogs,
+    dialogs: piDialogs,
     requests: () => [],
     unrecorded: piUnrecorded,
     folder: "pi",

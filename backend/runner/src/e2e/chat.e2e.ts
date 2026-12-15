@@ -142,6 +142,7 @@ for (const setup of setups) {
           codex: "plan",
           agy: "plan",
           opencode: "plan",
+          cursor: "plan",
           // Never asked: it has no mode (see the gate above).
           pi: "plan",
         }[setup.agent]

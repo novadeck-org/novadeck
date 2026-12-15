@@ -75,6 +75,7 @@ const agentNames: { readonly [agent in AgentSetup["agent"]]: RegExp } = {
   codex: /codex/i,
   agy: /agy|antigravity/i,
   opencode: /opencode/i,
+  cursor: /\b(agent|grok)\b/i,
   pi: /\bpi\b/i,
 }
 

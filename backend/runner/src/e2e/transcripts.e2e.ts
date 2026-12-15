@@ -274,6 +274,8 @@ const stepsOf: Readonly<Record<AgentSetup["agent"], Steps>> = {
   codex: codexSteps,
   agy: agySteps,
   opencode: opencodeSteps,
+  // Scaffold: Pi-shaped records until Grok transcript probes land.
+  cursor: piSteps,
   pi: piSteps,
 }
 
@@ -347,6 +349,7 @@ const stores: Readonly<Record<AgentSetup["agent"], readonly string[]>> = {
   // Its sessions are in SQLite (a binary file, never copied as text): the file the decoder
   // reads is the plugin's own JSONL, in Novadeck's folder, not under the home.
   opencode: [".local/share/opencode"],
+  cursor: [".pi/agent/sessions"],
   // Its own session files: `sessions/--<folder>--/<time>_<id>.jsonl` in its agent folder.
   pi: [".pi/agent/sessions"],
 }
