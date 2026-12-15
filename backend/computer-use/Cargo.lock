@@ -169,6 +169,7 @@ dependencies = [
  "png",
  "serde",
  "serde_json",
+ "windows-sys",
  "x11rb",
  "xkeysym",
 ]

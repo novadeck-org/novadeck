@@ -1,7 +1,195 @@
-use super::*;
+mod capture;
+mod keyboard;
+
+use super::{Button, Desktop, Error, Key, Picture, Result, Screen};
+use windows_sys::Win32::UI::{
+    HiDpi::{
+        DPI_AWARENESS_CONTEXT, DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2,
+        SetThreadDpiAwarenessContext,
+    },
+    Input::KeyboardAndMouse::*,
+    WindowsAndMessaging::*,
+};
 
 pub fn open(_token: Option<&str>) -> Result<Box<dyn Desktop>> {
-    Err(Error::unsupported(
-        "Desktop control isn't available on this system.",
+    // SAFETY: The session stays on the main thread. Drop restores this
+    // thread's previous context. Check mixed-DPI setups in the Windows smoke.
+    let previous =
+        unsafe { SetThreadDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2) };
+    if previous.is_null() {
+        return Err(Error::unavailable(
+            "Windows couldn't enable per-monitor DPI awareness.",
+        ));
+    }
+    Ok(Box::new(Windows {
+        previous,
+        held: Vec::new(),
+        button: None,
+    }))
+}
+
+struct Windows {
+    previous: DPI_AWARENESS_CONTEXT,
+    held: Vec<(Key, VIRTUAL_KEY)>,
+    button: Option<Button>,
+}
+
+impl Drop for Windows {
+    fn drop(&mut self) {
+        // SAFETY: open saved this thread's valid DPI context.
+        unsafe {
+            SetThreadDpiAwarenessContext(self.previous);
+        }
+    }
+}
+
+fn metric(index: SYSTEM_METRICS_INDEX) -> i32 {
+    // SAFETY: GetSystemMetrics takes only an index and returns the value.
+    unsafe { GetSystemMetrics(index) }
+}
+
+// SendInput reports a short write for blocked input but cannot identify
+// UIPI as its cause. Keep that distinction in the error the agent sees.
+fn send(events: &[INPUT]) -> Result<()> {
+    // SAFETY: All callers pass one event or a short batch of complete
+    // down/up pairs. The slice stays alive for the synchronous call.
+    let sent = unsafe {
+        SendInput(
+            events.len() as u32,
+            events.as_ptr(),
+            size_of::<INPUT>() as i32,
+        )
+    } as usize;
+    if sent == events.len() {
+        return Ok(());
+    }
+    if sent % 2 == 1 && sent < events.len() {
+        // SAFETY: A partial pair left a key down. The next entry releases it.
+        unsafe {
+            SendInput(1, &events[sent], size_of::<INPUT>() as i32);
+        }
+    }
+    Err(Error::permission(
+        "Windows blocked input. The window may be running with higher privileges (UIPI).",
     ))
+}
+
+fn pressed(key: VIRTUAL_KEY) -> bool {
+    // SAFETY: The high bit reports whether the given key or button is down.
+    unsafe { GetAsyncKeyState(i32::from(key)) < 0 }
+}
+
+fn mouse(flags: MOUSE_EVENT_FLAGS, dx: i32, dy: i32, data: i32) -> Result<()> {
+    send(&[INPUT {
+        r#type: INPUT_MOUSE,
+        Anonymous: INPUT_0 {
+            mi: MOUSEINPUT {
+                dx,
+                dy,
+                mouseData: data as u32,
+                dwFlags: flags,
+                ..Default::default()
+            },
+        },
+    }])
+}
+
+// SendInput's absolute range has 65536 positions per axis. Aim for the
+// centre of the physical pixel on the virtual desktop. Verify the edges on
+// mixed-DPI monitors with a negative virtual origin on Windows.
+fn absolute(pixel: f64, origin: i32, span: i32) -> Result<i32> {
+    let relative = pixel.round() - f64::from(origin);
+    if relative < 0. || relative >= f64::from(span) || span > 65536 {
+        return Err(Error::unavailable(
+            "The display changed. Take a new screenshot.",
+        ));
+    }
+    Ok(((relative + 0.5) * 65536. / f64::from(span)) as i32)
+}
+
+impl Desktop for Windows {
+    fn screen(&self) -> Screen {
+        Screen {
+            width: metric(SM_CXSCREEN).max(0) as u32,
+            height: metric(SM_CYSCREEN).max(0) as u32,
+        }
+    }
+
+    fn capture(&mut self) -> Result<Picture> {
+        capture::capture(self.screen())
+    }
+
+    fn move_to(&mut self, x: f64, y: f64) -> Result<()> {
+        mouse(
+            MOUSEEVENTF_MOVE | MOUSEEVENTF_ABSOLUTE | MOUSEEVENTF_VIRTUALDESK,
+            absolute(x, metric(SM_XVIRTUALSCREEN), metric(SM_CXVIRTUALSCREEN))?,
+            absolute(y, metric(SM_YVIRTUALSCREEN), metric(SM_CYVIRTUALSCREEN))?,
+            0,
+        )
+    }
+
+    fn button(&mut self, button: Button, down: bool) -> Result<()> {
+        let (key, press, release) = match button {
+            Button::Left => (VK_LBUTTON, MOUSEEVENTF_LEFTDOWN, MOUSEEVENTF_LEFTUP),
+            Button::Right => (VK_RBUTTON, MOUSEEVENTF_RIGHTDOWN, MOUSEEVENTF_RIGHTUP),
+            Button::Middle => (VK_MBUTTON, MOUSEEVENTF_MIDDLEDOWN, MOUSEEVENTF_MIDDLEUP),
+        };
+        if down {
+            if pressed(key) {
+                return Err(Error::failed("Release the mouse button first."));
+            }
+            mouse(press, 0, 0, 0)?;
+            self.button = Some(button);
+        } else if self.button == Some(button) {
+            mouse(release, 0, 0, 0)?;
+            self.button = None;
+        }
+        Ok(())
+    }
+
+    fn scroll(&mut self, right: i32, down: i32) -> Result<()> {
+        for (steps, flags, delta) in [
+            (down, MOUSEEVENTF_WHEEL, -(WHEEL_DELTA as i32)),
+            (right, MOUSEEVENTF_HWHEEL, WHEEL_DELTA as i32),
+        ] {
+            if steps != 0 {
+                let amount = steps
+                    .checked_mul(delta)
+                    .ok_or_else(|| Error::invalid("Scroll distance is too large."))?;
+                mouse(flags, 0, 0, amount)?;
+            }
+        }
+        Ok(())
+    }
+
+    fn key(&mut self, key: Key, down: bool) -> Result<()> {
+        if down {
+            if self.held.is_empty() {
+                keyboard::ready()?;
+            }
+            let code = keyboard::code(key)?;
+            if pressed(code) {
+                return Err(Error::failed("Release the key first."));
+            }
+            send(&[keyboard::event(code, true)])?;
+            self.held.push((key, code));
+        } else if let Some(i) = self.held.iter().position(|(k, _)| *k == key) {
+            send(&[keyboard::event(self.held[i].1, false)])?;
+            self.held.remove(i);
+        }
+        Ok(())
+    }
+
+    fn type_text(&mut self, text: &str) -> Result<()> {
+        keyboard::type_text(text)
+    }
+}
+
+#[test]
+fn positions_on_the_primary_with_a_monitor_to_the_left() {
+    for x in [0, 1, 960, 1919] {
+        let value = absolute(f64::from(x), -1280, 3200).unwrap();
+        assert_eq!(value * 3200 / 65536 - 1280, x);
+    }
+    assert!(absolute(0., 0, 0).is_err());
 }
