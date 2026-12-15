@@ -33,12 +33,54 @@ block2 = "0.6"
 dispatch2 = "0.3"
 objc2 = "0.6"
 objc2-core-foundation = "0.3"
-objc2-core-graphics = { version = "0.3", default-features = false, features = ["std", "CGDirectDisplay", "CGEvent", "CGEventSource", "CGEventTypes", "CGRemoteOperation", "CGWindow"] }
-objc2-core-media = { version = "0.3", default-features = false, features = ["std", "CMSampleBuffer", "objc2-core-video"] }
-objc2-core-video = { version = "0.3", default-features = false, features = ["std", "CVBase", "CVBuffer", "CVImageBuffer", "CVPixelBuffer", "CVReturn"] }
-objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSArray", "NSError", "NSString", "NSEnumerator", "objc2-core-foundation"] }
-objc2-screen-capture-kit = { version = "0.3", default-features = false, features = ["std", "SCError", "SCShareableContent", "SCStream", "dispatch2", "block2", "objc2-core-foundation", "objc2-core-graphics", "objc2-core-media"] }
-objc2-security = { version = "0.3", default-features = false, features = ["std", "CSCommon", "SecCode", "SecRequirement", "SecStaticCode"] }
+objc2-core-graphics = { version = "0.3", default-features = false, features = [
+  "std",
+  "CGDirectDisplay",
+  "CGEvent",
+  "CGEventSource",
+  "CGEventTypes",
+  "CGRemoteOperation",
+  "CGWindow",
+] }
+objc2-core-media = { version = "0.3", default-features = false, features = [
+  "std",
+  "CMSampleBuffer",
+  "objc2-core-video",
+] }
+objc2-core-video = { version = "0.3", default-features = false, features = [
+  "std",
+  "CVBase",
+  "CVBuffer",
+  "CVImageBuffer",
+  "CVPixelBuffer",
+  "CVReturn",
+] }
+objc2-foundation = { version = "0.3", default-features = false, features = [
+  "std",
+  "NSArray",
+  "NSError",
+  "NSString",
+  "NSEnumerator",
+  "objc2-core-foundation",
+] }
+objc2-screen-capture-kit = { version = "0.3", default-features = false, features = [
+  "std",
+  "SCError",
+  "SCShareableContent",
+  "SCStream",
+  "dispatch2",
+  "block2",
+  "objc2-core-foundation",
+  "objc2-core-graphics",
+  "objc2-core-media",
+] }
+objc2-security = { version = "0.3", default-features = false, features = [
+  "std",
+  "CSCommon",
+  "SecCode",
+  "SecRequirement",
+  "SecStaticCode",
+] }
 
 [profile.release]
 strip = true
