@@ -11,6 +11,7 @@ const invalid = "The desktop helper sent an unreadable answer."
 
 /** A single helper per hold. Nothing it reads, types or returns goes to a log. */
 export class Helper {
+  readonly exited: Promise<void>
   private readonly child: Child
   private next = 0
   private pending: Pending | undefined
@@ -24,6 +25,7 @@ export class Helper {
   ) {
     const child = spawn(path, args, { stdio: ["pipe", "pipe", "ignore"], windowsHide: true })
     this.child = child
+    this.exited = new Promise((resolve) => child.once("close", () => resolve()))
     const gone = () => this.failed(lost)
     child.on("error", gone)
     child.on("close", gone)

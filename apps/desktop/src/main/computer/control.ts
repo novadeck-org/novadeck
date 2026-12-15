@@ -82,7 +82,12 @@ class Hold {
       if (action.action === "wait") await delay(action.ms, undefined, { signal })
       else {
         const { guard } = this.options
-        const options = { kind: action.action, deadline, stop: timeout }
+        const options = {
+          kind: action.action,
+          deadline,
+          stop: timeout,
+          closing: () => (signal.aborted ? this.helper.exited : undefined),
+        }
         const send = () => {
           check()
           return this.helper.input(action)
