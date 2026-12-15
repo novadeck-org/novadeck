@@ -70,6 +70,7 @@ import { takeBackCall } from "./agents/permits"
 import { createRunnerCompanions } from "./companions/content"
 import { createRunnerItems } from "./companions/items"
 import { answerLook, type Looks } from "./companions/looks"
+import { runnerComputer } from "./computer"
 import { createRunnerFiles } from "./files"
 import { createRunnerHistory } from "./history"
 import { createRunnerMachineLinks } from "./machine-links"
@@ -135,7 +136,10 @@ export type RunnerApi = Pick<
 > &
   // Not every runner has them (an older one doesn't): none are offered without.
   Partial<
-    Pick<Runner, "forges" | "tour" | "preferences" | "machines" | "listener" | "tunnel" | "server">
+    Pick<
+      Runner,
+      "computer" | "forges" | "tour" | "preferences" | "machines" | "listener" | "tunnel" | "server"
+    >
   >
 
 // What a terminal says while another window controls it and this one waits its turn.
@@ -243,6 +247,8 @@ export type RunnerBackendOptions = {
   // Whether the shipping gate is on (an Experimental switch), as the runner said at startup;
   // not offered when absent.
   readonly shippingGate?: boolean
+  // This machine’s Experimental switch, absent before revision 58.
+  readonly computerUse?: boolean
   // Whether Nova is on (an Experimental switch), and where its download stands, as
   // the runner said at startup; not offered when absent, as from a runner before revision 16.
   readonly nova?: boolean
@@ -1931,6 +1937,8 @@ export const runnerSlice = (
   // the runner tells (`settings.watch`, `preferences.watch`).
   const has = (
     path:
+      | "computer.watch"
+      | "computer.stop"
       | "settings.watch"
       | "preferences.get"
       | "machines.list"
@@ -1940,6 +1948,10 @@ export const runnerSlice = (
       | "server.state",
   ): boolean =>
     typeof (runner as Partial<typeof runner>).supports === "function" && runner.supports(path)
+  const computer =
+    runner.computer && has("computer.watch") && has("computer.stop")
+      ? runnerComputer(runner.computer)
+      : undefined
   let settingsStream: AsyncIterableIterator<unknown> | undefined
   const followSettings = (): void => {
     if (settingsStream || !has("settings.watch")) return
@@ -2459,7 +2471,10 @@ export const runnerSlice = (
         requestId: item.requestId,
         from: item.from,
         terminalId: item.terminalId,
-        action: item.action,
+        action:
+          item.action.type === "computer" && options.elsewhere
+            ? { type: "computer", machine: options.elsewhere() }
+            : item.action,
         stage: item.stage ?? "confirm",
         ...(item.why !== undefined && { why: item.why }),
         at: item.at ?? now(),
@@ -2507,6 +2522,7 @@ export const runnerSlice = (
     for (const entry of entries.values()) if (!entry.closed) followWhenReady(entry)
     voice.follow()
     murmur.follow()
+    computer?.follow()
     history.follow()
     works.readOnce()
     inbox.follow()
@@ -2557,6 +2573,7 @@ export const runnerSlice = (
       inbox.end()
       voice.stop()
       murmur.stop()
+      computer?.end()
       history.stop()
       works.stop()
       sharing.stop()
@@ -2599,6 +2616,7 @@ export const runnerSlice = (
     telemetry,
     voice: voice.voice,
     murmur: murmur.murmur,
+    ...(computer && { computer: computer.port }),
     typeInto: screens.typeInto,
     observing: screens.observing,
     takeControl: screens.take,

@@ -316,6 +316,8 @@ export const createDebugDemo = (launch: DemoLaunch): Backend => {
     approvals: isDemoInbox(inner.inbox)
       ? inner.inbox.followApprovals(approvals.approvals)
       : approvals.approvals,
+    computer: approvals.desktop.computer,
+    computerUse: approvals.desktop.computerUse,
     releaseLead: approvals.release,
     ...(launch.slowAttach ? { boot } : {}),
     agents: states.agents,

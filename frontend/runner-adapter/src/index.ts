@@ -235,6 +235,7 @@ const runnerSettings = async (runner: Runner): Promise<Partial<RunnerBackendOpti
     nova,
     novaFetch,
     tourHelp,
+    computerUse,
     murmur,
     keepMain,
     shell,
@@ -260,6 +261,8 @@ const runnerSettings = async (runner: Runner): Promise<Partial<RunnerBackendOpti
     ...(tourHelp !== undefined && { tourHelp }),
     // Only from a runner that reports the switch (revision 20 on).
     ...(murmur !== undefined && { murmur }),
+    // Only from a runner that reports the local switch (revision 58 on).
+    ...(computerUse !== undefined && { computerUse }),
     // Only from a runner that reports the switch (revision 24 on).
     ...(keepMain !== undefined && { keepMain }),
     // Only from a runner that reports the shell and those it offers (revision 44 on).

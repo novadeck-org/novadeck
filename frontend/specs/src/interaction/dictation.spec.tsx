@@ -1,7 +1,9 @@
 import { afterEach, beforeEach, onTestFailed, onTestFinished, vi } from "vitest"
 import { page, type Locator } from "vitest/browser"
 
+import { holdComputer } from "../support/backend"
 import { preferencesDialog, pressShortcut } from "../support/keyboard"
+import { emptyWorkspace, pressNewSession } from "../support/sessions"
 import { clickPastToasts } from "../support/toasts"
 import {
   chooseView,
@@ -174,6 +176,30 @@ describe("dictation", () => {
     }
     // The offer, and the rest of voice input's setup, live in the terminal's dictation strip.
     const offer = (): Locator => saying("Talk to your agents")
+
+    it("keeps the offer and Stop usable together with a long handle in a narrow window", async () => {
+      await openWithoutVoice("/?voice=uninstalled&computer=on")
+      const handle = "abcdefghijkl123456789"
+      holdComputer({ handle, stopKey: "Ctrl+Shift+F12" })
+      await pressNewSession()
+      await expect.element(emptyWorkspace()).toBeVisible()
+      await page.viewport(390, 740)
+      onTestFinished(() => page.viewport(1440, 900))
+      await press(`${dictateKeys}${releaseKeys}`)
+      const status = saying(`@${handle} is using your computer`)
+      await expect.element(status).toBeVisible()
+      await expect.element(page.getByText("Ctrl Shift F12")).toBeVisible()
+      const decline = offer().getByRole("button", { name: "No thanks" })
+      await expect.element(decline).toBeVisible()
+      expect(decline.element().getBoundingClientRect().bottom).toBeLessThan(
+        status.element().getBoundingClientRect().top,
+      )
+      expect(status.element().scrollWidth).toBeLessThanOrEqual(status.element().clientWidth)
+      await decline.click()
+      await expect.element(offer()).not.toBeInTheDocument()
+      await page.getByRole("button", { name: "Stop", exact: true }).click()
+      await expect.element(status).not.toBeInTheDocument()
+    })
 
     it("offers it in the strip when the shortcut is pressed, without recording or downloading", async () => {
       await openWithoutVoice()
