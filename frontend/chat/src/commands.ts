@@ -970,8 +970,7 @@ export const createChatCommands = ({
       const imaged = chatAttachmentsOf(state.attachments, context, terminalId).length > 0
       if (!draft.trim() || busy || imaged || sendsOf(key).length > 0) return
       const marked = agent || agentDraft(state.drafts, context, terminalId)
-      if (!(await conversations?.putBox?.(key, draft, ...(marked ? (["agent"] as const) : []))))
-        return
+      if (!(await conversations?.putBox?.(key, draft, marked ? "agent" : "person"))) return
       chat.update((now) =>
         chatDraftOf(now.drafts, context, terminalId) === draft
           ? { ...now, drafts: setChatDraft(now.drafts, context, terminalId, "") }

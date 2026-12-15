@@ -129,6 +129,54 @@ describe("the runner's conversations", () => {
     expect(returnedByAgent(error)).toBe(true)
   })
 
+  it("uses the queued author even when the desktop flag changes before dispatch", async () => {
+    let acting = false
+    const gate = computerInput({ computerActing: () => acting })
+    const { streams, conversations } = setup()
+    const chat = gate.chat({ supports: () => true }, conversations)
+    const queue = (text: string, ref: string) => {
+      const options = { ref, ...(chat.computerActing!() && { by: "agent" as const }) }
+      return () => chat.send(key, text, options)
+    }
+    const person = queue("yes, ship it", "personal")
+    acting = true
+    const agent = queue("agent draft", "synthetic")
+    await person()
+    expect(streams.prompt).toHaveBeenLastCalledWith("t", "yes, ship it", { ref: "personal" })
+    await chat.send(key, "continue", { automatic: true })
+    expect(streams.prompt).toHaveBeenLastCalledWith("t", "continue", { automatic: true })
+    await chat.send(key, "direct")
+    expect(streams.prompt).toHaveBeenLastCalledWith("t", "direct", { by: "agent" })
+    acting = false
+    await agent()
+    expect(streams.prompt).toHaveBeenLastCalledWith("t", "agent draft", {
+      ref: "synthetic",
+      by: "agent",
+    })
+    await chat.send(key, "continue", { automatic: true, by: "agent" })
+    expect(streams.prompt).toHaveBeenLastCalledWith("t", "continue", {
+      automatic: true,
+      by: "agent",
+    })
+  })
+
+  it("keeps a nudge and box handover with their author after waiting", async () => {
+    let acting = true
+    const gate = computerInput({ computerActing: () => acting })
+    const { streams, conversations } = setup()
+    const chat = gate.chat({ supports: () => true }, conversations)
+    const inbox = gate.chat({ supports: () => true }, conversations, { inbox: true })
+    await inbox.send(key, "my nudge")
+    expect(streams.prompt).toHaveBeenLastCalledWith("t", "my nudge", {})
+    await chat.putBox!(key, "my draft", "person")
+    expect(streams.putBox).toHaveBeenLastCalledWith("t", "my draft")
+    acting = false
+    await inbox.send(key, "its nudge", { by: "agent" })
+    expect(streams.prompt).toHaveBeenLastCalledWith("t", "its nudge", { by: "agent" })
+    await chat.putBox!(key, "its draft", "agent")
+    expect(streams.putBox).toHaveBeenLastCalledWith("t", "its draft", "agent")
+  })
+
   it("reports only marked prompt refusals before translating them for the chat", async () => {
     let acting = true
     const refused = vi.fn<(why: string) => void>()

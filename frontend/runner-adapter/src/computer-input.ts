@@ -112,12 +112,20 @@ export const computerInput = (app: Bridge) => {
     }
   }
 
-  const chat = (runner: Pick<Runner, "supports">, calls: Conversations): Conversations => ({
+  const chat = (
+    runner: Pick<Runner, "supports">,
+    calls: Conversations,
+    { inbox = false } = {},
+  ): Conversations => ({
     ...calls,
     computerActing: acting,
     send: (key, text, options) => {
       const { by, ...rest } = options ?? {}
-      const agent = by === "agent" || acting()
+      // The chat records the author when it queues a prompt with a ref. The Inbox
+      // does the same before a nudge can wait for an interrupt. Only a direct
+      // event can take its author from the desktop now.
+      const captured = inbox || rest.ref !== undefined || rest.automatic
+      const agent = by === "agent" || (!captured && acting())
       const why = options?.setAside?.length && person(agent)
       if (why) return Promise.reject(new Error(why))
       return input(runner, agent, (mark) =>
@@ -134,9 +142,9 @@ export const computerInput = (app: Bridge) => {
     takeBox: (key) =>
       input(runner, acting(), (by) => calls.takeBox!(key, by)).catch(() => ({ words: null })),
     putBox: (key, text, by) =>
-      input(runner, by === "agent" || acting(), (mark) => calls.putBox!(key, text, mark)).catch(
-        () => false,
-      ),
+      input(runner, by === undefined ? acting() : by === "agent", (mark) =>
+        calls.putBox!(key, text, mark),
+      ).catch(() => false),
     clearBox: (key, seen) => input(runner, acting(), (by) => calls.clearBox!(key, seen, by)),
     answer: (key, request, answer, by) => {
       const why = person(by === "agent" || acting())

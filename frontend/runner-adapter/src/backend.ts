@@ -1717,7 +1717,7 @@ export const runnerSlice = (
         }
       })
   }
-  const inboxChat = input?.chat(runner, conversations) ?? conversations
+  const inboxChat = input?.chat(runner, conversations, { inbox: true }) ?? conversations
   const inbox = createRunnerInbox(
     {
       inbox: runner.inbox,

@@ -957,11 +957,13 @@ export const createRunnerConversations = (
         }),
         () => ({ words: null }),
       ),
-    putBox: ({ terminalId }, text, ...source) =>
-      input(streams.putBox(terminalId, text, ...source), ...source).then(
+    putBox: ({ terminalId }, text, by) => {
+      const source = by === "agent" ? ([by] as const) : ([] as const)
+      return input(streams.putBox(terminalId, text, ...source), ...source).then(
         ({ placed }) => placed,
         () => false,
-      ),
+      )
+    },
     clearBox: ({ terminalId }, seen, ...source) =>
       input(streams.clearBox(terminalId, seen, ...source), ...source).then(
         ({ cleared }) => cleared,

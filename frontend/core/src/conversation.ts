@@ -496,7 +496,8 @@ export type Conversations = {
   readonly takeBox?: (key: TerminalKey, by?: "agent") => Promise<BoxReturn>
   // Puts the chat's draft in the agent's own box, with no Enter, as the person goes to its
   // terminal: whether it went. Where not, the draft stays the chat's.
-  readonly putBox?: (key: TerminalKey, text: string, by?: "agent") => Promise<boolean>
+  // The handover captures either author before waiting for a take already in flight.
+  readonly putBox?: (key: TerminalKey, text: string, by?: "agent" | "person") => Promise<boolean>
   // Empties the agent's own box, as the person asked, of the text `box` showed them: whether
   // it reads empty now. Words gone are gone. Rejects as `send` does.
   readonly clearBox?: (key: TerminalKey, seen: string, by?: "agent") => Promise<boolean>

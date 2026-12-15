@@ -245,6 +245,17 @@ describe("the chat's send queue", () => {
     expect(app.sentOptions()).not.toHaveProperty("by")
   })
 
+  it("keeps a person's queued Send unmarked while an agent acts elsewhere", async () => {
+    let acting = false
+    const app = open("s1", { computerActing: () => acting })
+    const { queued } = await app.two()
+    acting = true
+    app.tell({ prompts: [app.receipt(0, "settled", 0)] })
+    await queued
+    expect(app.sentOptions()).toMatchObject({ ref: expect.any(String) })
+    expect(app.sentOptions()).not.toHaveProperty("by")
+  })
+
   it("captures a queued Send even when the flag drops before it runs", async () => {
     let acting = true
     const app = open("s1", { computerActing: () => acting })
@@ -326,20 +337,20 @@ describe("the chat's send queue", () => {
 
   it("waits for a take on its way before it puts the draft back", async () => {
     let finish: (words: BoxReturn) => void = () => {}
-    const put: string[] = []
+    let acting = false
+    const putBox = vi.fn<NonNullable<Conversations["putBox"]>>(async () => true)
     const { commands, draft } = open("s1", {
+      computerActing: () => acting,
       takeBox: () => new Promise((resolve) => (finish = resolve)),
-      putBox: async (_key, text) => {
-        put.push(text)
-        return true
-      },
+      putBox,
     })
     commands.setChatDraft("01", "from the chat")
     const taking = commands.takeBox(key)
     const putting = commands.putDraft(key)
+    acting = true
     finish({ words: "from the box" })
     await Promise.all([taking, putting])
-    expect(put).toEqual(["from the box\n\nfrom the chat"])
+    expect(putBox).toHaveBeenCalledExactlyOnceWith(key, "from the box\n\nfrom the chat", "person")
     expect(draft()).toBe("")
   })
 
