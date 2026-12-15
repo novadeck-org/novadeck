@@ -47,6 +47,7 @@ export class InputPages {
       this.pages().map(
         (page) =>
           new Promise<boolean>((resolve) => {
+            if (page.isDestroyed() || page.isCrashed()) return resolve(true)
             const finish = (ok: boolean, reason?: string) => {
               clearTimeout(timer)
               page.off("did-navigate", gone)
@@ -68,7 +69,7 @@ export class InputPages {
             try {
               page.send(computerChannel, phase, id)
             } catch {
-              finish(page.isDestroyed())
+              finish(page.isDestroyed() || page.isCrashed())
             }
           }),
       ),
@@ -82,7 +83,7 @@ export class InputPages {
     this.refusal = undefined
     for (const page of this.pages()) {
       try {
-        page.send(computerChannel, "end")
+        if (!page.isDestroyed() && !page.isCrashed()) page.send(computerChannel, "end")
       } catch {
         // A disappearing page must not leave the others marked.
       }

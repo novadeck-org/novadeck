@@ -11,6 +11,8 @@ const setup = () => {
   const app = new EventEmitter()
   const ipc = Object.assign(new EventEmitter(), { handle: () => {} })
   const page = Object.assign(new EventEmitter(), {
+    isCrashed: () => false,
+    isDestroyed: () => false,
     send: vi.fn<(channel: string, phase: string, id?: number) => void>(),
   })
   const contents = [page as unknown as WebContents]
@@ -189,9 +191,24 @@ describe("ComputerGuard", () => {
     },
   )
 
+  it("does not wait on a page that crashed before the action", async () => {
+    vi.useFakeTimers()
+    const { guard, page, contents, options, stop } = setup()
+    const crashed = { isDestroyed: () => false, isCrashed: () => true, send: vi.fn<() => void>() }
+    contents.push(crashed as unknown as WebContents)
+    const result = guard.run(async () => {}, options)
+    await vi.runAllTimersAsync()
+    await result
+    expect(stop).not.toHaveBeenCalled()
+    expect(page.send).toHaveBeenLastCalledWith(computerChannel, "end")
+    expect(crashed.send).not.toHaveBeenCalled()
+  })
+
   it("clears the other pages if one disappears while ending", () => {
     const { page, pages, contents } = setup()
     contents.unshift({
+      isDestroyed: () => false,
+      isCrashed: () => false,
       send: () => {
         throw new Error("gone")
       },
