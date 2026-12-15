@@ -35,7 +35,7 @@ describe("ComputerGuard", () => {
     expect(old("mouseDown")).toBe(0)
     const result = await guard.run(
       async () => {
-        expect(old("mouseDown")).toBe(1)
+        expect(old("mouseDown")).toBe(0)
         expect(create()("keyDown")).toBe(1)
         expect(old("keyUp")).toBe(1)
         return true
@@ -44,6 +44,21 @@ describe("ComputerGuard", () => {
     )
     expect(result).toEqual({ blocked: 1, result: true })
     expect(old("keyDown")).toBe(0)
+  })
+
+  it("leaves keys working while guarding a click", async () => {
+    const { guard, create } = setup()
+    const send = create()
+    const result = await guard.run(
+      async () => {
+        expect(send("keyDown")).toBe(0)
+        expect(send("mouseDown")).toBe(1)
+        expect(send("mouseUp")).toBe(1)
+      },
+      { kind: "click", deadline: Date.now() + 1000, stop: vi.fn() },
+    )
+    expect(result.blocked).toBe(1)
+    expect(send("mouseDown")).toBe(0)
   })
 
   it("stops a hung helper, drains its input and lets the person type again", async () => {

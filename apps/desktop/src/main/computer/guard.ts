@@ -17,44 +17,47 @@ const expired = "The desktop action ran out of time."
 export class ComputerGuard {
   private active = false
   private count = ""
+  private keyboard = false
   private blocked = 0
 
   constructor(app: App) {
     app.on("web-contents-created", (_event, page) => {
-      page.on("before-input-event", (event, input) => this.block(event, input.type))
-      page.on("before-mouse-event", (event, mouse) => this.block(event, mouse.type))
+      page.on("before-input-event", (event, input) => this.block(event, input.type, true))
+      page.on("before-mouse-event", (event, mouse) => this.block(event, mouse.type, false))
     })
   }
 
-  private block(event: Event, type: string) {
-    if (!this.active) return
+  private block(event: Event, type: string, keyboard: boolean) {
+    if (!this.active || keyboard !== this.keyboard) return
     event.preventDefault()
-    if (!this.count || type === this.count) this.blocked++
+    if (type === this.count) this.blocked++
   }
 
-  /** Refuse all input, counting only what this action sends. Drain even after a failure. */
+  /** Leave the mouse free for Stop during typing, and the keyboard during a click. Drain even after a failure. */
   async run<T>(
     act: () => Promise<T>,
-    options?: GuardOptions,
+    options: GuardOptions,
   ): Promise<{ result: T; blocked: number }> {
     if (this.active) throw new Error("Novadeck is still guarding the last action.")
-    const remaining = options ? options.deadline - Date.now() : 18_000
+    const remaining = Math.min(
+      options.deadline - Date.now(),
+      options.kind === "drag" ? 1000 : 18_000,
+    )
     if (remaining <= 0) throw new Error(expired)
-    const kind = options?.kind
-    this.count = !kind
-      ? ""
-      : kind === "key" || kind === "type"
-        ? "keyDown"
-        : kind === "click" || kind === "drag"
-          ? "mouseDown"
-          : "mouseMove"
+    const { kind } = options
+    this.keyboard = kind === "key" || kind === "type"
+    this.count = this.keyboard
+      ? "keyDown"
+      : kind === "click" || kind === "drag"
+        ? "mouseDown"
+        : "mouseMove"
     this.active = true
     this.blocked = 0
     let timer: NodeJS.Timeout | undefined
     const limit = new Promise<never>((_, reject) => {
       timer = setTimeout(() => {
         reject(new Error(expired))
-        options?.stop()
+        options.stop()
       }, remaining)
     })
     let result: T
