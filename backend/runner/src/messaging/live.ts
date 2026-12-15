@@ -73,7 +73,9 @@ export type Live = Scope & {
   said: string | null
   /** A draft the computer tool touched, until a submission or an empty screen confirms it went. */
   agentDraft?: boolean
-  /** A Stop can put a queued prompt back even after its prompt hook ran. */
+  /** The input behind a running turn, in submission order, until its prompt hooks arrive. */
+  submissions: { at: number; agent: boolean }[]
+  /** A Stop may return a prompt whose hook ran when it was queued. */
   agentQueued?: boolean
   /**
    * The person's prompt whose asks are yet to be withdrawn with their notice: when they
@@ -151,6 +153,7 @@ export const started = (
   prompt: null,
   automatic: [],
   said: null,
+  submissions: [],
   withdrawing: null,
   keyedAt: 0,
   waits: null,
