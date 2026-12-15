@@ -44,6 +44,7 @@ import {
   MessagesSquare,
   Mic,
   Monitor,
+  MonitorCog,
   Moon,
   Palette,
   PanelLeft,
@@ -211,7 +212,7 @@ const Page = ({
 }
 
 // What the Experimental page says of itself, under its title.
-const experimentalIntro = "Features still being built, each with the page where you'll find it."
+const experimentalIntro = "Features still being built."
 
 // How far below the top of the scroll a page starts to count as the one being read, in pixels.
 const readingLine = 48
@@ -345,7 +346,7 @@ const ExperimentalRows = ({
               >
                 {description}
               </span>
-              {onGoTo && shows(page) && (
+              {onGoTo && page !== "experimental" && shows(page) && (
                 <button
                   type="button"
                   className="button link addon-action w-fit text-control"
@@ -661,6 +662,7 @@ export const Preferences = ({
   hibernation,
   agentMode,
   shippingGate,
+  computerUse,
   murmurSwitch,
   tourHelp,
   tour = false,
@@ -726,6 +728,10 @@ export const Preferences = ({
   // Whether the shipping gate is on, an Experimental feature the backend keeps; absent where it
   // has none.
   shippingGate?: {
+    readonly enabled: boolean
+    readonly onChange: (enabled: boolean) => void
+  }
+  computerUse?: {
     readonly enabled: boolean
     readonly onChange: (enabled: boolean) => void
   }
@@ -1095,6 +1101,19 @@ export const Preferences = ({
       checked: shippingGate?.enabled ?? false,
       onToggle: (enabled: boolean) => shippingGate?.onChange(enabled),
       disabled: !shippingGate,
+    },
+    {
+      id: "computer-use",
+      icon: MonitorCog,
+      page: "experimental",
+      onPage: false,
+      label: "Computer use",
+      description:
+        "Agents can ask to see your screen and use your mouse and keyboard. Each agent needs your OK for its session. Screenshots go to its model provider.",
+      checked: computerUse?.enabled ?? false,
+      onToggle: (enabled) => computerUse?.onChange(enabled),
+      disabled: !computerUse,
+      hidden: !computerUse,
     },
     {
       id: "tour-help",

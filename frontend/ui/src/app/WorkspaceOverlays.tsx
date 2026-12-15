@@ -270,8 +270,7 @@ type ExperimentalSetting = {
 // Preferences' Experimental switch: whether the desktop app follows experimental builds, which is
 // the IS_EXPERIMENTAL flag, asked of it each time Preferences opens; undefined where the app
 // offers no choice. The switch and the flag change at once, as the app remembers the choice.
-// Turning it off turns the shipping gate, Nova and Murmur's switch off
-// with it; a Murmur already installed keeps working (`switchOffExperimental`).
+// Turning it off turns off all Experimental features with it; a Murmur already installed keeps working (`switchOffExperimental`).
 // The switch is hidden while off until the person taps the version ten times; once revealed, or
 // on at any time in this run, it stays until the next launch (`experimentalRevealed`).
 const useExperimental = (
@@ -431,6 +430,11 @@ export const WorkspaceOverlays = memo((): React.JSX.Element => {
   const hibernation = useHibernation(backend.hibernation)
   const agentMode = useAgentMode(backend.agentMode)
   const shippingGate = useSwitch(backend.shippingGate)
+  const available = useSyncExternalStore(
+    backend.computer?.state.subscribe ?? always,
+    () => backend.computer?.state.getSnapshot().available ?? false,
+  )
+  const computerUse = useSwitch(backend.computerUse)
   const tourHelp = useSwitch(backend.tourHelp)
   const murmurSwitch = useMurmurSwitch(backend)
   const worktrees = useWorktrees(backend.worktrees)
@@ -794,6 +798,7 @@ export const WorkspaceOverlays = memo((): React.JSX.Element => {
           {...(transcripts ? { transcripts } : {})}
           {...(hibernation ? { hibernation } : {})}
           {...(agentMode ? { agentMode } : {})}
+          {...(computerUse && (available || computerUse.enabled) && { computerUse })}
           {...(shippingGate ? { shippingGate } : {})}
           {...(tourHelp ? { tourHelp } : {})}
           {...(murmurSwitch ? { murmurSwitch } : {})}

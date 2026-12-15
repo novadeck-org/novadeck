@@ -18,7 +18,7 @@ afterAll(() => runner.close())
 
 // `refusals` are what the runner answers the person's answers with, in turn, before it takes them;
 // `held` holds each answer on its way until it settles.
-const open = (refusals: unknown[] = [], held?: Promise<void>) => {
+const open = (refusals: unknown[] = [], held?: Promise<void>, elsewhere?: () => string) => {
   const sent = channel<Approval>()
   const answers: ApprovalAnswer[] = []
   const released: string[] = []
@@ -48,7 +48,11 @@ const open = (refusals: unknown[] = [], held?: Promise<void>) => {
       },
     },
   }
-  const { backend, idle } = runnerBackend(api, runner.listing, { theme: noTheme, saveDelay: 10 })
+  const { backend, idle } = runnerBackend(api, runner.listing, {
+    theme: noTheme,
+    saveDelay: 10,
+    ...(elsewhere && { elsewhere }),
+  })
   backend.commit(
     workspaceFromSeed(backend.seed, { view: "grid", windowedView: "grid", now: 1 }),
     [],
@@ -121,6 +125,14 @@ describe("approvals through the runner backend", () => {
           at: expect.any(Number),
         },
       ])
+      app.stop()
+    })
+
+    it("names the linked computer from the runner that received the request", async () => {
+      const app = open([], undefined, () => "studio")
+      app.request({ action: { type: "computer" } })
+      await app.settled()
+      expect(app.pending()[0]?.action).toEqual({ type: "computer", machine: "studio" })
       app.stop()
     })
 

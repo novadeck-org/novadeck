@@ -32,6 +32,7 @@ type Holder = NonNullable<ComputerState["holder"]> & {
   lease: string
   busy: boolean
   seen: boolean
+  stopKey?: string
   timer?: NodeJS.Timeout
 }
 
@@ -60,11 +61,17 @@ export class Computer {
     const holder = this.holder
     return Promise.resolve({
       available: this.desktop.available,
+      ...(holder?.stopKey && { stopKey: holder.stopKey }),
       holder: holder ? { terminalId: holder.terminalId, handle: holder.handle } : null,
     })
   })
 
   readonly desktop = new Desktop({
+    shortcut: (lease, stopKey) => {
+      if (this.holder?.lease !== lease) return
+      this.holder.stopKey = stopKey
+      void this.state.changed()
+    },
     connected: () => void this.state.changed(),
     disconnected: () => {
       this.reset()

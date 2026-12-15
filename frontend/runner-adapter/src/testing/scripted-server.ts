@@ -497,7 +497,16 @@ export const scriptedRunner = ({
       artist: api.tour.artist.handler(unplayed("tour.artist")),
       keep: api.tour.keep.handler(unplayed("tour.keep")),
     },
+    computer: {
+      watch: api.computer.watch.handler(async function* ({ signal }) {
+        yield { available: false, holder: null }
+        await nextOrAbort(new Promise<never>(() => {}), signal)
+      }),
+      stop: api.computer.stop.handler(unplayed("computer.stop")),
+    },
     host: {
+      computer: api.host.computer.handler(unplayed("host.computer")),
+      computerReply: api.host.computerReply.handler(unplayed("host.computerReply")),
       transcriptKey: api.host.transcriptKey.handler(unplayed("host.transcriptKey")),
       close: api.host.close.handler(unplayed("host.close")),
       working: api.host.working.handler(unplayed("host.working")),
