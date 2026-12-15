@@ -228,7 +228,7 @@ impl Desktop for X11 {
             if self.keyboard.is_none() {
                 self.keyboard = Some(Keyboard::read(&self.connection)?);
             }
-            let code = self.keyboard.as_ref().unwrap().code(key)?;
+            let code = self.keyboard.as_ref().unwrap().code(key, &self.held)?;
             self.input(KEY_PRESS_EVENT, code, 0, 0)?;
             self.held.push((key, code));
         } else {
