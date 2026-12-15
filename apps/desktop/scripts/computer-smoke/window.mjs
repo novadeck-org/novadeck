@@ -72,7 +72,19 @@ const page = `<!doctype html>
     }
     if (window.ask && event.key === "Enter") answer()
   }
-  window.seen = () => ({ clicks, wheels, keys, text: field.value, allowed,
+  let agentDrops = 0
+  window.prepareDrop = () => {
+    button.draggable = true
+    button.ondragstart = (event) => event.dataTransfer.setData("text/plain", "deck")
+    field.ondragover = (event) => event.preventDefault()
+    field.ondrop = (event) => {
+      event.preventDefault()
+      if (computerActing() && event.dataTransfer.getData("text/plain") === "deck") agentDrops++
+    }
+    const rect = field.getBoundingClientRect()
+    return { x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 }
+  }
+  window.seen = () => ({ clicks, wheels, keys, text: field.value, allowed, agentDrops,
     agentClicks, agentKeys, agentWheels, agentDrags, delivered, view: !document.querySelector("section").hidden })
 </script>`
 
@@ -198,6 +210,30 @@ const test = async (window) => {
     assert.ok(marked.agentWheels > 0)
     assert.equal(marked.delivered, 4)
     await ordinary("after", 3)
+    if (desktop === "win32") {
+      const field = await window.webContents.executeJavaScript("prepareDrop()")
+      const bounds = window.getContentBounds()
+      const display = screen.getPrimaryDisplay().bounds
+      const toX = Math.round(
+        ((bounds.x + field.x - display.x) * opened.screen.width) / display.width,
+      )
+      const toY = Math.round(
+        ((bounds.y + field.y - display.y) * opened.screen.height) / display.height,
+      )
+      await guard.run(() => send("drag", { ...point, toX, toY }), options("drag"))
+      assert.equal((await seen()).agentDrops, 1, "The page missed the agent's drop")
+
+      await window.webContents.executeJavaScript(
+        'button.draggable = false; button.textContent = "Allow"; window.ask = true; button.focus()',
+      )
+      await assert.rejects(guard.run(click, options("click")), /Only the person/)
+      await assert.rejects(
+        guard.run(() => send("key", { keys: "enter" }), options("key")),
+        /Only the person/,
+      )
+      assert.equal((await seen()).allowed, 0)
+      console.log("Agent drop delivered and both attempts to approve refused")
+    }
     if (desktop === "x11") {
       await guard.run(
         () => send("drag", { ...point, toX: point.x + 60, toY: point.y + 80 }),
@@ -285,7 +321,10 @@ const main = async () => {
   if (process.platform !== "linux" && !hosted) {
     const choice = await dialog.showMessageBox({
       buttons: ["Cancel", "Run test"],
-      message: "Capture your primary screen and send clicks, typing and scrolling?",
+      message:
+        desktop === "win32"
+          ? "Capture your primary screen and send clicks, typing, scrolling and drags?"
+          : "Capture your primary screen and send clicks, typing and scrolling?",
       detail:
         "Close other apps and leave the mouse and keyboard alone during the test. Screenshots stay in memory.",
       defaultId: 0,
