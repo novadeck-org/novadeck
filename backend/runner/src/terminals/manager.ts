@@ -84,7 +84,7 @@ import { Names } from "./names.js"
 import { noNudges } from "./nudges.js"
 import { openAlone } from "./open-alone.js"
 import { OpenRequests } from "./opens.js"
-import type { TerminalOptions } from "./options.js"
+import { safeFolder, type TerminalOptions } from "./options.js"
 import { TerminalPeers } from "./peers-host.js"
 import { PendingOwners } from "./pending-owners.js"
 import { positive } from "./positive.js"
@@ -209,6 +209,7 @@ export class Terminals {
   private readonly typing: Typing
   /** The tool calls agents make through Novadeck's MCP server. */
   private readonly calls: Calls
+  readonly computer: Calls["computer"]
   /** How terminals' shells start, and the runner's shell integration. */
   private readonly launcher: Launcher
   /** Sessions given out to resume, and the terminal each went to. */
@@ -542,7 +543,7 @@ export class Terminals {
     this.companion = new Companion(this.options.items, {
       records: () => this.records,
       saved: (terminalId) => this.saves.saved(terminalId),
-      projectFolder: (sessionId) => this.projectFolder(sessionId),
+      projectFolder: safeFolder(this.options.projectFolder),
       peers: () => this.peers,
       stopping: () => this.stopping,
     })
@@ -728,7 +729,7 @@ export class Terminals {
         ),
         ...this.sleepers.sleepersOf(sessionId),
       ],
-      projectFolder: (sessionId) => this.projectFolder(sessionId),
+      projectFolder: safeFolder(this.options.projectFolder),
       happenings: (id, full) => this.inbox.happenings(id, savedSession(this.records.get(id)), full),
       bar: (id) => this.options.items?.bar(id) ?? [],
       worktrees: (id) => ownedWorktrees(this.options.worktrees, id),
@@ -746,7 +747,7 @@ export class Terminals {
             live: (terminalId) => this.live(terminalId),
             records: () => this.records.values(),
             holds: (terminalId) => this.records.has(terminalId),
-            projectFolder: (sessionId) => this.projectFolder(sessionId),
+            projectFolder: safeFolder(this.options.projectFolder),
             names: () => this.names,
             saves: () => this.saves,
             streams: () => this.streams,
@@ -786,6 +787,7 @@ export class Terminals {
       agentMode: () => options.agentMode?.() ?? defaultAgentMode,
       ...worktreeHost(this.options.worktrees, (sessionId) => this.projectOf(sessionId)),
     })
+    this.computer = this.calls.computer
     this.moves = new Moves({
       stopping: () => this.stopping,
       records: () => this.records,
@@ -1739,15 +1741,6 @@ export class Terminals {
     return this.moves.move(input, sessions)
   }
 
-  /** The folder of the session's project; undefined when that cannot be told. */
-  private projectFolder(sessionId: string): string | undefined {
-    try {
-      return this.options.projectFolder?.(sessionId)
-    } catch {
-      return undefined
-    }
-  }
-
   /**
    * An actor's conversation, as its harness recorded it: every item so far, then each
    * later one, until the terminal's agent leaves the session it belongs to or `signal`
@@ -1783,6 +1776,7 @@ export class Terminals {
     this.host.release(ownerId)
     this.streams.release(ownerId)
     this.opens.release(ownerId)
+    this.computer.desktop.disconnect(ownerId)
     this.confirms.release(ownerId)
     this.companion.release(ownerId)
     this.history.release(ownerId)
@@ -1806,6 +1800,7 @@ export class Terminals {
     this.history.close()
     this.streams.finishWatchers()
     this.opens.finish()
+    this.computer.desktop.disconnect()
     this.confirms.finish()
     const layers = this.companion.shutdown()
     this.streams.finishReaders()
@@ -1843,6 +1838,7 @@ export class Terminals {
   /** Reports the record's current summary to every watcher. */
   private announce(record: Record): void {
     markBusy(record)
+    this.computer.changed(record)
     this.shellCommands.changed(record)
     this.startups.noticed(record)
     // A closed terminal's watchers already heard it is gone; its exit must not add it back.

@@ -46,6 +46,7 @@ import {
   maxWroteFolders,
   wroteFolder,
 } from "./companions.js"
+import { computerState, computerRequest, computerReply } from "./computer.js"
 import {
   device,
   deviceId,
@@ -1575,11 +1576,24 @@ export const contract = {
     // open as a project, and with none it does nothing.
     keep: procedure.input(z.void()).output(z.void()),
   },
+  computer: {
+    watch: procedure.meta({ since: 58 }).input(z.void()).output(eventIterator(computerState)),
+    stop: procedure.meta({ since: 58 }).input(z.void()).output(z.void()),
+  },
   // What the app that started the runner hands it and follows of it (revision 41), as the
   // desktop app's main process does over its own connection, which once went over the utility
   // process's parent port. Scoped to the owner: FORBIDDEN to a device, and no linked runner or
   // invite may call it (dev-docs/backend-api.md, "Host").
   host: {
+    // Following these requests advertises support for the life of this connection.
+    computer: procedure
+      .meta({ since: 58, scope: "owner" })
+      .input(z.void())
+      .output(eventIterator(computerRequest)),
+    computerReply: procedure
+      .meta({ since: 58, scope: "owner" })
+      .input(computerReply)
+      .output(z.void()),
     // The key saved transcripts are sealed with, as the app unwrapped it from the system's
     // keychain (`hostTranscriptKey`), or null where none can be kept safe: the first one a
     // runner is given settles it, and it ignores the rest. A runner that keeps a key of its

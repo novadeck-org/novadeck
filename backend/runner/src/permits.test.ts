@@ -29,6 +29,8 @@ const host = (answer: Permission): Record<string, Permission> => ({
   "host.close": answer,
   "host.working": answer,
   "host.launch": answer,
+  "host.computer": answer,
+  "host.computerReply": answer,
 })
 
 // The tunnel's calls (`tunnel.*`), the owner's alone, each answered `answer`.

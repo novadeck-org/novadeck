@@ -53,6 +53,7 @@ const callTypes = [
   "show",
   "showing",
   "look",
+  "computer",
   "closeShown",
   "open",
   "close",
@@ -87,6 +88,7 @@ export const unanswered = { ok: false, reason: "Novadeck couldn't show it." } as
 export const unansweredCalls = {
   show: unanswered,
   showing: { ok: false, reason: "Novadeck couldn't list what is showing beside you." },
+  computer: { ok: false, reason: "Novadeck couldn't reach the desktop." },
   look: { ok: false, reason: "Novadeck couldn't picture the page." },
   closeShown: { ok: false, reason: "Novadeck couldn't close it." },
   open: { ok: false, reason: "Novadeck couldn't open the terminal." },
@@ -425,6 +427,7 @@ export const listenForReports = async (
   } = options
   const callMs = {
     look: lookMs,
+    computer: openMs,
     open: openMs,
     openWorktree: worktreeMs,
     takeWorktree: worktreeMs,

@@ -298,6 +298,8 @@ const approvalAction = openUnion(
     }),
     z.strictObject({ type: z.literal("leave") }),
     z.strictObject({ type: z.literal("hand") }),
+    // The asking terminal itself, always at confirm, for its current agent session.
+    z.strictObject({ type: z.literal("computer") }),
   ],
   { since: 3, unknown: "placeholder" },
 )

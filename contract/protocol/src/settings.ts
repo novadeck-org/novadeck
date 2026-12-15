@@ -102,6 +102,8 @@ export const runnerSettings = z.strictObject({
   // installs and updates nothing, and keeps what is installed. From revision 20: a runner before
   // it drops the key, and a UI hides Murmur only where the runner's settings report the switch.
   murmur: z.boolean().optional(),
+  // Local to this machine. Off until chosen, and absent on a runner before 58.
+  computerUse: z.boolean().optional(),
   // The shell new terminals start in (see `terminalShell`); the system's until the person picks
   // another. Open terminals keep theirs; restored ones take this. One no longer installed starts
   // the system shell. From revision 44: a runner before it drops the key, and a UI offers the
