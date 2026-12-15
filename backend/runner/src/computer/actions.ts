@@ -16,8 +16,7 @@ type Run = {
 }
 
 // Leave time for the final picture and for the relay to deliver it within openCallMs.
-export const perform = async (actions: ComputerAction[], run: Run) => {
-  const end = Date.now() + 18_000
+export const perform = async (actions: ComputerAction[], run: Run, end: number) => {
   const shot = () => run.act({ action: "screenshot" }, end + 4_000)
   let count = 0
   let failure: string | undefined

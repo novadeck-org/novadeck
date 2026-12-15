@@ -32,11 +32,17 @@ type Holder = NonNullable<ComputerState["holder"]> & {
   lease: string
   busy: boolean
   seen: boolean
+  working: boolean
+  opening?: ((reason?: string) => void) | undefined
   stopKey?: string
   timer?: NodeJS.Timeout
 }
 
 const no = (reason: string) => ({ ok: false, reason })
+const sharing = {
+  ok: true,
+  text: "The desktop is asking the user to share the screen. No actions ran. A notice will say when it's ready.",
+}
 const stopped = "Computer use stopped."
 const current = (record: Terminal | undefined, grant: Grant) => {
   if (!record || record.closed || record.hibernating || record.terminal.exiting) return false
@@ -74,11 +80,15 @@ export class Computer {
     },
     connected: () => void this.state.changed(),
     disconnected: () => {
-      this.reset()
+      for (const [id, grant] of this.grants) if (!grant.approved) this.forget(id)
+      this.stop("Novadeck lost its connection to the desktop.", false)
       void this.state.changed()
     },
-    stopped: (lease, reason) => {
-      if (this.holder?.lease === lease) this.stop(reason)
+    ready: (lease) => {
+      if (this.holder?.lease === lease) this.holder.opening?.()
+    },
+    stopped: (lease, reason, revoked) => {
+      if (this.holder?.lease === lease) this.stop(reason, revoked)
     },
   })
 
@@ -135,6 +145,38 @@ export class Computer {
     }
   }
 
+  private idle(holder: Holder) {
+    if (this.holder !== holder || holder.opening) return
+    holder.timer = setTimeout(() => this.release(), 60_000)
+    holder.timer.unref()
+  }
+
+  // The system picker can outlive a tool call. No actions are queued behind it.
+  private open(holder: Holder) {
+    return new Promise<typeof sharing | ReturnType<typeof no> | undefined>((resolve) => {
+      let waiting = true
+      const answer = setTimeout(() => {
+        waiting = false
+        resolve(sharing)
+      }, 15_000)
+      const timeout = setTimeout(
+        () => this.stop("Screen sharing took too long to open.", false),
+        120_000,
+      )
+      holder.opening = (reason) => {
+        clearTimeout(answer)
+        clearTimeout(timeout)
+        holder.opening = undefined
+        if (waiting) resolve(reason ? no(reason) : undefined)
+        else if (!reason) {
+          this.tell(holder.terminalId, "The desktop is ready. No actions ran.")
+          this.idle(holder)
+        }
+      }
+      this.desktop.open(holder.lease)
+    })
+  }
+
   async call(call: Call) {
     const record = callerOf(this.host.records(), call)
     if (!record?.bound || record.closed || record.hibernating)
@@ -150,6 +192,7 @@ export class Computer {
     const grant = this.grants.get(terminalId)
     if (!grant) return this.ask(record, record.bound.binding, parsed.data.why)
     if (!grant.approved) return no("Novadeck is waiting for the user's answer. No actions ran.")
+    if (this.holder?.opening) return sharing
     if (this.holder?.busy) return no("This terminal already has a computer action under way.")
     const holder: Holder = this.holder ?? {
       terminalId,
@@ -157,23 +200,33 @@ export class Computer {
       lease: randomUUID(),
       busy: false,
       seen: false,
+      working: record.bound.activity.state === "working",
     }
-    this.holder = holder
     holder.busy = true
     clearTimeout(holder.timer)
-    holder.timer = setTimeout(() => this.release(), 60_000)
-    holder.timer.unref()
-    void this.state.changed()
+    const end = Date.now() + 18_000
     try {
-      const result = await perform(parsed.data.actions, {
-        seen: holder.seen,
-        active: () => this.holder === holder,
-        act: (action, deadline) => this.desktop.act(holder.lease, action, deadline),
-      })
+      if (!this.holder) {
+        this.holder = holder
+        void this.state.changed()
+        const answer = await this.open(holder)
+        if (answer) return answer
+        if (this.holder !== holder) return no(stopped)
+      }
+      const result = await perform(
+        parsed.data.actions,
+        {
+          seen: holder.seen,
+          active: () => this.holder === holder,
+          act: (action, deadline) => this.desktop.act(holder.lease, action, deadline),
+        },
+        end,
+      )
       if (result.picture) holder.seen = true
       return result
     } finally {
       holder.busy = false
+      this.idle(holder)
     }
   }
 
@@ -182,8 +235,11 @@ export class Computer {
     const grant = this.grants.get(id)
     if (!grant) return
     if (!current(record, grant)) this.forget(id)
-    else if (this.holder?.terminalId === id && record.bound?.activity.state === "idle")
-      this.release()
+    else if (this.holder?.terminalId === id) {
+      const working = record.bound?.activity.state === "working"
+      if (!working && this.holder.working && !this.holder.opening) this.release()
+      else this.holder.working = working
+    }
   }
 
   forget(id: string) {
@@ -192,14 +248,16 @@ export class Computer {
     if (this.holder?.terminalId === id) this.release()
   }
 
-  stop(reason = stopped) {
+  stop(reason = stopped, revoked = true) {
     if (!this.holder) return
     const { terminalId } = this.holder
-    this.grants.delete(terminalId)
+    if (revoked) this.grants.delete(terminalId)
     this.release(reason)
     this.tell(
       terminalId,
-      reason + " This agent session no longer has permission to use the computer.",
+      revoked
+        ? reason + " This agent session no longer has permission to use the computer."
+        : reason,
     )
   }
 
@@ -208,6 +266,7 @@ export class Computer {
     if (!holder) return
     this.holder = undefined
     clearTimeout(holder.timer)
+    holder.opening?.(reason)
     this.desktop.stop(holder.lease, reason)
     void this.state.changed()
   }

@@ -12,7 +12,7 @@ const setup = () => {
     const page = new EventEmitter()
     app.emit("web-contents-created", {}, page)
     return (type: string) => {
-      const preventDefault = vi.fn()
+      const preventDefault = vi.fn<() => void>()
       page.emit(
         type.startsWith("mouse") ? "before-mouse-event" : "before-input-event",
         { preventDefault },
@@ -40,7 +40,7 @@ describe("ComputerGuard", () => {
         expect(old("keyUp")).toBe(1)
         return true
       },
-      { kind: "type", deadline: Date.now() + 1000, stop: vi.fn() },
+      { kind: "type", deadline: Date.now() + 1000, stop: vi.fn<() => void>() },
     )
     expect(result).toEqual({ blocked: 1, result: true })
     expect(old("keyDown")).toBe(0)
@@ -55,7 +55,7 @@ describe("ComputerGuard", () => {
         expect(send("mouseDown")).toBe(1)
         expect(send("mouseUp")).toBe(1)
       },
-      { kind: "click", deadline: Date.now() + 1000, stop: vi.fn() },
+      { kind: "click", deadline: Date.now() + 1000, stop: vi.fn<() => void>() },
     )
     expect(result.blocked).toBe(1)
     expect(send("mouseDown")).toBe(0)
@@ -65,15 +65,15 @@ describe("ComputerGuard", () => {
     vi.useFakeTimers()
     const { guard, create } = setup()
     const send = create()
-    const stop = vi.fn()
-    const timed = expect(
-      guard.run(() => new Promise(() => {}), { kind: "key", deadline: Date.now() + 10, stop }),
-    ).rejects.toThrow("time")
+    const stop = vi.fn<() => void>()
+    const timed = guard
+      .run(() => new Promise(() => {}), { kind: "key", deadline: Date.now() + 10, stop })
+      .catch((error: unknown) => error)
     await vi.advanceTimersByTimeAsync(11)
     expect(stop).toHaveBeenCalledOnce()
     expect(send("keyDown")).toBe(1)
     await vi.runAllTimersAsync()
-    await timed
+    expect(await timed).toEqual(new Error("The desktop action ran out of time."))
     expect(send("keyDown")).toBe(0)
   })
 
@@ -81,7 +81,7 @@ describe("ComputerGuard", () => {
     const { guard, create } = setup()
     const send = create()
     const moves: number[] = []
-    const wheel = vi.fn()
+    const wheel = vi.fn<() => Promise<void>>()
     const { blocked } = await guard.scroll(
       { x: 10, y: 15 },
       async (x) => {
@@ -89,7 +89,7 @@ describe("ComputerGuard", () => {
         send("mouseMove")
       },
       wheel,
-      { kind: "scroll", deadline: Date.now() + 1000, stop: vi.fn() },
+      { kind: "scroll", deadline: Date.now() + 1000, stop: vi.fn<() => void>() },
     )
     expect(moves).toEqual([9, 10])
     expect(blocked).toBe(2)
