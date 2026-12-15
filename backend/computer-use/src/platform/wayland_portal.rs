@@ -1,5 +1,6 @@
 //! One RemoteDesktop session, one monitor, and its restricted PipeWire fd.
 //! The caller owns persistence. Never put the restore token in logs or files.
+mod keyboard;
 mod pipewire;
 use super::{
     wayland::{self, Layout},
@@ -282,11 +283,11 @@ impl Desktop for Portal {
         if !down {
             return wayland::Keyboard::release_to(self, 0);
         }
-        let layout = Layout::read(false)?;
+        let layout = self.layout(false)?;
         wayland::Keyboard::key(self, &layout, key, true)
     }
     fn type_text(&mut self, text: &str) -> Result<()> {
-        let layout = Layout::read(false)?;
+        let layout = self.layout(true)?;
         wayland::Keyboard::type_text(self, &layout, text)
     }
 }
