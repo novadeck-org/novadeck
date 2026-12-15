@@ -157,7 +157,10 @@ describe("the compiled desktop app", () => {
       // Exits through the helper that logs the launch's end first.
       // The bundler may rename `exitApp` where a module is handed it.
       expect(main).toMatch(/exit: \(\) => exitApp\d*\(0\)/u)
-      expect(main).toContain('import { execFile, spawn } from "node:child_process"')
+      // The desktop helper and the installer can be bundled in either order.
+      expect(main).toMatch(
+        /import \{ (?:execFile, spawn|spawn, execFile) \} from "node:child_process"/u,
+      )
       // The lock goes first so the child can take it; the child is let go of before this one
       // exits. The bundler may rename `spawn`.
       expect(main).toMatch(

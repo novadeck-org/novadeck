@@ -151,11 +151,11 @@ impl Session {
                 since = Instant::now();
             }
         };
-        let (size, png) = frame.png()?;
+        let (size, mime, png) = frame.encode()?;
         let screen = self.desktop.screen();
         screen.scaled()?;
         self.last = Some((size, screen));
-        Ok(json!({"width":size.width,"height":size.height,"png":png,"still":still}))
+        Ok(json!({"width":size.width,"height":size.height,"png":png,"mime":mime,"still":still}))
     }
 
     pub fn run(&mut self, action: Action) -> Result<Value> {

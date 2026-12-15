@@ -65,7 +65,7 @@ impl Picture {
             .is_some()
     }
 
-    pub fn png(self) -> Result<(Screen, String)> {
+    pub fn encode(self) -> Result<(Screen, &'static str, String)> {
         let size = Screen {
             width: self.width,
             height: self.height,
@@ -93,6 +93,44 @@ impl Picture {
             .map_err(encode_error)?
             .write_image_data(&pixels)
             .map_err(encode_error)?;
-        Ok((scaled, STANDARD.encode(bytes)))
+        // The reply carries base64, which costs four bytes for every three
+        // encoded bytes. Keep text sharp on ordinary screens, but avoid
+        // sending a multi-megabyte PNG of a photo to the model provider.
+        if bytes.len().div_ceil(3) * 4 <= 3_500_000 {
+            return Ok((scaled, "image/png", STANDARD.encode(bytes)));
+        }
+        bytes.clear();
+        image::codecs::jpeg::JpegEncoder::new_with_quality(&mut bytes, 85)
+            .encode_image(&pixels)
+            .map_err(|e| Error::failed(e.to_string()))?;
+        Ok((scaled, "image/jpeg", STANDARD.encode(bytes)))
     }
+}
+
+#[test]
+fn sends_a_large_noisy_screen_as_jpeg_at_the_same_resolution() {
+    let mut state = 0x5ba3_c9c1u32;
+    let rgb = (0..1024 * 1024 * 3)
+        .map(|_| {
+            state ^= state << 13;
+            state ^= state >> 17;
+            state ^= state << 5;
+            state as u8
+        })
+        .collect();
+    let picture = Picture {
+        width: 1024,
+        height: 1024,
+        rgb,
+    };
+    let (screen, mime, data) = picture.encode().unwrap();
+    assert_eq!(mime, "image/jpeg");
+    assert!(data.len() < 3_500_000);
+    let bytes = STANDARD.decode(data).unwrap();
+    assert!(bytes.starts_with(&[0xff, 0xd8, 0xff]));
+    let decoded = image::load_from_memory(&bytes).unwrap();
+    assert_eq!(
+        (decoded.width(), decoded.height()),
+        (screen.width, screen.height)
+    );
 }

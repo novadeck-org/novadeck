@@ -3863,6 +3863,47 @@ nothing when exactly one page is on the bar. The rules:
    only the desktop app takes pictures, over its MessagePort, which has no limit; a client
    over WebSocket (256 KiB a message) has no way to take one and says so.
 
+### Computer use
+
+The desktop app offers `computer({ actions, why? })` through the same relay as `look`
+when the person turns on Computer use in Experimental and the app follows `host.computer`.
+A standalone runner never offers it. Every call checks both conditions again because a
+harness can keep its list of tools. Claude Code, Codex, Antigravity, opencode and pi get
+the same MCP text and image blocks. The picture can include anything on the selected screen.
+
+The first valid call asks the person through `terminals.approvals` with `{ type: "computer" }`
+at stage `confirm`, showing the agent's reason if given. It returns immediately and discards
+the actions. A notice gives the answer. Only the client that received the request can
+approve it. A second call or a message saying yes cannot. The runner remembers permission
+in memory for the bound agent, session and instance in that terminal. Ending the session,
+turning the switch off or pressing Stop takes it back.
+
+When the person stops control, ends an active system share or turns off the switch,
+the interrupted call says the person took permission back. Further calls in that session
+return the same fact without reopening the dialog. “Don’t allow” likewise keeps the
+request declined. Only a later prompt the person submits to that agent lets it ask again.
+The runner uses the same root prompt attribution as the shipping gate, even with that
+gate off. A notice, a message from another agent or a fixed Inbox button line never counts.
+The next request still needs approval.
+
+The next approved call opens the desktop for one agent at a time. Another caller hears who holds
+it. The system can take two minutes to ask which screen to share. After 15 seconds the
+tool answers without running any actions, and a notice follows when sharing starts or
+fails. Nothing is replayed. A hold ends at turn end or after 60 seconds without a call,
+counted from the last answer. Neither ends a pending picker. A refusal in the picker,
+lost connection, timeout or crashed helper ends the hold and leaves the session's approval
+in place. Ending an active share in the system's indicator takes permission back too.
+
+Each call takes 1 to 20 actions in order. A position is a pixel in the last picture of
+this hold, measured from its top left. Before a picture comes back, only actions without
+positions can run. `click`, `move` and `scroll` take `x` and `y`, and `drag` also takes
+`toX` and `toY`. `type` writes `text` at the focus, `key` presses a chord in `keys`, and
+`wait` takes up to 3000 `ms`. A `screenshot` alone takes a look. The first failure ends
+the list and the answer says how far it got. While the desktop is still open, one picture
+comes back at the end even on failure, at most 1536 pixels on its longer side. The runner
+allows 18 seconds for actions and four more for the picture, leaving the relay time to
+answer within `openCallMs` (24 seconds).
+
 ### When murmur titles a terminal
 
 Only with a describer, and only while it is usable (installed, enabled and working): murmur

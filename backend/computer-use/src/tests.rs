@@ -94,6 +94,7 @@ fn maps_only_valid_picture_positions_and_releases_a_failed_drag() {
     assert_eq!(reply["width"], 1536);
     assert_eq!(reply["height"], 2);
     assert_eq!(reply["still"], true);
+    assert_eq!(reply["mime"], "image/png");
     assert!(reply["png"].as_str().unwrap().starts_with("iVBOR"));
     assert!(session.run(Action::Move { x: 1536, y: 1 }).is_err());
     let (id, action) = parse(r#"{"op":"drag","id":11,"x":10,"y":1,"toX":30,"toY":1}"#);

@@ -7,6 +7,7 @@ import { facts, harnessIds } from "../../ci/plan/main.ts"
 import { plan as graphPlan } from "../../ci/plan/plan.ts"
 import { workspacePackages } from "../../workspace/platform.ts"
 import {
+  computerSmoke,
   declarationDiffers,
   mobileOnlyPullRequest,
   plan,
@@ -17,7 +18,7 @@ import {
 
 // `node scripts/quality/plan/main.ts`: decides which systems Quality's tests run on, and which
 // packages there, and prints the plan as JSON; in Actions it also sets the job's outputs
-// `windows`, `macos`, `held`, `windows-rows`, `windows-packages`, `macos-rows` and `packages`,
+// `computer`, `windows`, `macos`, `held`, `windows-rows`, `windows-packages`, `macos-rows` and `packages`,
 // and `proof`, `proof-macos`, `proof-windows-rows` and `proof-macos-rows`: whether a pull
 // request proves the narrowed rows (`proves`), and each proof's packages at its head. Drafts
 // and mobile-only pull requests skip macOS proofs.
@@ -102,6 +103,7 @@ export const main = (): void => {
   const event = process.env.GITHUB_EVENT_NAME ?? ""
   const gathered = facts(event, process.env.BASE_SHA, process.env.HEAD_SHA)
   const graph = graphPlan(gathered, harnessIds())
+  const computer = computerSmoke(gathered.files)
   const mobileOnly = mobileOnlyPullRequest(event, gathered.files)
   if (mobileOnly)
     console.error("Mobile-only pull request: all Linux and Windows tests, macOS skipped.")
@@ -123,12 +125,15 @@ export const main = (): void => {
   // The desktop Mac proof rows follow the same draft and mobile-only exclusions.
   const proofMacos = proof && !draft && !mobileOnly
   const lists = proof ? proofLists(head) : { windows: {}, macos: {} }
-  console.log(JSON.stringify({ ...decided, proof, proofMacos, proofLists: lists }, null, 2))
+  console.log(
+    JSON.stringify({ ...decided, computer, proof, proofMacos, proofLists: lists }, null, 2),
+  )
   const output = process.env.GITHUB_OUTPUT
   if (output)
     appendFileSync(
       output,
       [
+        `computer=${computer}`,
         `windows=${decided.windows}`,
         `macos=${decided.macos}`,
         `held=${decided.held}`,

@@ -11,6 +11,7 @@ const invalid = "The desktop helper sent an unreadable answer."
 
 /** A single helper per hold. Nothing it reads, types or returns goes to a log. */
 export class Helper {
+  readonly exited: Promise<void>
   private readonly child: Child
   private next = 0
   private pending: Pending | undefined
@@ -19,11 +20,12 @@ export class Helper {
 
   constructor(
     path: string,
-    private readonly stopped: (reason: string) => void,
+    private readonly stopped: (reason: string, revoked: boolean) => void,
     args: string[] = [],
   ) {
     const child = spawn(path, args, { stdio: ["pipe", "pipe", "ignore"], windowsHide: true })
     this.child = child
+    this.exited = new Promise((resolve) => child.once("close", () => resolve()))
     const gone = () => this.failed(lost)
     child.on("error", gone)
     child.on("close", gone)
@@ -46,7 +48,7 @@ export class Helper {
       } catch {
         return this.failed(invalid)
       }
-      if (reply?.event === "stopped") return this.failed("Desktop sharing ended.")
+      if (reply?.event === "stopped") return this.failed("Desktop sharing ended.", true)
       if (!this.pending || reply?.id !== this.next || typeof reply.ok !== "boolean")
         return this.failed(invalid)
       const pending = this.pending
@@ -63,10 +65,10 @@ export class Helper {
     }
   }
 
-  private failed(reason: string) {
+  private failed(reason: string, revoked = false) {
     if (this.closed) return
     this.close()
-    this.stopped(reason)
+    this.stopped(reason, revoked)
   }
 
   private send(request: Reply): Promise<Reply> {
@@ -82,11 +84,16 @@ export class Helper {
     return typeof reply.restoreToken === "string" ? reply.restoreToken : undefined
   }
 
-  async screenshot() {
-    const { png, width, height, still } = await this.send({ op: "screenshot" })
+  async screenshot(): Promise<{
+    png: string
+    mime: "image/png" | "image/jpeg"
+    screen: { width: number; height: number; still: boolean }
+  }> {
+    const { png, mime = "image/png", width, height, still } = await this.send({ op: "screenshot" })
     if (
       typeof png !== "string" ||
-      !png.startsWith("iVBORw0KGgo") ||
+      (mime !== "image/png" && mime !== "image/jpeg") ||
+      !png.startsWith(mime === "image/png" ? "iVBORw0KGgo" : "/9j/") ||
       typeof width !== "number" ||
       typeof height !== "number" ||
       !Number.isInteger(width) ||
@@ -98,7 +105,7 @@ export class Helper {
       typeof still !== "boolean"
     )
       throw new Error(invalid)
-    return { png, screen: { width, height, still } }
+    return { png, mime, screen: { width, height, still } }
   }
 
   async input(input: Exclude<ComputerAction, { action: "screenshot" | "wait" }>) {
