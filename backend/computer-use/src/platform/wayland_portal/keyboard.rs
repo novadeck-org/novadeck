@@ -7,7 +7,7 @@ use ashpd::{desktop::settings::Settings, zbus};
 use std::{path::Path, time::Duration};
 
 impl Portal {
-    pub(super) fn layout(&self, text: bool) -> Result<Layout> {
+    pub(super) fn layout(&mut self, text: bool) -> Result<Layout> {
         let active = self.runtime.block_on(async {
             tokio::time::timeout(Duration::from_millis(500), active_group(self.gnome))
                 .await
@@ -16,7 +16,11 @@ impl Portal {
         });
         // Chords name a base key, with explicit modifiers. Text needs to
         // account for Caps Lock when choosing whether to press Shift.
-        Layout::portal(active, text && caps_lock(Path::new("/sys/class/leds")))
+        Layout::portal(
+            self,
+            active,
+            text && caps_lock(Path::new("/sys/class/leds")),
+        )
     }
 }
 
