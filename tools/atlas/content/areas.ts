@@ -110,8 +110,7 @@ export const notes: Record<string, Note> = {
     docs: ["dev-docs/agent-workspace.md"],
   },
   "backend/runner/computer": {
-    purpose:
-      "Handles session approvals and exclusive desktop control, and asks the desktop app for actions and screenshots.",
+    purpose: "Who may control the desktop: permission and one holder.",
     entries: [{ file: `${runner}/computer/computer.ts`, text: "export class Computer" }],
   },
   "backend/runner/companions": {
@@ -223,8 +222,7 @@ export const notes: Record<string, Note> = {
     docs: ["dev-docs/backend-api.md"],
   },
   "backend/computer-use": {
-    purpose:
-      "The desktop app's helper. Captures one screen and sends keyboard and pointer input through the system's adapter.",
+    purpose: "Captures the screen and sends input, for the desktop app.",
     entries: [
       { file: "backend/computer-use/src/main.rs", text: "fn dispatch(" },
       { file: "backend/computer-use/src/platform/mod.rs", text: "pub trait Desktop" },

@@ -15,8 +15,8 @@ if (os.environ["WAYLAND_DISPLAY"] != "smoke-0"
     raise RuntimeError("Not the smoke test's private desktop")
 
 
-# Headless Mutter adds each input device on its first event. Keep that virtual
-# seat alive while Electron runs. Nothing is focused when Shift goes down and up.
+# Electron needs a pointer at launch to see the first click on headless Mutter.
+# Leave the keyboard absent so the helper has to start it on the first type.
 if len(sys.argv) > 1:
     bus = Gio.bus_get_sync(Gio.BusType.SESSION)
     remote = "org.gnome.Mutter.RemoteDesktop"
@@ -27,8 +27,6 @@ if len(sys.argv) > 1:
         bus.call_sync(remote, path, remote + ".Session", method, args, None, 0, 5000, None)
 
     call("Start")
-    for down in (True, False):
-        call("NotifyKeyboardKeycode", GLib.Variant("(ub)", (42, down)))
     call("NotifyPointerMotionRelative", GLib.Variant("(dd)", (200, 100)))
     sys.exit(subprocess.call(sys.argv[1:]))
 

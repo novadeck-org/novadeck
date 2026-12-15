@@ -35,11 +35,16 @@ console.log(`Smoke test files in ${output}`)
 try {
   const main = join(scratch, "main.cjs")
   buildSync({
-    entryPoints: [join(here, "window.mjs")],
+    entryPoints: {
+      main: join(here, "window.mjs"),
+      source: join(here, "source.mjs"),
+      "guard-drops": join(here, "../../src/preload/guard-drops.ts"),
+    },
     bundle: true,
     platform: "node",
     external: ["electron"],
-    outfile: main,
+    outdir: scratch,
+    outExtension: { ".js": ".cjs" },
   })
   const args = [
     `--user-data-dir=${join(scratch, "profile")}`,

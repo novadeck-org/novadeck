@@ -66,7 +66,7 @@ The page asks the desktop host for a notification when an agent finishes, on the
 person clicked on `novadeck:notice-click` (`onNoticeClick`). The host acts only on a
 notice from the main frame of one of its own windows showing the app's own UI, as for
 appearance reports; it drops notices from any other sender, such as a page in the
-companion pane, which has no preload. A notice passes (`desktopNoticeOf` in
+companion pane, which has no app preload. A notice passes (`desktopNoticeOf` in
 `apps/desktop/src/main/notices/notices.ts`) as a terminal id of letters, digits, `_` and `-`,
 at most 64 long, a title of at most 256 characters and a body of at most 120, neither
 holding a control character or a bidirectional mark, override or isolate; nothing else of it,
@@ -127,7 +127,7 @@ runner; it can remove no other path through this channel.
 
 ## Companion Pane Pages
 
-Pages in the companion pane load in Electron's `<webview>` with no preload, no Node and a
+Pages in the companion pane load in Electron's `<webview>` with no app preload, no Node and a
 sandbox, on the `persist:novadeck-pages` session, apart from the app's
 (`libraries/viewers/src/browser/host.ts`). The session is kept on disk, in `Partitions`
 in the app's data folder, so a person who signs in to a site stays signed in there in
@@ -140,7 +140,7 @@ Agents choose which pages the pane shows, so a page an agent shows loads signed 
 wherever the person signed in, and the agent hears of its title, the errors it logs and
 the requests it fails. That is the person's choice: their agents can already reach their
 browser and its sign-ins through browser tools. No page reaches the app's page or its
-bridge: a page has no preload, and the host answers only its own windows showing the app.
+bridge: a page has no app preload, and the host answers only its own windows showing the app.
 
 A window a page opens goes through only right after the person's click or key, one per
 gesture. A popup the page sized, as a sign-in opens, opens in a window of the app on the
@@ -283,7 +283,7 @@ proven.
 
 The desktop preload's `pathForFile` hands the page the path of a `File` it already
 holds, which only a paste gives it; it names no other file and reads nothing. The
-companion pane's pages get no preload (see `libraries/viewers/src/browser/host.ts`), so
+companion pane's pages get no app preload (see `libraries/viewers/src/browser/host.ts`), so
 they have no bridge to ask through.
 
 A file copied in a file manager pastes its own path, so names chosen outside Novadeck,
@@ -489,7 +489,11 @@ can use the same permission. Screenshots go to the agent and may reach its model
 Stop interrupts control and withdraws the session's permission.
 
 During keyboard or pointer input the desktop app blocks that kind of input in its own web
-contents, including page panes and popups, and briefly drains pending events. The mouse stays
+contents, including page panes and popups, and waits for a quiet interval after each
+action and each 256 characters of typing, even when stopped. A separate isolated session
+preload catches trusted drag events before the page can handle a drop. It exposes no bridge
+and sends no page or drag data. The main process answers only whether to block the drop.
+The mouse stays
 available for Stop during typing. Electron does not report wheel events to this guard, so the
 app probes the target with pointer movement before scrolling. A window that moves under the
 pointer after that probe can still receive the scroll. The guard does not protect native

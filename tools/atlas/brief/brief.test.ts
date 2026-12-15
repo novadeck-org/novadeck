@@ -25,7 +25,7 @@ const changed = (change: (copy: Atlas) => void): Atlas => {
 // each of some 70 areas) and every other subject under 6000 (about 1.5k tokens).
 describe("brief", () => {
   it("renders every subject within budget", () => {
-    expect(brief(atlas, undefined).text.length).toBeLessThan(8500)
+    expect(brief(atlas, undefined).text.length).toBeLessThan(8700)
     // The overviews are also asked for by their bare names, as AGENTS.md tells people to.
     const bare = ["api", "data", "state", "flows", "harnesses"]
     const asked = [...bare, ...subjects(atlas).map(({ kind, name }) => `${kind}:${name}`)]

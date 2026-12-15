@@ -1277,7 +1277,7 @@ with every safety check again at that time:
   refused. The desktop app loads them live in the pane, in Electron's `<webview>`,
   which lays out with the pane, keeps Novadeck's menus and cards above it, and lets a
   later highlight mode reach into the page. Whatever the element asks for, the host
-  gives each one no preload or Node, a sandbox, and the `persist:novadeck-pages`
+  gives each one no app preload or Node, a sandbox, and the `persist:novadeck-pages`
   session, kept on disk apart from the app's so a sign-in lasts in every page and
   after a restart, where every permission and download is refused and no file loads.
   Its own links and redirects go only to http(s) addresses, and so does an address the
