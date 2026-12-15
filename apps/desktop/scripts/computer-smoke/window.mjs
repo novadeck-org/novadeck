@@ -12,6 +12,10 @@ import { app, BrowserWindow, dialog, nativeImage } from "electron"
 import { ComputerGuard } from "../../src/main/computer/guard.ts"
 
 const [binary, desktop, output] = process.argv.slice(-3)
+// Only an explicit workflow step on a GitHub-hosted runner has a disposable real desktop.
+const hosted =
+  process.env.RUNNER_ENVIRONMENT === "github-hosted" && process.env.COMPUTER_SMOKE_HOSTED === "1"
+if (desktop === "x11") app.disableHardwareAcceleration()
 const guard = new ComputerGuard(app)
 const page = `<!doctype html>
 <style>
@@ -39,7 +43,7 @@ const page = `<!doctype html>
 // The button has no text or border. Look for its longest horizontal run of pink.
 const target = ({ png, width, height }, name) => {
   const bytes = Buffer.from(png, "base64")
-  if (process.platform === "linux") writeFileSync(join(output, name + ".png"), bytes)
+  if (process.platform === "linux" || hosted) writeFileSync(join(output, name + ".png"), bytes)
   const picture = nativeImage.createFromBuffer(bytes)
   assert.deepEqual(picture.getSize(), { width, height })
   assert.ok(Math.max(width, height) <= 1536)
@@ -100,8 +104,11 @@ const test = async (window) => {
     }
     assert.equal(opened.system, expected[desktop] ?? desktop)
     console.log("Opened", opened.system, opened.screen)
-    window.show()
     window.focus()
+    // A cold GPU process can leave a mapped window blank until the first frame.
+    await window.webContents.executeJavaScript(
+      "new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve(true))))",
+    )
     await delay(700)
     const point = await capture("before")
     const click = () => send("click", { ...point, button: "left", count: 1 })
@@ -154,7 +161,7 @@ const test = async (window) => {
 
 const main = async () => {
   await app.whenReady()
-  if (process.platform !== "linux") {
+  if (process.platform !== "linux" && !hosted) {
     const choice = await dialog.showMessageBox({
       buttons: ["Cancel", "Run test"],
       message: "Capture your primary screen and send clicks, typing and scrolling?",
@@ -166,7 +173,11 @@ const main = async () => {
     if (!choice.response) throw new Error("Smoke test cancelled.")
   }
   const window = new BrowserWindow({ width: 520, height: 330, show: false, frame: false })
-  await window.loadURL("data:text/html;charset=utf-8," + encodeURIComponent(page))
+  await Promise.all([
+    once(window, "ready-to-show"),
+    window.loadURL("data:text/html;charset=utf-8," + encodeURIComponent(page)),
+  ])
+  window.show()
   await test(window)
 }
 main().then(

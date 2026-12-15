@@ -4,6 +4,7 @@ import { mkdirSync, mkdtempSync, rmSync } from "node:fs"
 import { createRequire } from "node:module"
 import { tmpdir } from "node:os"
 import { join, resolve } from "node:path"
+import { setTimeout as delay } from "node:timers/promises"
 
 import { computerUsePath } from "@novadeck/computer-use"
 import { buildSync } from "esbuild"
@@ -68,5 +69,7 @@ try {
     execFileSync(electron, args, { stdio: "inherit" })
   }
 } finally {
+  // The session bus exits before the document portal unmounts its private FUSE directory.
+  if (desktop === "GNOME" || desktop === "KDE") await delay(1000)
   rmSync(scratch, { recursive: true, force: true, maxRetries: 3 })
 }
