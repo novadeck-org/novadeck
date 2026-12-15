@@ -7,7 +7,7 @@ import { createInterface } from "node:readline"
 import { setTimeout as delay } from "node:timers/promises"
 import { promisify } from "node:util"
 
-import { app, BrowserWindow, dialog, nativeImage } from "electron"
+import { app, BrowserWindow, dialog, nativeImage, screen } from "electron"
 
 import { ComputerGuard } from "../../src/main/computer/guard.ts"
 
@@ -74,6 +74,9 @@ const test = async (window) => {
   const options = (kind) => ({ kind, deadline: Date.now() + 18000, stop })
   let id = 0
   const send = async (op, data = {}) => {
+    if (process.platform !== "linux" && !["open", "screenshot", "close"].includes(op)) {
+      assert.ok(window.isFocused(), "The smoke window lost focus. Stopping input.")
+    }
     console.log(`> ${op}`, data)
     child.stdin.write(JSON.stringify({ id: ++id, op, ...data }) + "\n")
     const { value } = await lines.next()
@@ -111,6 +114,19 @@ const test = async (window) => {
     )
     await delay(700)
     const point = await capture("before")
+    if (process.platform !== "linux") {
+      // A similarly coloured patch in another app must never become the test target.
+      const display = screen.getPrimaryDisplay().bounds
+      const bounds = window.getContentBounds()
+      const x = display.x + (point.x * display.width) / opened.screen.width - bounds.x
+      const y = display.y + (point.y * display.height) / opened.screen.height - bounds.y
+      assert.ok(
+        await window.webContents.executeJavaScript(
+          `document.elementFromPoint(${x}, ${y}) === document.querySelector("button")`,
+        ),
+        "The pink button must be visible on the primary display.",
+      )
+    }
     const click = () => send("click", { ...point, button: "left", count: 1 })
     const type = () => send("type", { text: "deck" })
     const wheel = () => send("scroll", { ...point, down: 1, right: 0 })
@@ -152,7 +168,7 @@ const test = async (window) => {
     clearTimeout(timer)
     child.stdin.end()
     if (child.exitCode === null && !child.signalCode) {
-      const kill = setTimeout(stop, 2000)
+      const kill = setTimeout(() => child.kill("SIGKILL"), 2000)
       await once(child, "exit")
       clearTimeout(kill)
     }
