@@ -195,7 +195,9 @@ describe("Novadeck's MCP server in a Novadeck terminal", () => {
         list,
         { id: 3, method: "tools/call", params: { name: "computer", arguments: args } },
       ])
-      expect(tools?.result?.tools?.map((tool) => tool.name)).toContain("computer")
+      expect(tools?.result?.tools?.find((tool) => tool.name === "computer")?.description).toContain(
+        "Only the user can answer",
+      )
       expect(outcome?.result).toEqual({
         isError: true,
         content: [
