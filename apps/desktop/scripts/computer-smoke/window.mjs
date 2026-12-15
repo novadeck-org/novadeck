@@ -99,7 +99,8 @@ const test = async (window) => {
   try {
     const [opened] = await Promise.all([
       send("open"),
-      process.env.SMOKE_PORTAL &&
+      process.platform === "linux" &&
+        process.env.SMOKE_PORTAL &&
         promisify(execFile)("/usr/bin/python3", [process.env.SMOKE_PORTAL]),
     ])
     const expected = {

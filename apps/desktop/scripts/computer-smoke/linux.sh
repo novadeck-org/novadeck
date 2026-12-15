@@ -1,6 +1,11 @@
 #!/bin/bash
 # Called only by computer-smoke.mjs inside its new session bus and empty runtime directory.
 set -euo pipefail
+if [[ $HOME != */novadeck-computer-* || ${XDG_RUNTIME_DIR:-} != "$HOME/run" ||
+      -n ${DISPLAY:-} || -n ${WAYLAND_DISPLAY:-} || -z ${DBUS_SESSION_BUS_ADDRESS:-} ]]; then
+  echo 'Run computer-smoke.mjs to start a private desktop.' >&2
+  exit 1
+fi
 desktop=$1
 out=$2
 electron=$3
