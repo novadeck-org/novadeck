@@ -1,0 +1,31 @@
+{
+  "name": "@novadeck/computer-use",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Captures the desktop and sends input for Novadeck.",
+  "license": "GPL-3.0-or-later",
+  "author": "mzpkdev",
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./index.d.ts",
+      "default": "./index.js"
+    }
+  },
+  "scripts": {
+    "build": "node scripts/build.ts",
+    "test": "node scripts/build.ts --test",
+    "lint": "node scripts/build.ts --lint",
+    "format": "node scripts/build.ts --format",
+    "format:check": "node scripts/build.ts --format-check",
+    "typecheck": "tsc --noEmit -p tsconfig.json"
+  },
+  "devDependencies": {
+    "@novadeck/build-kit": "workspace:*",
+    "@types/node": "^26.6.6",
+    "typescript": "^7.0.2"
+  },
+  "novadeck": {
+    "platform": "system"
+  }
+}

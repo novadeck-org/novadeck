@@ -1,0 +1,24 @@
+[package]
+name = "novadeck-computer-use"
+version = "0.0.0"
+edition = "2024"
+description = "Captures the desktop and sends input for Novadeck."
+license = "GPL-3.0-or-later"
+publish = false
+
+[dependencies]
+base64 = "0.22"
+png = "0.18"
+image = { version = "0.25", default-features = false }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+
+[target.'cfg(target_os = "linux")'.dependencies]
+x11rb = { version = "0.13", features = ["extra-traits", "image", "randr", "xkb", "xtest"] }
+xkeysym = "0.2"
+
+[profile.release]
+strip = true
