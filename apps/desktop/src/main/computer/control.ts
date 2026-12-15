@@ -13,7 +13,7 @@ type Options = {
   path: string
   tokenFile: string
   guard: ComputerGuard
-  shortcut: (stop: () => void) => () => void
+  shortcut: (stop: () => void) => { stopKey: string; unregister: () => void } | undefined
   args?: string[]
 }
 
@@ -24,7 +24,7 @@ const reasonOf = (error: unknown) =>
 class Hold {
   private helper: Helper
   private readonly cancel = new AbortController()
-  private readonly unregister: () => void
+  private readonly shortcut: ReturnType<Options["shortcut"]>
   private readonly ready: Promise<void>
 
   constructor(
@@ -33,8 +33,12 @@ class Hold {
     private readonly stop: (reason: string) => void,
   ) {
     this.helper = new Helper(options.path, stop, options.args)
-    this.unregister = options.shortcut(() => stop("Computer use stopped."))
+    this.shortcut = options.shortcut(() => stop("Computer use stopped."))
     this.ready = this.open()
+  }
+
+  get stopKey() {
+    return this.shortcut?.stopKey
   }
 
   private async open() {
@@ -47,7 +51,7 @@ class Hold {
   close() {
     this.cancel.abort()
     this.helper.close()
-    this.unregister()
+    this.shortcut?.unregister()
   }
 
   async act(
@@ -141,6 +145,10 @@ export const control = async (host: Host, options: Options, signal: AbortSignal)
       if (hold?.lease !== lease) {
         clear()
         hold = new Hold(lease, options, stop)
+        if (hold.stopKey)
+          void reply({ type: "shortcut", lease, stopKey: hold.stopKey }).catch(() =>
+            stop("The desktop connection was lost."),
+          )
       }
       void hold.act(request, reply).catch((error) => stop(reasonOf(error)))
     }
