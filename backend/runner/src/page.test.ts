@@ -60,6 +60,23 @@ describe("the runner's own page", () => {
     expect((await get("/index.html")).headers.get("content-security-policy")).toBe(policy)
   })
 
+  it("widens connect-src for plain HTTP LAN and injects the randomUUID polyfill", async ({
+    resources,
+  }) => {
+    const { folder } = await built(resources)
+    const app = new Hono()
+    servePage(app, { folder, enabled: () => true })
+    const host = "10.1.1.55:8787"
+    const page = await app.request("/", { headers: { host } })
+    expect(page.status).toBe(200)
+    const header = page.headers.get("content-security-policy")!
+    expect(header).toContain(`http://${host}`)
+    expect(header).toContain(`ws://${host}`)
+    const html = await page.text()
+    expect(html).toContain('src="/crypto-randomuuid-polyfill.js"')
+    expect(html).not.toMatch(/http-equiv=["']Content-Security-Policy/i)
+  })
+
   it("keeps hashed assets for good, and the rest fresh at each load", async ({ resources }) => {
     const { get } = await built(resources)
     const asset = await get("/assets/index-Ab12.js")
