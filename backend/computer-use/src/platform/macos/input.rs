@@ -29,6 +29,12 @@ fn check() -> Result<()> {
     Ok(())
 }
 
+// Quartz takes UTF-16 directly, so every Rust string is representable without
+// a keyboard layout lookup. Preflight only the grant, without creating events.
+pub(super) fn check_text(_text: &str) -> Result<()> {
+    check()
+}
+
 impl Input {
     pub fn new() -> Result<Self> {
         Ok(Self {
@@ -137,7 +143,7 @@ impl Input {
     }
 
     pub fn type_text(&self, text: &str) -> Result<()> {
-        check()?;
+        check_text(text)?;
         // One Unicode scalar per pair keeps surrogate pairs intact, without
         // using the clipboard. Verify composition and line breaks in Electron.
         for ch in text.chars() {
