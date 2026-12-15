@@ -31,11 +31,7 @@ async fn active_group(gnome: bool) -> Option<Group> {
         type Sources = Vec<(String, String)>;
         let sources = Sources::try_from(values.remove("sources")?).ok()?;
         let recent = Sources::try_from(values.remove("mru-sources")?).ok()?;
-        let source = recent.first()?;
-        if source.0 != "xkb" || !sources.contains(source) {
-            return None;
-        }
-        Some(Group::Source(source.1.clone()))
+        source(&sources, &recent).map(Group::Source)
     } else {
         let bus = zbus::Connection::session().await.ok()?;
         let reply = bus
@@ -87,4 +83,30 @@ fn any_lit_caps_lock_indicator_counts() {
         assert_eq!(caps_lock(&dir), name == "input3::capslock");
     }
     std::fs::remove_dir_all(dir).unwrap();
+}
+
+// GNOME Shell's _updateMruSources discards removed entries and uses the
+// configured order when fewer than two recent sources remain on startup.
+fn source(sources: &[(String, String)], recent: &[(String, String)]) -> Option<String> {
+    let mut valid = recent.iter().filter(|s| sources.contains(s));
+    let first = match (valid.next(), valid.next()) {
+        (Some(source), Some(_)) => source,
+        _ => sources.first()?,
+    };
+    (first.0 == "xkb").then(|| first.1.clone())
+}
+
+#[test]
+fn matches_gnome_startup_with_empty_and_stale_recent_sources() {
+    let xkb = |s: &str| ("xkb".into(), s.to_owned());
+    let configured = [xkb("us"), xkb("de")];
+    assert_eq!(source(&configured, &[]).as_deref(), Some("us"));
+    assert_eq!(
+        source(&configured, &[xkb("pl"), xkb("de")]).as_deref(),
+        Some("us")
+    );
+    assert_eq!(
+        source(&configured, &[xkb("pl"), xkb("de"), xkb("us")]).as_deref(),
+        Some("de")
+    );
 }

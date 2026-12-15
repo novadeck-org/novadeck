@@ -165,13 +165,12 @@ unsafe fn matching_groups(
 }
 
 pub struct Layout {
-    #[allow(dead_code)] // Installed on wlroots virtual keyboards.
     pub keymap: Vec<u8>,
     strokes: HashMap<char, Stroke>,
+    shortcuts: HashMap<char, Stroke>,
 }
 
 impl Layout {
-    #[allow(dead_code)] // wlroots builds its own keyboard with this map.
     pub fn read(virtual_keyboard: bool) -> Result<Self> {
         Self::build(virtual_keyboard, Some(Group::Index(0)), false)
     }
@@ -243,7 +242,8 @@ impl Layout {
             let keymap = CStr::from_ptr(text).to_bytes_with_nul().to_vec();
             libc::free(text.cast_mut().cast());
             let mut strokes = HashMap::new();
-            for (i, group) in groups.into_iter().enumerate() {
+            let mut shortcuts = HashMap::new();
+            for group in 0..count {
                 (api.xkb_state_update_mask)(state, 0, 0, lock, 0, 0, group);
                 let mut candidates = HashMap::new();
                 let alt_gr = (api.xkb_state_key_get_one_sym)(state, ALT_GR + 8)
@@ -277,7 +277,18 @@ impl Layout {
                         );
                     }
                 }
-                if i == 0 {
+                // Toolkits look for Latin shortcut letters in the other
+                // groups if the active one is non-Latin. Never use these
+                // alternatives for ordinary text or an unmodified key.
+                for (&ch, &stroke) in &candidates {
+                    if ch.is_ascii_alphabetic() && stroke.modifiers.is_empty() {
+                        shortcuts.entry(ch).or_insert(stroke);
+                    }
+                }
+                if !groups.contains(&group) {
+                    continue;
+                }
+                if groups.first() == Some(&group) {
                     strokes = candidates;
                 } else {
                     strokes.retain(|ch, stroke| candidates.get(ch) == Some(stroke));
@@ -293,7 +304,11 @@ impl Layout {
                     },
                 );
             }
-            Ok(Self { strokes, keymap })
+            Ok(Self {
+                strokes,
+                keymap,
+                shortcuts,
+            })
         }
     }
 
@@ -320,8 +335,15 @@ impl Layout {
         Ok(strokes)
     }
 
-    fn stroke(&self, key: Key) -> Result<Stroke> {
+    fn stroke(&self, key: Key, shortcut: bool) -> Result<Stroke> {
         let key = match key {
+            Key::Char(c)
+                if shortcut
+                    && !self.strokes.contains_key(&c)
+                    && let Some(&stroke) = self.shortcuts.get(&c) =>
+            {
+                return Ok(stroke);
+            }
             Key::Char(c) => return Ok(self.text(&c.to_string())?[0]),
             Key::Ctrl => 29,
             Key::Alt => 56,
@@ -406,7 +428,8 @@ pub trait Keyboard {
         if !down {
             return self.release_to(0);
         }
-        let stroke = layout.stroke(key)?;
+        let shortcut = self.held().iter().any(|key| matches!(key, 29 | 56 | 125));
+        let stroke = layout.stroke(key, shortcut)?;
         for &code in stroke.modifiers {
             self.press(code)?;
         }
@@ -440,6 +463,7 @@ mod tests {
         let mut keys = Fake::default();
         let layout = Layout {
             keymap: Vec::new(),
+            shortcuts: HashMap::new(),
             strokes: HashMap::from([(
                 'A',
                 Stroke {
@@ -458,5 +482,21 @@ mod tests {
             [(SHIFT, true), (30, true), (30, false), (SHIFT, false)]
         );
         assert!(keys.held.is_empty());
+    }
+
+    #[test]
+    fn only_a_shortcut_can_use_a_letter_from_another_group() {
+        let stroke = Stroke {
+            key: 47,
+            modifiers: &[],
+        };
+        let layout = Layout {
+            keymap: Vec::new(),
+            strokes: HashMap::new(),
+            shortcuts: HashMap::from([('v', stroke)]),
+        };
+        assert!(layout.text("v").is_err());
+        assert!(layout.stroke(Key::Char('v'), false).is_err());
+        assert_eq!(layout.stroke(Key::Char('v'), true).unwrap(), stroke);
     }
 }
