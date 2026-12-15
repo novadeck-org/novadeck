@@ -140,6 +140,8 @@ export type Record = {
   passed?: { readonly instance: string; readonly sessions: ReadonlySet<string> } | undefined
   /** What the root session worked on, kept with the terminal; null before any did. */
   work: Work | null
+  /** Last submission of the person's own words, including during a turn. In memory only. */
+  personSaidAt?: number
   /** The id of the terminal whose agent opened this one, closed since or not; null otherwise. */
   openedBy: string | null
   /**

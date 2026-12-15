@@ -3878,7 +3878,15 @@ approve it. A second call or a message saying yes cannot. The runner remembers p
 in memory for the bound agent, session and instance in that terminal. Ending the session,
 turning the switch off or pressing Stop takes it back.
 
-The next call opens the desktop for one agent at a time. Another caller hears who holds
+When the person stops control, ends an active system share or turns off the switch,
+the interrupted call says the person took permission back. Further calls in that session
+return the same fact without reopening the dialog. “Don’t allow” likewise keeps the
+request declined. Only a later prompt the person submits to that agent lets it ask again.
+The runner uses the same root prompt attribution as the shipping gate, even with that
+gate off. A notice, a message from another agent or a fixed Inbox button line never counts.
+The next request still needs approval.
+
+The next approved call opens the desktop for one agent at a time. Another caller hears who holds
 it. The system can take two minutes to ask which screen to share. After 15 seconds the
 tool answers without running any actions, and a notice follows when sharing starts or
 fails. Nothing is replayed. A hold ends at turn end or after 60 seconds without a call,

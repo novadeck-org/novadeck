@@ -700,18 +700,21 @@ describe("what the shipping gate takes as the person's words", () => {
     })
     // It is kept with when the person submitted it, not when it was reported.
     expect(rings.at(-1)).toEqual(["T", "root", "merge it please", true, 0, 1])
+    expect(record.personSaidAt).toBe(0)
   })
 
   it("is never an Inbox button's fixed line, an option label and not the person's words", () => {
     const { reports, record, rings } = setup("continue")
     reports.quoted(record, events(), { submittedAt: 0, fixed: true, answers: () => false })
     expect(rings).toEqual([])
+    expect(record.personSaidAt).toBeUndefined()
   })
 
   it("is never a doorbell's or a delivery's turn, which the delivery doesn't call the person's", () => {
     const { reports, record, rings } = setup(undefined)
     reports.quoted(record, events())
     expect(rings).toEqual([])
+    expect(record.personSaidAt).toBeUndefined()
   })
 
   it("is never the command-line prompt an agent was opened with", () => {
@@ -721,6 +724,7 @@ describe("what the shipping gate takes as the person's words", () => {
     })
     reports.quoted(record, events())
     expect(rings).toEqual([])
+    expect(record.personSaidAt).toBeUndefined()
   })
 
   it("is never a nested session's, nor a turn that isn't a prompt, nor anything while the gate is off", () => {
@@ -728,9 +732,11 @@ describe("what the shipping gate takes as the person's words", () => {
     reports.quoted(record, events("nested"))
     reports.quoted(record, events("root", "continuation"))
     expect(rings).toEqual([])
+    expect(record.personSaidAt).toBeUndefined()
     const off = setup("merge it", {}, false)
     off.reports.quoted(off.record, events())
     expect(off.rings).toEqual([])
+    expect(off.record.personSaidAt).toBe(1)
   })
 
   it("takes an Inbox reply from the person's own record of it, never from an option label", () => {
