@@ -1131,7 +1131,7 @@ export type Runner = {
    * `supports("host.working")` first). The owner's only: a device is FORBIDDEN.
    */
   readonly host: {
-    computer(): AsyncIterableIterator<ComputerRequest, undefined>
+    computer(signal: AbortSignal): Promise<AsyncIterable<ComputerRequest>>
     computerReply(reply: ComputerReply): Promise<void>
     /**
      * Hands over the key saved transcripts are sealed with, base64 of 32 bytes, or null where
@@ -1715,8 +1715,8 @@ export const connectRunner = async (
       stop: () => call((client) => client.computer.stop()),
     },
     host: {
-      computer: () =>
-        followSession(connection, (client, signal) => client.host.computer(undefined, { signal })),
+      // Never restart a stream which grants a desktop capability.
+      computer: (signal) => call((client) => client.host.computer(undefined, { signal })),
       computerReply: (reply) => call((client) => client.host.computerReply(reply)),
       transcriptKey: (key) => call((client) => client.host.transcriptKey({ key })),
       close: () => call((client) => client.host.close()),

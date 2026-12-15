@@ -694,6 +694,7 @@ const assemble = (store: WorkspaceStore, options: RunnerOptions, started: Starte
       seen,
     },
   })
+  terminals.computer.switched(store.settings.runner().computerUse === true)
   const projects = new Projects(store, terminals, items, worktrees)
   // In the person's home, where the agents are looked for too.
   const tour = new Tour({
@@ -1227,6 +1228,8 @@ export const serveWired = (options: RunnerOptions, parts: ReturnType<typeof wire
     oldestClient: compatibility.oldestClient,
     server: identity,
     router: createRouter({
+      desktop: options.host !== undefined,
+      computer: terminals.computer,
       host,
       store,
       terminals,

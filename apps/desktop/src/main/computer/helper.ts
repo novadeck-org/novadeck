@@ -1,0 +1,128 @@
+import { spawn, type ChildProcessByStdio } from "node:child_process"
+import type { Readable, Writable } from "node:stream"
+
+import type { ComputerAction } from "@novadeck/protocol"
+
+type Child = ChildProcessByStdio<Writable, Readable, null>
+type Reply = Record<string, unknown>
+type Pending = { resolve: (reply: Reply) => void; reject: (error: Error) => void }
+const lost = "The desktop helper stopped."
+const invalid = "The desktop helper sent an unreadable answer."
+
+/** A single helper per hold. Nothing it reads, types or returns goes to a log. */
+export class Helper {
+  private readonly child: Child
+  private next = 0
+  private pending: Pending | undefined
+  private closed = false
+  private buffer = ""
+
+  constructor(
+    path: string,
+    private readonly stopped: (reason: string) => void,
+    args: string[] = [],
+  ) {
+    const child = spawn(path, args, { stdio: ["pipe", "pipe", "ignore"], windowsHide: true })
+    this.child = child
+    const gone = () => this.failed(lost)
+    child.on("error", gone)
+    child.on("close", gone)
+    child.stdin.on("error", gone)
+    child.stdout.on("error", gone)
+    child.stdout.setEncoding("utf8")
+    child.stdout.on("data", (data: string) => this.read(data))
+  }
+
+  private read(data: string) {
+    this.buffer += data
+    if (this.buffer.length > 14 * 1024 * 1024) return this.failed(invalid)
+    let end
+    while (!this.closed && (end = this.buffer.indexOf("\n")) >= 0) {
+      const line = this.buffer.slice(0, end)
+      this.buffer = this.buffer.slice(end + 1)
+      let reply: Reply
+      try {
+        reply = JSON.parse(line)
+      } catch {
+        return this.failed(invalid)
+      }
+      if (reply?.event === "stopped") return this.failed("Desktop sharing ended.")
+      if (!this.pending || reply?.id !== this.next || typeof reply.ok !== "boolean")
+        return this.failed(invalid)
+      const pending = this.pending
+      this.pending = undefined
+      if (reply.ok) pending.resolve(reply)
+      else
+        pending.reject(
+          new Error(
+            typeof reply.message === "string" && reply.message
+              ? reply.message
+              : "The desktop action failed.",
+          ),
+        )
+    }
+  }
+
+  private failed(reason: string) {
+    if (this.closed) return
+    this.close()
+    this.stopped(reason)
+  }
+
+  private send(request: Reply): Promise<Reply> {
+    if (this.closed || this.pending) return Promise.reject(new Error(lost))
+    return new Promise((resolve, reject) => {
+      this.pending = { resolve, reject }
+      this.child.stdin.write(JSON.stringify({ ...request, id: ++this.next }) + "\n")
+    })
+  }
+
+  async open(restoreToken?: string) {
+    const reply = await this.send({ op: "open", restoreToken })
+    return typeof reply.restoreToken === "string" ? reply.restoreToken : undefined
+  }
+
+  async screenshot() {
+    const { png, width, height, still } = await this.send({ op: "screenshot" })
+    if (
+      typeof png !== "string" ||
+      !png.startsWith("iVBORw0KGgo") ||
+      typeof width !== "number" ||
+      typeof height !== "number" ||
+      !Number.isInteger(width) ||
+      !Number.isInteger(height) ||
+      width < 1 ||
+      height < 1 ||
+      width > 1536 ||
+      height > 1536 ||
+      typeof still !== "boolean"
+    )
+      throw new Error(invalid)
+    return { png, screen: { width, height, still } }
+  }
+
+  async input(input: Exclude<ComputerAction, { action: "screenshot" | "wait" }>) {
+    const { action, ...fields } = input
+    const defaults =
+      action === "click"
+        ? { button: "left", count: 1 }
+        : action === "scroll"
+          ? { down: 0, right: 0 }
+          : {}
+    await this.send({ op: action, ...defaults, ...fields })
+  }
+
+  close() {
+    if (this.closed) return
+    this.closed = true
+    this.pending?.reject(new Error(lost))
+    this.pending = undefined
+    const child = this.child
+    // EOF sets the helper's stop flag even mid-type. It releases held input on exit.
+    child.stdin.end()
+    if (child.exitCode !== null || child.signalCode !== null || !child.pid) return
+    const timer = setTimeout(() => child.kill("SIGKILL"), 500)
+    timer.unref()
+    child.once("exit", () => clearTimeout(timer))
+  }
+}

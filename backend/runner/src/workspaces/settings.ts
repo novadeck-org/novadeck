@@ -251,6 +251,7 @@ export class Settings {
       // menu's, which it held: on for whoever had Nova on, until they choose.
       nova: true,
       tourHelp: (saved.get("tourHelp") ?? saved.get("nova")) === "true",
+      computerUse: saved.get("computerUse") === "true",
       murmur: saved.get("murmur") === "true",
       // This computer's own, as the shells installed differ: not a person setting.
       shell: terminalShellOf(saved.get("shell")),
