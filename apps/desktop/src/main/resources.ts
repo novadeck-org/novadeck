@@ -45,6 +45,20 @@ export const relayPath = (): string => {
   return join(dirname(relay), "dist", name)
 }
 
+/** The helper the desktop host starts after the person grants an agent control. */
+const computerUseName =
+  process.platform === "win32" ? "novadeck-computer-use.exe" : "novadeck-computer-use"
+
+export const computerUsePath = (): string =>
+  app.isPackaged
+    ? join(process.resourcesPath, "computer-use", computerUseName)
+    : builtComputerUse(app.getAppPath())
+
+export const builtComputerUse = (appPath: string): string => {
+  const entry = createRequire(join(appPath, "package.json")).resolve("@novadeck/computer-use")
+  return join(dirname(entry), "dist", computerUseName)
+}
+
 /**
  * The page the runner serves to phones, browsers and other machines once the person lets them
  * reach this computer (Preferences > Machines): the web build shipped beside the UI, or, in

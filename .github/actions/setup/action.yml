@@ -1,12 +1,12 @@
 name: Set Up
 description: >
-  The toolchain, with a wait and a retry, and what a job asks for besides: the relay's Rust
+  The toolchain, with a wait and a retry, and what a job asks for besides: Rust
   and its build cache, the test browser, Electron's download and fish. The cache keys are
   Quality's and Warm Caches', so a job here reads the caches main keeps warm.
 
 # Steps a composite action can't take, which stay in the workflow: a step's own time limit
 # (fish's install bounds itself with `timeout`), and saving the Rust build, which only a job
-# that built the relay's tests should do (see Quality's Save Rust Builds): its key and whether
+# that built the Rust tests should do (see Quality's Save Rust Builds): its key and whether
 # it was restored are outputs here.
 
 inputs:
@@ -17,7 +17,7 @@ inputs:
       hold it to), for the jobs that run the runner's tests or E2E
     default: tools
   rust:
-    description: The Rust the relay's rust-toolchain.toml names, and the relay's build cache restored
+    description: The pinned Rust toolchain and the build cache for both Rust packages
     default: "false"
   browser:
     description: The test browser (Chromium for Playwright), from cache or installed, with its system libraries
@@ -31,10 +31,10 @@ inputs:
 
 outputs:
   rust-key:
-    description: The relay's build cache key, to save under
+    description: The Rust build cache key, to save under
     value: ${{ steps.rust-key.outputs.key }}
   rust-cache-hit:
-    description: Whether the exact relay key was restored
+    description: Whether the exact Rust key was restored
     value: ${{ steps.rust-cache.outputs.cache-hit }}
   fish:
     description: "'true' when fish was installed"
@@ -114,7 +114,7 @@ runs:
       id: rust-key
       shell: bash
       env:
-        KEY: relay-${{ runner.os }}-${{ hashFiles('backend/relay/Cargo.lock', 'backend/relay/Cargo.toml', 'backend/relay/rust-toolchain.toml') }}
+        KEY: rust-${{ runner.os }}-${{ hashFiles('backend/relay/Cargo.lock', 'backend/relay/Cargo.toml', 'backend/relay/rust-toolchain.toml', 'backend/computer-use/Cargo.lock', 'backend/computer-use/Cargo.toml', 'backend/computer-use/rust-toolchain.toml') }}
       run: echo "key=$KEY" >> "$GITHUB_OUTPUT"
 
     # A key it lacks falls back to the newest entry of this platform, so a changed crate graph
@@ -128,8 +128,9 @@ runs:
           ~/.cargo/registry
           ~/.cargo/git
           backend/relay/target
+          backend/computer-use/target
         key: ${{ steps.rust-key.outputs.key }}
-        restore-keys: relay-${{ runner.os }}-
+        restore-keys: rust-${{ runner.os }}-
 
     # Playwright's own line only: on the runner's Node, pnpm first warns on stdout that the
     # root's engines asks for Node 26.

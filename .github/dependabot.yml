@@ -80,9 +80,11 @@ updates:
       prefix: "build"
       include: "scope"
 
-  # The relay's crates, built into every package Novadeck ships.
+  # The crates linked into the relay and the desktop control helper.
   - package-ecosystem: "cargo"
-    directory: "/backend/relay"
+    directories:
+      - "/backend/relay"
+      - "/backend/computer-use"
     schedule:
       interval: "monthly"
       time: "09:00"

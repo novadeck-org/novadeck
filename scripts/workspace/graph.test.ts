@@ -92,6 +92,7 @@ const backends = new Set([
   "frontend/demo-debug",
   "contract/runner-client",
   "backend/runner",
+  "backend/computer-use",
   "backend/relay",
   "backend/tour",
 ])

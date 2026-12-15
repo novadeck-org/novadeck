@@ -43,9 +43,9 @@
     "test:e2e:isolated": "pnpm test:e2e:install && node scripts/e2e/isolated/main.ts -- pnpm --filter @novadeck/runner test:e2e",
     "transcripts:shapes": "pnpm --filter @novadeck/harness-claude... --filter @novadeck/harness-codex... --filter @novadeck/harness-agy... --filter @novadeck/harness-opencode... --filter @novadeck/harness-pi... build && node scripts/transcripts/main.ts",
     "typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p scripts/bench/files/page/tsconfig.json && turbo run typecheck",
-    "lint": "oxlint --deny-warnings . && pnpm --filter @novadeck/relay lint && pnpm --filter @novadeck/atlas check",
-    "format": "oxfmt && pnpm --filter @novadeck/relay format",
-    "format:check": "oxfmt --check && pnpm --filter @novadeck/relay format:check"
+    "lint": "oxlint --deny-warnings . && pnpm --filter @novadeck/relay --filter @novadeck/computer-use lint && pnpm --filter @novadeck/atlas check",
+    "format": "oxfmt && pnpm --filter @novadeck/relay --filter @novadeck/computer-use format",
+    "format:check": "oxfmt --check && pnpm --filter @novadeck/relay --filter @novadeck/computer-use format:check"
   },
   "devDependencies": {
     "@jridgewell/trace-mapping": "0.3.31",

@@ -1,13 +1,13 @@
 name: Warm Caches
 
-# Quality's Test jobs cache the test browser and the relay's Rust build, but a pull request
+# Quality's Test jobs cache the test browser and the Rust builds, but a pull request
 # reads only its own branch's caches and its base branch's, and Quality never runs on main:
 # so every pull request's first run installed the browser and built the relay from nothing,
 # some 200–300 s a platform. This fills main's caches under exactly Quality's keys, from
 # main's own code, on each push to main. It runs no tests: it installs the browser and
-# compiles the relay and its tests only where a key is missing, so where both are cached it
+# compiles both Rust packages and their tests only where a key is missing, so where both are cached it
 # only sets up the toolchain. On Linux it also caches the debs of the browser's system
-# packages the image lacks, which Quality installs from them. Timing restores the relay's cache without saving it, so this
+# packages the image lacks, which Quality installs from them. Timing restores the Rust cache without saving it, so this
 # is the one writer of its key on main.
 on:
   push:
@@ -63,17 +63,19 @@ jobs:
             ~/.cargo/registry
             ~/.cargo/git
             backend/relay/target
-          key: relay-${{ runner.os }}-${{ hashFiles('backend/relay/Cargo.lock', 'backend/relay/Cargo.toml', 'backend/relay/rust-toolchain.toml') }}
-          restore-keys: relay-${{ runner.os }}-
+            backend/computer-use/target
+          key: rust-${{ runner.os }}-${{ hashFiles('backend/relay/Cargo.lock', 'backend/relay/Cargo.toml', 'backend/relay/rust-toolchain.toml', 'backend/computer-use/Cargo.lock', 'backend/computer-use/Cargo.toml', 'backend/computer-use/rust-toolchain.toml') }}
+          restore-keys: rust-${{ runner.os }}-
 
-      # What Quality's Test job compiles: the relay's build (`pnpm test` builds it) and its
+      # What Quality's Test job compiles: both Rust packages and their
       # tests, which compile here and don't run.
-      - name: Build Relay
+      - name: Build Rust Packages
         if: steps.rust-cache.outputs.cache-hit != 'true'
         shell: bash
         run: |
-          pnpm --filter @novadeck/relay build
-          cd backend/relay && cargo test --locked --no-run
+          pnpm --filter @novadeck/relay --filter @novadeck/computer-use build
+          (cd backend/relay && cargo test --locked --no-run)
+          (cd backend/computer-use && cargo test --locked --no-run)
 
       - name: Locate Test Browser
         id: playwright
