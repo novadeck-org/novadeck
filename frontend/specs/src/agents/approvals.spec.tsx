@@ -35,6 +35,76 @@ const inboxRow = (words: RegExp) =>
 const inboxSheet = () => page.getByRole("dialog").filter({ hasText: "Asks for your OK" })
 
 describe("An agent's ask for the person's approval", () => {
+  it("names the agent, its reason and the scope of computer access before allowing it", async () => {
+    await open()
+    const why = "I want to try the checkout form."
+    approvals.ask({
+      requestId: "computer",
+      from: moth,
+      terminalId: moth,
+      action: { type: "computer" },
+      why,
+      ...dialog,
+    })
+    const question = asking(/^Let @moth use your computer/)
+    await expect.element(question.getByText("Checkout implementation")).toBeVisible()
+    await expect.element(question.getByText(why)).toBeVisible()
+    await expect
+      .element(question.getByText(/one whole screen.*every app.*model provider/))
+      .toBeVisible()
+    await expect.element(question.getByRole("button", { name: "Don't allow" })).toHaveFocus()
+    const allow = question.getByRole("button", { name: "Allow", exact: true })
+    await expect.element(allow).toBeEnabled()
+    await allow.click()
+    expect(approvals.answers()).toEqual([{ requestId: "computer", approved: true }])
+    await sidebarPanel("Inbox").click()
+    await inboxRow(/Let @moth use your computer/).click()
+    await expect.element(inboxSheet().getByText(why)).toBeVisible()
+    await expect.element(inboxSheet().getByText(/model provider/)).toBeVisible()
+  })
+
+  it("names the linked computer and says where Stop is in the dialog and Inbox", async () => {
+    await open()
+    approvals.ask({
+      requestId: "linked",
+      from: moth,
+      terminalId: moth,
+      action: { type: "computer", machine: "studio" },
+      ...dialog,
+    })
+    const question = asking(/^Let @moth use studio\?$/)
+    await expect.element(question.getByText(/Stop on studio/)).toBeVisible()
+    await question.getByRole("button", { name: "Allow", exact: true }).click()
+    expect(approvals.answers()).toEqual([{ requestId: "linked", approved: true }])
+    await sidebarPanel("Inbox").click()
+    await inboxRow(/Let @moth use studio/).click()
+    await expect.element(inboxSheet().getByText("Let @moth use studio?")).toBeVisible()
+    await expect.element(inboxSheet().getByText(/Stop on studio/)).toBeVisible()
+    expect(
+      inboxSheet()
+        .getByText(/your computer/)
+        .query(),
+    ).toBeNull()
+  })
+
+  it("says when no reason was given, in both the dialog and Inbox", async () => {
+    await open()
+    approvals.ask({
+      requestId: "computer",
+      from: moth,
+      terminalId: moth,
+      action: { type: "computer" },
+      ...dialog,
+    })
+    const question = asking(/^Let @moth use your computer/)
+    await expect.element(question.getByText("It didn't say why.")).toBeVisible()
+    await question.getByRole("button", { name: "Don't allow" }).click()
+    expect(approvals.answers()).toEqual([{ requestId: "computer", approved: false }])
+    await sidebarPanel("Inbox").click()
+    await inboxRow(/Let @moth use your computer/).click()
+    await expect.element(inboxSheet().getByText("It didn't say why.")).toBeVisible()
+  })
+
   it("waits in the Inbox with the agent's reason, and is answered from its sheet", async () => {
     await open()
     approvals.ask({

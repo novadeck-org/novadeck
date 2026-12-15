@@ -35,6 +35,7 @@ import {
 } from "@novadeck/demo-debug/desktop/window-controls"
 import { addressParams } from "@novadeck/demo/address"
 import { demoTurns } from "@novadeck/demo/agents/turns"
+import { demoComputer } from "@novadeck/demo/computer"
 import { isDemoInbox } from "@novadeck/demo/inbox"
 import { demoInboxEntriesAll } from "@novadeck/demo/inbox/fixtures"
 import { demoResolved, demoResolvedEntries } from "@novadeck/demo/inbox/resolved"
@@ -505,7 +506,12 @@ export const projectWindows = {
 
 // The demo a spec opens, as its address's hash asks.
 export const createSpecBackend = (): ReturnType<typeof createDemoBackend> => {
-  const plain = plainSpecBackend()
+  const source = plainSpecBackend()
+  const desktop = addressParams().get("computer") === "on" ? demoComputer() : undefined
+  if (desktop) computers.push(desktop)
+  const plain = desktop
+    ? { ...source, computer: desktop.computer, computerUse: desktop.computerUse }
+    : source
   const demo = nestedRequested() ? withNestedTeam(plain) : plain
   // The Inbox lists them first, as the app's does, and says how each ended.
   const withApprovals = approvalsRequested()
@@ -657,6 +663,19 @@ export const agentWorks = (terminalId: string, wordsAt?: number): void => {
       }
 }
 
+const computers: ReturnType<typeof demoComputer>[] = []
+
+export const offerComputer = (available: boolean): void =>
+  computers.forEach((desktop) => desktop.offer(available))
+
+export const holdComputer = ({
+  handle = "moth",
+  ...options
+}: { handle?: string; failOnce?: boolean; stopKey?: string } = {}): void =>
+  computers.forEach((desktop) =>
+    desktop.hold({ terminalId: "storefront-initial-01", handle }, options),
+  )
+
 // Specs open the demo with a backend that has agents ask the person's approval with
 // `&approvals=on`: the spec makes an agent ask with `approvals.ask`, and reads the person's
 // answers with `approvals.answers`.
@@ -777,6 +796,7 @@ export const forgetEarlierPages = (): void => {
   screenReaderStandIns.length = 0
   keepAwakeStandIns.length = 0
   scalesShown.length = 0
+  computers.length = 0
   approvalBackends.length = 0
   made.length = 0
   desktops.length = 0

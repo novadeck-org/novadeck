@@ -3,8 +3,11 @@ import { z } from "zod"
 import { id } from "./fields.js"
 import { handle, maxUploadPartLength } from "./terminals.js"
 
+const stopKey = z.string().min(1).max(64)
+
 export const computerState = z.strictObject({
   available: z.boolean(),
+  stopKey: stopKey.optional(),
   holder: z.strictObject({ terminalId: id, handle }).nullable(),
 })
 
@@ -47,6 +50,7 @@ export const computerRequest = z.discriminatedUnion("type", [
 
 // A picture can be larger than one wire message. Parts arrive in order, then done.
 export const computerReply = z.discriminatedUnion("type", [
+  z.strictObject({ type: z.literal("shortcut"), lease: id, stopKey }),
   z.strictObject({
     type: z.literal("part"),
     requestId: id,

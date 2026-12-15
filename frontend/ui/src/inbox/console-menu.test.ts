@@ -393,6 +393,13 @@ describe("A sheet's menu of its own", () => {
       expect(rows[1]).not.toHaveProperty("hard")
     })
 
+    it("waits for the asking agent’s handle before allowing computer use", () => {
+      const use = asking({ type: "computer" })
+      expect(menuOf(use, 0).rows[0]).toMatchObject({ label: "Allow", hard: true })
+      const unknown = { ...use, source: { ...use.source, handle: "" } }
+      expect(menuOf(unknown, 0).rows[0]).toMatchObject({ label: "Allow", blocked: true })
+    })
+
     it("lets a command run only once it was read to its end", () => {
       const run = asking({ type: "run", command: "rm -rf build", cwd: "/w" })
 

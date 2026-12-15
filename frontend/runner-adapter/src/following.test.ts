@@ -21,6 +21,59 @@ const settings = (changed: Partial<RunnerSettingsState> = {}): RunnerSettingsSta
 
 const settled = () => new Promise((resolve) => setTimeout(resolve, 0))
 
+describe("computer use", () => {
+  it("offers nothing on a runner before revision 58", () => {
+    const app = scripted({ shown: [] })
+    expect(app.backend.computerUse).toBeUndefined()
+    expect(app.backend.computer).toBeUndefined()
+    app.stop()
+  })
+
+  it("follows the switch and holder independently, and waits for the runner to clear the holder", async () => {
+    const app = scripted({ shown: [], follows: true, computerUse: false })
+    const { state, stop } = app.backend.computer!
+    const { enabled, set } = app.backend.computerUse!
+    expect(state.getSnapshot()).toEqual({ available: false, holder: null })
+    expect(enabled.getSnapshot()).toBe(false)
+    app.settingsChanges.push(settings({ computerUse: true }))
+    const holder = { terminalId: "a", handle: "moth" }
+    app.computerChanges.push({ available: true, holder, stopKey: "Ctrl+Shift+F12" })
+    await settled()
+    expect(enabled.getSnapshot()).toBe(true)
+    await stop()
+    expect(app.of("stop computer")).toHaveLength(1)
+    expect(state.getSnapshot()).toMatchObject({ holder, stopKey: "Ctrl+Shift+F12" })
+    app.computerChanges.push({ available: true, holder: null })
+    await settled()
+    expect(state.getSnapshot().holder).toBeNull()
+    set(false)
+    await app.idle()
+    expect(app.of("settings")).toEqual([{ computerUse: false }])
+    app.stop()
+    expect(app.computerChanges.returned()).toBe(1)
+    expect(state.getSnapshot().available).toBe(false)
+  })
+
+  it("withdraws availability when the stream ends and rolls back an unsaved switch", async () => {
+    const app = scripted({
+      shown: [],
+      computerUse: false,
+      saveSettings: async () => {
+        throw new Error("offline")
+      },
+    })
+    const { enabled, set } = app.backend.computerUse!
+    app.computerChanges.push({ available: true, holder: null })
+    set(true)
+    await app.idle()
+    expect(enabled.getSnapshot()).toBe(false)
+    app.computerChanges.end()
+    await settled()
+    expect(app.backend.computer!.state.getSnapshot().available).toBe(false)
+    app.stop()
+  })
+})
+
 describe("following another device", () => {
   context("when the runner tells of its settings as they change", () => {
     it("shows where Nova's download stands, as the runner tells it", async () => {

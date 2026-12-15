@@ -69,6 +69,7 @@ export const runnerSwitches = (
     hibernateAfterMinutes,
     agentMode: howAgentsWork,
     shippingGate: gated,
+    computerUse: computerOn,
     worktrees: allowed,
     nova: novaOn,
     novaFetch: piFetch,
@@ -87,6 +88,7 @@ export const runnerSwitches = (
     | "hibernateAfterMinutes"
     | "agentMode"
     | "shippingGate"
+    | "computerUse"
     | "worktrees"
     | "nova"
     | "novaFetch"
@@ -103,6 +105,7 @@ export const runnerSwitches = (
   | "hibernation"
   | "agentMode"
   | "shippingGate"
+  | "computerUse"
   | "worktrees"
   | "nova"
   | "tourHelp"
@@ -134,6 +137,7 @@ export const runnerSwitches = (
   // An older runner's off (null) shows as the default wait: there is no off to choose.
   const hibernateAfter = createStore(hibernateAfterMinutes ?? defaultHibernateMinutes)
   const agentMode = createStore<AgentMode>(howAgentsWork ?? "herd")
+  const computerUse = createStore(computerOn ?? false)
   const shippingGate = createStore(gated ?? false)
   const worktrees = createStore(allowed ?? false)
   const nova = createStore(novaOn ?? false)
@@ -270,6 +274,7 @@ export const runnerSwitches = (
       settings.hibernateAfterMinutes ?? defaultHibernateMinutes,
     )
     takes("agentMode", howAgentsWork, agentMode, settings.agentMode)
+    takes("computerUse", computerOn, computerUse, settings.computerUse === true)
     takes("shippingGate", gated, shippingGate, settings.shippingGate)
     takes("worktrees", allowed, worktrees, settings.worktrees)
     takes("nova", novaOn, nova, settings.nova === true)
@@ -324,6 +329,18 @@ export const runnerSwitches = (
           },
         }
       : {}),
+    ...(computerOn !== undefined && {
+      computerUse: {
+        enabled: computerUse,
+        set: (enabled) => {
+          const before = computerUse.getSnapshot()
+          computerUse.update(() => enabled)
+          void track(
+            pendingWhile("computerUse", runner.settings.set({ computerUse: enabled })),
+          ).catch(() => computerUse.update(() => before))
+        },
+      },
+    }),
     ...(gated !== undefined
       ? {
           shippingGate: {
