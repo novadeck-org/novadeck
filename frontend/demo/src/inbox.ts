@@ -476,8 +476,11 @@ export const createDemoInbox = (
       return {
         pending: next.pending,
         answer: (requestId, approved) => {
-          history.note(approvalEntryId(requestId), "answered", approvalLine(approved))
-          next.answer(requestId, approved)
+          const id = approvalEntryId(requestId)
+          history.note(id, "answered", approvalLine(approved))
+          const refused = next.answer(requestId, approved)
+          if (refused) history.forget(id)
+          return refused
         },
       }
     },

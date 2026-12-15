@@ -2,6 +2,7 @@ import {
   InDoubt,
   noConversation,
   returnedBy,
+  returnedByAgent,
   RingUnderWay,
   SettleInTerminal,
   WordsLost,
@@ -14,6 +15,7 @@ import type { AgentDetail, SliceChange, TranscriptChange, TranscriptItem } from 
 import { WireError } from "@novadeck/wire"
 import { afterEach, beforeEach, vi } from "vitest"
 
+import { computerInput } from "../computer-input"
 import { context, describe, expect, it } from "../test"
 import { channel } from "../testing/channel"
 import {
@@ -112,6 +114,99 @@ beforeEach(() => vi.useFakeTimers())
 afterEach(() => vi.useRealTimers())
 
 describe("the runner's conversations", () => {
+  it("passes the mark back with terminal text, including an unsent prompt", async () => {
+    const { streams, conversations } = setup()
+    const result = { returned: "back", by: "agent" } as const
+    streams.takeBox.mockResolvedValue(result)
+    streams.interrupt.mockResolvedValue(result)
+    streams.prompt.mockResolvedValue({ ref: "ref", tracked: false, ...result })
+    await expect(conversations.takeBox!(key)).resolves.toEqual({ words: "back", by: "agent" })
+    await expect(conversations.interrupt(key)).resolves.toEqual({ words: "back", by: "agent" })
+    await expect(conversations.send(key, "send")).resolves.toMatchObject(result)
+    streams.prompt.mockRejectedValue(new WireError("PROMPT_FAILED", "failed", { data: result }))
+    const error = await conversations.send(key, "send").catch((failure: unknown) => failure)
+    expect(returnedBy(error)).toBe("back")
+    expect(returnedByAgent(error)).toBe(true)
+  })
+
+  it("reports only marked prompt refusals before translating them for the chat", async () => {
+    let acting = true
+    const refused = vi.fn<(why: string) => void>()
+    const gate = computerInput({ computerActing: () => acting, computerRefused: refused })
+    const { streams } = setup()
+    const chat = gate.chat(
+      { supports: () => true },
+      createRunnerConversations({ ...streams, inputRefused: gate.report }),
+    )
+    const pending = new WireError("CONFLICT", "Only the person can answer.", {
+      data: { reason: "pending" },
+    })
+    streams.prompt.mockRejectedValue(pending)
+    await expect(chat.send(key, "one")).rejects.toThrow()
+    expect(streams.prompt).toHaveBeenLastCalledWith("t", "one", { by: "agent" })
+    acting = false
+    await expect(chat.send(key, "two")).rejects.toThrow()
+    streams.prompt.mockRejectedValue(new WireError("DISCONNECTED"))
+    await expect(chat.send(key, "three", { by: "agent" })).rejects.toThrow()
+    expect(refused).toHaveBeenCalledExactlyOnceWith(pending.message)
+  })
+
+  it("refuses answers and setting questions aside, then takes the same answer when free", async () => {
+    let acting = true
+    const gate = computerInput({ computerActing: () => acting })
+    const { streams, conversations } = setup()
+    const chat = gate.chat({ supports: () => true }, conversations)
+    const answer = () => chat.answer(key, "r", { type: "chat", dialog: "q1", text: "why" })
+    await expect(answer()).rejects.toThrow("An agent is using")
+    await expect(chat.send(key, "next", { setAside: ["r"] })).rejects.toThrow("An agent is using")
+    await expect(chat.interrupt(key, { setAside: ["r"] })).rejects.toThrow("An agent is using")
+    expect(streams.prompt).not.toHaveBeenCalled()
+    expect(streams.interrupt).not.toHaveBeenCalled()
+    expect(streams.answer).not.toHaveBeenCalled()
+    acting = false
+    await expect(chat.send(key, "marked", { by: "agent", setAside: ["r"] })).rejects.toThrow(
+      "Clear it",
+    )
+    await answer()
+    expect(streams.answer).toHaveBeenCalledOnce()
+  })
+
+  it("keeps the mark on keys queued behind a disconnection without marking the next person's keys", async () => {
+    let acting = false
+    const gate = computerInput({ computerActing: () => acting })
+    const { streams, conversations } = setup()
+    const chat = gate.chat({ supports: () => true }, conversations)
+    let drop!: (error: Error) => void
+    const slow = new Promise<void>((_, reject) => {
+      drop = reject
+    })
+    streams.keys.mockReturnValueOnce(slow)
+    const first = chat.keys!(key, "1")
+    acting = true
+    const next = chat.keys!(key, "2")
+    acting = false
+    const last = chat.keys!(key, "3")
+    drop(new WireError("DISCONNECTED"))
+    await expect(first).rejects.toThrow("offline")
+    await Promise.all([next, last])
+    expect(streams.keys.mock.calls).toEqual([
+      ["t", "1", undefined],
+      ["t", "2", "agent"],
+      ["t", "3", undefined],
+    ])
+  })
+
+  it("does not send marked prompts or box changes to an old runner", async () => {
+    const gate = computerInput({ computerActing: () => true })
+    const { streams, conversations } = setup()
+    const chat = gate.chat({ supports: () => false }, conversations)
+    await expect(chat.send(key, "next")).rejects.toThrow("Update Novadeck")
+    await expect(chat.putBox!(key, "text")).resolves.toBe(false)
+    await expect(chat.takeBox!(key)).resolves.toEqual({ words: null })
+    expect(streams.prompt).not.toHaveBeenCalled()
+    expect(streams.putBox).not.toHaveBeenCalled()
+  })
+
   describe("reading", () => {
     it("starts with the first subscriber and gives the same store for a terminal", async () => {
       const { conversations, streams, store } = setup()

@@ -503,7 +503,7 @@ export const createTerminalScreens = <K>(o: TerminalScreensOptions<K>): Terminal
         o.restart(key)
       },
       takesInput: () => !gone && state.getSnapshot().lock === null && taking(),
-      pasteFiles: (files, folders) => void pasteFiles(files, target, folders),
+      pasteFiles: (files, folders) => void pasteFiles(files, target(), folders),
       refocus: false,
       reframe: () => framed.reframe(),
     }
@@ -535,6 +535,9 @@ export const createTerminalScreens = <K>(o: TerminalScreensOptions<K>): Terminal
       }
     }
     const framed = frameInput(container, o.markup?.frame, takeInput)
+    // The emulator emits data synchronously during paste. Each upload keeps the writer
+    // of its own paste, independent of anything typed in the meantime.
+    let pasting: Parameters<FollowedTerminal["input"]>[1]
     const deliver = (data: string): void => {
       // Arrow keys the emulator makes of the wheel, in a terminal this client doesn't control,
       // are scrolling: they never ask for the keyboard. Where this client controls, `control` is
@@ -545,7 +548,7 @@ export const createTerminalScreens = <K>(o: TerminalScreensOptions<K>): Terminal
         Date.now() - wheeled < wheelKeysMs
       )
         return
-      if (taking()) return followed.input(data)
+      if (taking()) return followed.input(data, pasting)
       if (data.includes("\r")) screen.restart()
     }
     const input = xterm.onData(deliver)
@@ -555,18 +558,27 @@ export const createTerminalScreens = <K>(o: TerminalScreensOptions<K>): Terminal
     // upload that ends after the screen is gone pastes and tells nothing.
     let noticed: ReturnType<typeof setTimeout> | undefined
     let gone = false
-    const target: PasteTarget = {
-      upload: (file) => o.paste.upload(key, file),
-      pathOf: o.paste.pathOf,
-      maxBytes: o.paste.maxBytes,
-      notice: o.paste.notice,
-      paste: (text) => {
-        if (!gone) xterm.paste(text)
-      },
-      failed: (text) => {
-        say(text, pasteNoticeMs)
-        failing = Date.now() + pasteNoticeMs
-      },
+    const target = (): PasteTarget => {
+      const write = o.captureInput?.()
+      return {
+        upload: (file) => o.paste.upload(key, file),
+        pathOf: o.paste.pathOf,
+        maxBytes: o.paste.maxBytes,
+        notice: o.paste.notice,
+        paste: (text) => {
+          if (gone) return
+          pasting = write
+          try {
+            xterm.paste(text)
+          } finally {
+            pasting = undefined
+          }
+        },
+        failed: (text) => {
+          say(text, pasteNoticeMs)
+          failing = Date.now() + pasteNoticeMs
+        },
+      }
     }
     // Until when a failed paste's notice stays, which a copy's doesn't cut short.
     let failing = 0

@@ -60,9 +60,11 @@ const userItem = (index: number, text: string): ChatItem => ({
 const open = (
   session: string | null = "s1",
   {
+    computerActing,
     interrupt = async () => ({ words: null }),
     answer = async () => {},
     returned = null,
+    returnedBy,
     sends,
     takeBox,
     putBox,
@@ -70,9 +72,11 @@ const open = (
     chatView = true,
     starting,
   }: {
+    readonly computerActing?: () => boolean
     readonly interrupt?: Conversations["interrupt"]
     readonly answer?: () => Promise<void>
     readonly returned?: string | null
+    readonly returnedBy?: "agent"
     readonly sends?: () => void
     readonly takeBox?: Conversations["takeBox"]
     readonly putBox?: Conversations["putBox"]
@@ -86,13 +90,14 @@ const open = (
   const refs: string[] = []
   let lastOptions: unknown
   const conversations: Conversations = {
+    ...(computerActing && { computerActing }),
     conversation: () => conversation,
     send: async (_key, text, options) => {
       sent.push(text)
       refs.push(options!.ref!)
       lastOptions = options
       sends?.()
-      return { tracked: true, returned }
+      return { tracked: true, returned, ...(returnedBy && { by: returnedBy }) }
     },
     interrupt,
     answer,
@@ -179,6 +184,94 @@ const open = (
 }
 
 describe("the chat's send queue", () => {
+  it("keeps the terminal draft's mark when the person sends it, with or without edits", async () => {
+    const takeBox: Conversations["takeBox"] = async () => ({ words: "from terminal", by: "agent" })
+    const first = open("s1", { takeBox })
+    await first.commands.takeBox(key)
+    await first.commands.sendChat(key, first.draft(), null)
+    expect(first.sentOptions()).toMatchObject({ by: "agent" })
+    const second = open("s1", { takeBox })
+    second.commands.setChatDraft("01", "already here")
+    await second.commands.takeBox(key)
+    expect(second.draft()).toBe("from terminal\n\nalready here")
+    second.commands.setChatDraft("01", second.draft() + " and more")
+    await second.commands.sendChat(key, second.draft(), null)
+    expect(second.sentOptions()).toMatchObject({ by: "agent" })
+    const third = open("s1", { takeBox })
+    await third.commands.takeBox(key)
+    third.commands.setChatDraft("01", "")
+    third.commands.setChatDraft("01", "new")
+    await third.commands.sendChat(key, third.draft(), null)
+    expect(third.sentOptions()).not.toHaveProperty("by")
+  })
+
+  it("keeps the mark on words returned by Stop, a prompt or its failure, back to the terminal", async () => {
+    const putBox = vi.fn<NonNullable<Conversations["putBox"]>>(async () => true)
+    const stopped = open("s1", { putBox, interrupt: async () => ({ words: "back", by: "agent" }) })
+    await stopped.commands.stopChat(key)
+    await stopped.commands.putDraft(key)
+    expect(putBox).toHaveBeenLastCalledWith(key, "back", "agent")
+    const sent = open("s1", { putBox, returned: "earlier", returnedBy: "agent" })
+    await sent.commands.sendChat(key, "mine", null)
+    sent.tell({ prompts: [sent.receipt(0, "settled", 0)], items: [userItem(0, "mine")] })
+    await sent.commands.putDraft(key)
+    expect(putBox).toHaveBeenLastCalledWith(key, "earlier", "agent")
+    const failed = open("s1", {
+      putBox,
+      sends: () => {
+        throw withReturned(new Error("failure"), "restored", "agent")
+      },
+    })
+    await expect(failed.commands.sendChat(key, "mine", null)).rejects.toThrow("failure")
+    await failed.commands.putDraft(key)
+    expect(putBox).toHaveBeenLastCalledWith(key, "restored\nmine", "agent")
+  })
+
+  it("keeps the agent's mark after a person edits or sends its draft, until cleared", async () => {
+    let acting = true
+    const app = open("s1", { computerActing: () => acting })
+    app.commands.setChatDraft("01", "part")
+    acting = false
+    app.commands.setChatDraft("01", "part two")
+    await app.commands.sendChat(key, app.draft(), null)
+    expect(app.sentOptions()).toMatchObject({ by: "agent" })
+    app.tell({ prompts: [app.receipt(0, "settled", 0)] })
+    acting = true
+    app.commands.setChatDraft("01", "replace me")
+    acting = false
+    app.commands.setChatDraft("01", "")
+    app.commands.setChatDraft("01", "mine")
+    await app.commands.sendChat(key, app.draft(), null)
+    expect(app.sentOptions()).not.toHaveProperty("by")
+  })
+
+  it("captures a queued Send even when the flag drops before it runs", async () => {
+    let acting = true
+    const app = open("s1", { computerActing: () => acting })
+    const { queued } = await app.two()
+    acting = false
+    app.tell({ prompts: [app.receipt(0, "settled", 0)] })
+    await queued
+    expect(app.sentOptions()).toMatchObject({ by: "agent" })
+  })
+
+  it("preserves the mark when a failed send comes back and moves to the terminal", async () => {
+    let acting = true
+    const putBox = vi.fn<NonNullable<Conversations["putBox"]>>(async () => true)
+    const app = open("s1", {
+      computerActing: () => acting,
+      putBox,
+      sends: () => {
+        throw new Error("offline")
+      },
+    })
+    app.commands.setChatDraft("01", "again")
+    acting = false
+    await expect(app.commands.sendChat(key, "again", null)).rejects.toThrow("offline")
+    await app.commands.putDraft(key)
+    expect(putBox).toHaveBeenCalledWith(key, "again", "agent")
+  })
+
   it("sends the next once the record has the one before, whose words stay until its item arrives", async () => {
     const { sent, phases, receipt, tell, two } = open()
     const { queued } = await two()

@@ -25,7 +25,8 @@ export type ConfirmDialogProps<Subject> = {
   // Whether confirming is not yet possible; the button is disabled, cancelling stays.
   readonly confirmDisabled?: boolean
   readonly cancelLabel: string
-  readonly onConfirm?: (() => void) | undefined
+  // False leaves this question open, with Escape still able to cancel it.
+  readonly onConfirm?: (() => void | false) | undefined
   // Also on Escape and a click outside.
   readonly onCancel: () => void
   // Which answer takes focus first: the safe one. Cancel unless told otherwise.
@@ -143,7 +144,7 @@ export const ConfirmDialog = <Subject,>({
             disabled={confirmDisabled || !armed}
             onClick={() => {
               confirmed.current = true
-              onConfirm?.()
+              if (onConfirm?.() === false) confirmed.current = false
             }}
           >
             {confirmLabel}

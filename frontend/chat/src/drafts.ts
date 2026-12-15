@@ -2,19 +2,33 @@ import { valueOf, withValue, type ByTerminal } from "./by-terminal"
 
 // What the person has typed in a terminal's chat and not sent, by session context and
 // terminal id. An empty draft is not kept.
-export type ChatDrafts = ByTerminal<string>
+// Keep the mark with the words as a terminal moves between sessions. A person's
+// later edits never turn an agent's draft into the person's own words.
+export type ChatDrafts = ByTerminal<string | { readonly agent: string }>
 
 export const noChatDrafts: ChatDrafts = {}
 
 export const chatDraftOf = (drafts: ChatDrafts, context: string, id: string): string =>
-  valueOf(drafts, context, id) ?? ""
+  textOf(valueOf(drafts, context, id))
+
+const textOf = (draft: string | { readonly agent: string } | undefined): string =>
+  typeof draft === "object" ? draft.agent : (draft ?? "")
+
+export const agentDraft = (drafts: ChatDrafts, context: string, id: string): boolean =>
+  typeof valueOf(drafts, context, id) === "object"
 
 export const setChatDraft = (
   drafts: ChatDrafts,
   context: string,
   id: string,
   text: string,
-): ChatDrafts => withValue(drafts, context, id, text === "" ? undefined : text)
+  agent = false,
+): ChatDrafts => {
+  const prior = valueOf(drafts, context, id)
+  if (!text) return withValue(drafts, context, id, undefined)
+  if (typeof prior === "object" && prior.agent === text) return drafts
+  return withValue(drafts, context, id, agent || typeof prior === "object" ? { agent: text } : text)
+}
 
 // Words joined to a draft, each on lines of its own: `later` after `earlier`, unless
 // `earlier` is a shell command, which `later` would only make more lines of: then they go

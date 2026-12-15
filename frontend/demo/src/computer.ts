@@ -3,11 +3,13 @@ import { createStore } from "@novadeck/core/store"
 
 // Only a rehearsal. No pixels or input leave the page.
 export const demoComputer = () => {
+  const acting = createStore(false)
   const enabled = createStore(false)
   const state = createStore<ComputerState>({ available: true, holder: null })
   let fail = false
   const release = (): void => {
     state.update(({ available }) => ({ available, holder: null }))
+    acting.update(() => false)
     fail = false
   }
   const set = (on: boolean): void => {
@@ -18,6 +20,7 @@ export const demoComputer = () => {
     computerUse: { enabled, set },
     computer: {
       state,
+      acting,
       stop: async () => {
         if (fail) {
           fail = false
@@ -32,9 +35,14 @@ export const demoComputer = () => {
     },
     hold: (
       holder: NonNullable<ComputerState["holder"]>,
-      { failOnce = false, stopKey }: { failOnce?: boolean; stopKey?: string } = {},
+      {
+        failOnce = false,
+        stopKey,
+        active = false,
+      }: { failOnce?: boolean; stopKey?: string; active?: boolean } = {},
     ) => {
       set(true)
+      acting.update(() => active)
       fail = failOnce
       state.update(() => ({ available: true, holder, stopKey }))
     },
