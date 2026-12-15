@@ -23,6 +23,7 @@ describe("an agent using the desktop", () => {
     expect(backend.shippingGate!.enabled.getSnapshot()).toBe(false)
     expect(backend.agentMode!.mode.getSnapshot()).toBe("herd")
     expect(refused).toHaveBeenCalledTimes(3)
+    expect(refused).toHaveBeenCalledWith("Only the person can do this.")
     backend.worktrees!.set(false)
     await backend.computer!.stop()
     await app.idle()

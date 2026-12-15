@@ -20,9 +20,11 @@ export const computerInput = (app: Bridge) => {
   }
   const person = (agent = acting()): string | undefined => {
     if (!agent) return undefined
-    return refused(
-      acting() ? computerBusy : "An agent edited this message. Clear it and write your own answer.",
-    )
+    // The agent hears a fact, as the person's line would only have it try again.
+    refused("Only the person can do this.")
+    return acting()
+      ? computerBusy
+      : "An agent edited this message. Clear it and write your own answer."
   }
 
   const report = (error: unknown) => {
