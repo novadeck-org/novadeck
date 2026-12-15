@@ -65,7 +65,11 @@ const target = ({ png, mime, width, height }, name) => {
     }
   }
   assert.ok(first && last - first.y > 5, `${name}: no pink button in the screenshot`)
-  return { x: first.x - Math.floor(first.run / 2), y: Math.floor((first.y + last) / 2) }
+  return {
+    point: { x: first.x - Math.floor(first.run / 2), y: Math.floor((first.y + last) / 2) },
+    width,
+    height,
+  }
 }
 
 const test = async (window) => {
@@ -117,13 +121,14 @@ const test = async (window) => {
       "new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve(true))))",
     )
     await delay(700)
-    const point = await capture("before")
+    const { point, width, height } = await capture("before")
     if (process.platform !== "linux") {
       // A similarly coloured patch in another app must never become the test target.
       const display = screen.getPrimaryDisplay().bounds
       const bounds = window.getContentBounds()
-      const x = display.x + (point.x * display.width) / opened.screen.width - bounds.x
-      const y = display.y + (point.y * display.height) / opened.screen.height - bounds.y
+      // On Retina the screenshot can have more pixels than open reported in points.
+      const x = display.x + (point.x * display.width) / width - bounds.x
+      const y = display.y + (point.y * display.height) / height - bounds.y
       assert.ok(
         await window.webContents.executeJavaScript(
           `document.elementFromPoint(${x}, ${y}) === document.querySelector("button")`,
