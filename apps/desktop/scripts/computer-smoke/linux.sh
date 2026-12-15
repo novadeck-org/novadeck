@@ -20,7 +20,9 @@ if [[ $desktop != wlroots ]]; then
   dbus-update-activation-environment WAYLAND_DISPLAY=smoke-0 XDG_CURRENT_DESKTOP XDG_SESSION_TYPE
   if [[ $desktop == KDE ]]; then
     export QT_LINUX_ACCESSIBILITY_ALWAYS_ON=1 QT_QUICK_BACKEND=software QT_QPA_PLATFORM=wayland
-    dbus-update-activation-environment QT_LINUX_ACCESSIBILITY_ALWAYS_ON QT_QUICK_BACKEND QT_QPA_PLATFORM
+    # KWin reads the portal's Wayland interfaces through Plasma's application menu.
+    export XDG_MENU_PREFIX=plasma-
+    dbus-update-activation-environment QT_LINUX_ACCESSIBILITY_ALWAYS_ON QT_QUICK_BACKEND QT_QPA_PLATFORM XDG_MENU_PREFIX
   fi
   pipewire >"$out/pipewire.log" 2>&1 &
   pids+=("$!")
