@@ -21,6 +21,8 @@ import { command, nativeStandIn, ptyTrace } from "@novadeck/terminal/testing"
 import { type HoldBudget, InputQueue } from "@novadeck/tui-input"
 import { vi } from "vitest"
 
+import { fromWindow } from "../computer/input.js"
+import { DomainError } from "../errors.js"
 import {
   escapeScreenMs,
   escapeVerdictMs,
@@ -44,6 +46,7 @@ import { WorkspaceStore } from "../workspaces/store.js"
 import { bannerSeen } from "./binding/banners.js"
 import { Terminals } from "./manager.js"
 import type { Bound, Record } from "./record.js"
+import type { Typing } from "./typing.js"
 
 const cwd = process.cwd()
 
@@ -553,6 +556,56 @@ describe("terminal interrupts", () => {
     })
     return { manager, id: terminal.id, writes, record }
   }
+
+  it("keeps the author of terminal input on handover, interrupt and failed Send", async ({
+    terminals,
+  }) => {
+    const { manager, id } = await agent(terminals, "idle")
+    const { typing, messaging } = manager as unknown as { typing: Typing; messaging: Messaging }
+    const root = { agent: "claude", sessionId: "s", instance: "1", source: "binding" } as const
+    messaging.rooted(id, [{ type: "new", root, ready: true, guess: false }])
+    const input = { terminalId: id, by: "agent", data: "draft" } as const
+    fromWindow(input, () => manager.write(input, "creator"))
+    expect(!!messaging.delivery(id)?.agentDraft).toBe(true)
+    vi.spyOn(typing.interrupts, "interrupt").mockResolvedValue({
+      returned: "draft",
+      marks: 0,
+      places: [],
+      restored: 0,
+    })
+    await expect(manager.interrupt({ terminalId: id })).resolves.toMatchObject({
+      returned: "draft",
+      by: "agent",
+    })
+    vi.spyOn(typing.prompts, "prompt")
+      .mockResolvedValueOnce({ returned: "draft" })
+      .mockRejectedValueOnce(new DomainError("PROMPT_FAILED", "failed", { returned: "draft" }))
+    await expect(manager.prompt({ terminalId: id, text: "hello" })).resolves.toMatchObject({
+      returned: "draft",
+      by: "agent",
+    })
+    await expect(manager.prompt({ terminalId: id, text: "again" })).rejects.toMatchObject({
+      data: { returned: "draft", by: "agent" },
+    })
+    vi.spyOn(typing.handovers, "take").mockImplementation(async () => {
+      messaging.emptied(id, messaging.delivery(id)!.epoch, Date.now() + 1)
+      return "draft"
+    })
+    const taken = await manager.takeBox(id)
+    expect(taken).toEqual({ returned: "draft", by: "agent" })
+    expect(!!messaging.delivery(id)?.agentDraft).toBe(false)
+    // The person added text in chat. Putting the mixed draft back and pressing
+    // Enter still does not make it the person's submission.
+    vi.spyOn(typing.handovers, "put").mockImplementation(async (terminalId, text) => {
+      manager.write({ terminalId, data: text }, "creator")
+      return true
+    })
+    const put = { terminalId: id, text: taken.returned + " more", by: taken.by }
+    await fromWindow(put, () => manager.putBox(put))
+    manager.write({ terminalId: id, data: "\r" }, "creator")
+    expect(!!messaging.delivery(id)?.agentDraft).toBe(true)
+    expect(messaging.pendingSubmission(id, Date.now())).toBeUndefined()
+  })
 
   it("hands the resizes a lapsed hold left held to the next hold, and applies them once it settles", async ({
     terminals,

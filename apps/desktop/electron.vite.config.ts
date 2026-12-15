@@ -50,12 +50,9 @@ export default defineConfig({
     ssr: { resolve: { conditions: ["node"] } },
     build: {
       rollupOptions: {
-        input: {
-          index: resolve("src/preload/index.ts"),
-          "guard-drops": resolve("src/preload/guard-drops.ts"),
-        },
+        input: resolve("src/preload/index.ts"),
         output: {
-          entryFileNames: "[name].cjs",
+          entryFileNames: "index.cjs",
           format: "cjs",
         },
       },

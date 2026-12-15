@@ -1,9 +1,10 @@
-import type {
-  Approval,
-  ApprovalStage,
-  Approvals,
-  BackendSink,
-  TerminalKey,
+import {
+  computerBusy,
+  type Approval,
+  type ApprovalStage,
+  type Approvals,
+  type BackendSink,
+  type TerminalKey,
 } from "@novadeck/core/port"
 import { createStore } from "@novadeck/core/store"
 import type { Workspace } from "@novadeck/core/types"
@@ -134,6 +135,7 @@ export const createDemoApprovals = (
     approvals: {
       pending,
       answer: (requestId, approved) => {
+        if (desktop.computer.acting.getSnapshot()) return computerBusy
         const found = targets.get(requestId)
         const action = pending.getSnapshot().find((each) => each.requestId === requestId)?.action
         targets.delete(requestId)
@@ -348,6 +350,14 @@ export const approvalGroups = (
         label: "Computer request in Inbox",
         hint: "The same request waits in the Inbox without the dialog.",
         run: onAgent(workspace, (key) => controls.askToUse(key, "ask")),
+      },
+      {
+        label: "Answer while an agent acts",
+        hint: "Try either answer in the dialog. Press Stop, then answer again.",
+        run: onAgent(workspace, (key, handle) => {
+          controls.desktop.hold({ terminalId: key.terminalId, handle }, { active: true })
+          controls.askToRun(key, demoCommand, "~/projects/billing", undefined, "confirm")
+        }),
       },
       {
         label: "Computer in use",

@@ -71,6 +71,10 @@ export type Live = Scope & {
    * or came into one Novadeck continued, until `takeSaid` takes them for the shipping gate.
    */
   said: string | null
+  /** A draft the computer tool touched, until a submission or an empty screen confirms it went. */
+  agentDraft?: boolean
+  /** A Stop can put a queued prompt back even after its prompt hook ran. */
+  agentQueued?: boolean
   /**
    * The person's prompt whose asks are yet to be withdrawn with their notice: when they
    * submitted it, and the delivery epoch of the turn it started, which alone may pay it.

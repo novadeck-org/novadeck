@@ -252,7 +252,7 @@ export type Terminal = {
    * reports now and the keys once it releases. Keys that count as the person's are told to
    * `keys` listeners first.
    */
-  input(data: string): void
+  input(data: string, refuseHold?: () => never): void
   /** The holder's own writes, as a ring's paste or an answer's keys: never held. */
   type(data: string): void
   /**
@@ -800,11 +800,12 @@ export const createTerminal = (options: TerminalOptions): HostedTerminal => {
       return resizedAt
     },
     reporting,
-    input: (data) => {
+    input: (data, refuseHold) => {
       // While a hold is in force, the person's keys wait their turn; the terminal's own
       // reports never do.
       const holding = held?.input ? held : undefined
       if (holding?.input) {
+        refuseHold?.()
         // An answer's hold drops the mouse's wheel and motion reports, never replaying them.
         const { reports, typed } = splitReports(data, reporting(), holding.deferred === true)
         if (reports) run.pty.write(reports)

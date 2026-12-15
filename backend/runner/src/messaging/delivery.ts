@@ -155,6 +155,9 @@ type Counts = {
    * never a turn the doorbell or the harness started.
    */
   readonly byPerson: boolean
+  /** On the terminal's delivery snapshot, whether agent input remains in its box or queue. */
+  readonly agentDraft?: boolean
+  readonly agentQueued?: boolean
   readonly box: Box
 }
 
@@ -217,7 +220,7 @@ export const personSubmits = (
   event: Extract<DeliveryEvent, { type: "prompt" }>,
   slackMs: number,
 ): boolean => {
-  if (event.by !== "prompt" || delivery.state === "ringing") return false
+  if (event.agentDraft || event.by !== "prompt" || delivery.state === "ringing") return false
   const fired = firing({ at: event.startedAt, firedAt: event.firedAt }, slackMs)
   return (
     pendingEnter(delivery, fired.at, fired.windowMs) !== undefined ||
@@ -298,6 +301,7 @@ export type DeliveryEvent =
   | { readonly type: "unbound" }
   | {
       readonly type: "prompt"
+      readonly agentDraft?: boolean | undefined
       readonly by: "prompt" | "harness" | "call" | "doorbell"
       readonly nonce?: string
       readonly at: number

@@ -55,7 +55,7 @@ export type AttachedTerminal = AsyncIterableIterator<TerminalEvent> & {
    */
   take(options?: { readonly ifIdleMs?: number }): Promise<void>
   /** Sends input, including control characters. Never retried; success means accepted. */
-  write(data: string): Promise<void>
+  write(data: string, by?: "agent"): Promise<void>
   resize(size: { readonly cols: number; readonly rows: number }): Promise<void>
   /** Releases this attachment and ends iteration. The shell keeps running. */
   detach(): Promise<void>
@@ -192,10 +192,10 @@ export const attachTerminal = async (
       await stream.return()
       return { value: undefined, done: true }
     },
-    async write(data) {
+    async write(data, by) {
       const session = inputSession()
       try {
-        await session.client.terminals.write({ terminalId: id, data })
+        await session.client.terminals.write({ terminalId: id, data, ...(by && { by }) })
       } catch (error) {
         throw lost(error, session)
       }

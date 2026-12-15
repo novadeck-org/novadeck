@@ -223,6 +223,8 @@ export type TerminalRequest = {
   readonly answer: (result: { readonly terminalId: string } | { readonly reason: string }) => void
 }
 
+export const computerBusy = "An agent is using the computer. Try again in a moment or press Stop."
+
 export type ComputerState = {
   readonly stopKey?: string | undefined
   readonly available: boolean
@@ -276,7 +278,8 @@ export type Approvals = {
   readonly pending: Store<readonly Approval[]>
   // Answers one: `approved` when the person allowed it, false when they declined. The
   // backend then acts, or not; one it no longer waits for is ignored.
-  readonly answer: (requestId: string, approved: boolean) => void
+  // A refusal leaves the request open and says why.
+  readonly answer: (requestId: string, approved: boolean) => void | string
 }
 
 export type BackendSink = {
@@ -444,6 +447,8 @@ export type BackendFields = {
   }
   readonly computer?: {
     readonly state: Store<ComputerState>
+    // For showing a refusal only. The adapter checks the live flag independently.
+    readonly acting?: Store<boolean>
     readonly stop: () => Promise<void>
   }
   // Optional. Whether the shipping gate is on, an Experimental switch the runner keeps: while

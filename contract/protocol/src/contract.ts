@@ -439,7 +439,13 @@ export const contract = {
       )
       .output(eventIterator(z.union([terminalAttached, terminalEvent]))),
     write: procedure
-      .input(z.strictObject({ terminalId: id, data: z.string().min(1).max(16_384) }))
+      .input(
+        z.strictObject({
+          by: z.literal("agent").optional(),
+          terminalId: id,
+          data: z.string().min(1).max(16_384),
+        }),
+      )
       .output(z.void()),
     resize: procedure
       .input(z.strictObject({ terminalId: id, cols: columns, rows }))
@@ -633,6 +639,7 @@ export const contract = {
       .input(
         z
           .strictObject({
+            by: z.literal("agent").optional(),
             terminalId: id,
             // Empty only with `images`: a prompt of nothing but pictures.
             text: z.string().max(16_384),
@@ -667,32 +674,54 @@ export const contract = {
     // or edit a call, in order, and Enter on its own: a harness reads Enter right behind text
     // as part of a paste.
     keys: procedure
-      .input(z.strictObject({ terminalId: id, keys: z.string().min(1).max(1024) }))
+      .input(
+        z.strictObject({
+          by: z.literal("agent").optional(),
+          terminalId: id,
+          keys: z.string().min(1).max(1024),
+        }),
+      )
       .output(z.void()),
     // Takes what the agent's input box holds out of it and gives it to the client, as a chat
     // over the terminal is where the person writes: only what reads whole and steady off the
     // screen. Null where nothing was taken, the box's text then still in `agents.detail`'s
     // `box` (see dev-docs/backend-api.md, "One input").
-    takeBox: procedure.input(z.strictObject({ terminalId: id })).output(
-      z.strictObject({
-        returned: z.string().nullable(),
-        images: z.array(directory).optional(),
-        // Where each of `images` stood in `returned` (see `imagePlaces`); absent where they led.
-        at: imagePlaces.optional(),
-      }),
-    ),
+    takeBox: procedure
+      .input(z.strictObject({ by: z.literal("agent").optional(), terminalId: id }))
+      .output(
+        z.strictObject({
+          // Keep the draft's source even when the person switches to chat later.
+          by: z.literal("agent").optional(),
+          returned: z.string().nullable(),
+          images: z.array(directory).optional(),
+          // Where each of `images` stood in `returned` (see `imagePlaces`); absent where they led.
+          at: imagePlaces.optional(),
+        }),
+      ),
     // Puts a client's draft in the agent's input box, with no Enter, as the person goes to the
     // terminal: `placed` false where the box isn't empty, or the text would open a picker there,
     // and the draft stays the client's.
     putBox: procedure
-      .input(z.strictObject({ terminalId: id, text: z.string().min(1).max(16_384) }))
+      .input(
+        z.strictObject({
+          by: z.literal("agent").optional(),
+          terminalId: id,
+          text: z.string().min(1).max(16_384),
+        }),
+      )
       .output(z.strictObject({ placed: z.boolean() })),
     // Empties the agent's input box as the person asked, of whatever it holds, which is gone
     // for good: `seen` is its `text` as `agents.detail`'s `box` showed it to them, and a box
     // that no longer holds that is left. `cleared` false leaves it as it was, or as the keys
     // left it, the box still in `box` (see dev-docs/backend-api.md, "One input").
     clearBox: procedure
-      .input(z.strictObject({ terminalId: id, seen: z.string().min(1).max(16_384) }))
+      .input(
+        z.strictObject({
+          by: z.literal("agent").optional(),
+          terminalId: id,
+          seen: z.string().min(1).max(16_384),
+        }),
+      )
       .output(z.strictObject({ cleared: z.boolean() })),
     // Answers a request waiting on the person through its dialog in the agent's TUI, as the
     // person would with its keys: the harness's adapter reads the dialog, checks it is the
@@ -739,7 +768,13 @@ export const contract = {
     // above if it still runs. Otherwise, and for any other request or one it doesn't name, a
     // request waiting is a CONFLICT (`pending`), as for `agents.prompt`.
     interrupt: procedure
-      .input(z.strictObject({ terminalId: id, setAside: setAsideRefs.optional() }))
+      .input(
+        z.strictObject({
+          by: z.literal("agent").optional(),
+          terminalId: id,
+          setAside: setAsideRefs.optional(),
+        }),
+      )
       .output(interruptResult),
     // Installs or removes the plugin through the agent's own commands.
     set: procedure
