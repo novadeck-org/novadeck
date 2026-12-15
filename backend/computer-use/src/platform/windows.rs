@@ -11,7 +11,7 @@ use windows_sys::Win32::UI::{
     WindowsAndMessaging::*,
 };
 
-pub fn open(_token: Option<&str>) -> Result<Box<dyn Desktop>> {
+pub fn open() -> Result<Box<dyn Desktop>> {
     // SAFETY: The session stays on the main thread. Drop restores this
     // thread's previous context. Check mixed-DPI setups in the Windows smoke.
     let previous =
@@ -209,6 +209,10 @@ impl Desktop for Windows {
             self.held.remove(i);
         }
         Ok(())
+    }
+
+    fn check_text(&mut self, text: &str) -> Result<()> {
+        keyboard::check_text(text)
     }
 
     fn type_text(&mut self, text: &str) -> Result<()> {

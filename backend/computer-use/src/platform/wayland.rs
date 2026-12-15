@@ -108,6 +108,10 @@ impl Reader {
     }
 }
 
+pub fn prepare_keyboard(keyboard: &mut impl Keyboard) -> Result<()> {
+    current_map(Some(keyboard)).map(|_| ())
+}
+
 fn current_map(portal: Option<&mut dyn Keyboard>) -> Result<Option<Vec<u8>>> {
     let conn = Connection::connect_to_env().map_err(unavailable)?;
     let (globals, mut queue) = registry_queue_init::<Reader>(&conn).map_err(unavailable)?;
@@ -215,12 +219,8 @@ impl Layout {
             false,
         )
     }
-    pub fn portal(
-        keyboard: &mut impl Keyboard,
-        active: Option<Group>,
-        caps_lock: bool,
-    ) -> Result<Self> {
-        let map = current_map(Some(keyboard))?;
+    pub fn portal(active: Option<Group>, caps_lock: bool) -> Result<Self> {
+        let map = current_map(None)?;
         Self::build(map, false, active, caps_lock)
     }
 
@@ -360,6 +360,10 @@ impl Layout {
                 shortcuts,
             })
         }
+    }
+
+    pub fn check_text(&self, text: &str) -> Result<()> {
+        self.text(text).map(|_| ())
     }
 
     fn text(&self, text: &str) -> Result<Vec<Stroke>> {

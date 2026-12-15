@@ -82,6 +82,7 @@ macro_rules! api {
 
 api! {
     pw_init(*mut i32,*mut *mut *mut c_char);
+    pw_deinit();
     pw_thread_loop_new(*const c_char,*const c_void)->Handle;
     pw_thread_loop_get_loop(Handle)->Handle;
     pw_thread_loop_start(Handle)->i32;

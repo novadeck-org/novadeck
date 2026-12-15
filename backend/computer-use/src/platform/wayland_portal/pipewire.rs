@@ -4,7 +4,7 @@
 mod ffi;
 mod format;
 
-use super::super::{Error, Picture, Result};
+use super::super::{Error, Picture, Result, Screen};
 use ffi::*;
 use format::Format;
 use std::{
@@ -203,6 +203,15 @@ impl Stream {
         Ok(this)
     }
 
+    pub fn resized(&self, pixels: Screen) -> bool {
+        self.listener
+            .frame
+            .lock()
+            .unwrap()
+            .format
+            .is_some_and(|format| format.size() != pixels)
+    }
+
     pub fn stopped(&self) -> bool {
         self.listener.frame.lock().unwrap().stopped
     }
@@ -246,6 +255,7 @@ impl Drop for Stream {
                 (self.api.pw_thread_loop_destroy)(self.thread);
             }
             drop(Box::from_raw(self.hook));
+            (self.api.pw_deinit)();
         }
     }
 }

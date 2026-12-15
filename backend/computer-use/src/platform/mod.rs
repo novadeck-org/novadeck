@@ -43,6 +43,12 @@ errors!(invalid, unavailable, unsupported, failed, permission);
 
 pub type Result<T> = std::result::Result<T, Error>;
 
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Stop {
+    User,
+    System(&'static str),
+}
+
 /// The main thread owns the desktop. Coordinates are in the units of screen().
 pub trait Desktop {
     fn screen(&self) -> Screen;
@@ -51,33 +57,49 @@ pub trait Desktop {
     fn button(&mut self, button: Button, down: bool) -> Result<()>;
     fn scroll(&mut self, right: i32, down: i32) -> Result<()>;
     fn key(&mut self, key: Key, down: bool) -> Result<()>;
+    /// Use the same layout checks as type_text without sending input.
+    fn check_text(&mut self, text: &str) -> Result<()>;
     /// Validate the entire text first. Release any internally pressed keys on error or stop.
     fn type_text(&mut self, text: &str) -> Result<()>;
-    fn restore_token(&self) -> Option<&str> {
+    fn stopped(&mut self) -> Option<Stop> {
         None
-    }
-    fn stopped(&self) -> bool {
-        false
     }
 }
 
-pub fn open(token: Option<&str>) -> Result<(&'static str, Box<dyn Desktop>)> {
-    #[cfg(target_os = "macos")]
-    return Ok(("macos", macos::open(token)?));
-    #[cfg(target_os = "windows")]
-    return Ok(("windows", windows::open(token)?));
+pub type Opened = (&'static str, Box<dyn Desktop>);
+
+#[derive(Default)]
+pub struct Helper {
     #[cfg(target_os = "linux")]
-    {
-        if std::env::var_os("WAYLAND_DISPLAY").is_some()
-            || std::env::var("XDG_SESSION_TYPE").as_deref() == Ok("wayland")
+    portal: Option<wayland_portal::Client>,
+}
+
+impl Helper {
+    pub fn open(&mut self) -> Result<Opened> {
+        #[cfg(target_os = "macos")]
+        return Ok(("macos", macos::open()?));
+        #[cfg(target_os = "windows")]
+        return Ok(("windows", windows::open()?));
+        #[cfg(target_os = "linux")]
         {
-            match wlroots::open(token) {
-                Ok(desktop) => return Ok(("wlroots", desktop)),
-                Err(error) if error.code == "unsupported" => (),
-                Err(error) => return Err(error),
+            if std::env::var_os("WAYLAND_DISPLAY").is_some()
+                || std::env::var("XDG_SESSION_TYPE").as_deref() == Ok("wayland")
+            {
+                match wlroots::open() {
+                    Ok(desktop) => return Ok(("wlroots", desktop)),
+                    Err(error) if error.code == "unsupported" => (),
+                    Err(error) => return Err(error),
+                }
+                // Discard the connection on a failed open, including a partial grant.
+                let mut client = match self.portal.take() {
+                    Some(client) => client,
+                    None => wayland_portal::Client::new()?,
+                };
+                let desktop = client.open()?;
+                self.portal = Some(client);
+                return Ok(("wayland-portal", desktop));
             }
-            return Ok(("wayland-portal", wayland_portal::open(token)?));
+            Ok(("x11", x11::open()?))
         }
-        Ok(("x11", x11::open(token)?))
     }
 }
