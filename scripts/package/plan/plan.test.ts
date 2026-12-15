@@ -2,10 +2,11 @@ import { describe, expect, it } from "vitest"
 
 import { packages, parseFolders, plan } from "./plan.ts"
 
-// The host and what it's built from, as turbo lists them on 2026-10-18.
+// A sample of the packages the host is built from.
 const packaged = [
   "apps/desktop",
   "contract/protocol",
+  "backend/computer-use",
   "backend/relay",
   "backend/runner",
   "contract/runner-client",
@@ -36,6 +37,7 @@ describe("packaging a pull request", () => {
       "libraries/wire/src/client.ts",
       "harnesses/claude/src/index.ts",
       "engines/whisper/scripts/build.ts",
+      "backend/computer-use/src/main.rs",
       "backend/relay/src/main.rs",
     ])
       expect(pullRequest([file]), file).toBe(true)

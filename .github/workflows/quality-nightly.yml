@@ -177,13 +177,14 @@ jobs:
           electron: ${{ matrix.shard == 2 && runner.os != 'macOS' || matrix.whole || false }}
           fish: ${{ matrix.shard >= 1 }}
 
-      # The relay's tests compile here, alone, before the tests run in parallel: compiled cold
+      # Both Rust packages compile their tests here, before the tests run in parallel: compiled cold
       # beside them they took the CPU the native PTY tests wait on (Windows, 1/3).
-      - name: Build Relay Tests
+      - name: Build Rust Tests
         if: matrix.shard == 1 || matrix.whole
         shell: bash
-        working-directory: backend/relay
-        run: cargo test --locked --no-run
+        run: |
+          (cd backend/relay && cargo test --locked --no-run)
+          (cd backend/computer-use && cargo test --locked --no-run)
 
       # Three minutes inside the job's own limit, so a hung test ends this step and the
       # failures' upload below still runs, rather than the whole job being cancelled.

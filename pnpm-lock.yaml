@@ -116,6 +116,9 @@ importers:
       '@novadeck/build-kit':
         specifier: workspace:*
         version: link:../../tools/build-kit
+      '@novadeck/computer-use':
+        specifier: workspace:*
+        version: link:../../backend/computer-use
       '@novadeck/core':
         specifier: workspace:*
         version: link:../../frontend/core
