@@ -141,7 +141,7 @@ describe("Computer use", () => {
       })
       fox.bound.binding = { ...fox.bound.binding, sessionId: "second" }
       computer.changed(fox)
-      expect((await stream.next()).value).toMatchObject({ type: "stop" })
+      expect((await stream.next()).value).toMatchObject({ type: "stop", keepHelper: true })
       await ask()
     },
   )
@@ -155,7 +155,7 @@ describe("Computer use", () => {
     await result
     fox.bound.activity.state = "idle"
     computer.changed(fox)
-    expect((await stream.next()).value).toMatchObject({ type: "stop" })
+    expect((await stream.next()).value).toMatchObject({ type: "stop", keepHelper: true })
     fox.bound.activity.state = "working"
     const again = call()
     const action = await ready((await stream.next()).value)
@@ -165,7 +165,9 @@ describe("Computer use", () => {
     vi.advanceTimersByTime(59_999)
     expect(await call(shot, "owl")).toMatchObject({ ok: false })
     vi.advanceTimersByTime(1)
-    expect((await stream.next()).value).toMatchObject({ type: "stop" })
+    expect((await stream.next()).value).toMatchObject({ type: "stop", keepHelper: true })
+    computer.stop()
+    expect((await stream.next()).value).toEqual({ type: "stop", lease: null, keepHelper: false })
   })
 
   it.each(agentNames)(
@@ -187,7 +189,7 @@ describe("Computer use", () => {
         reason: "Completed 1 of 2 actions. Action 2 (type) failed. " + revoked,
       })
       expect(notice.mock.calls.at(-1)?.[1]).toContain(revoked)
-      expect((await stream.next()).value).toMatchObject({ type: "stop" })
+      expect((await stream.next()).value).toMatchObject({ type: "stop", keepHelper: false })
       await refusedUntilPrompt(revoked)
     },
   )
@@ -228,6 +230,32 @@ describe("Computer use", () => {
     })
   })
 
+  it("ends an idle helper when the switch goes off after a system stop", async () => {
+    const { computer, allow, first, stream, call } = setup()
+    await allow()
+    const result = call()
+    const { value } = await first()
+    if (value?.type !== "act") throw Error("No action")
+    computer.desktop.reply("main", {
+      type: "stopped",
+      lease: value.lease,
+      reason: "Screen layout changed.",
+      revoked: false,
+      reusable: true,
+    })
+    expect(await result).toMatchObject({
+      ok: false,
+      reason: expect.stringContaining("Screen layout changed."),
+    })
+    expect((await stream.next()).value).toEqual({
+      type: "stop",
+      lease: value.lease,
+      keepHelper: true,
+    })
+    computer.switched(false)
+    expect((await stream.next()).value).toEqual({ type: "stop", lease: null, keepHelper: false })
+  })
+
   it("withdraws an unanswered request and refuses a cached tool with the switch off", async () => {
     const { computer, ask, call, modal, approvals, refusedUntilPrompt } = setup()
     const requestId = await ask()
@@ -253,11 +281,11 @@ describe("Computer use", () => {
   })
 
   it("shows a registered shortcut only for its own hold", async () => {
-    const { computer, call, allow, first, refusedUntilPrompt } = setup()
+    const { computer, call, allow, first, refusedUntilPrompt, stream } = setup()
     await allow()
     const result = call()
     const { value } = await first()
-    if (!value) throw Error("No action")
+    if (!value?.lease) throw Error("No action")
     const state = computer.state.watch(new AbortController().signal)
     expect((await state.next()).value).toEqual({
       available: true,
@@ -270,6 +298,11 @@ describe("Computer use", () => {
     })
     expect((await state.next()).value).toMatchObject({ stopKey: "Ctrl+Shift+F12" })
     computer.switched(false)
+    expect((await stream.next()).value).toEqual({
+      type: "stop",
+      lease: value.lease,
+      keepHelper: false,
+    })
     expect((await state.next()).value).toEqual({ available: true, holder: null })
     await state.return(undefined)
     expect(await result).toMatchObject({ ok: false, reason: expect.stringContaining(switchedOff) })
@@ -312,7 +345,7 @@ describe("Computer use", () => {
     await opening
     vi.advanceTimersByTime(120_000)
     await result
-    expect((await stream.next()).value).toMatchObject({ type: "stop" })
+    expect((await stream.next()).value).toMatchObject({ type: "stop", keepHelper: false })
     expect(notice.mock.calls.at(-1)?.[1]).toContain("too long")
     const next = call()
     screenshot((await ready((await stream.next()).value)).value)
@@ -336,7 +369,7 @@ describe("Computer use", () => {
       await allow()
       const result = call()
       const { value } = failure === "picker" ? await opening : await first()
-      if (!value) throw Error("No request")
+      if (!value?.lease) throw Error("No request")
       computer.desktop.reply("main", {
         type: "stopped",
         lease: value.lease,
@@ -347,7 +380,7 @@ describe("Computer use", () => {
         ok: false,
         reason: expect.stringContaining("Unavailable"),
       })
-      expect((await stream.next()).value).toMatchObject({ type: "stop" })
+      expect((await stream.next()).value).toMatchObject({ type: "stop", keepHelper: false })
       const next = call()
       screenshot((await ready((await stream.next()).value)).value)
       expect(await next).toMatchObject({ ok: true })
@@ -361,7 +394,7 @@ describe("Computer use", () => {
       await allow()
       const result = call()
       const { value } = await first()
-      if (!value) throw Error("No request")
+      if (!value?.lease) throw Error("No request")
       computer.desktop.reply("main", {
         type: "stopped",
         lease: value.lease,
@@ -381,6 +414,6 @@ describe("Computer use", () => {
     await first()
     vi.advanceTimersByTime(18_000)
     expect(await result).toMatchObject({ ok: false, reason: expect.stringContaining("time") })
-    expect((await stream.next()).value).toMatchObject({ type: "stop" })
+    expect((await stream.next()).value).toMatchObject({ type: "stop", keepHelper: false })
   })
 })

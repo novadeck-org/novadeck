@@ -96,6 +96,7 @@ describe("ComputerGuard", () => {
         if (parts.length === 2) setTimeout(() => input("keyDown"), 75)
       },
       { kind: "type", deadline: Date.now() + 1000, stop: vi.fn<() => void>() },
+      async () => {},
     )
     await vi.advanceTimersByTimeAsync(95)
     expect(parts).toEqual([prefix])

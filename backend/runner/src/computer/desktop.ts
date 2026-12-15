@@ -32,7 +32,7 @@ export class Desktop {
       connected(): void
       disconnected(): void
       ready(lease: string): void
-      stopped(lease: string, reason: string, revoked: boolean): void
+      stopped(lease: string, reason: string, revoked: boolean, keepHelper: boolean): void
     },
   ) {}
 
@@ -72,18 +72,24 @@ export class Desktop {
     this.stream?.push({ type: "open", lease })
   }
 
-  stop(lease: string, error: string) {
-    this.stream?.push({ type: "stop", lease })
+  stop(lease: string | null, error: string, keepHelper: boolean) {
+    this.stream?.push({ type: "stop", lease, keepHelper })
     this.pending?.finish({ error })
   }
 
   act(lease: string, action: ComputerAction, deadline: number): Promise<Answer> {
     const stream = this.stream
     if (!stream || this.pending) return Promise.resolve({ error: unavailable })
-    if (deadline <= Date.now()) return Promise.resolve({ error: late })
+    if (deadline <= Date.now()) {
+      this.events.stopped(lease, late, false, false)
+      return Promise.resolve({ error: late })
+    }
     return new Promise((resolve) => {
       const requestId = randomUUID()
-      const timer = setTimeout(() => this.events.stopped(lease, late, false), deadline - Date.now())
+      const timer = setTimeout(
+        () => this.events.stopped(lease, late, false, false),
+        deadline - Date.now(),
+      )
       this.pending = {
         id: requestId,
         parts: [],
@@ -103,7 +109,7 @@ export class Desktop {
     if (reply.type === "shortcut") return this.events.shortcut(reply.lease, reply.stopKey)
     if (reply.type === "ready") return this.events.ready(reply.lease)
     if (reply.type === "stopped")
-      return this.events.stopped(reply.lease, reply.reason, reply.revoked)
+      return this.events.stopped(reply.lease, reply.reason, reply.revoked, reply.reusable === true)
     const pending = this.pending
     if (!pending || pending.id !== reply.requestId) return
     if (reply.type === "part") {

@@ -105,9 +105,17 @@ export class ComputerGuard {
 
   // Keep the guard up across chunks. Never send the rest of a paste (possibly
   // including Enter) once the first part has hit a Novadeck window.
-  type(text: string, send: (text: string) => Promise<void>, options: GuardOptions) {
+  type(
+    text: string,
+    send: (text: string) => Promise<void>,
+    options: GuardOptions,
+    check: () => Promise<unknown>,
+  ) {
     const characters = Array.from(text)
     return this.run(async () => {
+      // Each type call validates its own text. Check the entire paste before
+      // sending a prefix that could already include a command and Enter.
+      if (characters.length > chunkSize) await check()
       for (let i = 0; i < characters.length; i += chunkSize) {
         if (Date.now() >= options.deadline) throw new Error(expired)
         try {

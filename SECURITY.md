@@ -486,19 +486,21 @@ can still run more, so an agent that edits files unattended remains a way around
 Computer use is off by default. When enabled, a person must approve the agent session in
 Novadeck before it can see a screen or send input. A process with that terminal's token
 can use the same permission. Screenshots go to the agent and may reach its model provider.
-Stop interrupts control and withdraws the session's permission.
+Stop interrupts control and withdraws the session's permission. On Wayland, a portal
+grant can survive a turn only in the helper's memory, tied to its connection. Closing
+the share releases the screen and input. Stop, switching off computer use, a timeout,
+a lost runner connection or quitting ends the helper and discards the grant.
 
 During keyboard or pointer input the desktop app blocks that kind of input in its own web
 contents, including page panes and popups, and waits for a quiet interval after each
 action and each 256 characters of typing, even when stopped. A separate isolated session
 preload catches trusted drag events before the page can handle a drop. It exposes no bridge
 and sends no page or drag data. The main process answers only whether to block the drop.
-The mouse stays
-available for Stop during typing. Electron does not report wheel events to this guard, so the
-app probes the target with pointer movement before scrolling. A window that moves under the
-pointer after that probe can still receive the scroll. The guard does not protect native
-system dialogs, other apps or Novadeck open in a browser. Treat an approved session as able
-to act in any application the person can reach.
+The mouse stays available for Stop during typing. Electron does not report wheel events
+to this guard, so the app probes the target with pointer movement before scrolling. A window
+that moves under the pointer after that probe can still receive the scroll. The guard does
+not protect native system dialogs, other apps or Novadeck open in a browser. Treat an
+approved session as able to act in any application the person can reach.
 
 The shell integration and hook live in the runner's own `shell` folder; the runner
 never writes to the user's rc files or dotfiles. Only when the person connects an agent

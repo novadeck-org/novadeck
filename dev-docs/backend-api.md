@@ -1199,11 +1199,17 @@ system session ends, the runner's `ready`, and the close where that connection i
   it. A second follower gets CONFLICT. Only the connection following it can answer with
   `host.computerReply`. The runner sends `open` with a fresh lease, waits for `ready`,
   sends one `act` at a time with a request id and an absolute deadline in Unix milliseconds,
-  and sends `stop` to end the lease. Main can report a registered `shortcut` while opening.
+  and sends `stop` to end the lease. Its required `keepHelper` flag allows the app to keep
+  the process after closing the share at turn end, after a minute idle or on a system stop.
+  A person's Stop, a timeout or switching off ends the process. Switching off without a
+  holder sends `stop` with a null lease and `keepHelper: false`. Main also ends the process
+  when the connection goes away. Main can report a registered `shortcut` while opening.
   A screenshot comes back in ordered base64 `part` replies, then `done` with the screen
   dimensions, whether it settled and the MIME type (PNG by default, or JPEG). Other actions
   get just `done`, with an error on failure. Main can end a lease with `stopped` at any time.
-  Its `revoked` flag distinguishes a person stopping control from a helper failure.
+  Its `revoked` flag distinguishes a person stopping control from a helper failure. Main
+  sets `reusable: true` only when the system has already closed the share and the helper
+  can open another.
 - `host.transcriptKey` hands over the key transcripts are sealed with, base64 of 32 bytes, or
   null; the first settles it. A runner that keeps its own key (a standalone runner's key file)
   is a CONFLICT.
