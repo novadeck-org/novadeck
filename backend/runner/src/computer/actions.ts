@@ -11,7 +11,7 @@ export const request = z.strictObject({
 
 type Run = {
   readonly seen: boolean
-  readonly active: () => boolean
+  readonly ended: () => string | undefined
   readonly act: (action: ComputerAction, deadline: number) => Promise<Answer>
 }
 
@@ -33,10 +33,8 @@ export const perform = async (actions: ComputerAction[], run: Run, end: number) 
     if (action.action !== "screenshot") {
       // eslint-disable-next-line no-await-in-loop -- One action at a time, stopping at the first failure.
       const result = await run.act(action, end)
-      if (result.error || !run.active()) {
-        failure = result.error ?? "Computer use stopped."
-        break
-      }
+      failure = run.ended() ?? result.error
+      if (failure) break
     }
     count++
   }
@@ -45,10 +43,11 @@ export const perform = async (actions: ComputerAction[], run: Run, end: number) 
     : count === 1
       ? "Completed one action."
       : `Completed all ${count} actions.`
-  if (!run.active()) return { ok: false, reason: done }
+  if (run.ended()) return { ok: false, reason: done }
   const { picture, screen, error } = await shot()
-  if (!run.active() || !picture || !screen)
-    return { ok: false, reason: `${done} ${error ?? "No screenshot came back."}` }
+  const ended = run.ended()
+  if (ended || !picture || !screen)
+    return { ok: false, reason: `${done} ${ended ?? error ?? "No screenshot came back."}` }
   const text = `${done} Screen: ${screen.width} × ${screen.height} pixels.${screen.still ? "" : " The screen was still changing."}`
   return failure ? { ok: false, reason: text, picture } : { ok: true, text, picture }
 }

@@ -5,6 +5,9 @@ import { Approvals } from "../terminals/approvals.js"
 import { describe, expect, it } from "../test.js"
 import { Computer } from "./computer.js"
 
+const revoked = "The user stopped computer use and took back this session's permission."
+const switchedOff = "The user turned off computer use and took back this session's permission."
+const declined = "The user declined computer use for this agent session."
 const shot = [{ action: "screenshot" }]
 const setup = (agent: AgentName = "codex") => {
   const approvals = new Approvals()
@@ -14,6 +17,7 @@ const setup = (agent: AgentName = "codex") => {
     token: "token",
     terminal: { exiting: false },
     closed: false,
+    personSaidAt: Date.now() - 10,
     bound: {
       binding: { agent, sessionId: "first", instance: "instance" },
       activity: { state: "working" as "working" | "idle" },
@@ -68,6 +72,18 @@ const setup = (agent: AgentName = "codex") => {
     return value.requestId
   }
   const allow = async () => approvals.answer({ requestId: await ask(), approved: true }, "ui")
+  const refusedUntilPrompt = async (reason: string) => {
+    expect(await call()).toEqual({ ok: false, reason })
+    // A turn started by the refusal notice or another agent changes activity alone.
+    fox.bound.activity.state = "idle"
+    computer.changed(fox)
+    fox.bound.activity.state = "working"
+    computer.changed(fox)
+    expect(await call()).toEqual({ ok: false, reason })
+    expect(approvals.asks("fox")).toBe(false)
+    fox.personSaidAt = Date.now() + 1
+    return ask()
+  }
   const screenshot = (request: ComputerRequest | void) => {
     if (request?.type !== "act") throw Error("No action")
     expect(request.action.action).toBe("screenshot")
@@ -95,19 +111,20 @@ const setup = (agent: AgentName = "codex") => {
     stream,
     controller,
     screenshot,
+    refusedUntilPrompt,
   }
 }
 
 describe("Computer use", () => {
   it("takes only the answer from the client that got the modal", async () => {
-    const { approvals, ask, call, notice } = setup()
+    const { approvals, ask, call, notice, refusedUntilPrompt } = setup()
     expect(await call(shot, "fox", "wrong")).toMatchObject({ ok: false })
     const requestId = await ask()
     expect(() => approvals.answer({ requestId, approved: true }, "other")).toThrow()
     expect(await call()).toMatchObject({ ok: false, reason: expect.stringContaining("waiting") })
     approvals.answer({ requestId, approved: false }, "ui")
     expect(notice.mock.calls[0]?.[1]).toContain("declined")
-    expect(await ask()).not.toBe(requestId)
+    expect(await refusedUntilPrompt(declined)).not.toBe(requestId)
   })
 
   it.each(agentNames)(
@@ -151,14 +168,35 @@ describe("Computer use", () => {
     expect((await stream.next()).value).toMatchObject({ type: "stop" })
   })
 
-  it("stops a pending action immediately and takes permission back", async () => {
-    const { computer, allow, call, first, stream, ask } = setup()
-    await allow()
-    const result = call([{ action: "type", text: "hello" }])
-    expect((await first()).value).toMatchObject({ type: "act" })
-    computer.stop()
-    expect(await result).toMatchObject({ ok: false, reason: expect.stringContaining("stopped") })
-    expect((await stream.next()).value).toMatchObject({ type: "stop" })
+  it.each(agentNames)(
+    "tells %s why Stop interrupted a list and waits for the person's next prompt",
+    async (agent) => {
+      const { computer, allow, call, first, stream, refusedUntilPrompt, notice } = setup(agent)
+      await allow()
+      const result = call([
+        { action: "key", keys: "enter" },
+        { action: "type", text: "hello" },
+      ])
+      const { value } = await first()
+      if (value?.type !== "act") throw Error("No action")
+      computer.desktop.reply("main", { type: "done", requestId: value.requestId })
+      expect((await stream.next()).value).toMatchObject({ type: "act", action: { action: "type" } })
+      computer.stop()
+      expect(await result).toEqual({
+        ok: false,
+        reason: "Completed 1 of 2 actions. Action 2 (type) failed. " + revoked,
+      })
+      expect(notice.mock.calls.at(-1)?.[1]).toContain(revoked)
+      expect((await stream.next()).value).toMatchObject({ type: "stop" })
+      await refusedUntilPrompt(revoked)
+    },
+  )
+
+  it("does not apply a refusal to another session", async () => {
+    const { approvals, ask, fox, call } = setup()
+    approvals.answer({ requestId: await ask(), approved: false }, "ui")
+    expect(await call()).toEqual({ ok: false, reason: declined })
+    fox.bound.binding = { ...fox.bound.binding, sessionId: "new" }
     await ask()
   })
 
@@ -191,14 +229,14 @@ describe("Computer use", () => {
   })
 
   it("withdraws an unanswered request and refuses a cached tool with the switch off", async () => {
-    const { computer, ask, call, modal, approvals } = setup()
+    const { computer, ask, call, modal, approvals, refusedUntilPrompt } = setup()
     const requestId = await ask()
     computer.switched(false)
     expect((await modal.next()).value).toEqual({ type: "withdrawn", requestId })
     expect(() => approvals.answer({ requestId, approved: true }, "ui")).toThrow()
     expect(await call()).toMatchObject({ ok: false })
     computer.switched(true)
-    await ask()
+    await refusedUntilPrompt("The user turned off computer use.")
   })
 
   it("ends an action at once when the app goes away", async () => {
@@ -215,7 +253,7 @@ describe("Computer use", () => {
   })
 
   it("shows a registered shortcut only for its own hold", async () => {
-    const { computer, call, allow, first } = setup()
+    const { computer, call, allow, first, refusedUntilPrompt } = setup()
     await allow()
     const result = call()
     const { value } = await first()
@@ -234,7 +272,10 @@ describe("Computer use", () => {
     computer.switched(false)
     expect((await state.next()).value).toEqual({ available: true, holder: null })
     await state.return(undefined)
-    expect(await result).toMatchObject({ ok: false })
+    expect(await result).toMatchObject({ ok: false, reason: expect.stringContaining(switchedOff) })
+    expect(await call()).toEqual({ ok: false, reason: switchedOff })
+    computer.switched(true)
+    await refusedUntilPrompt(switchedOff)
   })
 
   it("lets a system picker outlive the call and turn, without replaying the input", async () => {
@@ -279,13 +320,13 @@ describe("Computer use", () => {
   })
 
   it("takes permission back on Stop while opening", async () => {
-    const { call, allow, opening, computer, ask } = setup()
+    const { call, allow, opening, computer, refusedUntilPrompt } = setup()
     await allow()
     const result = call()
     await opening
     computer.stop()
-    expect(await result).toMatchObject({ ok: false })
-    await ask()
+    expect(await result).toEqual({ ok: false, reason: revoked })
+    await refusedUntilPrompt(revoked)
   })
 
   it.each(["picker", "helper"])(
@@ -313,21 +354,24 @@ describe("Computer use", () => {
     },
   )
 
-  it("takes permission back when the user ends system sharing", async () => {
-    const { call, allow, first, computer, ask } = setup()
-    await allow()
-    const result = call()
-    const { value } = await first()
-    if (!value) throw Error("No request")
-    computer.desktop.reply("main", {
-      type: "stopped",
-      lease: value.lease,
-      reason: "Sharing ended",
-      revoked: true,
-    })
-    expect(await result).toMatchObject({ ok: false })
-    await ask()
-  })
+  it.each(["Sharing ended", "Computer use stopped."])(
+    "keeps a desktop revocation in force (%s)",
+    async (reason) => {
+      const { call, allow, first, computer, refusedUntilPrompt } = setup()
+      await allow()
+      const result = call()
+      const { value } = await first()
+      if (!value) throw Error("No request")
+      computer.desktop.reply("main", {
+        type: "stopped",
+        lease: value.lease,
+        reason,
+        revoked: true,
+      })
+      expect(await result).toMatchObject({ ok: false, reason: expect.stringContaining(revoked) })
+      await refusedUntilPrompt(revoked)
+    },
+  )
 
   it("bounds a call even if the desktop goes silent", async () => {
     vi.useFakeTimers()

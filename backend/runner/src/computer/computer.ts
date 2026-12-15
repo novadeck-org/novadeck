@@ -13,6 +13,7 @@ import { Desktop } from "./desktop.js"
 
 type Terminal = {
   token: string
+  personSaidAt?: number
   terminal: { exiting: boolean }
   summary: { id: string; handle: string; sessionId: string }
   bound: { binding: Binding; activity: { state: "working" | "idle" } } | null
@@ -27,9 +28,13 @@ type Host = {
   messaging(): { notice(id: string, text: string, options: { always: true }): unknown }
 }
 
-type Grant = { binding: Binding; approved: boolean }
+type Permission = { binding: Binding } & (
+  | { state: "waiting" | "approved" }
+  | { state: "refused"; at: number; reason: string }
+)
 type Holder = NonNullable<ComputerState["holder"]> & {
   lease: string
+  ended?: string
   busy: boolean
   seen: boolean
   working: boolean
@@ -44,10 +49,13 @@ const sharing = {
   text: "The desktop is asking the user to share the screen. No actions ran. A notice will say when it's ready.",
 }
 const stopped = "Computer use stopped."
-const current = (record: Terminal | undefined, grant: Grant) => {
+const revokedByUser = "The user stopped computer use and took back this session's permission."
+const switchedOff = "The user turned off computer use and took back this session's permission."
+const declined = "The user declined computer use for this agent session."
+const current = (record: Terminal | undefined, permission: Permission) => {
   if (!record || record.closed || record.hibernating || record.terminal.exiting) return false
   const binding = record.bound?.binding
-  const before = grant.binding
+  const before = permission.binding
   return (
     binding?.agent === before.agent &&
     binding.sessionId === before.sessionId &&
@@ -58,7 +66,7 @@ const current = (record: Terminal | undefined, grant: Grant) => {
 /** Grants last for a bound session. Only the holder has an open desktop. */
 export class Computer {
   private on = false
-  private readonly grants = new Map<string, Grant>()
+  private readonly permissions = new Map<string, Permission>()
   private holder: Holder | undefined
 
   constructor(private readonly host: Host) {}
@@ -80,7 +88,8 @@ export class Computer {
     },
     connected: () => void this.state.changed(),
     disconnected: () => {
-      for (const [id, grant] of this.grants) if (!grant.approved) this.forget(id)
+      for (const [id, permission] of this.permissions)
+        if (permission.state === "waiting") this.forget(id)
       this.stop("Novadeck lost its connection to the desktop.", false)
       void this.state.changed()
     },
@@ -98,11 +107,27 @@ export class Computer {
 
   switched(on: boolean) {
     this.on = on
-    if (!on) this.reset()
+    if (on) return
+    for (const [id, permission] of this.permissions) {
+      if (permission.state === "refused") continue
+      this.refuse(
+        id,
+        permission,
+        permission.state === "waiting" ? "The user turned off computer use." : switchedOff,
+      )
+    }
   }
 
-  private reset() {
-    for (const id of this.grants.keys()) this.forget(id)
+  private refuse(id: string, permission: Permission, reason: string) {
+    this.permissions.set(id, {
+      binding: permission.binding,
+      state: "refused",
+      at: Date.now(),
+      reason,
+    })
+    if (permission.state === "waiting") this.host.approvals().withdrawComputer(id)
+    if (this.holder?.terminalId === id) this.release(reason)
+    this.tell(id, reason)
   }
 
   private tell(id: string, facts: string) {
@@ -115,27 +140,23 @@ export class Computer {
     const approvals = this.host.approvals()
     if (approvals.refusal(id, id))
       return no("A request from this terminal is waiting for the user.")
-    const grant = { binding, approved: false }
-    this.grants.set(id, grant)
+    const permission: Permission = { binding, state: "waiting" }
+    this.permissions.set(id, permission)
     approvals.request(
       { from: id, terminalId: id, sessionId, action: { type: "computer" }, why },
       (outcome) => {
-        if (this.grants.get(id) !== grant) return
-        if (!current(this.host.records().get(id), grant)) {
-          this.grants.delete(id)
+        if (this.permissions.get(id) !== permission) return
+        if (!current(this.host.records().get(id), permission)) {
+          this.permissions.delete(id)
           return
         }
         if (outcome === "confirmed" && this.offered) {
-          grant.approved = true
+          permission.state = "approved"
           this.tell(id, "The user allowed this agent session to use the computer.")
-        } else {
-          this.grants.delete(id)
-          this.tell(
-            id,
-            outcome === "declined"
-              ? "The user declined computer use."
-              : "The request to use the computer ended without approval.",
-          )
+        } else if (outcome === "declined") this.refuse(id, permission, declined)
+        else {
+          this.permissions.delete(id)
+          this.tell(id, "The request to use the computer ended without approval.")
         }
       },
     )
@@ -181,17 +202,19 @@ export class Computer {
     const record = callerOf(this.host.records(), call)
     if (!record?.bound || record.closed || record.hibernating)
       return no("Computer use needs a running agent session in this terminal.")
+    const { terminalId } = call
+    this.changed(record)
+    const permission = this.permissions.get(terminalId)
+    if (permission?.state === "refused") return no(permission.reason)
     if (!this.offered) return no("Computer use isn't available here.")
     const parsed = request.safeParse(call.request)
     if (!parsed.success) return no("Invalid computer actions. " + parsed.error.issues[0]?.message)
-    const { terminalId } = call
     const { handle } = record.summary
-    this.changed(record)
     if (this.holder && this.holder.terminalId !== terminalId)
       return no(`@${this.holder.handle} is using the computer.`)
-    const grant = this.grants.get(terminalId)
-    if (!grant) return this.ask(record, record.bound.binding, parsed.data.why)
-    if (!grant.approved) return no("Novadeck is waiting for the user's answer. No actions ran.")
+    if (!permission) return this.ask(record, record.bound.binding, parsed.data.why)
+    if (permission.state === "waiting")
+      return no("Novadeck is waiting for the user's answer. No actions ran.")
     if (this.holder?.opening) return sharing
     if (this.holder?.busy) return no("This terminal already has a computer action under way.")
     const holder: Holder = this.holder ?? {
@@ -211,13 +234,13 @@ export class Computer {
         void this.state.changed()
         const answer = await this.open(holder)
         if (answer) return answer
-        if (this.holder !== holder) return no(stopped)
+        if (holder.ended) return no(holder.ended)
       }
       const result = await perform(
         parsed.data.actions,
         {
           seen: holder.seen,
-          active: () => this.holder === holder,
+          ended: () => holder.ended,
           act: (action, deadline) => this.desktop.act(holder.lease, action, deadline),
         },
         end,
@@ -232,9 +255,11 @@ export class Computer {
 
   changed(record: Terminal) {
     const id = record.summary.id
-    const grant = this.grants.get(id)
-    if (!grant) return
-    if (!current(record, grant)) this.forget(id)
+    const permission = this.permissions.get(id)
+    if (!permission) return
+    if (!current(record, permission)) this.forget(id)
+    else if (permission.state === "refused" && (record.personSaidAt ?? 0) > permission.at)
+      this.permissions.delete(id)
     else if (this.holder?.terminalId === id) {
       const working = record.bound?.activity.state === "working"
       if (!working && this.holder.working && !this.holder.opening) this.release()
@@ -243,7 +268,7 @@ export class Computer {
   }
 
   forget(id: string) {
-    if (!this.grants.delete(id)) return
+    if (!this.permissions.delete(id)) return
     this.host.approvals().withdrawComputer(id)
     if (this.holder?.terminalId === id) this.release()
   }
@@ -251,20 +276,17 @@ export class Computer {
   stop(reason = stopped, revoked = true) {
     if (!this.holder) return
     const { terminalId } = this.holder
-    if (revoked) this.grants.delete(terminalId)
+    const permission = this.permissions.get(terminalId)
+    if (revoked && permission) return this.refuse(terminalId, permission, revokedByUser)
     this.release(reason)
-    this.tell(
-      terminalId,
-      revoked
-        ? reason + " This agent session no longer has permission to use the computer."
-        : reason,
-    )
+    this.tell(terminalId, reason)
   }
 
   private release(reason = stopped) {
     const holder = this.holder
     if (!holder) return
     this.holder = undefined
+    holder.ended = reason
     clearTimeout(holder.timer)
     holder.opening?.(reason)
     this.desktop.stop(holder.lease, reason)
