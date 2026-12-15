@@ -169,6 +169,13 @@ mac:
       arch:
         - universal
 win:
+  extraResources:
+    - from: ../../backend/computer-use/dist
+      to: computer-use
+      filter:
+        - novadeck-computer-use.exe
+        - THIRD_PARTY_NOTICES.txt
+        - RUST_LIBRARY_NOTICES.html
   # The executable, installer and uninstaller icon; builder takes it when nothing more
   # specific is set.
   icon: resources/icon.ico
