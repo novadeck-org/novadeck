@@ -30,7 +30,6 @@ export const desktopControl = (
   if (!existsSync(path)) return
   const guard = new ComputerGuard(app)
   guardDrops(app, ipcMain, guard, join(import.meta.dirname, "../preload/guard-drops.cjs"))
-  const tokenFile = join(app.getPath("userData"), "computer-use-token")
   const shortcut = (stop: () => void) => registerStop(shortcuts, stop)
-  return (host, signal) => control(host, { guard, path, tokenFile, shortcut }, signal)
+  return (host, signal) => control(host, { guard, path, shortcut }, signal)
 }

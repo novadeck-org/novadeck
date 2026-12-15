@@ -1,4 +1,3 @@
-import { readFile, writeFile } from "node:fs/promises"
 import { setTimeout as delay } from "node:timers/promises"
 
 import { maxUploadPartLength, type ComputerReply, type ComputerRequest } from "@novadeck/protocol"
@@ -11,7 +10,6 @@ type Act = Extract<ComputerRequest, { type: "act" }>
 type Host = Pick<Runner["host"], "computer" | "computerReply">
 type Options = {
   path: string
-  tokenFile: string
   guard: ComputerGuard
   shortcut: (stop: () => void) => { stopKey: string; unregister: () => void } | undefined
   args?: string[]
@@ -22,16 +20,15 @@ const reasonOf = (error: unknown) =>
 
 /** One lease, from the first approved call until Stop, turn end or loss of the host. */
 class Hold {
-  private helper: Helper
   private readonly cancel = new AbortController()
   private readonly shortcut: ReturnType<Options["shortcut"]>
 
   constructor(
     readonly lease: string,
+    private readonly helper: Helper,
     private readonly options: Options,
     private readonly stop: (reason: string, revoked?: boolean) => void,
   ) {
-    this.helper = new Helper(options.path, stop, options.args)
     this.shortcut = options.shortcut(() => stop("Computer use stopped.", true))
   }
 
@@ -40,17 +37,12 @@ class Hold {
   }
 
   async open(reply: (message: ComputerReply) => Promise<void>) {
-    const file = this.options.tokenFile
-    const token = await readFile(file, "utf8").catch(() => undefined)
-    this.cancel.signal.throwIfAborted()
-    const next = await this.helper.open(token)
-    if (next) await writeFile(file, next, { mode: 0o600 }).catch(() => {})
+    await this.helper.open()
     if (!this.cancel.signal.aborted) await reply({ type: "ready", lease: this.lease })
   }
 
   close() {
     this.cancel.abort()
-    this.helper.close()
     this.shortcut?.unregister()
   }
 
@@ -86,7 +78,7 @@ class Hold {
           kind: action.action,
           deadline,
           stop: timeout,
-          closing: () => (signal.aborted ? this.helper.exited : undefined),
+          closing: () => (signal.aborted ? this.helper.settled : undefined),
         }
         const send = (input: typeof action) => {
           check()
@@ -94,7 +86,12 @@ class Hold {
         }
         const { blocked } =
           action.action === "type"
-            ? await guard.type(action.text, (text) => send({ action: "type", text }), options)
+            ? await guard.type(
+                action.text,
+                (text) => send({ action: "type", text }),
+                options,
+                () => this.helper.check(action.text),
+              )
             : action.action === "scroll"
               ? await guard.scroll(
                   action,
@@ -108,7 +105,8 @@ class Hold {
       check()
       await reply(done)
     } catch (error) {
-      if (!signal.aborted) await reply({ ...done, error: reasonOf(error) })
+      if (!signal.aborted && Date.now() >= deadline) timeout()
+      else if (!signal.aborted) await reply({ ...done, error: reasonOf(error) })
     } finally {
       clearTimeout(timer)
     }
@@ -118,28 +116,53 @@ class Hold {
 /** Keep reading the stream while an action runs, so Stop never queues behind it. */
 export const control = async (host: Host, options: Options, signal: AbortSignal) => {
   let hold: Hold | undefined
+  let helper: Helper | undefined
   const clear = () => {
     hold?.close()
     hold = undefined
   }
-  signal.addEventListener("abort", clear, { once: true })
+  const shutdown = () => {
+    clear()
+    helper?.close()
+    helper = undefined
+  }
+  signal.addEventListener("abort", shutdown, { once: true })
   const reply = (message: ComputerReply) => host.computerReply(message)
+  const stopped = (reason: string, revoked = false, reusable = false) => {
+    const lease = hold?.lease
+    if (reusable) clear()
+    else shutdown()
+    if (lease)
+      void reply({
+        type: "stopped",
+        lease,
+        reason,
+        revoked,
+        ...(reusable && { reusable: true as const }),
+      }).catch(shutdown)
+  }
   try {
     for await (const request of await host.computer(signal)) {
       if (signal.aborted) break
-      const { lease } = request
       if (request.type === "stop") {
-        if (hold?.lease === lease) clear()
+        if (request.lease === null) shutdown()
+        else if (!hold || hold.lease === request.lease) {
+          if (request.keepHelper !== true) shutdown()
+          else if (hold) {
+            clear()
+            helper?.release()
+          }
+        }
         continue
       }
+      const { lease } = request
       const stop = (reason: string, revoked = false) => {
-        if (hold?.lease !== lease) return
-        clear()
-        void reply({ type: "stopped", lease, reason, revoked }).catch(() => {})
+        if (hold?.lease === lease) stopped(reason, revoked)
       }
       if (request.type === "open") {
-        clear()
-        hold = new Hold(lease, options, stop)
+        if (hold) shutdown()
+        helper ??= new Helper(options.path, stopped, options.args)
+        hold = new Hold(lease, helper, options, stop)
         if (hold.stopKey)
           void reply({ type: "shortcut", lease, stopKey: hold.stopKey }).catch(() =>
             stop("The desktop connection was lost."),
@@ -147,18 +170,18 @@ export const control = async (host: Host, options: Options, signal: AbortSignal)
         void hold.open(reply).catch((error) => stop(reasonOf(error)))
         continue
       }
-      if (hold?.lease !== lease || request.deadline <= Date.now()) {
+      if (hold?.lease !== lease) {
         void reply({
           type: "done",
           requestId: request.requestId,
           error: "The action expired before it could run.",
-        }).catch(() => stop("The desktop connection was lost."))
+        }).catch(shutdown)
         continue
       }
       void hold.act(request, reply).catch((error) => stop(reasonOf(error)))
     }
   } finally {
-    signal.removeEventListener("abort", clear)
-    clear()
+    signal.removeEventListener("abort", shutdown)
+    shutdown()
   }
 }
