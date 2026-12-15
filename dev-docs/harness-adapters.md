@@ -1157,7 +1157,9 @@ input to a running command (`write_stdin`) and an MCP server's tool, and so is
 … mode …: allow|deny" in the same probes, fixtures/reviewed-calls.probe.json); a question
 stays the person's. The rollout says who
 decides from each turn on: `turn_context`'s
-`approvals_reviewer`, or the `thread_settings_applied` a mid-session `/permissions` change
+`approvals_reviewer` under a policy the reviewer decides (`approval_policy` is `untrusted` in a
+project marked so, where Codex names the reviewer but asks the person), or the
+`thread_settings_applied` a mid-session `/permissions` change
 writes (`reviewer-observed`, `auto_review` or `user`). The runner's activity marks a
 reviewable request asked under `auto_review` as `reviewing`, even when its hook arrives
 before the rollout's record is read, and leaves it out of the attention count, the requests
@@ -1171,15 +1173,19 @@ denial (probed 2026-12-13, 0.177.3, `codex-ask.e2e.ts`'s "auto-reviewed slow exe
 and "auto-reviewed exec with a … review" probes, `fixtures/reviewer.probe.json`). Should a
 reviewing request's own approval dialog show all the same, the dialog tracker reads it there
 (`dialog-shown`) and it waits on the person from then on, as any other, unless another
-request reads the same dialog, which is then that one's. A dialog the adapter can't read (a
-Codex release that words it anew) hands nothing over: the request stays the reviewer's until
-it settles or its turn ends.
+request reads the same dialog, which is then that one's. An approval the adapter knows by its
+title or options but can't read (`DialogAdapter.shows`), as `write_stdin`'s or a long MCP
+form, is handed over too, and shown raw: a connector's own `approvals_reviewer` may send its
+tools to the person whatever the session's says. One a Codex release words anew hands nothing
+over: the request stays the reviewer's until it settles or its turn ends.
 
 Input to a running command fires no `PostToolUse` and writes no item once decided, whoever
 decides it (same fixture). Its call's output settles its request, by the session and the input
 it names. A code-mode script's output names neither, so a script's end settles every
 `write_stdin` request its actor asked since the script was called (`every`), where the script
-names the tool or runs a stored helper (`load(…)`), which may.
+names the tool or runs a stored helper (`load(…)`), which may. Of several such scripts side by
+side, the last to end settles them all, and of the same input sent twice side by side, which asks
+as one request, the last call's output does.
 
 A call Claude Code's auto mode classifier blocks leaves no request waiting, its turn still
 running (`e2e/probes/auto-mode-denial.e2e.ts`, 2.1.346). Antigravity raises a request only

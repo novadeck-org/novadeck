@@ -287,6 +287,22 @@ describe("who decides Codex's permission requests", () => {
     )
   })
 
+  it("decides only under a policy that leaves asking to the model", () => {
+    const under = (approval_policy: unknown) =>
+      reviewers(
+        rolloutEvents(
+          line("turn_context", { approvals_reviewer: "auto_review", approval_policy }),
+          session,
+        ),
+      )
+    expect(under("on-request")).toEqual([true])
+    expect(under({ granular: { sandbox_approval: true } })).toEqual([true])
+    expect(under("never")).toEqual([true])
+    // A project marked untrusted: Codex names the reviewer, and asks the person.
+    expect(under("untrusted")).toEqual([false])
+    expect(under("one-day")).toEqual([false])
+  })
+
   it("may decide every permission Codex asks, whatever the tool", () => {
     const { scenarios } = loadProbe(import.meta.dirname, "reviewed-calls.probe.json") as {
       scenarios: Record<string, { hooks: { event: string; payload: Report["payload"] }[] }>

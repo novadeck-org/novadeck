@@ -3,6 +3,7 @@ import type { RequestFacts } from "@novadeck/harness-core/dialogs"
 import { loadProbe } from "@novadeck/harness-core/testing/probes"
 import { describe, expect, it } from "vitest"
 
+import { dialogs } from "./dialogs.js"
 import {
   choice,
   factsOf,
@@ -625,5 +626,36 @@ describe("Codex's approval of a command taller than its dialog", () => {
     })
     expect(found.keys(choice("1"))).toEqual([{ press: "y" }])
     expect(found.keys(choice("2"))).toEqual([{ press: "\x1b" }])
+  })
+})
+
+describe("an approval Codex shows, read or not", () => {
+  const shows = (rows: readonly string[], facts: RequestFacts) => dialogs.shows!(rows, facts)
+  const reviewed = loadProbe(import.meta.dirname, "reviewed-calls.probe.json") as {
+    scenarios: Record<string, { screen: { rows: readonly string[] } }>
+  }
+  const stdin: RequestFacts = { kind: "permission", tool: "write_stdin", input: {}, cwd: null }
+  const asking = reviewed.scenarios["stdin-tool-person"]!.screen.rows
+
+  it("is known by its title, though its words can't be read", () => {
+    expect(read(asking, stdin)).toBeUndefined()
+    expect(shows(asking, stdin)).toBe(true)
+    expect(shows(asking, { ...stdin, tool: "Bash" })).toBe(false)
+    expect(shows(asking, { ...stdin, kind: "question" })).toBe(false)
+    // The title in the agent's own words, over its composer, asks nothing.
+    expect(shows([...asking.slice(0, -1), "› Ask Codex to do anything"], stdin)).toBe(false)
+  })
+
+  it("is each tool's own", () => {
+    for (const name of ["exec-approve", "patch-approve", "mcp-tool-approval"])
+      for (const size of sizes) {
+        const facts = factsOf(name)
+        expect(shows(screen(name, size), facts)).toBe(true)
+        expect(shows(screen(name, size), stdin)).toBe(false)
+      }
+    // A form that cuts a value is not read, and waits on the person all the same.
+    const cut = replaced(screen("mcp-tool-approval"), "a.txt", "a...")
+    expect(read(cut, factsOf("mcp-tool-approval"))).toBeUndefined()
+    expect(shows(cut, factsOf("mcp-tool-approval"))).toBe(true)
   })
 })

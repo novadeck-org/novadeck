@@ -981,6 +981,43 @@ describe.skipIf(!supported)("Codex ask surfaces (probe)", () => {
           expect(detail.requests).toEqual([])
         })
 
+  // A project marked untrusted, whose policy Codex makes `untrusted`: it names the reviewer in
+  // its records and asks the person all the same.
+  it("auto review in an untrusted project: the person is asked", async ({ e2e: run }) => {
+    const config = join(run.sandbox.home, ".codex", "config.toml")
+    writeFileSync(
+      config,
+      readFileSync(config, "utf8").replaceAll(
+        'trust_level = "trusted"',
+        'trust_level = "untrusted"',
+      ),
+    )
+    withMcp(run, "prompt")
+    const hooks = probe(run)
+    run.model.use(...script("Do the thing", () => ({ calls: [reviewable.mcp.call("")] })))
+    const t = await run.deck.open()
+    // Opened restricted, its project's settings off, as Codex offers for such a folder.
+    await t.confirm(
+      /Open restricted/,
+      () => t.submit(`codex --dangerously-bypass-hook-trust -c approvals_reviewer="auto_review"`),
+      { timeoutMs: 60_000 },
+    )
+    await t.reached("ready", { timeoutMs: 60_000 })
+    await prompted(t, codex)
+    await t.prompt("Do the thing")
+    await waitScreen(t, /to run tool/)
+    await sleep(2500)
+    const detail = await t.detail()
+    save(run, "auto-review-untrusted-mcp", {
+      screen: rows(await settled(t)),
+      novadeckSees: { activity: detail.activity, requests: detail.requests },
+      hooksAll: hookLines(hooks),
+      turnContext: rollout(run).find(({ type }) => type === "turn_context") ?? null,
+    })
+    expect(detail.activity?.attention.pending).toBe(1)
+    expect(detail.requests).toHaveLength(1)
+  })
+
   // Input to a running command, which the person approves themselves: its own dialog, after
   // the command's. The turn is held open after the model reads the answer's result.
   for (const mode of ["tool", "code"] as const)

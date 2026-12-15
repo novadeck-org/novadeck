@@ -413,6 +413,50 @@ describe("input sent to a running command, as captured", () => {
     expect(inputs(replay([...going, waited("w", "Script completed\nOutput:\n")]))).toHaveLength(1)
   })
 
+  it("settles those of scripts side by side once the last ends, from when the first was called", () => {
+    // Which of them asked can't be told, so none is settled while one may still wait.
+    const side = (call: string, at: string) =>
+      script("tools.write_stdin({})", at).replace("call_s", call)
+    const ends = (call: string, text: string) => output(text).replace("call_s", call)
+    const both = [
+      side("call_a", "2026-12-13T10:00:00Z"),
+      ends("call_a", "Script running with cell ID 3\nOutput:\n"),
+      side("call_b", "2026-12-13T10:00:03Z"),
+      ends("call_b", "Script running with cell ID 4\nOutput:\n"),
+      wait("w1", "3"),
+      waited("w1", "Script completed\nOutput:\n"),
+    ]
+    expect(inputs(replay(both))).toEqual([])
+    expect(
+      inputs(replay([...both, wait("w2", "4"), waited("w2", "Script completed\nOutput:\n")])),
+    ).toEqual([expect.objectContaining({ every: true, since: Date.parse("2026-12-13T09:59:59Z") })])
+    // One of an earlier turn, never waited on again, holds up none of the next turn's.
+    const started = JSON.stringify({
+      timestamp: "2026-12-13T10:01:00Z",
+      type: "event_msg",
+      payload: { type: "task_started" },
+    })
+    const next = [side("call_c", "2026-12-13T10:01:01Z"), ends("call_c", "Script completed\n")]
+    expect(inputs(replay([...both, started, ...next]))).toHaveLength(1)
+  })
+
+  it("settles the same input sent twice side by side with the last of them", () => {
+    const sends = (call: string) =>
+      JSON.stringify({
+        timestamp: "2026-12-13T10:00:00Z",
+        type: "response_item",
+        payload: {
+          type: "function_call",
+          name: "write_stdin",
+          call_id: call,
+          arguments: JSON.stringify({ session_id: 7, chars: "y\n" }),
+        },
+      })
+    const first = [sends("c1"), sends("c2"), waited("c1", "Process running")]
+    expect(inputs(replay(first))).toEqual([])
+    expect(inputs(replay([...first, waited("c2", "Process running")]))).toHaveLength(1)
+  })
+
   it("says nothing of a script that sends none", () => {
     expect(
       inputs(

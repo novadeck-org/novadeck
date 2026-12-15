@@ -13,7 +13,9 @@ type Script = {
   readonly commands: readonly string[]
   readonly at: number
   readonly rejected: number
-  readonly inputs: boolean
+  inputs: boolean
+  /** When the first of the scripts that may send input side by side with it was called. */
+  inputsAt: number
 }
 
 /** The calls a rollout's later records answer. */
@@ -74,6 +76,14 @@ export const callLine = (line: string, calls: Calls): boolean =>
 // an earlier script stored, which may.
 const sendsInput = /\bwrite_stdin\b|\bload\s*\(/
 
+/**
+ * A turn's start leaves no request of the last one's waiting, so a script of that turn still
+ * running, which may never be waited on, holds up no later one's settling.
+ */
+export const turnStarted = ({ cells }: Calls) => {
+  for (const script of cells.values()) script.inputs = false
+}
+
 /** Remembers what a response item calls for, as its later output may need it. */
 export const called = (
   { type, name, arguments: args, input, call_id: call }: Fields,
@@ -87,6 +97,7 @@ export const called = (
       at,
       rejected: 0,
       inputs: sendsInput.test(input),
+      inputsAt: at,
     })
   if (type === "custom_tool_call" && name === "apply_patch") rememberPatch(calls, call, input)
   if (type !== "function_call" || typeof args !== "string") return
@@ -248,7 +259,8 @@ const callSlackMs = 1000
  * Input to a running command (`write_stdin`) fires nothing and writes no item once decided,
  * allowed or not, by the reviewer or the person (probed 2026-12-15, 0.177.3,
  * fixtures/reviewed-calls.probe.json): its call's output settles it, and a script's end
- * every one asked since the script was called.
+ * every one asked since the script was called, or, where several that may send input run
+ * side by side, the last one's end all of theirs.
  */
 export const rejected = (
   base: EventBase<"codex">,
@@ -275,22 +287,28 @@ export const rejected = (
       remember(calls.cells, cell, { ...script, rejected: count })
       return []
     }
-    const inputs: HarnessEvent[] = script.inputs
-      ? [
-          {
-            type: "attention-resolved",
-            ...base,
-            // Its own id, which no request has, as below.
-            requestId: callId(actor, stdinTool, { script: key }),
-            actor,
-            toolName: stdinTool,
-            loose: true,
-            every: true,
-            since: script.at - callSlackMs,
-            outcome: "settled",
-          },
-        ]
-      : []
+    // While another script, or a call of its own, may still ask to send input, which of them
+    // asked can't be told: the last to end settles them all, from when the first was called.
+    const others = [...calls.scripts, ...calls.cells].filter(([, each]) => each.inputs)
+    if (script.inputs)
+      for (const [, each] of others) each.inputsAt = Math.min(each.inputsAt, script.inputsAt)
+    const inputs: HarnessEvent[] =
+      script.inputs && others.length === 0 && calls.inputs.size === 0
+        ? [
+            {
+              type: "attention-resolved",
+              ...base,
+              // Its own id, which no request has, as below.
+              requestId: callId(actor, stdinTool, { script: key }),
+              actor,
+              toolName: stdinTool,
+              loose: true,
+              every: true,
+              since: script.inputsAt - callSlackMs,
+              outcome: "settled",
+            },
+          ]
+        : []
     if (count === 0) return inputs
     const unnamed = Math.max(0, count - script.commands.length)
     return [
@@ -327,6 +345,10 @@ export const rejected = (
   if (calls.inputs.has(call)) {
     const input = calls.inputs.get(call)
     calls.inputs.delete(call)
+    // The same input sent again side by side asks as the same request, once this one is
+    // done (Codex writes to a terminal in turn): the last of them settles it.
+    const same = JSON.stringify(input)
+    if ([...calls.inputs.values()].some((each) => JSON.stringify(each) === same)) return []
     return [
       {
         type: "attention-resolved",

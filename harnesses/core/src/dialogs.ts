@@ -132,6 +132,12 @@ export type DialogAdapter = {
     screen?: ScreenText,
   ) => DialogRead | undefined
   /**
+   * Whether the screen asks the person about a call of the request's tool, though `read` may
+   * not vouch for what it says: what hands them a request the harness's reviewer was taken
+   * to decide. Absent for a harness with no reviewer whose requests Novadeck hides.
+   */
+  readonly shows?: (rows: readonly string[], request: RequestFacts) => boolean
+  /**
    * Requests the screen alone tells, which no hook reports (Codex's plan prompt): what
    * the current screen asks, or undefined. Absent where hooks report them all.
    */

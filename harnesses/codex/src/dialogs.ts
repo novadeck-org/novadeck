@@ -11,7 +11,7 @@ import { asyncTool } from "./async-question.js"
 import { clean, composerShown, type Parsed } from "./dialog-screen.js"
 import { elicitation, elicitationRequest } from "./elicitation-dialog.js"
 import { rootRows, sideFocused, sideToggle } from "./panes.js"
-import { permission } from "./permission-dialog.js"
+import { permission, permissionShown } from "./permission-dialog.js"
 import { plan, planTitle } from "./plan-dialog.js"
 import { questions } from "./question-dialog.js"
 
@@ -114,6 +114,7 @@ export const dialogs: DialogAdapter = {
             (parse(later, request) === undefined && composerShown(rootRows(later))),
     }
   },
+  shows: (rows, request) => permissionShown(clean(rootRows(rows)), request),
   // `q` closes the pager that holds a dialog out of view, and Ctrl-/ moves the focus from a
   // side conversation to the root, whose dialog then shows: neither answers anything.
   reveal: (rows, cursor) => {
