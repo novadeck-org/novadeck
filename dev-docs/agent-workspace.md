@@ -1210,7 +1210,9 @@ with every safety check again at that time:
     and ignored, and the next fetch tries again. It happens for every repository with a tracked
     worktree and every git repository of an open project (`worktrees/main-sync.ts`, `repositories-in.ts`: the
     folder's own repository, and repositories with a `.git` folder under it, four levels down, not in hidden,
-    dependency or build folders or in another repository; kept for a minute per project), which `Cleanup`'s sweep
+    dependency or build folders or in another repository, and on macOS not in the home folders the system asks
+    the person about, `Library`, `Desktop`, `Documents`, `Downloads`, `Pictures`, `Music` and `Movies`, unless the
+    project's folder is one or is inside one; kept for a minute per project), which `Cleanup`'s sweep
     fetches on the same five-minute schedule and follows; a repository kept on the schedule for a compare's sake alone
     is not followed. A watched pull request turning merged (`Forges`' `merged`) fetches and follows its repository at
     once (`Worktrees.fetchNow`). The one switch is `MainFetcher`'s `follow` option, which the runner

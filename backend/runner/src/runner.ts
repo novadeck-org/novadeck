@@ -146,6 +146,11 @@ export type RunnerOptions = {
    */
   worktreesRoot?: string
   /**
+   * The folder a project made without one opens in, as the first run's Home does; the person's
+   * home folder when omitted. A test gives its own, so nothing searches the developer's.
+   */
+  home?: string
+  /**
    * Where files pasted into terminals are saved, such as an `uploads` folder beside the
    * database; a fresh temporary folder when omitted.
    */
@@ -1240,6 +1245,7 @@ export const serveWired = (options: RunnerOptions, parts: ReturnType<typeof wire
       mainSync,
       forges,
       projects,
+      ...(options.home !== undefined && { home: options.home }),
       items,
       agents,
       uploads,

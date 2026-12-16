@@ -1,4 +1,5 @@
 import { readdir, realpath, stat } from "node:fs/promises"
+import { homedir } from "node:os"
 import { basename, join, relative, sep } from "node:path"
 
 import { repositoryAt } from "./repo.js"
@@ -42,6 +43,25 @@ const skipped = new Set([
   "bower_components",
 ])
 
+/**
+ * The home folders macOS asks the person about before an app may read them, `Library` for the
+ * other apps' data in it. A search nobody asked for must never raise that prompt, and macOS
+ * forgets an Allow for other apps' data as the process ends, so it would ask at every launch.
+ */
+const guarded = ["Library", "Desktop", "Documents", "Downloads", "Pictures", "Music", "Movies"]
+
+/** Whose computer is searched: this one, but for a test. */
+export type Place = { readonly home?: string; readonly platform?: NodeJS.Platform }
+
+const guardedIn = async ({
+  home = homedir(),
+  platform = process.platform,
+}: Place): Promise<ReadonlySet<string>> => {
+  if (platform !== "darwin") return new Set()
+  const real = await realpath(home).catch(() => home)
+  return new Set(guarded.map((name) => join(real, name)))
+}
+
 const isRepository = async (folder: string): Promise<boolean> => {
   const dot = await stat(join(folder, ".git")).catch(() => undefined)
   if (!dot?.isDirectory()) return false
@@ -52,9 +72,11 @@ const isRepository = async (folder: string): Promise<boolean> => {
  * The repositories of the project whose folder is `cwd`: the one it is in (`path` ""), and every
  * repository with its own `.git` folder under it, down `searchDepth` levels, not into hidden
  * folders, dependency and build folders, symlinks, or another repository. A linked worktree
- * (a `.git` file) is not one: its repository is where its main checkout is. Never throws.
+ * (a `.git` file) is not one: its repository is where its main checkout is. On macOS it stays out
+ * of the home folders the system guards (`guarded`), unless `cwd` is one or is inside one, which
+ * the person chose. Never throws.
  */
-export const repositoriesIn = async (cwd: string): Promise<readonly Found[]> => {
+export const repositoriesIn = async (cwd: string, place: Place = {}): Promise<readonly Found[]> => {
   const root = await realpath(cwd).catch(() => undefined)
   if (root === undefined) return []
   const found = new Map<string, Found>()
@@ -70,6 +92,7 @@ export const repositoriesIn = async (cwd: string): Promise<readonly Found[]> => 
       inside: down.startsWith("..") ? "" : down,
     })
   }
+  const kept = await guardedIn(place)
   let looked = 0
   // Every folder looked at or looked into counts, so a wide folder is cut as a deep one is.
   let checked = 0
@@ -83,9 +106,11 @@ export const repositoriesIn = async (cwd: string): Promise<readonly Found[]> => 
       const entries = await readdir(folder, { withFileTypes: true }).catch(() => [])
       for (const entry of entries) {
         if (!entry.isDirectory() || entry.name.startsWith(".") || skipped.has(entry.name)) continue
+        const path = join(folder, entry.name)
+        // Before anything in it is read, its `.git` included.
+        if (kept.has(path)) continue
         if (checked >= searchLimit) break
         checked += 1
-        const path = join(folder, entry.name)
         // eslint-disable-next-line no-await-in-loop -- As above.
         if (await isRepository(path)) {
           const commonDir = join(path, ".git")
