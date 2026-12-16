@@ -45,6 +45,24 @@ const page = `<!doctype html>
   }
   window.onwheel = () => wheels++
   window.onkeydown = () => keys++
+  window.prepareDrop = () => {
+    button.draggable = true
+    button.ondragstart = (event) => event.dataTransfer.setData("text/plain", "deck")
+    // Give the native drag several motion events over the drop target.
+    field.style.height = "110px"
+    field.ondragover = (event) => event.preventDefault()
+    window.dropped = new Promise((resolve) => {
+      field.ondrop = (event) => {
+        event.preventDefault()
+        resolve(event.dataTransfer.getData("text/plain"))
+      }
+    })
+    // Starting at the previous click position can count as a triple click
+    // and select text instead of starting a drag.
+    const source = button.getBoundingClientRect()
+    const rect = field.getBoundingClientRect()
+    return { startX: source.x + source.width * 0.75, x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 }
+  }
   window.seen = () => ({ clicks, wheels, keys, text: field.value, approach, doubles, drag: drag.size, released })
 </script>`
 
@@ -82,6 +100,8 @@ const target = ({ png, mime, width, height }, name) => {
 
 const test = async (window) => {
   const child = spawn(binary, [], {
+    // A console window would cover the target and steal its keyboard focus.
+    windowsHide: true,
     stdio: ["pipe", "pipe", openSync(join(output, "helper.log"), "w")],
   })
   const lines = createInterface({ input: child.stdout })[Symbol.asyncIterator]()
@@ -195,6 +215,22 @@ const test = async (window) => {
       `)
       await send("type", { text: "A".repeat(8192) })
       await window.webContents.executeJavaScript("window.received")
+    }
+    if (desktop === "win32") {
+      const field = await window.webContents.executeJavaScript("prepareDrop()")
+      const bounds = window.getContentBounds()
+      const display = screen.getPrimaryDisplay().bounds
+      const screenX = (x) =>
+        Math.round(((bounds.x + x - display.x) * opened.screen.width) / display.width)
+      const toY = Math.round(
+        ((bounds.y + field.y - display.y) * opened.screen.height) / display.height,
+      )
+      await send("drag", { x: screenX(field.startX), y: point.y, toX: screenX(field.x), toY })
+      const dropped = await Promise.race([
+        window.webContents.executeJavaScript("window.dropped"),
+        delay(3000, null),
+      ])
+      assert.equal(dropped, "deck", "The page missed the drop")
     }
     await send("close")
     if (desktop === "x11") {

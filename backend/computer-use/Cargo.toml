@@ -28,6 +28,14 @@ wayland-protocols-misc = { version = "0.3", features = ["client"] }
 x11rb = { version = "0.14", features = ["extra-traits", "image", "randr", "xkb", "xtest"] }
 xkeysym = "0.2"
 
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = [
+  "Win32_Graphics_Gdi",
+  "Win32_UI_HiDpi",
+  "Win32_UI_Input_KeyboardAndMouse",
+  "Win32_UI_WindowsAndMessaging",
+] }
+
 [profile.release]
 strip = true
 
