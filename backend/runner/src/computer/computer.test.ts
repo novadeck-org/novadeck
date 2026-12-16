@@ -169,7 +169,13 @@ describe("Computer use", () => {
       const { call, allow, first, screenshot } = setup()
       await allow()
       const result = call()
-      screenshot((await first()).value, { captureMs: 5, stabilizeMs: 150, encodeMs: 2, totalMs: 160, inputMs: 161 })
+      screenshot((await first()).value, {
+        captureMs: 5,
+        stabilizeMs: 150,
+        encodeMs: 2,
+        totalMs: 160,
+        inputMs: 161,
+      })
       await result
       expect(spy).toHaveBeenCalledOnce()
       const line = spy.mock.calls[0]?.[0] as string

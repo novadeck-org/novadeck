@@ -198,7 +198,9 @@ fn maps_only_valid_picture_positions_and_releases_a_failed_drag() {
 #[test]
 fn measures_a_whole_drag_and_resets_the_counts_for_the_next_action() {
     let mut session = Session::new(Box::new(Fake::default()));
-    session.run(Action::Screenshot { longest: 1536 }, 0).unwrap();
+    session
+        .run(Action::Screenshot { longest: 1536 }, 0)
+        .unwrap();
     let drag = session
         .run(
             Action::Drag {
@@ -361,7 +363,12 @@ fn key_input_ms_includes_release() {
     let times = fake.key_times.clone();
     let mut session = Session::new(Box::new(fake));
     let reply = session
-        .run(Action::Key { keys: "ctrl+a".into() }, 18_000)
+        .run(
+            Action::Key {
+                keys: "ctrl+a".into(),
+            },
+            18_000,
+        )
         .unwrap();
     let times = times.borrow();
     let first_press = times[0];

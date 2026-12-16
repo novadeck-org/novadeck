@@ -81,7 +81,11 @@ export const perform = async (
     logDiagnostics(result, callStart)
     return result
   }
-  const shot = await run.act({ action: { action: "screenshot" }, deadline: end + 4_000, screenshotLongest })
+  const shot = await run.act({
+    action: { action: "screenshot" },
+    deadline: end + 4_000,
+    screenshotLongest,
+  })
   record("screenshot", shot.diagnostics)
   const { picture, screen, error } = shot
   const ended = run.ended()
@@ -125,11 +129,17 @@ const logDiagnostics = (result: Result, callStart: number) => {
   console.warn(
     `[computer-diagnostics] callMs=${callMs} bytes=${bytes}` +
       ` actions=${entries.length}` +
-      (inputMs.length ? ` inputMs:median=${percentile(inputMs, 0.5)} p95=${percentile(inputMs, 0.95)}` : "") +
-      (captureMs.length ? ` captureMs:median=${percentile(captureMs, 0.5)} p95=${percentile(captureMs, 0.95)}` : "") +
+      (inputMs.length
+        ? ` inputMs:median=${percentile(inputMs, 0.5)} p95=${percentile(inputMs, 0.95)}`
+        : "") +
+      (captureMs.length
+        ? ` captureMs:median=${percentile(captureMs, 0.5)} p95=${percentile(captureMs, 0.95)}`
+        : "") +
       (stabilizeMs.length
         ? ` stabilizeMs:median=${percentile(stabilizeMs, 0.5)} p95=${percentile(stabilizeMs, 0.95)}`
         : "") +
-      (encodeMs.length ? ` encodeMs:median=${percentile(encodeMs, 0.5)} p95=${percentile(encodeMs, 0.95)}` : ""),
+      (encodeMs.length
+        ? ` encodeMs:median=${percentile(encodeMs, 0.5)} p95=${percentile(encodeMs, 0.95)}`
+        : ""),
   )
 }
