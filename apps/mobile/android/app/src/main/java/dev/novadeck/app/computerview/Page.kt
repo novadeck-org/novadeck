@@ -11,6 +11,7 @@ import android.net.Uri
 import android.net.http.SslError
 import android.os.Message
 import android.view.ViewGroup
+import android.view.inputmethod.InputMethodManager
 import android.webkit.ConsoleMessage
 import android.webkit.GeolocationPermissions
 import android.webkit.PermissionRequest
@@ -25,6 +26,7 @@ import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.appcompat.app.AlertDialog
+import androidx.webkit.JavaScriptReplyProxy
 import androidx.webkit.ProfileStore
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
@@ -39,8 +41,9 @@ internal enum class End { Load, Process, OffOrigin }
  * One computer's page: a web view of its own, in that computer's store, that stays on that
  * computer's origin (mobile-rfc §3).
  *
- * Only the fixed, main-frame pool messages leave the page. No script is injected,
- * nothing in its store is read and no link is logged.
+ * Only the fixed, main-frame pool messages leave the page, and only an image the person gives
+ * their keyboard goes in, to a document that asked. No script is injected, nothing in its store
+ * is read and no link is logged.
  */
 @SuppressLint("SetJavaScriptEnabled")
 internal class Page(
@@ -50,7 +53,7 @@ internal class Page(
     storeId: String,
     val signingOut: Boolean,
 ) {
-    val webView = WebView(views.activity)
+    val webView: WebView = PageView(views.activity, takes = { !closed && images != null }, give = ::give)
     private val channel = PoolChannel(signingOut)
     var closed = false
         private set
@@ -61,6 +64,9 @@ internal class Page(
     private val withdrawn = java.util.Collections.newSetFromMap(java.util.WeakHashMap<PermissionRequest, Boolean>())
     private var prompt: AlertDialog? = null
     private var choosing: ValueCallback<Array<Uri>>? = null
+
+    /** Where the document in view asked for the keyboard's images, if it did. */
+    private var images: JavaScriptReplyProxy? = null
 
     init {
         // The store first, before anything else touches the view. It's there already: the
@@ -94,6 +100,19 @@ internal class Page(
                 }
                 val text = message.data ?: return@addWebMessageListener respond("1 refused")
                 val url = view.url ?: return@addWebMessageListener respond("1 refused")
+                // Answered here and not by the channel: it ends nothing, each document asks for
+                // itself, and its address may change as it starts.
+                if (text == wantsImages) {
+                    val mayTake = main && !signingOut && views.isLive(this) &&
+                        views.navigation.onOrigin(origin, source.toString()) &&
+                        WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_ARRAY_BUFFER)
+                    if (mayTake) {
+                        images = reply
+                        // A field already in use told the keyboard that it takes none.
+                        views.activity.getSystemService(InputMethodManager::class.java).restartInput(webView)
+                    }
+                    return@addWebMessageListener respond(if (mayTake) "1 ok" else "1 refused")
+                }
                 val request = channel.request(
                     text, main, views.navigation.onOrigin(origin, source.toString()),
                     views.isLive(this) && views.navigation.onOrigin(origin, url), url == "$origin/?signOut", url,
@@ -108,6 +127,19 @@ internal class Page(
         webView.webChromeClient = Chrome()
     }
 
+    /** An image's type, then its bytes, to the document that asked. */
+    private fun give(image: KeyboardImage) {
+        val to = images ?: return
+        if (closed || !views.isLive(this)) return
+        try {
+            to.postMessage("1 image ${image.type}")
+            to.postMessage(image.bytes)
+        } catch (_: IllegalStateException) {
+            // The document went meanwhile, and what was pasted into it with it.
+            images = null
+        }
+    }
+
     /** `url` is on the page's own origin: the caller made it from one it checked. */
     fun load(url: String) {
         webView.loadUrl(url)
@@ -116,6 +148,7 @@ internal class Page(
     fun close() {
         if (closed) return
         closed = true
+        images = null
         asking?.deny()
         asking = null
         prompt?.dismiss()
@@ -170,6 +203,7 @@ internal class Page(
         }
 
         override fun onPageStarted(view: WebView, url: String?, favicon: Bitmap?) {
+            images = null
             if (channel.interrupted()) views.ended(this@Page, End.Load)
             else guardTop(url)
         }

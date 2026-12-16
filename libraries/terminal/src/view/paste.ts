@@ -322,13 +322,17 @@ export const clipboardKey = (
 // browser, whose paste event the emulator takes as text and `takeFilePastes` as files and
 // images, so no key reaches the program. A key held down acts once: a repeat of a paste or
 // of a copy is swallowed, while a repeat of a Ctrl+C that interrupted still reaches the program.
+// A key `edits` claims is the on-screen keyboard's (soft-keyboard.ts), which the emulator leaves.
 export const takeClipboardKeys = (
   xterm: Pick<
     Terminal,
     "attachCustomKeyEventHandler" | "hasSelection" | "getSelection" | "clearSelection"
   >,
   copy: (text: string) => void,
-  { platform = currentPlatform() }: { platform?: Platform } = {},
+  {
+    platform = currentPlatform(),
+    edits = () => false,
+  }: { platform?: Platform; edits?: (event: KeyboardEvent) => boolean } = {},
 ): void => {
   // Whether the key held down began as a copy, whose repeats must not reach the program.
   let copying = false
@@ -339,7 +343,7 @@ export const takeClipboardKeys = (
       return false
     }
     const key = clipboardKey(event, platform, xterm.hasSelection())
-    if (key === undefined) return true
+    if (key === undefined) return !edits(event)
     if (key === "paste") {
       // A held key pastes once: the first press is the browser's, its repeats are swallowed.
       if (!event.repeat) return false
