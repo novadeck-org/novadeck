@@ -324,6 +324,14 @@ Gradle files) runs while the key is on the runner. A local build reads the same 
 `NOVADECK_ANDROID_KEY_ALIAS` and `NOVADECK_ANDROID_KEY_PASSWORD`, all four or none, and is
 unsigned without them.
 
+Nothing is downloaded while the key is there. The job first builds the whole app unsigned, which
+downloads what the build needs and waits and tries again when a server refuses
+(`apps/mobile/scripts/gradle-retry.sh`), then writes the keystore and builds again with
+`--offline` to sign. The downloads are cached between releases, saved before the keystore is
+written: only the files and Gradle's index of them, never what Gradle compiled from them. Gradle
+holds each file it uses, cached or not, to its checksum in
+`apps/mobile/android/gradle/verification-metadata.xml`, so a changed one fails the build.
+
 **Android ties an app to its key for good.** A phone installs an update only if it's signed with
 the key the app was installed with, so the key can't be rotated in place: a new key means a new
 app id (`dev.novadeck.app` becomes another), which every phone installs as a separate app, with
