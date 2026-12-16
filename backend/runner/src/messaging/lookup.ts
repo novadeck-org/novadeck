@@ -8,6 +8,7 @@ import {
   failureLine,
   foldersLine,
   headLine,
+  modelLine,
   runningLine,
   showingLine,
   worktreesLine,
@@ -39,6 +40,7 @@ const lookedUp = (
   const facts = [
     headLine(peer, now, viewer, true),
     detailLine(peer),
+    modelLine(peer),
     worktreesLine(peer, true),
     foldersLine(peer),
     runningLine(peer, now),
