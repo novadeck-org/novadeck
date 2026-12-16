@@ -41,6 +41,13 @@ describe("images from the Android app's keyboard", () => {
     undo()
   })
 
+  context("in the desktop app, whose bridge has the channel's name but is none", () => {
+    it("never come, and the page still starts", () => {
+      const view = { document, novadeck: { requestRunner: vi.fn<() => void>() } }
+      expect(() => takeAppImages(view as unknown as Window)()).not.toThrow()
+    })
+  })
+
   context("in a browser, with no app around the page", () => {
     it("never come", () => {
       expect(() => takeAppImages({ document } as Window)()).not.toThrow()

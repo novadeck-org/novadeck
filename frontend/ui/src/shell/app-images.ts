@@ -9,8 +9,11 @@ type AppChannel = Pick<EventTarget, "addEventListener" | "removeEventListener"> 
 
 const imageMessage = /^1 image (image\/[a-z]+)$/
 
-const channelOf = (view: Window): AppChannel | undefined =>
-  (view as Window & { readonly novadeck?: AppChannel }).novadeck
+// The desktop app's bridge is `window.novadeck` too, and is no channel (contract/protocol's bridge.ts).
+const channelOf = (view: Window): AppChannel | undefined => {
+  const { novadeck } = view as Window & { readonly novadeck?: Partial<AppChannel> }
+  return typeof novadeck?.addEventListener === "function" ? (novadeck as AppChannel) : undefined
+}
 
 const paste = (page: Document, image: File): void => {
   const clipboardData = new DataTransfer()
@@ -22,7 +25,7 @@ const paste = (page: Document, image: File): void => {
 }
 
 // Asks the app for its keyboard's images and pastes each one; returns the undo. Elsewhere than
-// in the app there is no channel, and an older app refuses, so nothing comes.
+// in that app there is no channel, and an older app refuses, so nothing comes.
 export const takeAppImages = (view: Window, into = paste): (() => void) => {
   const channel = channelOf(view)
   if (!channel) return () => {}
