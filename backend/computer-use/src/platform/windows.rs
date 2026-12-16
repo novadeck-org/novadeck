@@ -147,7 +147,7 @@ impl Desktop for Windows {
         }
     }
 
-    fn capture(&mut self) -> Result<Picture> {
+    fn capture(&mut self, _longest: u32) -> Result<Picture> {
         let screen = self.screen();
         let picture = capture::capture(screen)?;
         self.last = Some(screen);

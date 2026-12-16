@@ -11,6 +11,9 @@ export const computerState = z.strictObject({
   holder: z.strictObject({ terminalId: id, handle }).nullable(),
 })
 
+export const screenshotLongest = z.union([z.literal(1024), z.literal(1280), z.literal(1536)])
+export type ScreenshotLongest = z.infer<typeof screenshotLongest>
+
 const pixel = z.int().min(0).max(1535)
 const position = { x: pixel, y: pixel }
 const steps = z.int().min(-100).max(100)
@@ -44,6 +47,7 @@ export const computerRequest = z.discriminatedUnion("type", [
     lease: id,
     requestId: id,
     action: computerAction,
+    screenshotLongest: screenshotLongest.optional(),
     deadline: z.int().positive(),
   }),
   z.strictObject({ type: z.literal("stop"), lease: id.nullable(), keepHelper: z.boolean() }),

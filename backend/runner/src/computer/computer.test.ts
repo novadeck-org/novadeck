@@ -192,6 +192,47 @@ describe("Computer use", () => {
     },
   )
 
+  it.each(agentNames)(
+    "limits explicit and automatic screenshots per call for %s",
+    async (agent) => {
+      const { computer, allow, first, stream, screenshot, call } = setup(agent)
+      const capture = (actions: unknown[], screenshotLongest: number) =>
+        computer.call({
+          terminalId: "fox",
+          token: "token",
+          type: "computer",
+          request: { actions, screenshotLongest },
+        })
+      await allow()
+      expect(await capture(shot, 1200)).toMatchObject({ ok: false })
+      expect(await call([{ action: "screenshot", screenshotLongest: 1024 }])).toMatchObject({
+        ok: false,
+      })
+      const explicit = capture(shot, 1024)
+      const initial = (await first()).value
+      expect(initial).toMatchObject({ screenshotLongest: 1024 })
+      screenshot(initial)
+      expect(await explicit).toMatchObject({ ok: true })
+
+      const automatic = capture([{ action: "click", x: 1, y: 2 }], 1280)
+      const { value } = await stream.next()
+      if (value?.type !== "act") throw Error("No action")
+      expect(value.action).toEqual({ action: "click", x: 1, y: 2 })
+      computer.desktop.reply("main", { type: "done", requestId: value.requestId })
+      const final = (await stream.next()).value
+      expect(final).toMatchObject({ screenshotLongest: 1280 })
+      screenshot(final)
+      expect(await automatic).toMatchObject({ ok: true })
+
+      const again = call()
+      const next = (await stream.next()).value
+      if (next?.type !== "act") throw Error("No action")
+      expect(next.screenshotLongest).toBeUndefined()
+      screenshot(next)
+      expect(await again).toMatchObject({ ok: true })
+    },
+  )
+
   it("drops the holder at turn end or after a minute, keeping the session's yes", async () => {
     vi.useFakeTimers()
     const { computer, fox, call, allow, first, screenshot, stream, ready } = setup()

@@ -24,7 +24,7 @@ impl Desktop for Fake {
     fn stopped(&mut self) -> Option<Stop> {
         self.stop
     }
-    fn capture(&mut self) -> Result<Picture> {
+    fn capture(&mut self, _longest: u32) -> Result<Picture> {
         if let Some(reason) = self.on_capture {
             self.stop = Some(reason);
             return Err(Error::unavailable("Capture stopped."));
@@ -73,6 +73,9 @@ impl Desktop for Fake {
 fn rejects_malformed_requests_before_input() {
     for line in [
         r#"{"op":"close"}"#,
+        r#"{"op":"screenshot","id":1,"longest":1400}"#,
+        r#"{"op":"screenshot","id":1,"longest":0}"#,
+        r#"{"op":"screenshot","id":1,"longest":null}"#,
         r#"{"op":"move","id":4,"x":1,"y":-1}"#,
         r#"{"op":"key","id":2,"keys":"a","text":"b"}"#,
     ] {
@@ -140,6 +143,32 @@ fn releases_every_key_in_reverse_order_on_failure() {
 }
 
 #[test]
+fn input_uses_the_last_returned_picture_even_when_the_limit_changes() {
+    let fake = Fake::default();
+    let events = fake.events.clone();
+    let mut session = Session::new(Box::new(fake));
+    for (request, width, target) in [
+        (
+            r#"{"op":"screenshot","id":1,"longest":1024}"#,
+            1024,
+            "move 7 1.5",
+        ),
+        (
+            r#"{"op":"screenshot","id":2,"longest":1280}"#,
+            1280,
+            "move 5.5 0.5",
+        ),
+        (r#"{"op":"screenshot","id":3}"#, 1536, "move 4.5 0.5"),
+    ] {
+        let action = parse(request).1.unwrap().action;
+        let reply = session.run(action, 0).unwrap();
+        assert_eq!(reply["width"], width);
+        session.run(Action::Move { x: 2, y: 0 }, 0).unwrap();
+        assert_eq!(events.borrow().last().unwrap(), target);
+    }
+}
+
+#[test]
 fn maps_only_valid_picture_positions_and_releases_a_failed_drag() {
     let fake = Fake {
         fail_move: Some(2),
@@ -148,7 +177,9 @@ fn maps_only_valid_picture_positions_and_releases_a_failed_drag() {
     let events = fake.events.clone();
     let mut session = Session::new(Box::new(fake));
     assert!(session.run(Action::Move { x: 0, y: 0 }, 0).is_err());
-    let reply = session.run(Action::Screenshot, 0).unwrap();
+    let reply = session
+        .run(Action::Screenshot { longest: 1536 }, 0)
+        .unwrap();
     assert_eq!(reply["width"], 1536);
     assert_eq!(reply["height"], 2);
     assert_eq!(reply["still"], true);
@@ -201,7 +232,9 @@ fn stops_during_a_drag_and_releases_the_button() {
     };
     let events = fake.events.clone();
     let mut session = Session::new(Box::new(fake));
-    session.run(Action::Screenshot, 0).unwrap();
+    session
+        .run(Action::Screenshot { longest: 1536 }, 0)
+        .unwrap();
     let action = Action::Drag {
         x: 0,
         y: 1,
@@ -220,7 +253,9 @@ fn repeated_clicks_stay_put_and_wheel_notches_keep_their_signs_and_totals() {
     let fake = Fake::default();
     let events = fake.events.clone();
     let mut session = Session::new(Box::new(fake));
-    session.run(Action::Screenshot, 0).unwrap();
+    session
+        .run(Action::Screenshot { longest: 1536 }, 0)
+        .unwrap();
     session
         .run(
             Action::Click {

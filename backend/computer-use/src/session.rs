@@ -1,6 +1,7 @@
 use crate::{
     keys,
     motion::{Glide, Pace, Point, PointerStats, Typing, millis},
+    picture::DEFAULT_LONGEST,
     platform::*,
     stopping,
 };
@@ -18,7 +19,10 @@ use std::time::{Duration, Instant};
 )]
 pub enum Action {
     Open {},
-    Screenshot,
+    Screenshot {
+        #[serde(default = "default_longest", deserialize_with = "longest_side")]
+        longest: u32,
+    },
     Move {
         x: u32,
         y: u32,
@@ -51,6 +55,17 @@ pub enum Action {
     Close,
 }
 
+fn default_longest() -> u32 {
+    DEFAULT_LONGEST
+}
+
+fn longest_side<'de, D: serde::Deserializer<'de>>(input: D) -> std::result::Result<u32, D::Error> {
+    match u32::deserialize(input)? {
+        longest @ (1024 | 1280 | DEFAULT_LONGEST) => Ok(longest),
+        _ => Err(serde::de::Error::custom("Unsupported screenshot size.")),
+    }
+}
+
 #[derive(Clone, Copy)]
 enum Held {
     Key(Key),
@@ -81,7 +96,7 @@ impl Session {
     }
 
     pub fn description(&self, system: &str) -> Result<Value> {
-        Ok(json!({"system":system,"screen":self.desktop.screen().scaled()?}))
+        Ok(json!({"system":system,"screen":self.desktop.screen().scaled(DEFAULT_LONGEST)?}))
     }
 
     fn set(&mut self, held: Held, down: bool) -> Result<()> {
@@ -128,7 +143,7 @@ impl Session {
         Ok((picture.point(x, y, screen)?, screen))
     }
 
-    fn screenshot(&mut self) -> Result<Value> {
+    fn screenshot(&mut self, longest: u32) -> Result<Value> {
         const STILL: Duration = Duration::from_millis(150);
         let entered = Instant::now();
         if let Some(last) = self.last_input {
@@ -136,12 +151,12 @@ impl Session {
         }
         let start = Instant::now();
         let mut since = start;
-        let mut reference = self.desktop.capture()?;
+        let mut reference = self.desktop.capture(longest)?;
         let captured = Instant::now();
         let (frame, still) = loop {
             self.check()?;
             std::thread::sleep(Duration::from_millis(50));
-            let next = self.desktop.capture()?;
+            let next = self.desktop.capture(longest)?;
             // Compare against the last meaningful change so a gradual fade counts.
             let changed = reference.changed(&next);
             if !changed && since.elapsed() >= STILL {
@@ -156,12 +171,12 @@ impl Session {
             }
         };
         let stabilized = Instant::now();
-        let (size, mime, bytes) = frame.encode()?;
+        let (size, mime, bytes) = frame.encode(longest)?;
         let encoded = Instant::now();
         let png = STANDARD.encode(bytes);
         let total = entered.elapsed();
         let screen = self.desktop.screen();
-        screen.scaled()?;
+        screen.validate()?;
         if self.last.is_some_and(|(_, old)| old != screen) {
             self.pointer = None;
         }
@@ -225,7 +240,7 @@ impl Session {
         let mut pointer = None;
         match action {
             Open { .. } => return Err(Error::invalid("The desktop is already open.")),
-            Screenshot => return self.screenshot(),
+            Screenshot { longest } => return self.screenshot(longest),
             Move { x, y } => {
                 let path = self.approach(x, y)?;
                 pointer = Some(self.glide(&path, &mut Pace::new(remaining_ms, path.ms), false)?);

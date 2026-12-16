@@ -1,18 +1,24 @@
-import { computerAction, type ComputerAction, type ComputerDiagnostics } from "@novadeck/protocol"
+import {
+  computerAction,
+  screenshotLongest as longest,
+  type ComputerAction,
+  type ComputerDiagnostics,
+} from "@novadeck/protocol"
 import { z } from "zod"
 
 import { approvalWhy } from "../terminals/approvals.js"
-import type { Answer } from "./desktop.js"
+import type { Act, Answer } from "./desktop.js"
 
 export const request = z.strictObject({
   actions: z.array(computerAction).min(1).max(20),
+  screenshotLongest: longest.optional(),
   why: approvalWhy,
 })
 
 type Run = {
   readonly seen: boolean
   readonly ended: () => string | undefined
-  readonly act: (action: ComputerAction, deadline: number) => Promise<Answer>
+  readonly act: (request: Act) => Promise<Answer>
 }
 
 type Measurement = ComputerDiagnostics & { action: ComputerAction["action"] }
@@ -23,7 +29,7 @@ type Result = Pick<Answer, "picture"> & { diagnostics?: Measurement[] } & (
 
 // Leave time for the final picture and for the relay to deliver it within openCallMs.
 export const perform = async (
-  actions: ComputerAction[],
+  { actions, screenshotLongest }: z.infer<typeof request>,
   run: Run,
   end: number,
 ): Promise<Result> => {
@@ -57,7 +63,7 @@ export const perform = async (
         deadline = Math.max(end - waits, Math.min(end, now + floor))
       }
       // eslint-disable-next-line no-await-in-loop -- One action at a time, stopping at the first failure.
-      const result = await run.act(action, deadline)
+      const result = await run.act({ action, deadline, screenshotLongest })
       record(action.action, result.diagnostics)
       failure = run.ended() ?? result.error
       if (failure) break
@@ -70,7 +76,7 @@ export const perform = async (
       ? "Completed one action."
       : `Completed all ${count} actions.`
   if (run.ended()) return { ok: false, reason: done, ...measurements() }
-  const shot = await run.act({ action: "screenshot" }, end + 4_000)
+  const shot = await run.act({ action: { action: "screenshot" }, deadline: end + 4_000, screenshotLongest })
   record("screenshot", shot.diagnostics)
   const { picture, screen, error } = shot
   const ended = run.ended()

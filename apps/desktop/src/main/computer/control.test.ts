@@ -1,6 +1,6 @@
 import { PassThrough } from "node:stream"
 
-import type { ComputerReply, ComputerRequest } from "@novadeck/protocol"
+import type { ComputerReply, ComputerRequest, ScreenshotLongest } from "@novadeck/protocol"
 import { describe, expect, it, onTestFinished, vi } from "vitest"
 
 import { control } from "./control"
@@ -12,7 +12,7 @@ const send = answer => console.log(JSON.stringify(answer))
 const mode = process.argv[1]
 let open = false
 require("node:readline").createInterface({input:process.stdin}).on("line", line => {
-  const {id, op, remainingMs} = JSON.parse(line)
+  const {id, op, remainingMs, longest} = JSON.parse(line)
   if (op === "close") {
     if (mode === "stuck") return
     return setTimeout(() => { open = false; send({id, ok:true}) }, 40)
@@ -43,6 +43,9 @@ require("node:readline").createInterface({input:process.stdin}).on("line", line 
     open = false
     return send({event:"stopped", by:mode === "missing" ? undefined : mode, reason:"Sharing ended."})
   }
+  if (mode === "size" || mode === "oversized")
+    return send({id, ok:true, width:longest, height:mode === "size" ? 2 : longest + 1,
+      still:true, png:"iVBORw0KGgo="})
   send({id, ok:true, width:2, height:2, still:true,
     png:mode === "jpeg" ? "/9j/AA==" : "iVBORw0KGgo=",
     mime:mode === "png" ? undefined : mode === "gif" ? "image/gif" : "image/jpeg"})
@@ -84,8 +87,9 @@ const setup = (mode: string) => {
   const stream = replies.iterator()
   const next = async (): Promise<ComputerReply> => (await stream.next()).value
   const send = (request: ComputerRequest) => requests.write(request)
-  const act = () =>
+  const act = (screenshotLongest?: ScreenshotLongest) =>
     send({
+      screenshotLongest,
       type: "act",
       lease: "hold",
       requestId: "one",
@@ -259,6 +263,27 @@ describe("desktop control", () => {
       expect(second === first).toBe(keepHelper)
     },
   )
+
+  it.each([1024, 1280, 1536, undefined] as const)(
+    "sends the screenshot limit %s to the helper",
+    async (limit) => {
+      const { next, ready, act } = setup("size")
+      await ready("hold")
+      act(limit)
+      expect(await next()).toMatchObject({ type: "part" })
+      expect(await next()).toMatchObject({ type: "done", screen: { width: limit ?? 1536 } })
+    },
+  )
+
+  it("rejects a picture taller than the requested limit before sending any parts", async () => {
+    const { next, ready, act } = setup("oversized")
+    await ready("hold")
+    act(1024)
+    expect(await next()).toMatchObject({
+      type: "done",
+      error: expect.stringContaining("unreadable"),
+    })
+  })
 
   it.each(["png", "jpeg"])("returns a %s picture", async (mode) => {
     const { next, act } = setup(mode)

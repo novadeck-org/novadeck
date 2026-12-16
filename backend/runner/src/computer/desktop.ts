@@ -11,6 +11,11 @@ import {
 import { DomainError } from "../errors.js"
 import { Follower } from "../terminals/followers.js"
 
+export type Act = Pick<
+  Extract<ComputerRequest, { type: "act" }>,
+  "action" | "deadline" | "screenshotLongest"
+>
+
 export type Answer = {
   diagnostics?: ComputerDiagnostics
   error?: string
@@ -84,7 +89,8 @@ export class Desktop {
     this.pending?.finish({ error })
   }
 
-  act(lease: string, action: ComputerAction, deadline: number): Promise<Answer> {
+  act(lease: string, request: Act): Promise<Answer> {
+    const { deadline } = request
     const stream = this.stream
     if (!stream || this.pending) return Promise.resolve({ error: unavailable })
     if (deadline <= Date.now()) {
@@ -107,7 +113,7 @@ export class Desktop {
           resolve(answer)
         },
       }
-      stream.push({ type: "act", requestId, lease, action, deadline })
+      stream.push({ type: "act", requestId, lease, ...request })
     })
   }
 

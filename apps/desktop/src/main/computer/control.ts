@@ -45,7 +45,7 @@ class Hold {
   }
 
   async act(
-    { requestId, action, deadline }: Act,
+    { requestId, action, deadline, screenshotLongest }: Act,
     reply: (message: ComputerReply) => Promise<void>,
   ) {
     const { signal } = this.cancel
@@ -59,7 +59,7 @@ class Hold {
     try {
       check()
       if (action.action === "screenshot") {
-        const { png, mime, screen, diagnostics } = await this.helper.screenshot()
+        const { png, mime, screen, diagnostics } = await this.helper.screenshot(screenshotLongest)
         for (let i = 0; i < png.length; i += maxUploadPartLength) {
           check()
           // eslint-disable-next-line no-await-in-loop -- Keep a single ordered frame in flight.

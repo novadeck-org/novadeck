@@ -5,6 +5,7 @@ import {
   computerDiagnostics,
   type ComputerAction,
   type ComputerDiagnostics,
+  type ScreenshotLongest,
 } from "@novadeck/protocol"
 
 type Child = ChildProcessByStdio<Writable, Readable, null>
@@ -129,13 +130,13 @@ export class Helper {
     )
   }
 
-  async screenshot(): Promise<{
+  async screenshot(longest: ScreenshotLongest = 1536): Promise<{
     png: string
     mime: "image/png" | "image/jpeg"
     screen: { width: number; height: number; still: boolean }
     diagnostics: ComputerDiagnostics
   }> {
-    const reply = await this.send({ op: "screenshot" })
+    const reply = await this.send({ op: "screenshot", longest })
     const { png, mime = "image/png", width, height, still } = reply
     if (
       typeof png !== "string" ||
@@ -147,8 +148,8 @@ export class Helper {
       !Number.isInteger(height) ||
       width < 1 ||
       height < 1 ||
-      width > 1536 ||
-      height > 1536 ||
+      width > longest ||
+      height > longest ||
       typeof still !== "boolean"
     )
       throw new Error(invalid)

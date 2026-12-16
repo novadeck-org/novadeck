@@ -1204,6 +1204,8 @@ system session ends, the runner's `ready`, and the close where that connection i
   A person's Stop, a timeout or switching off ends the process. Switching off without a
   holder sends `stop` with a null lease and `keepHelper: false`. Main also ends the process
   when the connection goes away. Main can report a registered `shortcut` while opening.
+  A screenshot `act` can set `screenshotLongest` to cap the longer side of the returned
+  image at 1024, 1280 or 1536 pixels (the default).
   A screenshot comes back in ordered base64 `part` replies, then `done` with the screen
   dimensions, whether it settled and the MIME type (PNG by default, or JPEG). Other actions
   get just `done`, with an error on failure. Main can end a lease with `stopped` at any time.

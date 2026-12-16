@@ -152,7 +152,7 @@ impl Desktop for X11 {
         )
     }
 
-    fn capture(&mut self) -> Result<Picture> {
+    fn capture(&mut self, _longest: u32) -> Result<Picture> {
         let monitor = self.monitor()?;
         let (image, _) = Image::get(
             &self.connection,

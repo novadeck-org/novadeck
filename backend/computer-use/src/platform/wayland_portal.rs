@@ -301,7 +301,7 @@ impl Desktop for Portal {
         self.stop = stop;
         stop
     }
-    fn capture(&mut self) -> Result<Picture> {
+    fn capture(&mut self, _longest: u32) -> Result<Picture> {
         let picture = self.stream.picture()?;
         if (picture.width, picture.height) != (self.pixels.width, self.pixels.height) {
             self.stop = Some(Stop::System(RESIZED));

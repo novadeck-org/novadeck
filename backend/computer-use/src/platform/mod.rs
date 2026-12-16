@@ -53,7 +53,8 @@ pub enum Stop {
 /// The main thread owns the desktop. Coordinates are in the units of screen().
 pub trait Desktop {
     fn screen(&self) -> Screen;
-    fn capture(&mut self) -> Result<Picture>;
+    /// Platforms that can downsample at capture time use the requested limit.
+    fn capture(&mut self, longest: u32) -> Result<Picture>;
     /// Current position relative to the shared monitor, when the platform exposes it.
     fn pointer(&self) -> Option<(f64, f64)> {
         None

@@ -91,7 +91,7 @@ pub fn open() -> Result<Box<dyn Desktop>> {
         ..Default::default()
     };
     queue.roundtrip(&mut state).map_err(unavailable)?;
-    state.display.screen().scaled()?;
+    state.display.screen().validate()?;
     let layout = Layout::read(true)?;
     let keys = Keys::new(keyboards.create_virtual_keyboard(&seat, &q, ()), &layout)?;
     let pointer = pointers.create_virtual_pointer_with_output(Some(&seat), Some(&output), &q, ());
@@ -240,7 +240,7 @@ impl Desktop for Wlroots {
         self.state.display.screen()
     }
 
-    fn capture(&mut self) -> Result<Picture> {
+    fn capture(&mut self, _longest: u32) -> Result<Picture> {
         self.sync()?;
         let display = self.state.display;
         let picture = self.screenshot()?;
