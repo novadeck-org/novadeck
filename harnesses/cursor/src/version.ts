@@ -41,7 +41,10 @@ export const versionOf = async (
         batch ? `"${program}"` : program,
         ["--version"],
         { env, timeout: 15_000, windowsHide: true, ...(batch && { shell: true }) },
-        (error, out) => resolve(error ? undefined : /(\d+\.\d+\.\d+\S*)/.exec(out)?.[1]),
+        (error, out) =>
+          resolve(
+            error || !/\bgrok\b/i.test(out) ? undefined : /(\d+\.\d+\.\d+\S*)/.exec(out)?.[1],
+          ),
       ),
     )
     known.set(key, found)

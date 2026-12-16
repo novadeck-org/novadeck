@@ -14,7 +14,6 @@ import { gated, type Outputs } from "./since.js"
 import { sleep } from "./sleep.js"
 import type { Transport } from "./transport.js"
 import { Watched, type Watching } from "./watched.js"
-import { randomId } from "./random-id.js"
 import { createWireClient } from "./wire-client.js"
 
 /**
@@ -129,7 +128,7 @@ class Connection<C extends AnyContractRouter & WireContract> implements Wire<C> 
 
   private readonly stopping = new AbortController()
   // Lets the server hand this client's state over from a connection only it knows is dead.
-  private readonly clientId = randomId()
+  private readonly clientId = crypto.randomUUID()
   private current: HeldSession<C> | undefined
 
   constructor(

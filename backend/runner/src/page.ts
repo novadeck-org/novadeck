@@ -195,11 +195,11 @@ export const servePage = (app: Hono, options: PageOptions): void => {
     }
     let served = body
     if (headers["Content-Type"]?.startsWith("text/html")) {
-      const polyfill = '<script src="/crypto-randomuuid-polyfill.js"></script>'
-      let text = Buffer.from(body).toString("utf8")
       // Only the response header sets CSP; a meta tag would intersect with it in the browser.
-      text = text.replace(/<meta\s+http-equiv=["']Content-Security-Policy["'][^>]*>\s*/gi, "")
-      served = Buffer.from(text.replace(/<head(\s[^>]*)?>/i, (head) => `${head}${polyfill}`))
+      const text = Buffer.from(body)
+        .toString("utf8")
+        .replace(/<meta\s+http-equiv=["']Content-Security-Policy["'][^>]*>\s*/gi, "")
+      served = Buffer.from(text)
     }
     // Hono answers a HEAD without the body, as Node's server does.
     return context.body(new Uint8Array(served), 200, headers)

@@ -21,6 +21,7 @@ import type { HttpServer } from "../http.js"
 import { serveWired, wire, type RunnerOptions } from "../runner.js"
 import { listenRunner } from "../server.js"
 import { shellPaths, type ShellPaths } from "../shell/scripts.js"
+import { resolveLaunchCommand } from "../terminals/commands.js"
 import { handleWords } from "../terminals/handles.js"
 import type { Terminals } from "../terminals/index.js"
 import type { Prompted } from "../terminals/typing.js"
@@ -1225,17 +1226,19 @@ export const createDeck = async (options: DeckOptions): Promise<Deck> => {
       const result = await runner.agents.set(agent, true)
       if (!result.connected) throw new Error(`${agent} did not connect`)
     },
-    open: async (command, { inUse: uses = true } = {}) =>
-      openInUse(
+    open: async (command, { inUse: uses = true } = {}) => {
+      const launch = resolveLaunchCommand(command)
+      return openInUse(
         runner,
         {
           id: randomUUID(),
           sessionId: session.id,
           cwd: options.project,
-          ...(command !== undefined && { command }),
+          ...(launch !== undefined && { command: launch }),
         },
         uses,
-      ),
+      )
+    },
     restore: async ({ id }, { resume } = {}) =>
       openInUse(runner, {
         id,

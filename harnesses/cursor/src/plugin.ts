@@ -18,6 +18,9 @@ export const events = [
   { cursor: "postToolUseFailure", relay: "PostToolUseFailure" },
   { cursor: "subagentStart", relay: "SubagentStart" },
   { cursor: "subagentStop", relay: "SubagentStop" },
+  { cursor: "notification", relay: "Notification" },
+  { cursor: "stopCancelled", relay: "StopCancelled" },
+  { cursor: "permissionDenied", relay: "PermissionDenied" },
 ] as const
 
 /** Written beside the plugin when Novadeck connects (`Harness.marker`). */
@@ -37,6 +40,8 @@ export const connected: Harness["connected"] = (install) =>
 
 /** Installs Novadeck's plugin into Grok Build (`agent plugin install`). */
 export const connect: Harness["connect"] = ({ plugin: directory }) => [
+  // `install` alone does not refresh files when the plugin is already present.
+  { argv: ["agent", "plugin", "uninstall", manifest.name], optional: true },
   { argv: ["agent", "plugin", "install", directory, "--trust"] },
 ]
 
@@ -48,14 +53,34 @@ export const disconnect: Harness["disconnect"] = [
  * The plugin's files for `agent plugin validate` / install: manifest, hooks, MCP server.
  * Hook commands target the Novadeck relay (`cursor` agent id, PascalCase events).
  */
+const relaySh = `#!/bin/sh
+relay="$1"
+[ -n "$NOVADECK_HOOK" ] && exec "$NOVADECK_HOOK" cursor "$relay"
+exit 0
+`
+
 export const files: Harness["files"] = (platform, launchers) => {
-  const timeout = hookSeconds(platform)
-  const hookEntry = (relayEvent: string) => ({
-    command: hook(platform, relayEvent),
-    timeout,
-  })
+  const commandFor = (relayEvent: string): string =>
+    platform === "win32"
+      ? hook(platform, relayEvent)
+      : `$GROK_PLUGIN_ROOT/hooks/relay.sh ${relayEvent}`
+  // Grok plugin hooks use matcher groups (Claude/Codex shape), not Cursor's direct entries.
   const hooks = Object.fromEntries(
-    events.map(({ cursor, relay }) => [cursor, [hookEntry(relay)]]),
+    events.map(({ relay }) => [
+      relay,
+      [
+        {
+          hooks: [
+            {
+              type: "command",
+              command: commandFor(relay),
+              timeout: hookSeconds(platform),
+              ...(platform === "win32" && { shell: "powershell" }),
+            },
+          ],
+        },
+      ],
+    ]),
   )
   return [
     {
@@ -66,9 +91,10 @@ export const files: Harness["files"] = (platform, launchers) => {
         description: manifest.description,
       }),
     },
+    ...(platform === "win32" ? [] : [{ path: "hooks/relay.sh", content: relaySh, mode: 0o755 }]),
     {
       path: "hooks/hooks.json",
-      content: json({ version: 1, hooks }),
+      content: json({ hooks }),
     },
     {
       path: ".mcp.json",

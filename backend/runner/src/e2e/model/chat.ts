@@ -199,8 +199,17 @@ const json = (status: number, body: unknown): Response => ({
  */
 export const chat: Dialect = {
   api: "chat",
-  matches: (request: Request) => route(request.path).endsWith("/chat/completions"),
+  matches: (request: Request) => {
+    const path = route(request.path)
+    return path.endsWith("/chat/completions") || path.endsWith("/models")
+  },
   handle: async (request, reply) => {
+    const path = route(request.path)
+    if (request.method === "GET" && path.endsWith("/models"))
+      return json(200, {
+        object: "list",
+        data: [{ id: "fake-composer", object: "model" }],
+      })
     if (request.method !== "POST")
       return json(404, { error: { type: "invalid_request_error", message: request.path } })
     const call = parse(JSON.parse(request.body || "{}"))

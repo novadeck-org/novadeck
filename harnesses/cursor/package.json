@@ -23,6 +23,11 @@
       "types": "./dist/dialogs.d.ts",
       "default": "./dist/dialogs.js"
     },
+    "./home": {
+      "development": "./src/home.ts",
+      "types": "./dist/home.d.ts",
+      "default": "./dist/home.js"
+    },
     "./index": {
       "development": "./src/index.ts",
       "types": "./dist/index.d.ts",

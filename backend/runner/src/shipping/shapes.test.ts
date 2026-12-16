@@ -30,7 +30,7 @@ describe("the commands the shim's rules cover, read coarsely", () => {
       readFileSync(new URL("rule-cases.json", relay), "utf8"),
     ) as { hookGated: string[] }
     expect(held.toSorted()).toEqual(
-      (["claude", "codex", "agy", "opencode", "pi"] as const).filter(hookGated).toSorted(),
+      (["claude", "codex", "agy", "opencode", "pi", "cursor"] as const).filter(hookGated).toSorted(),
     )
   })
 

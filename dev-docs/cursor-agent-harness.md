@@ -21,7 +21,7 @@ Display name in `harnesses.ts`: **Grok Build** or **Cursor Agent** (short **Grok
 
 ## Cursor hooks → Novadeck relay events
 
-Cursor project/user hooks (`hooks.json` version 1) use **camelCase** event keys. The Novadeck plugin should call the shared hook launcher with **PascalCase** events, same as Claude/Codex adapters (`hookCommand` in `@novadeck/harness-core/hook-command`).
+Workspace **`.cursor/hooks.json`** (Cursor compat) uses **camelCase** event keys and direct `command` entries. The **installed Novadeck plugin** uses Grok's **matcher groups** and **PascalCase** events, same as Claude/Codex plugin `hooks.json` (`hookCommand` in `@novadeck/harness-core/hook-command`). Direct Cursor-shaped entries in the plugin file load as errors (`missing field hooks`, one per event).
 
 | Cursor `hooks.json` key | Novadeck relay event | Messaging (`asks`) |
 | ----------------------- | -------------------- | ------------------ |
@@ -35,13 +35,62 @@ Cursor project/user hooks (`hooks.json` version 1) use **camelCase** event keys.
 | `subagentStop` | `SubagentStop` | actors |
 | `sessionEnd` | `SessionEnd` (or `SessionLeft` if mapped) | observe |
 
-Hook command shape (Linux/macOS), same as other harnesses:
+Hook command shape:
+
+- **Installed plugin** (`data/shell/plugins/cursor/`, `agent plugin install`): Grok matcher groups under `hooks/SessionStart`, `hooks/UserPromptSubmit`, … On Linux/macOS use executable `hooks/relay.sh` beside `hooks.json` and reference it with `$GROK_PLUGIN_ROOT` (Grok Build's plugin census rejects inline shell in `command` as `not_posix`):
+
+```json
+{
+  "hooks": {
+    "SessionStart": [
+      {
+        "hooks": [
+          { "type": "command", "command": "$GROK_PLUGIN_ROOT/hooks/relay.sh SessionStart", "timeout": 10 }
+        ]
+      }
+    ]
+  }
+}
+```
+
+- **Workspace `.cursor/hooks.json`** (probes, scratch projects): Cursor camelCase keys and inline `hookCommand` remain valid, same as other harnesses:
 
 ```text
 [ -n "$NOVADECK_HOOK" ] && "$NOVADECK_HOOK" cursor SessionStart || true
 ```
 
 Probe real payloads with a scratch workspace whose `.cursor/hooks.json` registers every event (see `dev-docs/harness-coverage.md` and existing `backend/runner/src/e2e/probes/*`).
+
+## Parity checklist (trait → probe → fixture → clears `absent`)
+
+Work in priority order. **Done** means the probe is green, fixtures live under `harnesses/cursor/src/fixtures/`, and the matching `absent` entry is removed or narrowed.
+
+| P | Trait / area | Example shared E2E or probe | Fixture target | Clears `agents/cursor.ts` `absent` |
+| - | ------------ | --------------------------- | -------------- | ----------------------------------- |
+| P0 | Session / welcome / ready | `scenarios.start`, `probes/startup-screens.e2e.ts` (`cursor-ready`, `cursor-welcome`), `probes/cursor-hooks.e2e.ts` | `startup.probe.json`, `cursor.hooks.probe.json` | (none; enables shared tests) |
+| P0 | Hooks (core events) | `probes/cursor-hooks.e2e.ts` | `cursor.hooks.probe.json` → decode/messaging tests | (none) |
+| P1 | Hooks (tools + subagents) | Turn with Shell/tool, `queued-hooks.e2e.ts`, `tool-outcomes.e2e.ts` | extend hooks fixture; `decode.ts` | `shell` (partial) |
+| P1 | Box / TUI | `probes/input-box.e2e.ts` | `input-box.probe.json` (started) | (none) |
+| P1 | Tripwire / prepare | all cursor e2e with fake model | — | (none) |
+| P2 | `trust.folder` | `controls.e2e.ts`, startup `trust` case | `startup.probe.json` | `trust.folder` |
+| P2 | `trust.hooks` / `hooks.off` | `startup.e2e.ts`, startup probe | startup + hooks-off | `trust.hooks`, `hooks.off` |
+| P2 | Approval | `slices.e2e.ts`, `answers.e2e.ts`, `tall-approval.e2e.ts` | approval fixtures | `approval` |
+| P2 | Queue / stop / interrupt | `queued-stop.e2e.ts`, `interrupt.e2e.ts`, `doorbell.e2e.ts` | queued fixtures | (none until behaviour probed) |
+| P2 | Questions / forms / plan / mode | `answers.e2e.ts`, `forms.e2e.ts`, plan probes | per harness | `questions`, `multiSelect`, `forms`, `plan`, `mode` |
+| P3 | Background / subagents | `background-prompt.e2e.ts`, subagent probes | hooks + transcripts | `background`, `background.command` |
+| P3 | Fork / resume / cwd | `resume.e2e.ts`, `forks.e2e.ts`, `session-cwd.e2e.ts` | launch + session fixtures | `fork.picker`, `fork.inPlace` |
+| P3 | Transcripts | locate `~/.grok` session paths | `transcripts.ts` + fixtures | `coverage.transcripts` |
+| P3 | Image attach | `images.e2e.ts` | image probe | `image` |
+| P3 | Shell nested / quit | `quit.e2e.ts`, `nested.e2e.ts`, `detached.e2e.ts` | shell tool shape | `shell` |
+| P3 | Plugin copy policy | `messaging.e2e.ts` (`pluginCopy`) | connect-only doc | `pluginCopy` |
+| P4 | Coverage doc + matrix | `dev-docs/harness-coverage.md` Grok row | — | `index.ts` `coverage` fields |
+| P4 | CI pin / release archives | `harnesses.json`, `e2e.yml` | — | (infra) |
+
+**P0 status (this branch):** E2E dismisses the welcome card (`welcome` on `agents/cursor.ts`, `pastWelcome` in `scenarios.ts`); hooks probe uses `start()` (ready + prompt); `startup-screens` probe has `cursor-ready` and `cursor-welcome` cases.
+
+**P1 status:** `cursor-hooks.e2e.ts` also captures a shell turn. The model tool is `Shell`; the hook names it `run_terminal_command` (`fixtures/cursor.tools.probe.json`). `decode` emits `tool-called` on `PostToolUse`. The shipping gate reads that tool name (`run_terminal_command`) the same way it reads `bash`.
+
+**P2 status:** Folder trust is a startup screen and `y` answers it. There is no separate hooks review (`trust.hooks` stays absent). Hooks are off when `novadeck` is in `[plugins].disabled`; `hooksTrusted` reads that, and the process is found under the launch name `agent`. Approval is ask mode: a protected shell write shows `Allow Execute?`, `2` allows, `3` rejects, and Enter takes the marked Yes. The request is the `permission_prompt` notification paired with the preceding `PreToolUse`; `PostToolUse` allows it and `StopCancelled` (`permission_rejected`) ends the turn. A follow-up given while a turn runs shows as `▾ Queued N` above an empty box (`box.queued`, `queueHint`). Stop sends Ctrl+C, which cancels the turn; Escape only names that key. Ctrl+C with a queue sends the queue as the next turn rather than putting it back in the box. Questions are still absent.
 
 ## Plugin delivery (connect / disconnect)
 
@@ -58,7 +107,7 @@ Novadeck should write plugin files to `data/shell/plugins/cursor/` (see `backend
 - `connect()` — install from `install.plugin` (or `install.plugin/novadeck` if using a subfolder like Claude).
 - `connected()` — detect enabled novadeck plugin (parse user config or run `agent inspect` / future stable JSON API).
 
-The CLI may also ship a bundled novadeck plugin; Novadeck’s written copy must stay authoritative while a terminal is connected (same policy as other harnesses).
+The CLI may also ship a bundled novadeck plugin; Novadeck's written copy must stay authoritative while a terminal is connected (same policy as other harnesses).
 
 ## Launch and resume
 
@@ -75,23 +124,25 @@ Home directory: user config under `~/.grok/` (`config.toml`, sessions, plugins).
 
 ## Implementation checklist (Novadeck repo)
 
-Follow `dev-docs/harness-adapters.md` (“Adding a harness”) and `dev-docs/e2e-testing.md` (“Adding a harness”):
+Follow `dev-docs/harness-adapters.md` ("Adding a harness") and `dev-docs/e2e-testing.md` ("Adding a harness"):
 
 1. Row in `contract/protocol/src/harnesses.ts` (`id: "cursor"`, `nodeScript` if applicable, `inheritedEnv`, menus, `recordsShell`).
-2. Package `harnesses/cursor` (`@novadeck/harness-cursor`), shaped like `harnesses/opencode` (plugin + decode + shim) rather than Pi’s extension.
+2. Package `harnesses/cursor` (`@novadeck/harness-cursor`), shaped like `harnesses/opencode` (plugin + decode + shim) rather than Pi's extension.
 3. `backend/runner/src/harnesses/registry.ts` and `backend/runner/package.json` dependency.
 4. `.oxlintrc.json` fence entry for `harnesses/cursor/**`.
 5. `frontend/items/src/agent-icon.ts` and `frontend/ui/src/preferences/WelcomeDialog.tsx` icon entry.
 6. `frontend/ui/src/terminals/processes/profiles.ts` — map program names `agent` / `cursor-agent` to the `cursor` agent id (may need `frontend/core` recognition updates).
-7. E2E: pin in `backend/runner/src/e2e/harnesses.json`, `agents/cursor.ts`, workflow cache steps (can start in `known-gaps.ts` until probes exist).
+7. E2E: pinned in `backend/runner/src/e2e/harnesses.json` via `fromEnv: NOVADECK_E2E_CURSOR_BIN` (folder holding `agent`) until public release archives ship; `agents/cursor.ts`, restore/save in `.github/workflows/e2e.yml`, and `probes/cursor-hooks.e2e.ts` for the first hook capture.
 8. `dev-docs/harness-coverage.md` — mark features `unsupported` until probed, then fill from fixtures.
 
 ## Local development on appsrv01
 
 - Build needs **Node 26** and **pnpm 11.22** per `dev-docs/development.md` (host currently has Node 22).
 - Until a custom runner build is installed, use released `novadeck-server` and connect Claude/Codex/Pi; Grok in a plain shell still gets `NOVADECK_HOOK`, but the UI will not list **cursor** until the harness ships.
-- **`agent inspect`** in a Novadeck workspace: ensure **Project trusted: yes** so hooks are not blocked (“interactive session waits for folder trust”).
+- E2E install: `export NOVADECK_E2E_CURSOR_BIN=~/.local/bin` (or `~/.grok/bin`), then `NOVADECK_E2E_AGENTS=cursor pnpm --filter @novadeck/runner test:e2e`. Hook probe: `NOVADECK_E2E_PROBES=1 PROBE_OUT=/tmp/novadeck-probes pnpm --filter @novadeck/runner test:e2e src/e2e/probes/cursor-hooks.e2e.ts`.
+- Hook diagnostics (always writes `$PROBE_OUT/cursor.hooks.diagnostics.json` with `agent inspect --json`, screen, and hook reports when integration is red): `NOVADECK_E2E_PROBES=1 PROBE_OUT=/tmp/novadeck-probes pnpm --filter @novadeck/runner test:e2e src/e2e/probes/cursor-hooks-diagnostics.e2e.ts`.
+- **`agent inspect`** in a Novadeck workspace: ensure **Project trusted: yes** so hooks are not blocked ("interactive session waits for folder trust").
 
 ## Upstream coordination
 
-Novadeck-org `main` has no `harnesses/cursor` yet. Prefer an upstream PR from a fork (`feat/harness-cursor`) with probes and e2e pins, or coordinate with Cursor/Grok Build maintainers on the bundled novadeck plugin schema so Novadeck’s `files()` output matches what `agent plugin validate` expects.
+Novadeck-org `main` has no `harnesses/cursor` yet. Prefer an upstream PR from a fork (`feat/harness-cursor`) with probes and e2e pins, or coordinate with Cursor/Grok Build maintainers on the bundled novadeck plugin schema so Novadeck's `files()` output matches what `agent plugin validate` expects.

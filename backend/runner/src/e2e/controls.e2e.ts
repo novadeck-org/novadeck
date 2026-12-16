@@ -7,12 +7,13 @@ import type { AgentName } from "@novadeck/protocol"
 
 import { harnesses } from "../harnesses/registry.js"
 import { agentLabel } from "../messaging/messages.js"
+import { resolveLaunchCommand } from "../terminals/commands.js"
 import { startupDelayMs } from "../terminals/startup-watch.js"
 import type { FolderQuestion } from "./agents/agent.js"
 import { setups } from "./agents/index.js"
 import type { DeckTerminal } from "./deck.js"
 import { describe, e2e, expect, gated, supported } from "./fixture.js"
-import { racesOwnSettings } from "./known-gaps.js"
+import { agentsUnlistedOnTrust, racesOwnSettings } from "./known-gaps.js"
 import { asked, gate, latest, Refusal, tool, type Call, type Reply } from "./model/script.js"
 import {
   answers,
@@ -54,6 +55,7 @@ const slowStart = async (
   unset?: string,
 ): Promise<string> => {
   const seconds = Math.ceil(ms / 1000)
+  const program = resolveLaunchCommand(agent) ?? agent
   const folder = join(root, "slow-start")
   await mkdir(folder, { recursive: true })
   if (process.platform === "win32") {
@@ -61,14 +63,14 @@ const slowStart = async (
     // `ping` waits with no console input to read, as `timeout` needs.
     await writeFile(
       script,
-      `@echo Loading\r\n@ping -n ${seconds + 1} 127.0.0.1 >nul\r\n${unset ? `@set ${unset}=\r\n` : ""}@call ${agent} %*\r\n`,
+      `@echo Loading\r\n@ping -n ${seconds + 1} 127.0.0.1 >nul\r\n${unset ? `@set ${unset}=\r\n` : ""}@call ${program} %*\r\n`,
     )
     return script
   }
   const script = join(folder, agent)
   await writeFile(
     script,
-    `#!/bin/sh\necho Loading\nsleep ${seconds}\n${unset ? `unset ${unset}\n` : ""}exec ${agent} "$@"\n`,
+    `#!/bin/sh\necho Loading\nsleep ${seconds}\n${unset ? `unset ${unset}\n` : ""}exec ${program} "$@"\n`,
     {
       mode: 0o755,
     },
@@ -128,6 +130,44 @@ const choose = async (
     // eslint-disable-next-line no-await-in-loop -- As above.
     await terminal.until(trusts, 1000).catch(() => undefined)
   }
+}
+
+/**
+ * Answers a folder-trust question. Enter confirms the selected option, unless `key` is the
+ * whole answer (Grok Build's `y`), which leaves the dialog with no Enter after it.
+ */
+const settleTrust = async (
+  terminal: DeckTerminal,
+  question: FolderQuestion,
+  before: () => Promise<unknown>,
+  timeoutMs?: number,
+): Promise<void> => {
+  if (question.key === undefined) {
+    await terminal.confirm(
+      question.trusts,
+      async () => {
+        await before()
+        await choose(terminal, question)
+      },
+      timeoutMs === undefined ? undefined : { timeoutMs },
+    )
+    return
+  }
+  await before()
+  const { shows, key } = question
+  for (let tries = 0; tries < 10; tries += 1) {
+    if (!shows.test(await terminal.screen())) return
+    terminal.press(key)
+    // eslint-disable-next-line no-await-in-loop -- Each look waits on the key before.
+    const left = await terminal
+      .poll(async () => (shows.test(await terminal.screen()) ? undefined : true), "its trust question to leave", 2_000)
+      .then(
+        () => true,
+        () => false,
+      )
+    if (left) return
+  }
+  throw new Error(`${terminal.handle} stayed on its folder question after ${key}`)
 }
 
 /**
@@ -904,10 +944,15 @@ for (const setup of setups) {
       },
     )
 
-    gated(it, lacking(setup, "trust.folder"))(
+    gated(
+      it,
+      agentsUnlistedOnTrust(setup)
+        ? `${setup.name}'s model call offered no agents tool, so the folder-trust doorbell can't see the held terminal`
+        : lacking(setup, "trust.folder"),
+    )(
       "never rings an agent at its folder-trust question, and rings it once trusted",
       async ({ e2e: run }) => {
-        const { shows, trusts } = question!
+        const { shows } = question!
         // t1's agent lists the terminals until t2 reads as waiting on the person: its
         // question has to stand a while first, as a slow start must not read so.
         const held = new RegExp(
@@ -936,11 +981,13 @@ for (const setup of setups) {
         // for is one drawn after it began, whether or not trusting is selected at first.
         const t1 = await run.deck.open(setup.agent)
         const asking = gate()
-        const trusting = t1.confirm(trusts, async () => {
-          await t1.until(shows, 60_000)
-          await asking.opened
-          await choose(t1, question!)
-        })
+        const trusting = (async () => {
+          await settleTrust(t1, question!, async () => {
+            await t1.until(shows, 60_000)
+            await asking.opened
+          })
+          if (setup.welcome) await prompted(t1, setup)
+        })()
         trusting.catch(() => {})
         // Known gap (known-gaps.ts, `racesOwnSettings`): there the second starts once the
         // first asks, as two starting together may race on the harness's own settings.
@@ -952,14 +999,15 @@ for (const setup of setups) {
         // The person trusts the folder in t1, and t1 sends t2 a message. While t2's
         // question shows, the message waits and never rings it. Then the person trusts
         // the folder there too.
-        await t2.confirm(
-          trusts,
+        await settleTrust(
+          t2,
+          question!,
           async () => {
             await t2.until(shows, 60_000)
             asking.open()
             await trusting
             await t1.reached("ready", { timeoutMs: 60_000 })
-            await prompted(t1, setup)
+            if (!setup.welcome) await prompted(t1, setup)
             const from0 = t1.mark()
             await t1.submit("Who is there")
             await t1.until("Fox waits on the person.", 60_000)
@@ -984,12 +1032,12 @@ for (const setup of setups) {
             expect(states).not.toContain("ringing")
             expect(messages(t2).map((one) => one.state)).toEqual(["queued"])
             await t2.until(shows)
-            await choose(t2, question!)
           },
-          { timeoutMs: 5000 },
+          5000,
         )
 
         // Trusted, its prompt shows: Ready, rung, and its hook delivers the message.
+        if (setup.welcome) await prompted(t2, setup)
         await through(t2, ["ready", "ringing", "working", holds("moth", "fox", "delivered")], {
           timeoutMs: 60_000,
         })

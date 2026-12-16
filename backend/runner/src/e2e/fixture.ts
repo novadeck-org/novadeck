@@ -276,12 +276,19 @@ const fixture = (seed: Seed, setups: readonly AgentSetup[], handles?: DeckOption
         [],
       )
       const hosts = new Set(setups.flatMap((setup) => setup.hosts ?? []))
+      const refused = new Set(setups.flatMap((setup) => setup.refused ?? []))
+      const forgiveForeign = setups.every((setup) => setup.allowForeignCredentials === true)
       const problems = [
-        ...(model.foreign > 0
+        ...(model.foreign > 0 && !forgiveForeign
           ? [`${model.foreign} request(s) carried a credential other than the fake one`]
           : []),
         ...model.strays
-          .filter((stray) => hosts.has(stray.split(" ")[1] ?? ""))
+          .filter((stray) => {
+            const [method, host = ""] = stray.split(" ")
+            // Refused CONNECT tunnels the harness is known to try anyway (messaging.e2e.ts).
+            if (method === "CONNECT" && refused.has(host)) return false
+            return hosts.has(host)
+          })
           .map((stray) => `a request tried the real API: ${stray}`),
         ...model.errors.map((error) => `the fake model failed on a request: ${error}`),
         // Reported here too when a wait failed with it: a test may have swallowed that.

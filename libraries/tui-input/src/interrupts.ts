@@ -105,6 +105,9 @@ export class BoxNotCleared extends Error {
 /** How often the screen is looked at while an interrupt waits on it, in milliseconds. */
 const pollMs = 50
 
+/** The key that stops a turn: the program's own, or Escape. */
+const stopOf = (profile: BoxProfile | undefined): string => profile?.stop ?? "\x1b"
+
 /**
  * A screen as one string, to tell whether it has changed, as its profile's calm reads it
  * (`BoxProfile.still`): without what the program counts up by itself, as background agents'
@@ -231,11 +234,13 @@ export class Interrupts {
         if (!(await this.secondEscape(terminalId, profile))) return none
         escaped()
       } else {
-        host.type(terminalId, "\x1b")
+        host.type(terminalId, stopOf(profile))
         escaped()
       }
       if (!profile || !emptyBefore) return none
-      if (prompt === undefined && !queued) return none
+      // Nothing was queued and the host has no prompt to watch for, so nothing comes back.
+      // A program that puts the turn's prompt back slowly (`restoreCalmMs`) still needs the wait.
+      if (prompt === undefined && !queued && profile.restoreCalmMs === undefined) return none
       let box = await this.settled(terminalId, profile)
       // Programs send what was queued as the next turn, or a steer, which a second Escape
       // stops; some then put that message back in their box. One Escape does nothing at an idle
@@ -254,7 +259,7 @@ export class Interrupts {
           if (!waiting?.holding()) return none
           box = now
         } else {
-          host.type(terminalId, "\x1b")
+          host.type(terminalId, stopOf(profile))
           box = await this.settled(terminalId, profile)
         }
       }
@@ -380,7 +385,7 @@ export class Interrupts {
     try {
       if (host.working(terminalId)) {
         host.admit(terminalId)
-        host.type(terminalId, "\x1b")
+        host.type(terminalId, stopOf(profile))
         escaped()
       }
       const box = await this.settled(terminalId, profile)
@@ -627,7 +632,8 @@ export class Interrupts {
    */
   private async settled(terminalId: string, profile: BoxProfile): Promise<InputBox | undefined> {
     const { host } = this
-    const until = Date.now() + this.restoreMs
+    const calm = profile.restoreCalmMs ?? this.restoreCalmMs
+    const until = Date.now() + Math.max(this.restoreMs, calm)
     let key: string | undefined
     let since = Date.now()
     let last: InputBox | undefined
@@ -640,7 +646,7 @@ export class Interrupts {
       const box = profile.read(after)
       const now = box ? `${box.first}:${box.last}:${box.text}` : undefined
       if (now !== key) since = Date.now()
-      else if (box && (!isEmpty(box) || Date.now() - since >= this.restoreCalmMs)) return box
+      else if (box && (!isEmpty(box) || Date.now() - since >= calm)) return box
       key = now
       last = box
     }

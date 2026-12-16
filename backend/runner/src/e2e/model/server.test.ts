@@ -202,6 +202,18 @@ describe("startFakeModel", () => {
     expect(model.foreign).toBe(0)
   })
 
+  it("accepts a request that also carries another credential when the fake one is present", async ({
+    model,
+  }) => {
+    const response = await chat(model, "a", {
+      authorization: `Bearer ${model.credential}`,
+      "x-api-key": "sk-real-one",
+    })
+    expect(response.status).toBe(200)
+    expect(model.foreign).toBe(0)
+    expect(model.calls).toHaveLength(1)
+  })
+
   it("refuses and counts any other credential, never keeping it", async ({ model }) => {
     const refused = [
       await chat(model, "a", { "x-api-key": "sk-real-one" }),

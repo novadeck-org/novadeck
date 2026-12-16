@@ -9,6 +9,7 @@ import { setups } from "./agents/index.js"
 import type { DeckTerminal } from "./deck.js"
 import { describe, e2e, expect, gated, supported, type E2E } from "./fixture.js"
 import { lacking, prompted } from "./scenarios.js"
+import { resolveLaunchCommand } from "../terminals/commands.js"
 import { claudeHello, openssl, standIn } from "./stand-in.js"
 
 // What holds each harness for the person before Novadeck can reach it, as
@@ -77,7 +78,8 @@ const wrapped = async (
   const lines = entries.map(([name, value]) =>
     value === null ? `unset ${name}` : `export ${name}='${value.replaceAll("'", "'\\''")}'`,
   )
-  const start = how === "scripted" ? `${agent} "$@"` : `exec ${agent} "$@"`
+  const bin = resolveLaunchCommand(agent) ?? agent
+  const start = how === "scripted" ? `${bin} "$@"` : `exec ${bin} "$@"`
   await writeFile(script, ["#!/bin/sh", ...lines, start, ""].join("\n"), {
     mode: 0o755,
   })
@@ -124,8 +126,20 @@ const hooksOff: { readonly [agent in AgentName]: (run: E2E) => Promise<void> } =
   // The setup's seed turns its plugin off for the launch (OPENCODE_PURE), the one way a
   // person's launch can leave it unloaded without a file of theirs.
   opencode: async () => {},
-  // Bundled Novadeck plugin; disconnect is `agent plugin uninstall novadeck` (not probed in e2e yet).
-  cursor: async () => {},
+  // `disabled` wins over `enabled` (probed 2026-12-16, 2.0.21, `agent plugin disable`).
+  cursor: async (run) => {
+    const file = join(run.sandbox.home, ".grok", "config.toml")
+    const text = await readFile(file, "utf8").catch(() => "")
+    const disabled = 'disabled = ["novadeck"]\n'
+    const next = /\[plugins\]/.test(text)
+      ? text.replace(/\[plugins\][\s\S]*?(?=\n\[|$)/, (section) =>
+          /disabled\s*=/.test(section)
+            ? section.replace(/disabled\s*=\s*\[[\s\S]*?\]/, disabled.trimEnd())
+            : `${section.trimEnd()}\n${disabled}`,
+        )
+      : `${text}\n[plugins]\n${disabled}`
+    await writeFile(file, next)
+  },
   // Its extension comes with its shim's `-e`, so a launch past the shim has none (`bypassed`).
   pi: async () => {},
 }
@@ -153,7 +167,7 @@ for (const setup of setups) {
               how,
               how === "scripted" || bypassed[setup.agent]
                 ? await wrapped(run, how, setup.agent, bypassed[setup.agent] ?? {})
-                : setup.agent,
+                : (resolveLaunchCommand(setup.agent) ?? setup.agent),
             )
             const review = setup.trust?.hooks
             if (review) {

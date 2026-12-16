@@ -83,6 +83,17 @@ export const losesLineBreakKeys = (setup: AgentSetup): boolean => has(lineBreakK
  */
 const lineFeedPastedAsKeys: Gap = { agents: ["pi"], platforms: ["win32"] }
 
+/**
+ * Grok Build's turn for "Who is there" did not offer Novadeck's agents tool, so the folder-trust
+ * doorbell never saw the held terminal (probed 2026-12-16, 2.0.21: the model answered "OK." with
+ * no tool call). The question itself is a startup screen and `y` trusts the folder. Once that
+ * call lists `agents`, the doorbell test runs as for the others.
+ */
+const agentsUnlisted: Gap = { agents: ["cursor"] }
+
+/** Whether a turn's model call offers no Novadeck agents tool, so the folder-trust doorbell can't run. */
+export const agentsUnlistedOnTrust = (setup: AgentSetup): boolean => has(agentsUnlisted, setup)
+
 /** The line break a scenario pastes as its own: a line feed, or a return where one is taken as keys. */
 export const pastedLineBreak = (setup: AgentSetup): string =>
   has(lineFeedPastedAsKeys, setup) ? "\r" : "\n"

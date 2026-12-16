@@ -466,7 +466,7 @@ describe("E2E on some harnesses alone", () => {
 
   it("refuses a name no pin has, saying which and what there is", () => {
     expect(() => parseHarnesses("codex,Gemini,cursor", ids)).toThrow(
-      "harnesses names gemini, cursor, which no pin has: give some of claude, codex, opencode, agy, or none for all.",
+      "harnesses names gemini, which no pin has: give some of claude, codex, opencode, agy, pi, cursor, or none for all.",
     )
   })
 

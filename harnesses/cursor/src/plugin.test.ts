@@ -9,9 +9,17 @@ describe("cursor plugin files", () => {
       { mcp: { command: "/hook", args: [] }, hook: { command: "/hook", args: [] } },
       {},
     )
-    const hooks = JSON.parse(written.find((file) => file.path === "hooks/hooks.json")!.content)
-      .hooks as Record<string, unknown>
-    expect(Object.keys(hooks).toSorted()).toEqual(events.map(({ cursor }) => cursor).toSorted())
+    const root = JSON.parse(written.find((file) => file.path === "hooks/hooks.json")!.content) as {
+      hooks: Record<string, [{ hooks: [{ type: string; command: string }] }]>
+    }
+    const hooks = root.hooks
+    expect(Object.keys(hooks).toSorted()).toEqual(events.map(({ relay }) => relay).toSorted())
     expect(written.some((file) => file.path.endsWith(".cursor-plugin/plugin.json"))).toBe(true)
+    if (process.platform !== "win32") {
+      expect(written.some((file) => file.path === "hooks/relay.sh")).toBe(true)
+      expect(hooks.SessionStart![0]!.hooks[0]!.command).toBe(
+        "$GROK_PLUGIN_ROOT/hooks/relay.sh SessionStart",
+      )
+    }
   })
 })

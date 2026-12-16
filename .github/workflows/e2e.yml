@@ -188,6 +188,14 @@ jobs:
           cache: ${{ env.NOVADECK_E2E_CACHE }}
           harness: pi
 
+      - name: Restore Grok Build
+        id: cursor
+        if: env.NOVADECK_E2E_HARNESS == 'pinned' && contains(format(',{0},', matrix.setup.agents), ',cursor,')
+        uses: ./.github/actions/e2e-harness-cache/restore
+        with:
+          cache: ${{ env.NOVADECK_E2E_CACHE }}
+          harness: cursor
+
       # With the network, as the relay's build may install the Rust it names.
       - name: Build Protocol and Relay
         run: pnpm --filter @novadeck/protocol... --filter @novadeck/relay build
@@ -297,6 +305,14 @@ jobs:
           harness: pi
           key: ${{ steps.pi.outputs.cache-primary-key }}
 
+      - name: Save Grok Build
+        if: ${{ !cancelled() && steps.cursor.outcome == 'success' && steps.cursor.outputs.cache-hit != 'true' }}
+        uses: ./.github/actions/e2e-harness-cache/save
+        with:
+          cache: ${{ env.NOVADECK_E2E_CACHE }}
+          harness: cursor
+          key: ${{ steps.cursor.outputs.cache-primary-key }}
+
   # Windows's jobs, beside Linux's, when the plan chose Windows.
   e2e-windows:
     needs: plan
@@ -367,6 +383,7 @@ jobs:
           - { name: Antigravity, agents: agy }
           - { name: OpenCode, agents: opencode }
           - { name: Pi, agents: pi }
+          - { name: Grok Build, agents: cursor }
         # `files` are what vitest runs: paths it matches by substring, and `--exclude` globs
         # for the rest, which keeps exactly what the others leave. `part` is the held
         # reply's share of its runs (PROBE_PART).

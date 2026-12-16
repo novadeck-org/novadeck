@@ -206,6 +206,17 @@ export type BoxProfile = {
    */
   readonly armed?: (screen: ScreenText) => boolean
   /**
+   * The key that stops a running turn, Escape where omitted. Grok Build stops on Ctrl+C;
+   * Escape only names that key on screen.
+   */
+  readonly stop?: string
+  /**
+   * How long an empty box must stay empty, in milliseconds, before an interrupt decides the
+   * program put nothing back. The shared wait where omitted. A program that puts the stopped
+   * turn's prompt back slowly needs longer than that wait.
+   */
+  readonly restoreCalmMs?: number
+  /**
    * Whether the screen shows a turn running that Escape would stop, as the program's own status
    * row says: where `armed` is set, an interrupt whose first Escape arms nothing (the turn's row
    * is gone) stops waiting for it at once. Omitted where `armed` is.

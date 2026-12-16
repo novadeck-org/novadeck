@@ -60,7 +60,7 @@ describe("the runner's own page", () => {
     expect((await get("/index.html")).headers.get("content-security-policy")).toBe(policy)
   })
 
-  it("widens connect-src for plain HTTP LAN and injects the randomUUID polyfill", async ({
+  it("widens connect-src for plain HTTP LAN and leaves CSP to the response header", async ({
     resources,
   }) => {
     const { folder } = await built(resources)
@@ -73,7 +73,6 @@ describe("the runner's own page", () => {
     expect(header).toContain(`http://${host}`)
     expect(header).toContain(`ws://${host}`)
     const html = await page.text()
-    expect(html).toContain('src="/crypto-randomuuid-polyfill.js"')
     expect(html).not.toMatch(/http-equiv=["']Content-Security-Policy/i)
   })
 

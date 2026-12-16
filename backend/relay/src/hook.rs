@@ -173,7 +173,7 @@ impl Config {
 /// never asks), so a command the runner didn't answer for is refused by its shape here. The
 /// runner's `Harness.hookGate` is the same list, and `rule-cases.json` pins them equal.
 fn hook_gated(agent: &str) -> bool {
-    matches!(agent, "opencode" | "pi")
+    matches!(agent, "opencode" | "pi" | "cursor")
 }
 
 /// What a refused shipping command is told where the runner gave no answer.
@@ -347,6 +347,8 @@ fn ships(agent: &str, payload: &str) -> bool {
                 Some("powershell") if hook_gated(agent) => line
                     .as_str()
                     .is_none_or(|command| looks(&command.to_lowercase())),
+                // Grok Build's shell hook: `run_terminal_command` with `tool_input.command`.
+                Some("run_terminal_command") if hook_gated(agent) => line.as_str().is_none_or(looks),
                 Some(_) => false,
                 // No tool named: not a tool call this relay can read.
                 None => true,
@@ -384,14 +386,15 @@ fn runs_command(payload: &str) -> bool {
         .unwrap_or(false)
 }
 
-/// Whether a hook-gated harness's payload is about a shell call: `bash`, or pi's `powershell`.
+/// Whether a hook-gated harness's payload is about a shell call: `bash`, pi's `powershell`,
+/// or Grok Build's `run_terminal_command`.
 fn runs_bash(payload: &str) -> bool {
     serde_json::from_str::<Value>(payload)
         .ok()
         .and_then(|value| {
-            value["tool_name"]
-                .as_str()
-                .map(|name| name == "bash" || name == "powershell")
+            value["tool_name"].as_str().map(|name| {
+                name == "bash" || name == "powershell" || name == "run_terminal_command"
+            })
         })
         .unwrap_or(false)
 }
@@ -760,7 +763,7 @@ mod tests {
             .iter()
             .map(|agent| agent.as_str().unwrap())
             .collect();
-        for agent in ["claude", "codex", "agy", "opencode", "pi"] {
+        for agent in ["claude", "codex", "agy", "opencode", "pi", "cursor"] {
             assert_eq!(hook_gated(agent), named.contains(&agent), "{agent}");
         }
     }

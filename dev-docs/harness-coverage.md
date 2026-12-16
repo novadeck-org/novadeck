@@ -413,6 +413,14 @@ Probed 2026-11-24 on pi 1.6.0, Linux only (`harnesses/pi/src/fixtures/*.probe.js
 
 **Models and efforts.** `--model <provider>/<id>` and `--thinking off|minimal|low|medium|high|xhigh|max`, clamped to what the model takes (`getSupportedThinkingLevels`: a model without reasoning takes `off` alone; `xhigh` and `max` where its levels name them). The extension writes the models pi can run (those whose provider has a key or a sign-in, `modelRegistry.getAvailable()`) with their levels beside itself as each session starts, which Novadeck's picker reads; `pi --list-models` prints a table alone. A resumed session brings its model and thinking level back itself. Keys live in `<agent folder>/auth.json`, or the provider's variable (`OPENAI_API_KEY` and so on); `/login` and `pi auth login <provider>` sign in.
 
+## Grok Build (`cursor`)
+
+**Status:** scaffold on `feat/harness-cursor`. The matrix row is not filled yet; see the parity checklist in `dev-docs/cursor-agent-harness.md`.
+
+Probed so far (fake model, e2e sandbox, Grok Build 2.0.21): `SessionStart` and `UserPromptSubmit` (`fixtures/cursor.hooks.probe.json`); a shell turn whose hook names `run_terminal_command` with `tool_input.command` and `transcript_path` under `~/.grok/agent-host/projects/<project>/agent-transcripts/<id>/<id>.jsonl` (`fixtures/cursor.tools.probe.json`). That file is the chat's transcript: `SessionStart` points at it (or the same path guessed from the working directory), and its `{role, message}` lines become the conversation the front end already shows. `decode` emits `tool-called` on `PostToolUse`. The welcome card is in `fixtures/cursor-welcome.json`. Input box layout is in `fixtures/input-box.probe.json`. `heldScreen` classifies hook-load errors and the welcome card.
+
+**Not yet probed for coverage:** subagents, `SessionEnd`, queue/stop behaviour, resume/fork parity, and the traits still listed in `backend/runner/src/e2e/agents/cursor.ts` `absent`. Permission prompts are probed in ask mode (2.0.21): `Notification` `permission_prompt` carries no tool, so the request is the preceding `PreToolUse`; `2` allows, `3` rejects, Enter takes the marked Yes.
+
 ## A box that isn't empty
 
 Probed 2026-11-06 on Claude Code 2.1.316 and 2.1.318, Codex 0.166.0 and 0.167.0, Antigravity 1.4.12 and 1.5.2 (`e2e/probes/box-leftover.e2e.ts`, `fixtures/leftover.probe.json`), real TUIs against the fake model. Linux only here: the keys on Windows and macOS rest on `chat.e2e.ts` in CI. The three behave the same but where said.

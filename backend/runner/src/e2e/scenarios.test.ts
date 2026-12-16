@@ -5,6 +5,7 @@ import { wrap, type Message } from "../messaging/messages.js"
 import { describe, expect, it } from "../test.js"
 import { claude } from "./agents/claude.js"
 import { codex } from "./agents/codex.js"
+import { cursor } from "./agents/cursor.js"
 import { createHistory } from "./history.js"
 import type { Call } from "./model/script.js"
 import {
@@ -254,6 +255,35 @@ describe("prompted", () => {
     " ❯ No, exit",
     "   Yes, I trust this folder",
   ].join("\n")
+
+  it("dismisses Grok Build's welcome card before waiting on its prompt", async () => {
+    const welcome = [
+      "Thanks for trying Grok Build",
+      "Resume session",
+      "New worktree",
+      "Fake composer",
+    ].join("\n")
+    const worktree = ["Thanks for trying Grok Build", "Enter create", "Esc cancel"].join("\n")
+    const session = ["[Dashboard]", "Fake composer", "Enter:send"].join("\n")
+    let pressed = false
+    let entered = false
+    const terminal = {
+      handle: "moth",
+      press: (keys: string) => {
+        pressed ||= keys === "\x17"
+      },
+      confirm: async (_shows: RegExp, trigger: () => Promise<unknown>) => {
+        await trigger()
+        entered = true
+      },
+      screen: async () => (entered ? session : pressed ? worktree : welcome),
+    }
+
+    await prompted(terminal, cursor, 2000)
+
+    expect(pressed).toBe(true)
+    expect(entered).toBe(true)
+  })
 
   it("waits past the folder question, though it names the harness, for its prompt", async () => {
     const screens = [question, "", " Claude Code v2.1.287\n❯ "]

@@ -1,6 +1,12 @@
 import { harnesses } from "../harnesses/registry.js"
 import { describe, expect, it } from "../test.js"
-import { commandWords, expectedAgent, promptIn, sessionLaunch } from "./commands.js"
+import {
+  commandWords,
+  expectedAgent,
+  promptIn,
+  resolveLaunchCommand,
+  sessionLaunch,
+} from "./commands.js"
 
 describe("the agent a new terminal expects", () => {
   it("is the one it resumes, or whose program its command runs", () => {
@@ -20,6 +26,20 @@ describe("the agent a new terminal expects", () => {
   it("is the program a quoted command runs, as a shell unquotes it", () => {
     expect(expectedAgent(`'claude' "fix the api"`, undefined)).toBe("claude")
     expect(expectedAgent(`"/opt/bin/codex" go`, undefined)).toBe("codex")
+  })
+
+  it("is Grok Build for its agent program or id", () => {
+    expect(expectedAgent("agent", undefined)).toBe("cursor")
+    expect(expectedAgent("cursor-agent --version", undefined)).toBe("cursor")
+    expect(expectedAgent("cursor", undefined)).toBe("cursor")
+  })
+})
+
+describe("the shell command that launches an agent by id", () => {
+  it("uses the harness launch program where it differs from the id", () => {
+    expect(resolveLaunchCommand("cursor")).toBe("agent")
+    expect(resolveLaunchCommand("cursor --version")).toBe("agent --version")
+    expect(resolveLaunchCommand("claude")).toBe("claude")
   })
 })
 
@@ -116,8 +136,14 @@ describe("the agent whose session a command would start", () => {
       "codex -i a.png mcp",
       "codex --image a.png mcp",
       "codex -i a.png - mcp",
+      "agent",
+      "agent -p hi",
+      "cursor-agent",
     ]) {
-      const agent = command.split(" ")[0]
+      const agent =
+        command === "agent" || command.startsWith("agent ") || command.startsWith("cursor-agent")
+          ? "cursor"
+          : command.split(" ")[0]
       expect([command, sessionLaunch(command, "linux")]).toEqual([command, agent])
     }
   })

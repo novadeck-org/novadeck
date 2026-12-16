@@ -1,7 +1,8 @@
 import { doorbell } from "@novadeck/harness-core/prompts"
 import type { AgentName, MessageState } from "@novadeck/protocol"
 
-import { expectedAgent } from "../terminals/commands.js"
+import { harnesses } from "../harnesses/registry.js"
+import { expectedAgent, resolveLaunchCommand } from "../terminals/commands.js"
 import type { AgentSetup, Trait } from "./agents/agent.js"
 import { poll, withScreen, type DeckTerminal } from "./deck.js"
 import type { E2E } from "./fixture.js"
@@ -71,12 +72,69 @@ export const lacking = (setup: AgentSetup, ...traits: readonly Trait[]): string 
  * terminal still echoes what's typed, so a prompt typed then looks landed and its Enter
  * is lost. A scenario submits only after this, which `start` waits for.
  */
+const pastWelcome = async (
+  terminal: Pick<DeckTerminal, "confirm" | "handle" | "press" | "screen">,
+  welcome: NonNullable<AgentSetup["welcome"]>,
+  timeoutMs: number,
+): Promise<void> => {
+  const { shows, dismiss, dialog, gone } = welcome
+  await poll(
+    async () => {
+      const shown = await terminal.screen()
+      if (gone.test(shown) && !shows.test(shown)) return true
+      if (shows.test(shown)) return true
+      return undefined
+    },
+    `${terminal.handle} to show its welcome card or an active session`,
+    timeoutMs,
+  ).catch(async (error: unknown) => {
+    throw await withScreen(error, terminal.screen)
+  })
+  let shown = await terminal.screen()
+  if (gone.test(shown) && !shows.test(shown)) return
+  if (dialog) {
+    await terminal.confirm(
+      dialog,
+      async () => {
+        terminal.press(dismiss)
+      },
+      { timeoutMs },
+    )
+  } else {
+    terminal.press(dismiss)
+    await poll(
+      async () => {
+        shown = await terminal.screen()
+        if (gone.test(shown) && !shows.test(shown)) return true
+        return undefined
+      },
+      `${terminal.handle} past its welcome card`,
+      timeoutMs,
+    ).catch(async (error: unknown) => {
+      throw await withScreen(error, terminal.screen)
+    })
+  }
+  await poll(
+    async () => {
+      shown = await terminal.screen()
+      if (gone.test(shown) && !shows.test(shown)) return true
+      return undefined
+    },
+    `${terminal.handle} past its welcome card`,
+    timeoutMs,
+  ).catch(async (error: unknown) => {
+    throw await withScreen(error, terminal.screen)
+  })
+}
+
 export const prompted = async (
-  terminal: Pick<DeckTerminal, "handle" | "screen">,
+  terminal: Pick<DeckTerminal, "confirm" | "handle" | "press" | "screen">,
   setup: AgentSetup,
   timeoutMs = 60_000,
 ): Promise<void> => {
+  if (setup.welcome) await pastWelcome(terminal, setup.welcome, timeoutMs)
   const { banner } = setup
+  const welcomeShows = setup.welcome?.shows
   const questions = [setup.trust?.folder?.shows, setup.trust?.hooks?.shows].filter(
     (question) => question !== undefined,
   )
@@ -93,6 +151,7 @@ export const prompted = async (
       const at = typeof banner === "string" ? shown.includes(banner) : banner.test(shown)
       return (at || (loaded && shown.trim() !== "")) &&
         !loading &&
+        !(welcomeShows?.test(shown) === true) &&
         !questions.some((question) => question.test(shown))
         ? true
         : undefined
@@ -109,12 +168,20 @@ export const prompted = async (
  * prompt shows (`prompted`), so a prompt can be submitted at once; `options` as `deck.open`
  * takes them.
  */
+/** The shell command e2e opens for a harness (`deck.open` resolves Grok Build's `agent` program). */
+export const openCommand = (setup: AgentSetup): string => {
+  const base = resolveLaunchCommand(setup.agent) ?? harnesses[setup.agent].launch.start[0]!
+  return setup.argv === undefined || setup.argv.length === 0
+    ? base
+    : `${base} ${setup.argv.join(" ")}`
+}
+
 export const start = async (
   { deck }: E2E,
   setup: AgentSetup,
   options?: Parameters<E2E["deck"]["open"]>[1],
 ): Promise<DeckTerminal> => {
-  const terminal = await deck.open(setup.agent, options)
+  const terminal = await deck.open(openCommand(setup), options)
   await terminal.reached("ready", { timeoutMs: 60_000 })
   await prompted(terminal, setup)
   return terminal

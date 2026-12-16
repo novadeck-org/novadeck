@@ -1,0 +1,180 @@
+{
+  "harness": "cursor",
+  "source": "captured",
+  "how": "tool hooks for Shell on one fake-model turn",
+  "events": [
+    {
+      "event": "SessionStart",
+      "payload": {
+        "hookEventName": "session_start",
+        "sessionId": "<id>",
+        "cwd": "/home/user/project",
+        "workspaceRoot": "/home/user/project",
+        "timestamp": "2026-12-15T16:28:48.493713492+00:00",
+        "permissionMode": "bypassPermissions",
+        "source": "new",
+        "hook_event_name": "SessionStart",
+        "session_id": "<id>",
+        "permission_mode": "bypassPermissions"
+      }
+    },
+    {
+      "event": "Stop",
+      "payload": {
+        "hookEventName": "stop",
+        "sessionId": "<id>",
+        "cwd": "/home/user/project",
+        "workspaceRoot": "/home/user/project",
+        "timestamp": "2026-12-15T16:28:48.862344107+00:00",
+        "permissionMode": "bypassPermissions",
+        "reason": "shutdown",
+        "stopHookActive": false,
+        "hook_event_name": "Stop",
+        "session_id": "<id>",
+        "permission_mode": "bypassPermissions",
+        "stop_hook_active": false
+      }
+    },
+    {
+      "event": "SessionStart",
+      "payload": {
+        "hookEventName": "session_start",
+        "sessionId": "<id>",
+        "cwd": "/home/user/home/.grok/worktrees/novadeck-e2e-lmt0td-project/2026-12-15-66bc30e7",
+        "workspaceRoot": "/home/user/home/.grok/worktrees/novadeck-e2e-lmt0td-project/2026-12-15-66bc30e7",
+        "timestamp": "2026-12-15T16:28:48.939950057+00:00",
+        "permissionMode": "bypassPermissions",
+        "source": "new",
+        "hook_event_name": "SessionStart",
+        "session_id": "<id>",
+        "permission_mode": "bypassPermissions"
+      }
+    },
+    {
+      "event": "UserPromptSubmit",
+      "payload": {
+        "hookEventName": "user_prompt_submit",
+        "sessionId": "<id>",
+        "cwd": "/home/user/home/.grok/worktrees/novadeck-e2e-lmt0td-project/2026-12-15-66bc30e7",
+        "workspaceRoot": "/home/user/home/.grok/worktrees/novadeck-e2e-lmt0td-project/2026-12-15-66bc30e7",
+        "timestamp": "2026-12-15T16:28:49.307631872+00:00",
+        "promptId": "<id>",
+        "permissionMode": "bypassPermissions",
+        "prompt": "Run the shell",
+        "hook_event_name": "UserPromptSubmit",
+        "session_id": "<id>",
+        "permission_mode": "bypassPermissions"
+      }
+    },
+    {
+      "event": "PreToolUse",
+      "payload": {
+        "hookEventName": "pre_tool_use",
+        "sessionId": "<id>",
+        "cwd": "/home/user/home/.grok/worktrees/novadeck-e2e-lmt0td-project/2026-12-15-66bc30e7",
+        "workspaceRoot": "/home/user/home/.grok/worktrees/novadeck-e2e-lmt0td-project/2026-12-15-66bc30e7",
+        "timestamp": "2026-12-15T16:28:49.647841952+00:00",
+        "transcriptPath": "/home/user/home/.grok/agent-host/projects/tmp-novadeck-e2e-LmT0TD-home-grok-worktrees-novadeck-e2e-lmt0td-project-2026-12-15-66bc30e7/agent-transcripts/<id>/<id>.jsonl",
+        "permissionMode": "bypassPermissions",
+        "toolName": "run_terminal_command",
+        "toolUseId": "call-53bd388aa3b7c0ef45505c3c",
+        "toolInput": {
+          "command": "echo hook-tool"
+        },
+        "toolInputTruncated": false,
+        "hook_event_name": "PreToolUse",
+        "session_id": "<id>",
+        "transcript_path": "/home/user/home/.grok/agent-host/projects/tmp-novadeck-e2e-LmT0TD-home-grok-worktrees-novadeck-e2e-lmt0td-project-2026-12-15-66bc30e7/agent-transcripts/<id>/<id>.jsonl",
+        "permission_mode": "bypassPermissions",
+        "tool_name": "run_terminal_command",
+        "tool_input": {
+          "command": "echo hook-tool"
+        },
+        "tool_use_id": "call-53bd388aa3b7c0ef45505c3c"
+      }
+    },
+    {
+      "event": "PostToolUse",
+      "payload": {
+        "hookEventName": "post_tool_use",
+        "sessionId": "<id>",
+        "cwd": "/home/user/home/.grok/worktrees/novadeck-e2e-lmt0td-project/2026-12-15-66bc30e7",
+        "workspaceRoot": "/home/user/home/.grok/worktrees/novadeck-e2e-lmt0td-project/2026-12-15-66bc30e7",
+        "timestamp": "2026-12-15T16:28:49.801196484+00:00",
+        "transcriptPath": "/home/user/home/.grok/agent-host/projects/tmp-novadeck-e2e-LmT0TD-home-grok-worktrees-novadeck-e2e-lmt0td-project-2026-12-15-66bc30e7/agent-transcripts/<id>/<id>.jsonl",
+        "permissionMode": "bypassPermissions",
+        "toolName": "run_terminal_command",
+        "toolUseId": "call-53bd388aa3b7c0ef45505c3c",
+        "toolInput": {
+          "command": "echo hook-tool"
+        },
+        "toolResult": {
+          "type": "Bash",
+          "output": [
+            104,
+            111,
+            111,
+            107,
+            45,
+            116,
+            111,
+            111,
+            108,
+            10
+          ],
+          "output_for_prompt": "{\"output\":\"hook-tool\\n\",\"exitCode\":0}",
+          "exit_code": 0,
+          "command": "echo hook-tool",
+          "truncated": false,
+          "signal": null,
+          "timed_out": false,
+          "description": null,
+          "current_dir": "/home/user/home/.grok/worktrees/novadeck-e2e-lmt0td-project/2026-12-15-66bc30e7",
+          "output_file": "",
+          "total_bytes": 10,
+          "was_bare_echo": true
+        },
+        "toolInputTruncated": false,
+        "toolResultTruncated": false,
+        "durationMs": 141,
+        "isBackgrounded": false,
+        "hook_event_name": "PostToolUse",
+        "session_id": "<id>",
+        "transcript_path": "/home/user/home/.grok/agent-host/projects/tmp-novadeck-e2e-LmT0TD-home-grok-worktrees-novadeck-e2e-lmt0td-project-2026-12-15-66bc30e7/agent-transcripts/<id>/<id>.jsonl",
+        "permission_mode": "bypassPermissions",
+        "tool_name": "run_terminal_command",
+        "tool_input": {
+          "command": "echo hook-tool"
+        },
+        "tool_response": {
+          "type": "Bash",
+          "output": [
+            104,
+            111,
+            111,
+            107,
+            45,
+            116,
+            111,
+            111,
+            108,
+            10
+          ],
+          "output_for_prompt": "{\"output\":\"hook-tool\\n\",\"exitCode\":0}",
+          "exit_code": 0,
+          "command": "echo hook-tool",
+          "truncated": false,
+          "signal": null,
+          "timed_out": false,
+          "description": null,
+          "current_dir": "/home/user/home/.grok/worktrees/novadeck-e2e-lmt0td-project/2026-12-15-66bc30e7",
+          "output_file": "",
+          "total_bytes": 10,
+          "was_bare_echo": true
+        },
+        "tool_use_id": "call-53bd388aa3b7c0ef45505c3c",
+        "duration_ms": 141
+      }
+    }
+  ]
+}

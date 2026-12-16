@@ -66,6 +66,21 @@ export type Trust = {
   readonly hooks?: { readonly shows: RegExp; readonly skip: string }
 }
 
+/**
+ * Grok Build's welcome card before the first session (Resume / New worktree): scenarios
+ * dismiss it before waiting on the chat prompt.
+ */
+export type Welcome = {
+  /** Text while the card holds the UI (Thanks for trying, Resume, …). */
+  readonly shows: RegExp
+  /** Keys sent without Enter to start a session (Grok Build: ctrl+w for New worktree). */
+  readonly dismiss: string
+  /** When dismiss opens a follow-up dialog, text `confirm` waits for before Enter. */
+  readonly dialog?: RegExp
+  /** Text once a session is active and the card is gone. */
+  readonly gone: RegExp
+}
+
 /** A folder-trust question, as a scenario answers it. */
 export type FolderQuestion = {
   /** Text the question shows, whatever is selected. */
@@ -85,6 +100,11 @@ export type FolderQuestion = {
    * "", which is what puts the selection back.
    */
   readonly probe?: { readonly away: string; readonly moved: RegExp }
+  /**
+   * A key that answers the question itself, with no Enter after it (Grok Build's `y`).
+   * The dialog leaves when the key lands. Absent where Enter confirms the selected option.
+   */
+  readonly key?: string
 }
 
 /**
@@ -367,6 +387,8 @@ export type AgentSetup = {
    * refused tunnels are expected. Any other refused tunnel is not.
    */
   readonly refused: readonly string[]
+  /** Extra words after the launch command (`agent --sandbox read-only`). */
+  readonly argv?: readonly string[]
   /**
    * What the tripwire watches of the harness in the developer's home (see `Watch`):
    * `searched` its configuration files, which its own sessions rewrite as they start or
@@ -465,6 +487,8 @@ export type AgentSetup = {
   readonly toolHooking?: RegExp
   /** What it shows when a seed leaves the folder or Novadeck's hooks untrusted. */
   readonly trust?: Trust
+  /** A first-run welcome to dismiss before its session prompt counts (Grok Build). */
+  readonly welcome?: Welcome
   /**
    * Why it has none of a trait it lacks: the harness doesn't have the behaviour, as a
    * probe of the pinned version found, which the skipped test's name carries. Never a
@@ -477,6 +501,12 @@ export type AgentSetup = {
    * Codex trusts Novadeck's hooks, whose hashes are of the hooks the plugin installed.
    */
   readonly connected?: (sandbox: Sandbox, model: FakeModel, seed?: Seed) => Promise<void>
+  /**
+   * When true, teardown ignores fake-model `foreign` credential counts. Use only while a
+   * harness's background service still sends credentials other than the sandbox's through
+   * the proxy (Grok Build agent-host, probed 2.0.21).
+   */
+  readonly allowForeignCredentials?: boolean
   /**
    * The hosts of the harness's real API and login, which no request may even try to
    * reach: one that does fails the test, as the fake model was bypassed.

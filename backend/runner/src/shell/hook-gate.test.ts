@@ -121,6 +121,27 @@ describe("a hook the shipping gate answers", () => {
     expect(launched?.instance).toBe("9")
   })
 
+  it("reads Grok Build's run_terminal_command, with the call id the hook names", () => {
+    const read = relayHook(
+      hook("cursor", "PreToolUse", {
+        tool_name: "run_terminal_command",
+        tool_use_id: "call-1",
+        tool_input: { command: "echo hook-tool" },
+        cwd: abs("/w"),
+        session_id: "ses_1",
+      }),
+      undefined,
+      on,
+    )?.gate
+    expect(read).toEqual({
+      event: "PreToolUse",
+      command: "echo hook-tool",
+      cwd: abs("/w"),
+      conversation: "ses_1",
+      call: "call-1",
+    })
+  })
+
   it("is a plain report, as it always was, while the gate is off", () => {
     const value = hook("claude", "PreToolUse", { tool_name: "Bash", tool_input: { command: "ls" } })
     expect(relayHook(value)?.gate).toBeUndefined()

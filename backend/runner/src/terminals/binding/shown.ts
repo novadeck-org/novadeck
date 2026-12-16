@@ -126,7 +126,7 @@ export class Shown {
         // Check at the commit too, keeping the same harness process where the OS tells.
         const inForeground = async () => {
           if (!current()) return false
-          const now = await foregroundProcess(child.pid, agent)
+          const now = await this.foreground(child.pid, agent)
           return current() && now !== null && now?.pid === pid
         }
         // Hooks its harness says don't run there: no message can reach it, as long as this
@@ -169,6 +169,26 @@ export class Shown {
     }
   }
 
+  /** Process names of `agent`: its id, and a launch program that isn't that id (Grok Build's `agent`). */
+  private programNames(agent: AgentName): readonly string[] {
+    return [agent, ...harnesses[agent].launch.start.filter((name) => name !== agent)]
+  }
+
+  /**
+   * The foreground process of `agent`, by its id or its launch program. Null when the
+   * group was read and neither name is in it.
+   */
+  private async foreground(shellPid: number | undefined, agent: AgentName) {
+    let unknown = false
+    for (const name of this.programNames(agent)) {
+      // eslint-disable-next-line no-await-in-loop -- Two names at most, the id and its program.
+      const found = await foregroundProcess(shellPid, name)
+      if (found) return found
+      if (found === undefined) unknown = true
+    }
+    return unknown ? undefined : null
+  }
+
   /**
    * Where the harness runs in the terminal, as its hooks would be asked about there: its
    * own program and the variables its adapter names, where the platform tells them
@@ -185,13 +205,14 @@ export class Shown {
     readonly group: readonly number[]
     readonly pid: number | undefined
   } | null> {
-    const found = await foregroundProcess(child.pid, agent)
+    const found = await this.foreground(child.pid, agent)
     if (found === null || record.terminal.pty !== child) return null
     const install = await this.host.install(agent)
     const own = found ? processSetting(found.pid, harnesses[agent].environment ?? []) : undefined
     const env = { ...this.host.env(), ...install?.env, ...own?.env }
     // Its own program, unless what holds that name is a script, as a wrapper may be.
-    const program = own?.program && basename(own.program) === agent ? own.program : undefined
+    const names = this.programNames(agent)
+    const program = own?.program && names.includes(basename(own.program)) ? own.program : undefined
     return {
       where: {
         ...(own?.argv && { argv: own.argv }),
@@ -225,7 +246,7 @@ export class Shown {
       record.summary.id,
       async () => {
         if (record.terminal.pty !== child || record.bound) return
-        const now = await foregroundProcess(child.pid, agent)
+        const now = await this.foreground(child.pid, agent)
         if (now !== null && now?.pid === found.pid && !record.bound)
           this.host.messaging().untrusted(record.summary.id, agent)
       },

@@ -1,5 +1,6 @@
 import { basename, win32 } from "node:path"
 
+import { commandLine } from "@novadeck/harness-core/prompts"
 import { novaProgram } from "@novadeck/harness-nova/launcher"
 import type { AgentName } from "@novadeck/protocol"
 
@@ -84,6 +85,10 @@ export const expectedAgent = (
   return programOf(command === undefined ? [] : commandWords(command, platform), platform)
 }
 
+// Grok Build's programs are not named `cursor`; the contract still knows it as agent cursor.
+const grokBuildProgram = (bare: string): AgentName | null =>
+  bare === "agent" || bare === "cursor-agent" ? "cursor" : null
+
 // The agent whose program a command's words start with, by its file name; Nova's word
 // (`novaProgram`) is pi's.
 const programOf = (words: readonly string[], platform: NodeJS.Platform): AgentName | null => {
@@ -93,7 +98,27 @@ const programOf = (words: readonly string[], platform: NodeJS.Platform): AgentNa
   // Windows file names are not case-sensitive.
   const bare = base.replace(/\.(?:exe|cmd)$/i, "")
   const program = platform === "win32" ? bare.toLowerCase() : bare
-  return agents.find((agent) => agent === program) ?? null
+  return grokBuildProgram(program) ?? agents.find((agent) => agent === program) ?? null
+}
+
+/**
+ * The shell command e2e and docs use when they name an agent by id: Grok Build's program is
+ * `agent`, not `cursor`.
+ */
+export const resolveLaunchCommand = (
+  command: string | undefined,
+  platform: NodeJS.Platform = process.platform,
+): string | undefined => {
+  if (command === undefined) return undefined
+  const words = commandWords(command, platform)
+  const [first, ...rest] = words
+  if (first === undefined) return command
+  const bare = basename(first).replace(/\.(?:exe|cmd)$/i, "")
+  const agent = agents.find((each) => each === bare)
+  if (agent === undefined) return command
+  const [program] = harnesses[agent].launch.start
+  if (program === undefined || program === agent) return command
+  return rest.length === 0 ? program : commandLine([program, ...rest])
 }
 
 /**

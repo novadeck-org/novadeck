@@ -44,11 +44,12 @@ import type { AgentSetup } from "../agents/agent.js"
 import { agy } from "../agents/agy.js"
 import { claude } from "../agents/claude.js"
 import { codex } from "../agents/codex.js"
+import { cursor } from "../agents/cursor.js"
 import type { DeckTerminal } from "../deck.js"
 import { describe, e2e, selected, supported, type E2E } from "../fixture.js"
 import { installHarness } from "../install.js"
 import { asked } from "../model/script.js"
-import { own, replies, start } from "../scenarios.js"
+import { openCommand, own, replies, start } from "../scenarios.js"
 import { claudeHello, standIn } from "../stand-in.js"
 import { sleep } from "./support.js"
 
@@ -488,6 +489,19 @@ describe.skipIf(!out || !supported)("probe: startup screens", () => {
       const wrapper = join(run.sandbox.root, "agy")
       writeFileSync(wrapper, '#!/bin/sh\nexec env -u GEMINI_API_KEY agy "$@"\n', { mode: 0o755 })
       await watch(run, agy, await run.deck.open(wrapper), "agy-sign-in")
+    })
+  })
+
+  describe.skipIf(!selected(cursor))("cursor", () => {
+    e2e.seeded({ folderTrusted: false }, cursor)("trust", async ({ e2e: run }) => {
+      await watch(run, cursor, await run.deck.open(openCommand(cursor)), "cursor-trust")
+    })
+    e2e.seeded(trusted, cursor)("ready", async ({ e2e: run }) => {
+      const terminal = await start(run, cursor)
+      await watch(run, cursor, terminal, "cursor-ready")
+    })
+    e2e.seeded(trusted, cursor)("welcome", async ({ e2e: run }) => {
+      await watch(run, cursor, await run.deck.open(openCommand(cursor)), "cursor-welcome")
     })
   })
 

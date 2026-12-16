@@ -1,0 +1,70 @@
+{
+  "harness": "cursor",
+  "source": "captured",
+  "how": "hook reports on one fake-model turn with Novadeck's cursor plugin connected",
+  "events": [
+    {
+      "event": "SessionStart",
+      "payload": {
+        "hookEventName": "session_start",
+        "sessionId": "<id>",
+        "cwd": "/home/user/project",
+        "workspaceRoot": "/home/user/project",
+        "timestamp": "2026-12-15T16:26:13.019838708+00:00",
+        "permissionMode": "bypassPermissions",
+        "source": "new",
+        "hook_event_name": "SessionStart",
+        "session_id": "<id>",
+        "permission_mode": "bypassPermissions"
+      }
+    },
+    {
+      "event": "Stop",
+      "payload": {
+        "hookEventName": "stop",
+        "sessionId": "<id>",
+        "cwd": "/home/user/project",
+        "workspaceRoot": "/home/user/project",
+        "timestamp": "2026-12-15T16:26:13.401855652+00:00",
+        "permissionMode": "bypassPermissions",
+        "reason": "shutdown",
+        "stopHookActive": false,
+        "hook_event_name": "Stop",
+        "session_id": "<id>",
+        "permission_mode": "bypassPermissions",
+        "stop_hook_active": false
+      }
+    },
+    {
+      "event": "SessionStart",
+      "payload": {
+        "hookEventName": "session_start",
+        "sessionId": "<id>",
+        "cwd": "/home/user/home/.grok/worktrees/novadeck-e2e-rr65d9-project/2026-12-15-ad3fe816",
+        "workspaceRoot": "/home/user/home/.grok/worktrees/novadeck-e2e-rr65d9-project/2026-12-15-ad3fe816",
+        "timestamp": "2026-12-15T16:26:13.573659034+00:00",
+        "permissionMode": "bypassPermissions",
+        "source": "new",
+        "hook_event_name": "SessionStart",
+        "session_id": "<id>",
+        "permission_mode": "bypassPermissions"
+      }
+    },
+    {
+      "event": "UserPromptSubmit",
+      "payload": {
+        "hookEventName": "user_prompt_submit",
+        "sessionId": "<id>",
+        "cwd": "/home/user/home/.grok/worktrees/novadeck-e2e-rr65d9-project/2026-12-15-ad3fe816",
+        "workspaceRoot": "/home/user/home/.grok/worktrees/novadeck-e2e-rr65d9-project/2026-12-15-ad3fe816",
+        "timestamp": "2026-12-15T16:26:13.765086053+00:00",
+        "promptId": "<id>",
+        "permissionMode": "bypassPermissions",
+        "prompt": "Hook probe",
+        "hook_event_name": "UserPromptSubmit",
+        "session_id": "<id>",
+        "permission_mode": "bypassPermissions"
+      }
+    }
+  ]
+}

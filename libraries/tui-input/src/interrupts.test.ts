@@ -75,6 +75,8 @@ const terminal = (
      * written, as a loaded runner's does: past the time the keys are given, before their sign.
      */
     stallMs?: number
+    /** The key that stops a turn, where it is not Escape. */
+    stop?: string
     /** How long after Up what it takes shows in the box (at once if absent). */
     takeAfterMs?: number
     /** What the person types once the box has read the same text twice, as the clear is decided. */
@@ -174,6 +176,7 @@ const terminal = (
     room: (rows) => rows - 3,
     still: (rows) => rows.map((row) => row.replace(/^agent \d+s$/, "agent")),
     ...(options.unseenQueue && { unseenQueue: true as const }),
+    ...(options.stop !== undefined && { stop: options.stop }),
   }
   // How many reads running have shown the box holding the same text.
   let typesOnSteady = options.typesOnSteady
@@ -340,6 +343,18 @@ describe("interrupts", () => {
     const t = terminal({ working: false, prompt: "Say hi" })
     expect(await t.interrupt()).toEqual({ returned: undefined })
     expect(t.typed).toEqual([])
+    expect(t.written).toEqual([])
+  })
+
+  it("presses the program's stop key over a draft", async () => {
+    const t = terminal({
+      draft: "my draft",
+      prompt: "Say hi",
+      stop: "\x03",
+      after: () => "my draft Say hi",
+    })
+    expect(await t.interrupt()).toEqual({ returned: undefined })
+    expect(t.typed).toEqual(["\x03"])
     expect(t.written).toEqual([])
   })
 

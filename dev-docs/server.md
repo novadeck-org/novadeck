@@ -104,11 +104,11 @@ address as the public URL:
 (`ssh -L 8787:127.0.0.1:8787 box`).
 
 Plain **http** at a LAN IP or hostname (not localhost) is an **insecure** browser context:
-`crypto.randomUUID` is missing there, though WebSockets may still open. The served page injects
-`crypto-randomuuid-polyfill.js` so the RPC client can handshake anyway, strips any CSP meta tag so
-only the response header applies, and adds that request's `http://` and `ws://` origins to
-`connect-src` (the build's policy allows `wss:` but not same-host `ws:` on plain http). Clipboard,
-microphone, and `Secure` cookies for other origins still want https.
+`crypto.randomUUID` is missing there, though WebSockets may still open. The web page loads
+`crypto-randomuuid-polyfill.js` before its own scripts, so the app can start. The runner strips
+any CSP meta tag so only the response header applies, and adds that request's `http://` and
+`ws://` origins to `connect-src` (the build's policy allows `wss:` but not same-host `ws:` on
+plain http). Clipboard, microphone, and `Secure` cookies for other origins still want https.
 
 ## The command
 

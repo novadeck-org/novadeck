@@ -1192,7 +1192,13 @@ export class Terminals {
   private keyed(record: Record, data: string): void {
     const agent = record.bound?.binding.agent
     const queueKey = agent && harnesses[agent].messaging.queueKey
-    const keys = keysOf(data, queueKey, record.terminal.reporting())
+    const stop = agent !== undefined ? harnesses[agent].box?.stop : undefined
+    const read = keysOf(data, queueKey, record.terminal.reporting())
+    // The program's stop key ends the turn the way Escape does, and types nothing.
+    const keys =
+      stop !== undefined && data === stop
+        ? read.map((key) => (key.kind === "content" ? { ...key, kind: "escape" as const } : key))
+        : read
     if (keys.length === 0) return
     // A prompt whose trust is still being checked is no longer known empty after a key.
     record.titles = (record.titles ?? 0) + 1

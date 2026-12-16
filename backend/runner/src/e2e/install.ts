@@ -1,7 +1,7 @@
 import { execFile } from "node:child_process"
 import { createHash, randomBytes } from "node:crypto"
 import { existsSync, readFileSync } from "node:fs"
-import { mkdir, readFile, rename, rm, writeFile } from "node:fs/promises"
+import { chmod, mkdir, readFile, rename, rm, writeFile } from "node:fs/promises"
 import { homedir } from "node:os"
 import { basename, delimiter, dirname, join } from "node:path"
 import { promisify } from "node:util"
@@ -66,7 +66,14 @@ const archivePin = z.strictObject({
   releases: z.partialRecord(platforms, platformRelease),
 })
 
-const pin = z.union([npmPin, archivePin])
+// Grok Build has no npm pin yet: CI and appsrv01 install from the folder named in `fromEnv`.
+const fromEnvPin = z.strictObject({
+  version: z.string().regex(versionPattern),
+  bin: z.string().min(1),
+  fromEnv: z.string().min(1),
+})
+
+const pin = z.union([npmPin, archivePin, fromEnvPin])
 
 /** Each harness's pinned release, from `harnesses.json`. */
 export const pins = z
@@ -261,7 +268,12 @@ export const installHarness = (name: AgentName): Promise<Installed> => {
   const known = installs.get(key)
   if (known) return known
   const found = pinOf(name)
-  const install = "releases" in found ? installArchive(name, found) : installPackage(name, found)
+  const install =
+    "releases" in found
+      ? installArchive(name, found)
+      : "fromEnv" in found
+        ? installFromEnv(name, found)
+        : installPackage(name, found)
   installs.set(key, install)
   return install
 }
@@ -314,6 +326,39 @@ const settle = async (staging: string, folder: string, program: string): Promise
     if (existsSync(program)) return
     throw existsSync(folder) ? broken() : error
   }
+}
+
+/**
+ * Copies the program named in an environment variable into the cache, as Grok Build installs
+ * outside npm until public release archives are pinned like Antigravity's.
+ */
+const installFromEnv = async (
+  name: AgentName,
+  found: z.infer<typeof fromEnvPin>,
+): Promise<Installed> => {
+  const sourceDir = process.env[found.fromEnv]
+  if (!sourceDir)
+    throw new Error(
+      `${found.fromEnv} must name the folder holding ${found.bin} to install ${name} for end-to-end tests`,
+    )
+  const programName = process.platform === "win32" ? `${found.bin}.exe` : found.bin
+  const source = join(sourceDir, programName)
+  if (!existsSync(source))
+    throw new Error(`${source} is missing: set ${found.fromEnv} to Grok Build's install folder`)
+  const folder = join(cacheFolder(), `${name}-${found.version}`)
+  const bins = join(folder, "bin")
+  const installed = join(bins, programName)
+  if (existsSync(installed)) return { bin: bins, version: found.version }
+  const staging = stagingFor(folder)
+  await mkdir(join(staging, "bin"), { recursive: true })
+  try {
+    await writeFile(join(staging, "bin", programName), await readFile(source))
+    await chmod(join(staging, "bin", programName), 0o755).catch(() => {})
+    await settle(staging, folder, installed)
+  } finally {
+    await rm(staging, { recursive: true, force: true })
+  }
+  return { bin: bins, version: found.version }
 }
 
 const installPackage = async (

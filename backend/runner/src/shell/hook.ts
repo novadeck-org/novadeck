@@ -103,16 +103,18 @@ const hookGatedCall = (
   | undefined => {
   if (event === "PreToolUse") {
     // pi's Windows shell tool is `powershell`, where its `bash` is Git's: both are gated, each by
-    // its own quoting.
-    if (payload.tool_name !== "bash" && payload.tool_name !== "powershell") return undefined
+    // its own quoting. Grok Build reports the same command as `run_terminal_command`.
+    const tool = payload.tool_name
+    if (tool !== "bash" && tool !== "powershell" && tool !== "run_terminal_command")
+      return undefined
     const command = commandOf(payload.tool_input)
     return command === undefined
       ? undefined
       : {
-          ...(payload.tool_name === "powershell" && { shell: "powershell" as const }),
+          ...(tool === "powershell" && { shell: "powershell" as const }),
           command,
           cwd: folderOf(payload, payload.tool_input),
-          call: text(payload.call_id, 128),
+          call: text(payload.call_id, 128) ?? text(payload.tool_use_id, 128),
         }
   }
   if (event !== "PermissionRequest" || payload.permission !== "bash") return undefined

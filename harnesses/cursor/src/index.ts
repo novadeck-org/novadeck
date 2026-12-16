@@ -2,13 +2,13 @@ import { join } from "node:path"
 
 import { withLaunch } from "@novadeck/harness-core/decode"
 import type { Harness, LaunchProfile } from "@novadeck/harness-core/harness"
-import { useField } from "@novadeck/harness-core/launch-args"
 import {
   chosenFlags,
   forgottenUnits,
   keptFlags,
   resumeFlags,
 } from "@novadeck/harness-core/kept-flags"
+import { useField } from "@novadeck/harness-core/launch-args"
 
 import { box, slice } from "./box.js"
 import { conversation, conversations } from "./conversation.js"
@@ -29,9 +29,16 @@ import {
   hookDialect,
 } from "./plugin.js"
 import { conversational, shapes } from "./shapes.js"
-import { commands, info, kept, valued } from "./shim.js"
-import { heldScreen, screenMarker, screenVersion, signedOut, title } from "./startup.js"
-import { transcripts } from "./transcripts.js"
+import { commands, info, kept, shims, valued } from "./shim.js"
+import {
+  heldScreen,
+  hooksTrusted,
+  screenMarker,
+  screenVersion,
+  signedOut,
+  title,
+} from "./startup.js"
+import { namedTranscript, transcripts } from "./transcripts.js"
 
 const resumeGraceMs = 15_000
 
@@ -87,17 +94,19 @@ export const cursor = {
   hook,
   files,
   limited,
+  shims,
   nonSession: { commands, flags: info, takesValue: valued, takesMany: [], print: kept.print },
   transcripts: { ...transcripts, shapes, conversational },
+  transcriptOf: namedTranscript,
   wakes: false,
   hookGate: true,
   records: false,
   coverage: {
     session: "partial",
     activity: "partial",
-    attention: "unsupported",
+    attention: "partial",
     actors: "partial",
-    transcripts: "unsupported",
+    transcripts: "partial",
     planning: "unsupported",
     usage: "unsupported",
     limits: "unsupported",
@@ -106,6 +115,7 @@ export const cursor = {
   decode: (report) => withLaunch(decode(report), report, launch.kept),
   dialogs,
   heldScreen,
+  hooksTrusted,
   signedOut,
   title,
   screenVersion,

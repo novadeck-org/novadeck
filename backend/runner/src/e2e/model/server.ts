@@ -244,7 +244,10 @@ export const startFakeModel = async (options: FakeModelOptions): Promise<FakeMod
 
   // Counts a request carrying a credential that isn't the fake one, and says so.
   const trespasses = (request: IncomingMessage): boolean => {
-    const other = credentials(request).some((one) => !isCredential(one, credential))
+    const found = credentials(request)
+    if (found.length === 0) return false
+    const accepted = found.some((one) => isCredential(one, credential))
+    const other = found.some((one) => !isCredential(one, credential)) && !accepted
     if (other) foreign += 1
     return other
   }
