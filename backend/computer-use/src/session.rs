@@ -1,9 +1,10 @@
 use crate::{
     keys,
-    motion::{Glide, Pace, Point, Typing},
+    motion::{Glide, Pace, Point, PointerStats, Typing, millis},
     platform::*,
     stopping,
 };
+use base64::{Engine, engine::general_purpose::STANDARD};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use std::time::{Duration, Instant};
@@ -129,12 +130,14 @@ impl Session {
 
     fn screenshot(&mut self) -> Result<Value> {
         const STILL: Duration = Duration::from_millis(150);
+        let entered = Instant::now();
         if let Some(last) = self.last_input {
             std::thread::sleep(STILL.saturating_sub(last.elapsed()));
         }
         let start = Instant::now();
         let mut since = start;
         let mut reference = self.desktop.capture()?;
+        let captured = Instant::now();
         let (frame, still) = loop {
             self.check()?;
             std::thread::sleep(Duration::from_millis(50));
@@ -152,14 +155,24 @@ impl Session {
                 since = Instant::now();
             }
         };
-        let (size, mime, png) = frame.encode()?;
+        let stabilized = Instant::now();
+        let (size, mime, bytes) = frame.encode()?;
+        let encoded = Instant::now();
+        let png = STANDARD.encode(bytes);
+        let total = entered.elapsed();
         let screen = self.desktop.screen();
         screen.scaled()?;
         if self.last.is_some_and(|(_, old)| old != screen) {
             self.pointer = None;
         }
         self.last = Some((size, screen));
-        Ok(json!({"width":size.width,"height":size.height,"png":png,"mime":mime,"still":still}))
+        Ok(json!({
+            "width":size.width,"height":size.height,"png":png,"mime":mime,"still":still,
+            "captureMs": millis(captured - start),
+            "stabilizeMs": millis(stabilized - captured),
+            "encodeMs": millis(encoded - stabilized),
+            "totalMs": millis(total),
+        }))
     }
 
     fn approach(&self, x: u32, y: u32) -> Result<Glide> {
@@ -168,7 +181,7 @@ impl Session {
         Ok(Glide::new(from, target, screen))
     }
 
-    fn glide(&mut self, path: &Glide, pace: &mut Pace, dragging: bool) -> Result<()> {
+    fn glide(&mut self, path: &Glide, pace: &mut Pace, dragging: bool) -> Result<PointerStats> {
         path.run(pace, dragging, |(x, y)| {
             self.check()?;
             self.pointer = None;
@@ -189,23 +202,33 @@ impl Session {
                 | Action::Key { .. }
                 | Action::Type { .. }
         );
+        let start = Instant::now();
         let result = self.act(action, remaining_ms);
+        let input_ms = millis(start.elapsed());
         let release = self.release();
         if input {
             self.last_input = Some(Instant::now());
         }
-        result.and_then(|value| release.map(|()| value))
+        let mut reply = result
+            .and_then(|value| release.map(|()| value))
+            .map_err(|mut error| {
+                error.input_ms = Some(input_ms);
+                error
+            })?;
+        reply["inputMs"] = json!(input_ms);
+        Ok(reply)
     }
 
     fn act(&mut self, action: Action, remaining_ms: u64) -> Result<Value> {
         use Action::*;
         self.check()?;
+        let mut pointer = None;
         match action {
             Open { .. } => return Err(Error::invalid("The desktop is already open.")),
             Screenshot => return self.screenshot(),
             Move { x, y } => {
                 let path = self.approach(x, y)?;
-                self.glide(&path, &mut Pace::new(remaining_ms, path.ms), false)?;
+                pointer = Some(self.glide(&path, &mut Pace::new(remaining_ms, path.ms), false)?);
             }
             Click {
                 x,
@@ -222,7 +245,7 @@ impl Session {
                 let path = self.approach(x, y)?;
                 let clicks = PRESS * u64::from(count) + GAP * u64::from(count - 1);
                 let mut pace = Pace::new(remaining_ms, path.ms + REST + clicks);
-                self.glide(&path, &mut pace, false)?;
+                pointer = Some(self.glide(&path, &mut pace, false)?);
                 pace.wait(REST);
                 for i in 0..count {
                     if i != 0 {
@@ -243,7 +266,7 @@ impl Session {
                 pace.wait(REST);
                 self.press(Held::Button(Button::Left))?;
                 pace.wait(REST);
-                self.glide(&drag, &mut pace, true)?;
+                pointer = Some(self.glide(&drag, &mut pace, true)?);
                 pace.wait(REST);
             }
             Scroll {
@@ -256,7 +279,7 @@ impl Session {
                 let path = self.approach(x, y)?;
                 let count = u64::from(right.unsigned_abs().max(down.unsigned_abs()));
                 let mut pace = Pace::new(remaining_ms, path.ms + count * NOTCH);
-                self.glide(&path, &mut pace, false)?;
+                pointer = Some(self.glide(&path, &mut pace, false)?);
                 for _ in 0..count {
                     pace.wait(NOTCH);
                     self.check()?;
@@ -275,7 +298,10 @@ impl Session {
             }
             Release | Close => (),
         }
-        Ok(json!({}))
+        Ok(match pointer {
+            Some(stats) => json!({"pointer": stats}),
+            None => json!({}),
+        })
     }
 }
 

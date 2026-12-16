@@ -1,5 +1,5 @@
 {
-  "revision": 58,
+  "revision": 59,
   "oldestClient": 11,
   "oldestRunner": 12,
   "errors": {
@@ -15345,6 +15345,31 @@
             "properties": {
               "type": {"type":"string","const":"done"},
               "requestId": {"type":"string","format":"uuid"},
+              "inputMs": {"type":"number","minimum":0},
+              "captureMs": {"type":"number","minimum":0},
+              "stabilizeMs": {"type":"number","minimum":0},
+              "encodeMs": {"type":"number","minimum":0},
+              "totalMs": {"type":"number","minimum":0},
+              "pointer": {
+                "type": "object",
+                "properties": {
+                  "frames": {"type":"integer","exclusiveMinimum":0,"maximum":9007199254740991},
+                  "displacement": {"type":"number","minimum":0},
+                  "minIntervalMs": {"type":"number","minimum":0},
+                  "maxIntervalMs": {"type":"number","minimum":0},
+                  "meanIntervalMs": {"type":"number","minimum":0},
+                  "endpointReached": {"type":"boolean"}
+                },
+                "required": [
+                  "frames",
+                  "displacement",
+                  "minIntervalMs",
+                  "maxIntervalMs",
+                  "meanIntervalMs",
+                  "endpointReached"
+                ],
+                "additionalProperties": false
+              },
               "mime": {"type":"string","enum":["image/png","image/jpeg"]},
               "screen": {
                 "type": "object",

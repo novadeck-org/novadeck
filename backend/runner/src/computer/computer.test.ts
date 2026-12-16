@@ -1,4 +1,9 @@
-import { agentNames, type AgentName, type ComputerRequest } from "@novadeck/protocol"
+import {
+  agentNames,
+  type AgentName,
+  type ComputerDiagnostics,
+  type ComputerRequest,
+} from "@novadeck/protocol"
 import { onTestFinished, vi } from "vitest"
 
 import { Approvals } from "../terminals/approvals.js"
@@ -84,7 +89,7 @@ const setup = (agent: AgentName = "codex") => {
     fox.personSaidAt = Date.now() + 1
     return ask()
   }
-  const screenshot = (request: ComputerRequest | void) => {
+  const screenshot = (request: ComputerRequest | void, diagnostics: ComputerDiagnostics = {}) => {
     if (request?.type !== "act") throw Error("No action")
     expect(request.action.action).toBe("screenshot")
     const { requestId } = request
@@ -94,6 +99,7 @@ const setup = (agent: AgentName = "codex") => {
       type: "done",
       requestId,
       screen: { width: 100, height: 100, still: true },
+      ...diagnostics,
     })
   }
   return {
@@ -116,6 +122,46 @@ const setup = (agent: AgentName = "codex") => {
 }
 
 describe("Computer use", () => {
+  it("keeps measurements in execution order through the final screenshot", async () => {
+    const { call, allow, first, screenshot, stream, computer } = setup()
+    await allow()
+    const initial = call()
+    screenshot((await first()).value)
+    expect(await initial).not.toHaveProperty("diagnostics")
+    const result = call([
+      { action: "move", x: 1, y: 2 },
+      { action: "key", keys: "enter" },
+    ])
+    const move = (await stream.next()).value
+    if (move?.type !== "act") throw Error("No move")
+    const pointer = {
+      frames: 3,
+      displacement: 5,
+      minIntervalMs: 1,
+      maxIntervalMs: 3,
+      meanIntervalMs: 2,
+      endpointReached: true,
+    }
+    computer.desktop.reply("main", { type: "done", requestId: move.requestId, inputMs: 6, pointer })
+    const key = (await stream.next()).value
+    if (key?.type !== "act") throw Error("No key")
+    computer.desktop.reply("main", {
+      type: "done",
+      requestId: key.requestId,
+      inputMs: 0,
+      error: "Key failed.",
+    })
+    const timings = { captureMs: 1, stabilizeMs: 150, encodeMs: 3, totalMs: 160, inputMs: 161 }
+    screenshot((await stream.next()).value, timings)
+    const answer = await result
+    expect(answer).toMatchObject({ ok: false, picture: { data: "YWJjZGVm" } })
+    expect(answer).toHaveProperty("diagnostics", [
+      { action: "move", inputMs: 6, pointer },
+      { action: "key", inputMs: 0 },
+      { action: "screenshot", ...timings },
+    ])
+  })
+
   it("takes only the answer from the client that got the modal", async () => {
     const { approvals, ask, call, notice, refusedUntilPrompt } = setup()
     expect(await call(shot, "fox", "wrong")).toMatchObject({ ok: false })

@@ -155,7 +155,13 @@ fn serve(
                 info["ok"] = json!(true);
                 info
             }
-            Err(error) => json!({"ok":false,"code":error.code,"message":error.message}),
+            Err(error) => {
+                let mut reply = json!({"ok":false,"code":error.code,"message":error.message});
+                if let Some(ms) = error.input_ms {
+                    reply["inputMs"] = json!(ms);
+                }
+                reply
+            }
         };
         if close {
             session.take();

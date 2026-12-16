@@ -1,5 +1,4 @@
 use crate::platform::{Error, Result};
-use base64::{Engine, engine::general_purpose::STANDARD};
 use serde::Serialize;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize)]
@@ -65,7 +64,7 @@ impl Picture {
             .is_some()
     }
 
-    pub fn encode(self) -> Result<(Screen, &'static str, String)> {
+    pub fn encode(self) -> Result<(Screen, &'static str, Vec<u8>)> {
         let size = Screen {
             width: self.width,
             height: self.height,
@@ -97,13 +96,13 @@ impl Picture {
         // encoded bytes. Keep text sharp on ordinary screens, but avoid
         // sending a multi-megabyte PNG of a photo to the model provider.
         if bytes.len().div_ceil(3) * 4 <= 3_500_000 {
-            return Ok((scaled, "image/png", STANDARD.encode(bytes)));
+            return Ok((scaled, "image/png", bytes));
         }
         bytes.clear();
         image::codecs::jpeg::JpegEncoder::new_with_quality(&mut bytes, 85)
             .encode_image(&pixels)
             .map_err(|e| Error::failed(e.to_string()))?;
-        Ok((scaled, "image/jpeg", STANDARD.encode(bytes)))
+        Ok((scaled, "image/jpeg", bytes))
     }
 }
 
@@ -123,10 +122,9 @@ fn sends_a_large_noisy_screen_as_jpeg_at_the_same_resolution() {
         height: 1024,
         rgb,
     };
-    let (screen, mime, data) = picture.encode().unwrap();
+    let (screen, mime, bytes) = picture.encode().unwrap();
     assert_eq!(mime, "image/jpeg");
-    assert!(data.len() < 3_500_000);
-    let bytes = STANDARD.decode(data).unwrap();
+    assert!(bytes.len().div_ceil(3) * 4 < 3_500_000);
     assert!(bytes.starts_with(&[0xff, 0xd8, 0xff]));
     let decoded = image::load_from_memory(&bytes).unwrap();
     assert_eq!(

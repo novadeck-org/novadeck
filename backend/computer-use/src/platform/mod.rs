@@ -27,13 +27,14 @@ pub enum Button {
 pub struct Error {
     pub code: &'static str,
     pub message: String,
+    pub input_ms: Option<f64>,
 }
 
 macro_rules! errors {
     ($($name:ident),*) => {
         impl Error {
             $(pub fn $name(message: impl Into<String>) -> Self {
-                Self { code: stringify!($name), message: message.into() }
+                Self { code: stringify!($name), message: message.into(), input_ms: None }
             })*
         }
     };

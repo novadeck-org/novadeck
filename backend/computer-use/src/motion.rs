@@ -1,14 +1,53 @@
 //! Timed input on the desktop thread. All delays share one clock per action:
 //! time spent sending events counts towards their schedule.
 use crate::platform::{Result, Screen};
+use serde::Serialize;
 use std::time::{Duration, Instant};
 
 pub type Point = (f64, f64);
+
+pub fn millis(duration: Duration) -> f64 {
+    duration.as_secs_f64() * 1000.
+}
+
+/// Successful move deliveries on one action's clock, including both legs of a drag.
+#[derive(Clone, Copy, Default, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PointerStats {
+    frames: u32,
+    displacement: f64,
+    min_interval_ms: f64,
+    max_interval_ms: f64,
+    mean_interval_ms: f64,
+    endpoint_reached: bool,
+    #[serde(skip)]
+    last_event: Option<Instant>,
+}
+
+impl PointerStats {
+    fn record(&mut self, now: Instant, from: Point, point: Point, target: Point) {
+        if let Some(last) = self.last_event {
+            let gap = millis(now - last);
+            self.min_interval_ms = if self.frames == 1 {
+                gap
+            } else {
+                self.min_interval_ms.min(gap)
+            };
+            self.max_interval_ms = self.max_interval_ms.max(gap);
+            self.mean_interval_ms += (gap - self.mean_interval_ms) / f64::from(self.frames);
+        }
+        self.last_event = Some(now);
+        self.frames += 1;
+        self.displacement += (point.0 - from.0).hypot(point.1 - from.1);
+        self.endpoint_reached = point == target;
+    }
+}
 
 pub struct Pace {
     start: Instant,
     scale: f64,
     elapsed: u64,
+    pointer: PointerStats,
 }
 
 impl Pace {
@@ -20,6 +59,7 @@ impl Pace {
             start: Instant::now(),
             scale: (budget as f64 / planned_ms.max(1) as f64).min(1.),
             elapsed: 0,
+            pointer: PointerStats::default(),
         }
     }
 
@@ -96,7 +136,7 @@ impl Glide {
         pace: &mut Pace,
         dragging: bool,
         mut send: impl FnMut(Point) -> Result<()>,
-    ) -> Result<()> {
+    ) -> Result<PointerStats> {
         // Preserve the intermediate drag events needed for drag thresholds
         // and drop targets even when there is no time left for animation.
         let start = pace.elapsed;
@@ -104,6 +144,7 @@ impl Glide {
         let minimum = if dragging { 10 } else { 1 };
         let frames = (duration.as_millis() as u64 / 12).max(minimum);
         let mut frame = 0;
+        let mut previous = self.from;
         while frame < frames {
             let next = frame + 1;
             pace.wait_until(start + self.ms * next / frames);
@@ -116,10 +157,14 @@ impl Glide {
                 let due = elapsed.as_secs_f64() / duration.as_secs_f64() * frames as f64;
                 (due as u64).clamp(next, last)
             };
-            send(self.point(frame as f64 / frames as f64))?;
+            let point = self.point(frame as f64 / frames as f64);
+            send(point)?;
+            pace.pointer
+                .record(Instant::now(), previous, point, self.to);
+            previous = point;
         }
         pace.elapsed = start + self.ms;
-        Ok(())
+        Ok(pace.pointer)
     }
 }
 
@@ -233,17 +278,38 @@ mod tests {
     }
 
     #[test]
+    fn intervals_start_at_the_first_delivery_and_distance_follows_the_path() {
+        let mut stats = PointerStats::default();
+        let start = Instant::now();
+        let target = (6., 0.);
+        stats.record(start, (0., 0.), (3., 4.), target);
+        assert_eq!(stats.mean_interval_ms, 0.);
+        assert!(!stats.endpoint_reached);
+        stats.record(start + Duration::from_millis(6), (3., 4.), (3., 0.), target);
+        stats.record(start + Duration::from_millis(8), (3., 0.), target, target);
+        assert_eq!(stats.frames, 3);
+        assert_eq!(stats.displacement, 12.);
+        assert_eq!(stats.min_interval_ms, 2.);
+        assert_eq!(stats.max_interval_ms, 6.);
+        assert_eq!(stats.mean_interval_ms, 4.);
+        assert!(stats.endpoint_reached);
+    }
+
+    #[test]
     fn slow_delivery_skips_late_frames_but_preserves_a_drag_path() {
         let path = Glide::new(Some((0., 0.)), (1919., 1079.), SCREEN);
         for dragging in [false, true] {
             let mut pace = Pace::new(18_000, path.ms);
             pace.start -= Duration::from_millis(path.ms + 1);
             let mut sent = vec![];
-            path.run(&mut pace, dragging, |point| {
-                sent.push(point);
-                Ok(())
-            })
-            .unwrap();
+            let stats = path
+                .run(&mut pace, dragging, |point| {
+                    sent.push(point);
+                    Ok(())
+                })
+                .unwrap();
+            assert_eq!(stats.frames as usize, sent.len());
+            assert!(stats.endpoint_reached);
             assert_eq!(sent.last(), Some(&path.target()));
             if dragging {
                 assert!((10..20).contains(&sent.len()));

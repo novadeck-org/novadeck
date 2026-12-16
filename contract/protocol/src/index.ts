@@ -289,6 +289,8 @@ export {
 } from "./devices.js"
 export {
   computerAction,
+  computerDiagnostics,
+  type ComputerDiagnostics,
   type ComputerState,
   type ComputerAction,
   type ComputerRequest,

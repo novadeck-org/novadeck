@@ -130,6 +130,35 @@ fn maps_only_valid_picture_positions_and_releases_a_failed_drag() {
 }
 
 #[test]
+fn measures_a_whole_drag_and_resets_the_counts_for_the_next_action() {
+    let mut session = Session::new(Box::new(Fake::default()));
+    session.run(Action::Screenshot, 0).unwrap();
+    let drag = session
+        .run(
+            Action::Drag {
+                x: 0,
+                y: 1,
+                to_x: 1200,
+                to_y: 1,
+            },
+            0,
+        )
+        .unwrap();
+    assert!(drag["inputMs"].is_number());
+    assert_eq!(drag["pointer"]["frames"], 11);
+    assert_eq!(drag["pointer"]["endpointReached"], true);
+    assert!(drag["pointer"]["displacement"].as_f64().unwrap() >= 2400.);
+    let next = session.run(Action::Move { x: 1203, y: 1 }, 0).unwrap();
+    assert_eq!(
+        next["pointer"],
+        json!({
+            "frames":1, "displacement":6., "endpointReached":true,
+            "minIntervalMs":0., "maxIntervalMs":0., "meanIntervalMs":0.
+        })
+    );
+}
+
+#[test]
 fn stops_during_a_drag_and_releases_the_button() {
     let fake = Fake {
         stop_on_move: Some(4),
@@ -240,6 +269,20 @@ fn replies(ops: &[&str], on_capture: Option<Stop>) -> Vec<Value> {
         .filter(|line| !line.is_empty())
         .map(|line| serde_json::from_slice(line).unwrap())
         .collect()
+}
+
+#[test]
+fn reports_screenshot_phases_and_failed_input_time_on_stdout() {
+    let replies = replies(&["open", "screenshot", "open"], None);
+    let shot = &replies[1];
+    let ms = |key: &str| shot[key].as_f64().unwrap();
+    assert!(ms("captureMs") >= 0. && ms("encodeMs") >= 0.);
+    assert!(ms("stabilizeMs") >= 50.);
+    assert!(ms("totalMs") >= ms("captureMs") + ms("stabilizeMs") + ms("encodeMs"));
+    assert!(ms("inputMs") >= ms("totalMs"));
+    assert!(shot.get("pointer").is_none());
+    assert_eq!(replies[2]["ok"], false);
+    assert!(replies[2]["inputMs"].is_number());
 }
 
 #[test]

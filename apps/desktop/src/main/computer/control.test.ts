@@ -31,6 +31,14 @@ require("node:readline").createInterface({input:process.stdin}).on("line", line 
     return send({event:"stopped", by:"user"})
   }
   if (mode === "die") process.exit(1)
+  if (mode === "measure") {
+    if (op === "key") return send({id, ok:false, message:"Key failed.", inputMs:0.25})
+    if (op === "move") return send({id, ok:true, inputMs:8, pointer:{
+      frames:2, displacement:10, minIntervalMs:4, maxIntervalMs:4, meanIntervalMs:4, endpointReached:true
+    }})
+    return send({id, ok:true, png:"iVBORw0KGgo=", width:2, height:2, still:true,
+      inputMs:180, captureMs:2, stabilizeMs:151, encodeMs:20, totalMs:175})
+  }
   if (["user", "system", "missing"].includes(mode)) {
     open = false
     return send({event:"stopped", by:mode === "missing" ? undefined : mode, reason:"Sharing ended."})
@@ -109,6 +117,48 @@ const setup = (mode: string) => {
 }
 
 describe("desktop control", () => {
+  it("sends measurements on done, including waits and failed input", async () => {
+    const { ready, next, act, send } = setup("measure")
+    await ready("hold")
+    act()
+    expect(await next()).toEqual({ type: "part", requestId: "one", data: "iVBORw0KGgo=" })
+    expect(await next()).toEqual({
+      type: "done",
+      requestId: "one",
+      screen: { width: 2, height: 2, still: true },
+      mime: "image/png",
+      inputMs: 180,
+      captureMs: 2,
+      stabilizeMs: 151,
+      encodeMs: 20,
+      totalMs: 175,
+    })
+    const request = { type: "act", lease: "hold", deadline: Date.now() + 5000 } as const
+    send({ ...request, requestId: "two", action: { action: "move", x: 1, y: 1 } })
+    expect(await next()).toEqual({
+      type: "done",
+      requestId: "two",
+      inputMs: 8,
+      pointer: {
+        frames: 2,
+        displacement: 10,
+        minIntervalMs: 4,
+        maxIntervalMs: 4,
+        meanIntervalMs: 4,
+        endpointReached: true,
+      },
+    })
+    send({ ...request, requestId: "three", action: { action: "wait", ms: 1 } })
+    expect(await next()).toEqual({ type: "done", requestId: "three", inputMs: expect.any(Number) })
+    send({ ...request, requestId: "four", action: { action: "key", keys: "enter" } })
+    expect(await next()).toEqual({
+      type: "done",
+      requestId: "four",
+      inputMs: 0.25,
+      error: "Key failed.",
+    })
+  })
+
   it("sends the time left until the action deadline to the helper", async () => {
     const { ready, next, act } = setup("budget")
     await ready("hold")

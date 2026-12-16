@@ -1,4 +1,4 @@
-import { computerAction, type ComputerAction } from "@novadeck/protocol"
+import { computerAction, type ComputerAction, type ComputerDiagnostics } from "@novadeck/protocol"
 import { z } from "zod"
 
 import { approvalWhy } from "../terminals/approvals.js"
@@ -15,9 +15,23 @@ type Run = {
   readonly act: (action: ComputerAction, deadline: number) => Promise<Answer>
 }
 
+type Measurement = ComputerDiagnostics & { action: ComputerAction["action"] }
+type Result = Pick<Answer, "picture"> & { diagnostics?: Measurement[] } & (
+    | { ok: true; text: string }
+    | { ok: false; reason: string }
+  )
+
 // Leave time for the final picture and for the relay to deliver it within openCallMs.
-export const perform = async (actions: ComputerAction[], run: Run, end: number) => {
-  const shot = () => run.act({ action: "screenshot" }, end + 4_000)
+export const perform = async (
+  actions: ComputerAction[],
+  run: Run,
+  end: number,
+): Promise<Result> => {
+  const diagnostics: Measurement[] = []
+  const record = (action: ComputerAction["action"], details: ComputerDiagnostics | undefined) => {
+    if (details && Object.keys(details).length) diagnostics.push({ action, ...details })
+  }
+  const measurements = () => (diagnostics.length ? { diagnostics } : {})
   let waits = actions.reduce((sum, a) => sum + (a.action === "wait" ? a.ms : 0), 0)
   let count = 0
   let failure: string | undefined
@@ -44,6 +58,7 @@ export const perform = async (actions: ComputerAction[], run: Run, end: number) 
       }
       // eslint-disable-next-line no-await-in-loop -- One action at a time, stopping at the first failure.
       const result = await run.act(action, deadline)
+      record(action.action, result.diagnostics)
       failure = run.ended() ?? result.error
       if (failure) break
     }
@@ -54,11 +69,21 @@ export const perform = async (actions: ComputerAction[], run: Run, end: number) 
     : count === 1
       ? "Completed one action."
       : `Completed all ${count} actions.`
-  if (run.ended()) return { ok: false, reason: done }
-  const { picture, screen, error } = await shot()
+  if (run.ended()) return { ok: false, reason: done, ...measurements() }
+  const shot = await run.act({ action: "screenshot" }, end + 4_000)
+  record("screenshot", shot.diagnostics)
+  const { picture, screen, error } = shot
   const ended = run.ended()
   if (ended || !picture || !screen)
-    return { ok: false, reason: `${done} ${ended ?? error ?? "No screenshot came back."}` }
+    return {
+      ok: false,
+      reason: `${done} ${ended ?? error ?? "No screenshot came back."}`,
+      ...measurements(),
+    }
   const text = `${done} Screen: ${screen.width} × ${screen.height} pixels.${screen.still ? "" : " The screen was still changing."}`
-  return failure ? { ok: false, reason: text, picture } : { ok: true, text, picture }
+  return {
+    ...(failure ? { ok: false, reason: text } : { ok: true, text }),
+    picture,
+    ...measurements(),
+  }
 }
