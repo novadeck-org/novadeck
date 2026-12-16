@@ -118,7 +118,16 @@ permission_mode = "ask"
 remember_tool_approvals = false
 
 [permission]
-allow = ["Bash(echo *)"]
+allow = [
+  "Bash(echo *)",
+  "Bash(agent -p:*)",
+  "Bash(agent --single:*)",
+  "Write(*)",
+  "Edit(*)",
+  "Read(*)",
+  "MCPTool(novadeck*)",
+  "MCPTool(*send*)",
+]
 
 [cli]
 use_leader = false
@@ -162,6 +171,30 @@ enabled = []
   // Ask mode. A protected write (`config.toml`) asks; `2` allows, `3` rejects, Enter takes
   // the marked Yes. `echo` is allowed so the hook probe's shell still runs unasked
   // (probed 2026-12-16, 2.0.21).
+  // Model tool `AskQuestion` (hook name `ask_user_question`): id + prompt per question, id
+  // per option. Digits pick; multi-select toggles (user-guide/03-keyboard-shortcuts.md).
+  asking: {
+    multiSelect: true,
+    questions: (_call, questions) => ({
+      calls: [
+        {
+          name: "AskQuestion",
+          input: {
+            questions: questions.map((question, index) => ({
+              id: question.header || `q${index + 1}`,
+              prompt: question.question,
+              allow_multiple: question.multiSelect,
+              // Ids equal labels so the tool result names the pick the shared e2e expects.
+              options: question.options.map((option) => ({
+                id: option.label,
+                label: option.label,
+              })),
+            })),
+          },
+        },
+      ],
+    }),
+  },
   approval: {
     request: () => ({
       calls: [
@@ -171,30 +204,39 @@ enabled = []
         },
       ],
     }),
-    shows: /Allow Execute\?/,
-    yes: /^Yes, proceed$/,
+    shows: /Allow (?:Execute|Edit|\(Novadeck\) Send)\?/,
+    // Shell asks "Yes, proceed"; edit and MCP ask "Yes" (probed 2026-12-16, 2.0.21).
+    yes: /^Yes(?:, proceed)?$/,
     no: /^No, reject/,
     deny: "3",
     denied: /Rejected|rejected the|permission rejected|was rejected/i,
   },
   absent: {
-    background: "subagent and background behaviour not probed in Grok Build e2e yet",
+    idleCommand:
+      "`/status` opens the slash menu and Enter completes `/statusline` into the box (probed 2026-12-16, 2.0.21)",
+    background:
+      "`spawn_subagent` and `run_terminal_command` with `block_until_ms: 0` exist (user-guide/16-subagents.md, 20-background-tasks.md); activity hooks for idle wake not probed in e2e yet",
     "background.command": "same",
-    idleCommand: "/session-info not classified for scenarios yet",
     "trust.hooks":
       "no separate hooks review: project hooks wait on folder trust, and an enabled trusted plugin runs unasked (probed 2026-12-16, 2.0.21, docs/user-guide/10-hooks.md)",
-    shell: "hook shape is run_terminal_command (probed); nested shell scenarios are not run yet",
-    rewind: "rewind not probed yet",
-    popup: "paywall popup not probed yet",
-    questions: "question UI not probed yet",
-    multiSelect: "question UI not probed yet",
-    plan: "plan mode not probed for e2e yet",
-    mode: "mode switching not probed yet",
-    forms: "forms not probed yet",
-    "fork.picker": "fork picker not probed yet",
-    "fork.inPlace": "fork in place not probed yet",
-    image: "image attach not probed yet",
+    shell:
+      "hook shape is run_terminal_command (probed); nested `agent -p` starts but agent-messaging mid-nested-turn timed out on a detached worktree (nested.e2e.ts, 2026-12-16, 2.0.21)",
+    rewind:
+      "Esc on an empty Normal-mode composer rewinds; shared rewind-picker scenarios not probed (user-guide/03-keyboard-shortcuts.md, 2.0.21)",
+    popup: "no paywall popup in Grok Build e2e (probed 2026-12-16, 2.0.21)",
+    plan:
+      "`/plan` and `exit_plan_mode` exist; approval is the `a` key on a plan.md preview, and the session file records no mode (user-guide/19-plan-mode.md, probed transcript kinds 2026-12-16)",
+    mode:
+      "Shift+Tab cycles Normal, Plan, Auto-review, Always-approve, but the session JSONL records no mode for the shared transcript check (probed 2026-12-16, 2.0.21)",
+    forms:
+      "MCP elicitation forms exist (user-guide/03-keyboard-shortcuts.md); shared forms.e2e needs an MCP form fixture not yet wired for Grok",
+    "fork.picker":
+      "`agent -r` / `--fork-session` resume; shared fork-picker scenarios not probed (user-guide/14-headless-mode.md, 2.0.21)",
+    "fork.inPlace":
+      "`--fork-session` forks into a new id rather than replacing the terminal's session in place (user-guide/14-headless-mode.md, 2.0.21)",
+    image:
+      "image attach / paste into the prompt box not probed for Grok Build e2e yet (2.0.21)",
     pluginCopy:
-      "Novadeck's plugin is installed by connect, not copied into ~/.grok; probes still TODO",
+      "Novadeck's plugin is installed by `agent plugin install` from connect, not copied into ~/.grok as a tree the person edits (probed 2026-12-16, 2.0.21)",
   },
 }

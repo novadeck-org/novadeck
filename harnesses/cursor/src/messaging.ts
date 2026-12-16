@@ -18,7 +18,11 @@ export const messaging: MessagingProfile = {
   root: "binding",
   lasting: ["stop", "prompt", "tool"],
   silentOnFailure: false,
+  // Escape only parks the scrollback; Shift+X dismisses the card and the turn goes on with
+  // a declined answer (user-guide/03-keyboard-shortcuts.md). setAside Send puts the words
+  // through the free-text row (`chat: "field"`); setAside Stop presses Shift+X.
   questionEscape: "skips",
+  questionDismiss: "X",
   promptsInBackground: true,
   toolsAtTurnStart: false,
 }

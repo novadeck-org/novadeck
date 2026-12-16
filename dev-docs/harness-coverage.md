@@ -415,11 +415,15 @@ Probed 2026-11-24 on pi 1.6.0, Linux only (`harnesses/pi/src/fixtures/*.probe.js
 
 ## Grok Build (`cursor`)
 
-**Status:** scaffold on `feat/harness-cursor`. The matrix row is not filled yet; see the parity checklist in `dev-docs/cursor-agent-harness.md`.
+**Status:** runnable on `feat/harness-cursor` (protocol, connect, shim, launch, hooks, box, approvals, queue/stop, questions). Coverage matrix still `partial` / `unsupported` for several rows; see `dev-docs/cursor-agent-harness.md`.
 
 Probed so far (fake model, e2e sandbox, Grok Build 2.0.21): `SessionStart` and `UserPromptSubmit` (`fixtures/cursor.hooks.probe.json`); a shell turn whose hook names `run_terminal_command` with `tool_input.command` and `transcript_path` under `~/.grok/agent-host/projects/<project>/agent-transcripts/<id>/<id>.jsonl` (`fixtures/cursor.tools.probe.json`). That file is the chat's transcript: `SessionStart` points at it (or the same path guessed from the working directory), and its `{role, message}` lines become the conversation the front end already shows. `decode` emits `tool-called` on `PostToolUse`. The welcome card is in `fixtures/cursor-welcome.json`. Input box layout is in `fixtures/input-box.probe.json`. `heldScreen` classifies hook-load errors and the welcome card.
 
-**Not yet probed for coverage:** subagents, `SessionEnd`, queue/stop behaviour, resume/fork parity, and the traits still listed in `backend/runner/src/e2e/agents/cursor.ts` `absent`. Permission prompts are probed in ask mode (2.0.21): `Notification` `permission_prompt` carries no tool, so the request is the preceding `PreToolUse`; `2` allows, `3` rejects, Enter takes the marked Yes.
+Permission prompts (ask mode): `Notification` `permission_prompt` carries no tool, so the request is the preceding `PreToolUse`; `2` allows, `3` rejects, Enter takes the marked Yes. Queue shows `▾ Queued N`; stop is Ctrl+C (Escape only hints).
+
+Questions (`AskQuestion` / hook `ask_user_question`, probed 2026-12-16): `PreToolUse` opens attention; the card numbers options as `N (○) label` (multi-select `N [ ]`), free-text on `z`, Enter submits; Shift+X dismisses the whole call (agent continues with a declined answer); Escape parks the scrollback and does not skip one question (`questionEscape: "skips"`, `questionDismiss: "X"`, `chat: "field"`). setAside Send types the words into free-text; remaining questions of the same call take the first option (Shift+X would decline the whole call). Escape-skip of one question in a multi-call is a known gap (`escapeParksQuestionCard`).
+
+**Still absent / partial:** nested shell messaging mid-turn, background/subagent idle wake, forms, plan/mode transcript checks, fork picker, image paste, plugin-copy tree, rewind picker. Nested `agent -p` is allowed in the e2e sandbox but agent-messaging during a nested turn timed out on a detached worktree. Shared `transcripts.e2e.ts` still fails locate when Grok detaches a worktree (project slug under `~/.grok/worktrees/…`) and when Novadeck MCP is only reachable via `CallMcpTool` with a server name the fake-model step has not discovered yet; chat emptiness can still read as `lost`.
 
 ## A box that isn't empty
 

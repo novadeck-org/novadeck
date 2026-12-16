@@ -269,13 +269,76 @@ const piSteps: Steps = (project) => [
   send,
 ]
 
+// Grok Build daemon-route tools: Shell, Read, Write; Novadeck MCP via CallMcpTool
+// (user-guide/14-headless-mode.md). No `mcp__…__send` name in the tool list.
+const cursorSend: Step = {
+  marker: message,
+  kinds: ["agent"],
+  title: /^Messaged/,
+  reply: (call) => {
+    const name = tool(call, "send")
+    if (name) return { calls: [{ name, input: { to: "fox", text: message } }] }
+    if (!call.tools.includes("CallMcpTool"))
+      throw new Error(`The harness offers no send tool: ${call.tools.join(", ")}`)
+    return {
+      calls: [
+        {
+          name: "CallMcpTool",
+          input: {
+            server: "novadeck",
+            toolName: "send",
+            arguments: { to: "fox", text: message },
+          },
+        },
+      ],
+    }
+  },
+}
+
+const cursorSteps: Steps = (project) => [
+  {
+    marker: "transcripts-bash",
+    kinds: ["run"],
+    title: /^Ran$/,
+    reply: () => ({
+      calls: [
+        {
+          name: "Shell",
+          input: { command: "echo transcripts-bash" },
+        },
+      ],
+    }),
+  },
+  {
+    marker: "transcripts-read.txt",
+    kinds: ["read"],
+    title: /^Read$/,
+    reply: () => ({
+      calls: [{ name: "Read", input: { path: join(project, "transcripts-read.txt") } }],
+    }),
+  },
+  {
+    marker: "transcripts-write.txt",
+    kinds: ["write"],
+    title: /^Wrote$/,
+    reply: () => ({
+      calls: [
+        {
+          name: "Write",
+          input: { path: join(project, "transcripts-write.txt"), contents: "written\n" },
+        },
+      ],
+    }),
+  },
+  cursorSend,
+]
+
 const stepsOf: Readonly<Record<AgentSetup["agent"], Steps>> = {
   claude: claudeSteps,
   codex: codexSteps,
   agy: agySteps,
   opencode: opencodeSteps,
-  // Scaffold: Pi-shaped records until Grok transcript probes land.
-  cursor: piSteps,
+  cursor: cursorSteps,
   pi: piSteps,
 }
 

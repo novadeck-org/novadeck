@@ -86,7 +86,26 @@ const decodeReport = ({ event, seq, instance, payload }: Report): readonly Harne
     case "PreToolUse": {
       const call = pendingCall(payload)
       if (call) remember(id, call)
-      return []
+      if (!call) return []
+      const kind =
+        call.tool === "ask_user_question" || call.tool === "AskQuestion"
+          ? "question"
+          : call.tool === "exit_plan_mode"
+            ? "plan"
+            : undefined
+      if (!kind) return []
+      return [
+        {
+          type: "attention-requested",
+          ...base,
+          requestId: call.id,
+          actor: null,
+          toolName: call.tool,
+          kind,
+          ...subjectOf(call.input),
+          ...(call.input !== undefined && { input: call.input }),
+        },
+      ]
     }
     case "Notification":
       return notification(base, payload, id)
@@ -98,8 +117,10 @@ const decodeReport = ({ event, seq, instance, payload }: Report): readonly Harne
       if (!name) return []
       const folder = absolute(payload.cwd)
       const request = text(payload.tool_use_id) ?? text(payload.toolUseId)
+      const question =
+        name === "ask_user_question" || name === "AskQuestion" || name === "AskUserQuestion"
       return [
-        ...(event === "PostToolUse" && request
+        ...(request && (event === "PostToolUse" || question)
           ? [
               {
                 type: "attention-resolved" as const,
@@ -108,7 +129,9 @@ const decodeReport = ({ event, seq, instance, payload }: Report): readonly Harne
                 actor: null,
                 toolName: name,
                 loose: false,
-                outcome: "allowed" as const,
+                outcome: (event === "PostToolUse" ? "allowed" : "denied") as
+                  | "allowed"
+                  | "denied",
               },
             ]
           : []),

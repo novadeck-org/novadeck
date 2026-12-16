@@ -1,0 +1,39 @@
+
+  detached worktree ~/.g/w/novadeck-e2e-nsp48r-project/2026-12-16-31c0052c                   3.4k / 200k │ [Dashboard]
+
+     Worktree ready: /tmp/novadeck-e2e-Nsp48r/home/.grok/worktrees/novadeck-e2e-nsp48r-project/2026-12-16-31c0052c
+
+
+     ❯ Ask me about the button                                                                               4:26 PM
+
+
+     ◆ Ask Which color should the button be?
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+   ◆ Waiting for answers: Which color should the button be?…                                        0.4s ⇣3.41k [stop]
+
+  ┃
+  ┃  Which color should the button be?
+  ┃
+  ┃
+  ┃  1 (○) Blue
+  ┃  2 (○) Green
+  ┃  z (○) Type your answer here
+  ┃
+  ┃  ↑/↓ navigate · y copy                                                                            Enter:submit
+  ┃
+
+  Tab:next answer  │  Esc:scrollback  │  Shift+x:dismiss                                                     [unified]

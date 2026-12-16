@@ -329,8 +329,15 @@ export const subjectOf = (
   const fields = input as Record<string, unknown>
   const [question] = Array.isArray(fields.questions) ? fields.questions : []
   if (typeof question === "object" && question !== null) {
-    const { question: prompt, options } = question as { question?: unknown; options?: unknown }
-    const choices = (Array.isArray(options) ? options : [])
+    const asked = question as { question?: unknown; prompt?: unknown; options?: unknown }
+    // Claude/opencode use `question`; Cursor AskQuestion / Grok ask_user_question use `prompt`.
+    const prompt =
+      typeof asked.question === "string"
+        ? asked.question
+        : typeof asked.prompt === "string"
+          ? asked.prompt
+          : undefined
+    const choices = (Array.isArray(asked.options) ? asked.options : [])
       .map((option) => (option as { label?: unknown } | null)?.label)
       .filter((label): label is string => typeof label === "string" && label.length > 0)
       .slice(0, agentLimits.choices)

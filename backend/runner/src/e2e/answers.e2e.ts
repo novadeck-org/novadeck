@@ -9,6 +9,7 @@ import type { Question } from "./agents/agent.js"
 import { setups } from "./agents/index.js"
 import { withScreen, type DeckTerminal } from "./deck.js"
 import { describe, e2e, expect, gated, supported, type E2E } from "./fixture.js"
+import { escapeParksQuestionCard } from "./known-gaps.js"
 import { asked, text, type Rule } from "./model/script.js"
 import type { FakeModel } from "./model/server.js"
 import { picture } from "./pictures.js"
@@ -656,7 +657,9 @@ for (const setup of setups) {
       lacking(setup, "questions", "multiSelect") ??
         (harnesses[setup.agent].messaging.questionEscape === "interrupts"
           ? "its Escape in a question ends the turn"
-          : undefined),
+          : escapeParksQuestionCard(setup)
+            ? "its Escape parks the scrollback instead of skipping the question (known-gaps.ts)"
+            : undefined),
     )(
       "keeps the request through an Escape that skips one of its questions, and sets the rest aside",
       async ({ e2e: run }) => {

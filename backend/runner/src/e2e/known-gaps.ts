@@ -94,6 +94,18 @@ const agentsUnlisted: Gap = { agents: ["cursor"] }
 /** Whether a turn's model call offers no Novadeck agents tool, so the folder-trust doorbell can't run. */
 export const agentsUnlistedOnTrust = (setup: AgentSetup): boolean => has(agentsUnlisted, setup)
 
+/**
+ * Grok Build's Escape on `ask_user_question` only parks the scrollback (or unselects a mark);
+ * it never skips the question on screen. Shift+X dismisses the whole card. answers.e2e.ts
+ * "keeps the request through an Escape that skips one of its questions" therefore cannot run
+ * for cursor (probed 2026-12-16, 2.0.21, user-guide/03-keyboard-shortcuts.md). Once Escape
+ * skips one question as Antigravity's does, drop the gap.
+ */
+const escapeParksQuestion: Gap = { agents: ["cursor"] }
+
+/** Whether Escape in a question parks instead of skipping the question on screen. */
+export const escapeParksQuestionCard = (setup: AgentSetup): boolean => has(escapeParksQuestion, setup)
+
 /** The line break a scenario pastes as its own: a line feed, or a return where one is taken as keys. */
 export const pastedLineBreak = (setup: AgentSetup): string =>
   has(lineFeedPastedAsKeys, setup) ? "\r" : "\n"

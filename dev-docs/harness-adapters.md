@@ -647,6 +647,11 @@ type MessagingProfile = {
    */
   readonly questionEscape: "interrupts" | "skips"
   /**
+   * The key that sets a question aside when Escape is not that key (Grok Build's Shift+X).
+   * Absent, the driver presses Escape.
+   */
+  readonly questionDismiss?: string
+  /**
    * Whether its box takes a prompt while only work a stopped turn left running runs: the
    * doorbell may ring it then, once its screen shows the box empty.
    */
@@ -665,11 +670,12 @@ type MessagingProfile = {
 }
 ```
 
-| Harness     | `asks`                                                                                    | `call` | `reinjectPerCall` | `root`        | `queueKey` | `silentOnFailure` | `questionEscape` | `promptsInBackground` | `toolsAtTurnStart` | `typedEntry`             |
-| ----------- | ----------------------------------------------------------------------------------------- | ------ | ----------------- | ------------- | ---------- | ----------------- | ---------------- | --------------------- | ------------------ | ------------------------ |
-| Claude Code | `Stop` (stop), `UserPromptSubmit` (prompt), `PostToolUse` and `PostToolUseFailure` (tool) | yes    | no                | `binding`     | none       | no                | interrupts       | yes                   | no                 | none: hooks name prompts |
-| Codex       | `Stop` (stop), `UserPromptSubmit` (prompt), `PostToolUse` (tool)                          | yes    | no                | `binding`     | Tab        | yes               | interrupts       | yes                   | no                 | none: hooks name prompts |
-| Antigravity | `Stop` (stop), `PreInvocation` (prompt)                                                   | none   | yes               | `status-line` | none       | no                | skips            | yes                   | yes                | `USER_INPUT` steps       |
+| Harness     | `asks`                                                                                    | `call` | `reinjectPerCall` | `root`        | `queueKey` | `silentOnFailure` | `questionEscape` | `questionDismiss` | `promptsInBackground` | `toolsAtTurnStart` | `typedEntry`             |
+| ----------- | ----------------------------------------------------------------------------------------- | ------ | ----------------- | ------------- | ---------- | ----------------- | ---------------- | ------------------- | --------------------- | ------------------ | ------------------------ |
+| Claude Code | `Stop` (stop), `UserPromptSubmit` (prompt), `PostToolUse` and `PostToolUseFailure` (tool) | yes    | no                | `binding`     | none       | no                | interrupts       | Escape              | yes                   | no                 | none: hooks name prompts |
+| Codex       | `Stop` (stop), `UserPromptSubmit` (prompt), `PostToolUse` (tool)                          | yes    | no                | `binding`     | Tab        | yes               | interrupts       | Escape              | yes                   | no                 | none: hooks name prompts |
+| Antigravity | `Stop` (stop), `PreInvocation` (prompt)                                                   | none   | yes               | `status-line` | none       | no                | skips            | Escape              | yes                   | yes                | `USER_INPUT` steps       |
+| Grok Build  | `Stop` (stop), `UserPromptSubmit` (prompt), `PostToolUse` and failures (tool)             | yes    | no                | `binding`     | none       | no                | skips            | Shift+X (`X`)       | yes                   | no                 | none: hooks name prompts |
 
 `call` exists exactly when `asks` has a `tool` entry. A `tool` event fires as a root tool
 call finishes, and delivers only the lead's messages, beside the tool's result (see

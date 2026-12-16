@@ -579,6 +579,12 @@ export type MessagingProfile = {
    */
   readonly questionEscape: "interrupts" | "skips"
   /**
+   * The key that sets a question aside when Escape is not that key: Grok Build's Shift+X
+   * (`"X"`) dismisses `ask_user_question` while Escape only parks the scrollback. Absent,
+   * the driver presses Escape (`\x1b`), as every other harness does.
+   */
+  readonly questionDismiss?: string
+  /**
    * Whether its box takes a prompt at once while only work a stopped turn left running
    * runs (background subagents and shells): the doorbell may ring it then, once its screen
    * shows the box empty. Otherwise that work holds its messages until it ends.

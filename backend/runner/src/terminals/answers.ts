@@ -93,6 +93,11 @@ export type AnswersHost = {
   ) => readonly { readonly ref: string; readonly kind: string | null }[]
   /** What an Escape in its agent's question dialog does (the harness's `questionEscape`). */
   readonly questionEscape: (terminalId: string) => "interrupts" | "skips" | undefined
+  /**
+   * The key that dismisses a question when setting it aside (`MessagingProfile.questionDismiss`);
+   * Escape when the harness names none.
+   */
+  readonly questionDismiss: (terminalId: string) => string
 }
 
 export type AnswersOptions = {
@@ -903,7 +908,8 @@ export class Answers {
       if (pressed >= most) throw new Failed("The question did not go as Escape should.", true)
       // A request asked meanwhile would take the Escape, as an approval's denial.
       guard()
-      if (!this.host.press(terminalId, "\x1b"))
+      const key = this.host.questionDismiss(terminalId)
+      if (!this.host.press(terminalId, key))
         throw new Failed("The terminal went away before the keys were pressed.", pressed > 0)
       pressed += 1
       // eslint-disable-next-line no-await-in-loop -- As above.

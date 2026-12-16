@@ -14,12 +14,12 @@ import { probing } from "./support.js"
 const out = process.env.PROBE_OUT
 
 const colour = {
-  question: "Which color should the button be?",
-  header: "Color",
-  multiSelect: false,
+  id: "Color",
+  prompt: "Which color should the button be?",
+  allow_multiple: false,
   options: [
-    { label: "Blue", description: "The house color." },
-    { label: "Green", description: "Calmer." },
+    { id: "Blue", label: "Blue" },
+    { id: "Green", label: "Green" },
   ],
 }
 
@@ -39,21 +39,14 @@ describe.skipIf(!out || !supported || !probing)("probe: Grok Build question", ()
     run.model.use(
       own((call) => {
         if (call.side || !asked(call, "Ask me")) return undefined
-        const tools = call.rawTools ?? []
-        writeFileSync(join(out!, "cursor.question.tools.json"), JSON.stringify(tools, null, 2))
-        const named = tools.find((tool) =>
-          /ask|question/i.test(JSON.stringify((tool as { function?: { name?: string } }).function?.name)),
-        ) as { function?: { name?: string } } | undefined
-        const name = named?.function?.name
-        if (!name) return { text: `No question tool among: ${call.tools.join(", ")}` }
-        return {
-          calls: [
-            {
-              name,
-              input: { questions: [colour] },
-            },
-          ],
-        }
+        writeFileSync(
+          join(out!, "cursor.question.tools.json"),
+          JSON.stringify({ tools: call.tools, raw: call.rawTools ?? [] }, null, 2),
+        )
+        const offered =
+          call.tools.find((name) => name === "AskQuestion" || /ask_user_question/i.test(name)) ??
+          "AskQuestion"
+        return { calls: [{ name: offered, input: { questions: [colour] } }] }
       }),
     )
     const terminal = await start(run, cursor)
@@ -79,10 +72,12 @@ describe.skipIf(!out || !supported || !probing)("probe: Grok Build question", ()
           tool: payload.tool_name ?? payload.toolName,
           notification: payload.notification_type ?? payload.notificationType,
           input: payload.tool_input ?? payload.toolInput,
+          response: payload.tool_response ?? payload.toolResponse ?? payload.error,
         })),
         null,
         2,
       ),
     )
   })
+
 })

@@ -130,6 +130,8 @@ const terminal = (
     asking?: () => { ref: string; kind: string | null }[]
     /** What an Escape in its question dialog does. */
     escape?: "interrupts" | "skips"
+    /** The key that dismisses a question when setting it aside; Escape when omitted. */
+    dismiss?: string
     /** How many questions its `chat` dialog asks; one by default. */
     questions?: number
     /** Runs as the request is locked, after the driver's failure. */
@@ -362,6 +364,7 @@ const terminal = (
     },
     asking: () => options.asking?.() ?? [],
     questionEscape: () => options.escape,
+    questionDismiss: () => options.dismiss ?? "\x1b",
   }
   const queue = new InputQueue({
     hold: () => {

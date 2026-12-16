@@ -682,6 +682,12 @@ export class Typing {
     return agent && harnesses[agent].messaging.questionEscape
   }
 
+  /** The key that dismisses a question when setting it aside (`questionDismiss`). */
+  private questionDismiss(terminalId: string): string {
+    const agent = this.host.live(terminalId)?.bound?.binding.agent
+    return (agent && harnesses[agent].messaging.questionDismiss) || "\x1b"
+  }
+
   /** Refuses as `too-tall`, before anything is pressed, a text the agent's box has no room for. */
   private async fits(terminalId: string, text: string): Promise<void> {
     const screen = await this.screenOf(terminalId)
@@ -1069,6 +1075,7 @@ export class Typing {
         }))
       },
       questionEscape: (terminalId) => this.questionEscape(terminalId),
+      questionDismiss: (terminalId) => this.questionDismiss(terminalId),
     }
   }
 

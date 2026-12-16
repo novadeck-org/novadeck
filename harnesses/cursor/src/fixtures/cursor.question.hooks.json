@@ -1,0 +1,41 @@
+[
+  {
+    "event": "SessionStart"
+  },
+  {
+    "event": "Stop"
+  },
+  {
+    "event": "SessionStart"
+  },
+  {
+    "event": "UserPromptSubmit"
+  },
+  {
+    "event": "PreToolUse",
+    "tool": "ask_user_question",
+    "input": {
+      "questions": [
+        {
+          "id": "Color",
+          "prompt": "Which color should the button be?",
+          "allow_multiple": false,
+          "options": [
+            {
+              "id": "opt1",
+              "label": "Blue"
+            },
+            {
+              "id": "opt2",
+              "label": "Green"
+            }
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "event": "Notification",
+    "notification": "elicitation_dialog"
+  }
+]

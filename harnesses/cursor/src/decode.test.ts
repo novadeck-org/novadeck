@@ -50,7 +50,37 @@ describe("Grok Build hook decode", () => {
     ])
   })
 
-  it("leaves PreToolUse to the shipping gate", () => {
+  it("asks the person when ask_user_question is about to run", () => {
+    const events = decode(
+      report("PreToolUse", {
+        tool_name: "ask_user_question",
+        tool_use_id: "call-1",
+        tool_input: {
+          questions: [
+            {
+              id: "Color",
+              prompt: "Which color?",
+              options: [
+                { id: "opt1", label: "Blue" },
+                { id: "opt2", label: "Green" },
+              ],
+            },
+          ],
+        },
+      }),
+    )
+    expect(events).toEqual([
+      expect.objectContaining({
+        type: "attention-requested",
+        kind: "question",
+        toolName: "ask_user_question",
+        subject: "Which color?",
+        choices: ["Blue", "Green"],
+      }),
+    ])
+  })
+
+  it("leaves a shell PreToolUse to the shipping gate", () => {
     const pre = fixture.events.find((each) => each.event === "PreToolUse")
     expect(decode(report("PreToolUse", pre!.payload))).toEqual([])
   })
@@ -102,6 +132,25 @@ describe("Grok Build hook decode", () => {
         requestId: "call-denied",
         toolName: "run_terminal_command",
       }),
+    ])
+  })
+
+  it("clears ask_user_question when its PostToolUseFailure follows a dismiss", () => {
+    expect(
+      decode(
+        report("PostToolUseFailure", {
+          tool_name: "ask_user_question",
+          tool_use_id: "call-ask",
+        }),
+      ),
+    ).toEqual([
+      expect.objectContaining({
+        type: "attention-resolved",
+        outcome: "denied",
+        requestId: "call-ask",
+        toolName: "ask_user_question",
+      }),
+      expect.objectContaining({ type: "tool-called", toolName: "ask_user_question" }),
     ])
   })
 })
