@@ -24,7 +24,7 @@
   "devDependencies": {
     "@orpc/server": "catalog:",
     "typescript": "^7.0.2",
-    "vitest": "^5.1.0"
+    "vitest": "^5.1.2"
   },
   "novadeck": {
     "platform": "neutral"
