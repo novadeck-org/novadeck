@@ -2,7 +2,6 @@ import { randomUUID } from "node:crypto"
 
 import {
   computerDiagnostics,
-  type ComputerAction,
   type ComputerDiagnostics,
   type ComputerReply,
   type ComputerRequest,

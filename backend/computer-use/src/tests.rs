@@ -198,7 +198,7 @@ fn maps_only_valid_picture_positions_and_releases_a_failed_drag() {
 #[test]
 fn measures_a_whole_drag_and_resets_the_counts_for_the_next_action() {
     let mut session = Session::new(Box::new(Fake::default()));
-    session.run(Action::Screenshot, 0).unwrap();
+    session.run(Action::Screenshot { longest: 1536 }, 0).unwrap();
     let drag = session
         .run(
             Action::Drag {
