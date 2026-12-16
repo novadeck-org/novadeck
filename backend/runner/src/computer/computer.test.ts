@@ -230,6 +230,49 @@ describe("Computer use", () => {
     })
   })
 
+  const click = { action: "click", x: 1, y: 2 }
+  const wait = { action: "wait", ms: 3000 }
+  it.each([
+    { actions: Array.from({ length: 5 }, () => [click, wait]).flat(), completed: 10 },
+    { actions: [click, ...Array.from({ length: 7 }, () => wait)], completed: 6 },
+    { actions: [{ action: "type", text: "A".repeat(8192) }, wait, wait], completed: 2 },
+  ])(
+    "completes $completed actions and keeps the hold when reserving time for waits",
+    async ({ actions, completed }) => {
+      vi.useFakeTimers()
+      const { computer, allow, first, stream, call, screenshot } = setup()
+      await allow()
+      const initial = call()
+      screenshot((await first()).value)
+      await initial
+      const end = Date.now() + 18_000
+      const result = call(actions)
+      for (let i = 0; i < completed; i++) {
+        // eslint-disable-next-line no-await-in-loop -- The desktop receives actions in sequence.
+        const { value } = await stream.next()
+        if (value?.type !== "act") throw Error("No action")
+        expect(value.action.action).toBe(actions[i]?.action)
+        const kind = value.action.action
+        expect(value.deadline).toBe(kind === "click" ? Math.min(Date.now() + 5000, end) : end)
+        const elapsed = kind === "wait" ? 3000 : kind === "type" ? 13_000 : 375
+        vi.advanceTimersByTime(elapsed)
+        computer.desktop.reply("main", { type: "done", requestId: value.requestId })
+      }
+      screenshot((await stream.next()).value)
+      if (completed === actions.length) expect(await result).toMatchObject({ ok: true })
+      else
+        expect(await result).toMatchObject({
+          ok: false,
+          reason: expect.stringContaining(
+            `Action ${completed + 1} (wait) failed. There wasn't time to start it.`,
+          ),
+        })
+      const next = call()
+      screenshot((await stream.next()).value)
+      expect(await next).toMatchObject({ ok: true })
+    },
+  )
+
   it("ends an idle helper when the switch goes off after a system stop", async () => {
     const { computer, allow, first, stream, call } = setup()
     await allow()

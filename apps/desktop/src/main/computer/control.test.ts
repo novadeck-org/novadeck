@@ -12,7 +12,7 @@ const send = answer => console.log(JSON.stringify(answer))
 const mode = process.argv[1]
 let open = false
 require("node:readline").createInterface({input:process.stdin}).on("line", line => {
-  const {id, op} = JSON.parse(line)
+  const {id, op, remainingMs} = JSON.parse(line)
   if (op === "close") {
     if (mode === "stuck") return
     return setTimeout(() => { open = false; send({id, ok:true}) }, 40)
@@ -23,6 +23,9 @@ require("node:readline").createInterface({input:process.stdin}).on("line", line 
     if (mode === "refuse") return send({id, ok:false, message:"Sharing declined."})
     return setTimeout(() => send({id, ok:true}), mode === "slow" ? 100 : 0)
   }
+  if (mode === "budget" && op === "type" &&
+      !(Number.isInteger(remainingMs) && remainingMs > 0 && remainingMs <= 5000))
+    return send({id, ok:false, message:"Invalid time left."})
   if (mode === "hang") {
     setInterval(() => {}, 30_000)
     return send({event:"stopped", by:"user"})
@@ -80,7 +83,7 @@ const setup = (mode: string) => {
       requestId: "one",
       deadline: Date.now() + 5000,
       action:
-        mode === "die" || mode === "hang"
+        mode === "die" || mode === "hang" || mode === "budget"
           ? { action: "type", text: "hi" }
           : { action: "screenshot" },
     })
@@ -106,6 +109,13 @@ const setup = (mode: string) => {
 }
 
 describe("desktop control", () => {
+  it("sends the time left until the action deadline to the helper", async () => {
+    const { ready, next, act } = setup("budget")
+    await ready("hold")
+    act()
+    expect(await next()).toEqual({ type: "done", requestId: "one" })
+  })
+
   it("waits for close before reopening and shuts down an idle helper with the switch", async () => {
     const { ready, send } = setup("png")
     const first = await ready("hold")

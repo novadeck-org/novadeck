@@ -300,7 +300,7 @@ impl Desktop for Wlroots {
         result.and(self.sync())
     }
 
-    fn type_text(&mut self, text: &str) -> Result<()> {
+    fn type_text(&mut self, text: &str, pace: &mut crate::motion::Typing) -> Result<()> {
         self.sync()?;
         let mut batch = Instant::now();
         let mut strokes = 0;
@@ -315,6 +315,7 @@ impl Desktop for Wlroots {
                 );
                 batch = Instant::now();
             }
+            pace.pause();
             Ok(())
         });
         result.and(self.sync())

@@ -53,12 +53,17 @@ pub enum Stop {
 pub trait Desktop {
     fn screen(&self) -> Screen;
     fn capture(&mut self) -> Result<Picture>;
+    /// Current position relative to the shared monitor, when the platform exposes it.
+    fn pointer(&self) -> Option<(f64, f64)> {
+        None
+    }
     fn move_to(&mut self, x: f64, y: f64) -> Result<()>;
     fn button(&mut self, button: Button, down: bool) -> Result<()>;
     fn scroll(&mut self, right: i32, down: i32) -> Result<()>;
     fn key(&mut self, key: Key, down: bool) -> Result<()>;
-    /// Validate the entire text first. Release any internally pressed keys on error or stop.
-    fn type_text(&mut self, text: &str) -> Result<()>;
+    /// Validate the entire text first. Call pace.pause() after releasing all
+    /// keys for each character. Release pressed keys on error or stop too.
+    fn type_text(&mut self, text: &str, pace: &mut crate::motion::Typing) -> Result<()>;
     fn stopped(&mut self) -> Option<Stop> {
         None
     }

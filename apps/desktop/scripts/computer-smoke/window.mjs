@@ -26,6 +26,18 @@ const page = `<!doctype html>
   const button = document.querySelector("button")
   const field = document.querySelector("input")
   let clicks = 0, wheels = 0, keys = 0
+  let doubles = 0, approach = 0, released = false
+  const moves = new Set(), drag = new Set()
+  window.track = () => moves.clear()
+  window.onmousemove = event => {
+    if (event.buttons & 1) drag.add(event.clientY)
+    else moves.add(event.clientX)
+  }
+  button.onmousedown = () => {
+    if (!clicks) approach = moves.size
+  }
+  button.ondblclick = () => doubles++
+  window.onmouseup = () => { if (drag.size) released = true }
   button.onclick = () => {
     clicks++
     field.readOnly = false
@@ -33,7 +45,7 @@ const page = `<!doctype html>
   }
   window.onwheel = () => wheels++
   window.onkeydown = () => keys++
-  window.seen = () => ({ clicks, wheels, keys, text: field.value })
+  window.seen = () => ({ clicks, wheels, keys, text: field.value, approach, doubles, drag: drag.size, released })
 </script>`
 
 // Read the helper's screenshot in its own pixel coordinates, even on a scaled display.
@@ -62,7 +74,10 @@ const target = ({ png, mime, width, height }, name) => {
     }
   }
   assert.ok(first && last - first.y > 5, `${name}: no pink button in the screenshot`)
-  return { x: first.x - Math.floor(first.run / 2), y: Math.floor((first.y + last) / 2) }
+  return {
+    point: { x: first.x - Math.floor(first.run / 2), y: Math.floor((first.y + last) / 2) },
+    width: first.run,
+  }
 }
 
 const test = async (window) => {
@@ -113,7 +128,7 @@ const test = async (window) => {
       "new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve(true))))",
     )
     await delay(700)
-    const point = await capture("before")
+    const { point, width } = await capture("before")
     if (process.platform !== "linux") {
       // A similarly coloured patch in another app must never become the test target.
       const display = screen.getPrimaryDisplay().bounds
@@ -144,8 +159,27 @@ const test = async (window) => {
       return state
     }
 
-    await ordinary("first", 1)
+    // Set a known starting point inside the window even on Wayland, where
+    // the helper cannot query the current pointer position.
+    await send("move", { x: point.x - Math.round(width * 0.75), y: point.y })
+    await window.webContents.executeJavaScript("track()")
+    const first = await ordinary("first", 1)
+    assert.ok(first.approach >= 4, "Expected several pointer positions before the click")
     await ordinary("second", 2)
+    await send("click", {
+      ...point,
+      x: point.x - Math.round(width * 0.2),
+      button: "left",
+      count: 2,
+    })
+    await send("drag", { ...point, toX: point.x, toY: point.y + Math.round(width * 0.65) })
+    await capture("dragged")
+    const final = await seen()
+    console.log("dragged", final)
+    assert.equal(final.doubles, 1)
+    assert.ok(final.drag >= 4, "Expected several pointer positions with the button held")
+    assert.ok(final.released, "The page missed the end of the drag")
+    assert.equal(final.text, "deckdeck")
     if (desktop === "wlroots") {
       // A long burst can fill either Wayland socket. Count the shifted
       // characters without making the renderer lay out a growing field.
@@ -167,7 +201,9 @@ const test = async (window) => {
       assert.equal((await send("open")).system, desktop)
       await send("close")
     }
-    console.log(`PASS: ${desktop} captured the window and clicked, typed and scrolled in it.`)
+    console.log(
+      `PASS: ${desktop} captured the window and clicked, dragged, typed and scrolled in it.`,
+    )
   } finally {
     clearTimeout(timer)
     child.stdin.end()
@@ -184,7 +220,7 @@ const main = async () => {
   if (process.platform !== "linux" && !hosted) {
     const choice = await dialog.showMessageBox({
       buttons: ["Cancel", "Run test"],
-      message: "Capture your primary screen and send clicks, typing and scrolling?",
+      message: "Capture your primary screen and send clicks, drags, typing and scrolling?",
       detail:
         "Close other apps and leave the mouse and keyboard alone during the test. Screenshots stay in memory.",
       defaultId: 0,
