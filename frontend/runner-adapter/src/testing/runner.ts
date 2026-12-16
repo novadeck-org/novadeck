@@ -1,3 +1,6 @@
+import { mkdtempSync, rmSync } from "node:fs"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
 import { MessageChannel } from "node:worker_threads"
 
 import { createRunner, type RunnerOptions } from "@novadeck/runner"
@@ -7,6 +10,7 @@ import { messagePort } from "@novadeck/wire/client"
 // Tests run here in Node, serving a real runner in process; the app never imports this file.
 // eslint-disable-next-line no-restricted-imports -- the wire's server, for the test runner
 import { servePort } from "@novadeck/wire/server"
+import { afterAll } from "vitest"
 
 import type { RunnerApi } from "../backend"
 import { loadListing } from "../index"
@@ -31,6 +35,11 @@ const shell = [
   "})",
 ].join("\n")
 
+// The first run's Home project opens here: the runner searches a project's folder for
+// repositories, which in the developer's own home is slow and can have macOS ask them about it.
+const home = mkdtempSync(join(tmpdir(), "novadeck-home-"))
+afterAll(() => rmSync(home, { recursive: true, force: true, maxRetries: 5 }))
+
 export type TestRunner = {
   readonly client: Runner
   readonly listing: RunnerListing
@@ -46,6 +55,7 @@ export type TestRunner = {
 
 export const startTestRunner = async (options: RunnerOptions = {}): Promise<TestRunner> => {
   const service = createRunner({
+    home,
     ...options,
     terminals: {
       maxTerminals: 256,

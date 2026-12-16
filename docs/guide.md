@@ -113,6 +113,10 @@ tracked files, and no merge or rebase is half done. If you're on another branch,
 branch alone (nothing in your folder changes) unless `main` has commits origin doesn't, or another
 worktree has it checked out.
 
+On a Mac, a project on your home folder leaves out what's in `Library`, `Desktop`, `Documents`,
+`Downloads`, `Pictures`, `Music` and `Movies`, so macOS doesn't ask you about them. To keep a
+repository in one of those current, open it as its own project.
+
 To move `main` yourself, turn off **Keep main current** in Preferences > Agents. Novadeck still
 fetches, and the Files panel puts a dot on the repository, whose card has the git command that moves it and a **Run** button. It's separate from **Agent worktrees**.
 

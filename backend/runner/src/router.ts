@@ -278,6 +278,8 @@ export const createRouter = (options: {
   computer: Computer
   feedback: Feedback
   projects: Projects
+  /** Where a project made without a folder opens; the person's home folder when omitted. */
+  home?: string
   items: CompanionItems
   /** Closed terminals; without it History is empty. */
   history?: History
@@ -418,7 +420,10 @@ export const createRouter = (options: {
     projects: {
       list: api.projects.list.handler(() => projects.list()),
       create: api.projects.create.handler(async ({ input }) => {
-        const made = await store.createProject({ ...input, cwd: input.cwd ?? homedir() })
+        const made = await store.createProject({
+          ...input,
+          cwd: input.cwd ?? options.home ?? homedir(),
+        })
         projectFeed.changed()
         return made
       }),

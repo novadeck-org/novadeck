@@ -97,6 +97,33 @@ describe("the repositories of a project", () => {
     expect(top.map(({ path }) => path)).toEqual(["", "vendor-clone"])
   })
 
+  it("stays out of the home folders macOS asks about, unless the project is in one", async ({
+    resources,
+  }) => {
+    const root = realpathSync.native(mkdtempSync(join(tmpdir(), "novadeck-repos-")))
+    resources.defer(() => rmSync(root, { recursive: true, force: true, maxRetries: 5 }))
+    const home = join(root, "me")
+    const init = (...parts: string[]): void => {
+      const folder = join(home, ...parts)
+      mkdirSync(folder, { recursive: true })
+      gitIn(folder, "init", "--quiet", "-b", "main")
+    }
+    init("Projects", "app")
+    // Only the home's own folder of that name is guarded.
+    init("Projects", "Library", "shelf")
+    init("Library", "Containers", "theirs")
+    init("Desktop")
+    for (const name of ["Documents", "Downloads", "Pictures", "Music", "Movies"]) init(name, "repo")
+    const found = async (cwd: string, platform: NodeJS.Platform): Promise<string[]> =>
+      (await repositoriesIn(cwd, { home, platform })).map(({ path }) => path)
+
+    expect(await found(home, "darwin")).toEqual(["Projects/app", "Projects/Library/shelf"])
+    expect(await found(root, "darwin")).toEqual(["me/Projects/app", "me/Projects/Library/shelf"])
+    expect(await found(join(home, "Documents"), "darwin")).toEqual(["repo"])
+    expect(await found(join(home, "Library", "Containers"), "darwin")).toEqual(["theirs"])
+    expect(await found(home, "linux")).toContain("Documents/repo")
+  })
+
   it("finds none in a folder with no repository, or that is not there", async ({ resources }) => {
     const root = realpathSync.native(mkdtempSync(join(tmpdir(), "novadeck-repos-")))
     resources.defer(() => rmSync(root, { recursive: true, force: true, maxRetries: 5 }))
