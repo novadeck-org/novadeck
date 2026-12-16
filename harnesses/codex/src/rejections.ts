@@ -2,14 +2,20 @@ import { callId } from "@novadeck/harness-core/decode"
 import type { EventBase, HarnessEvent } from "@novadeck/harness-core/events"
 import { isFields, parseFields, type Fields } from "@novadeck/harness-core/fields"
 
+import { stdinCall, stdinTool } from "./decode.js"
+
 /**
  * A code-mode `exec` script: the commands it writes out (`scriptCommands`), when it was
- * called, and how many of its commands its outputs so far said were rejected.
+ * called, how many of its commands its outputs so far said were rejected, and whether it may
+ * send input to a running command (`sendsInput`).
  */
 type Script = {
   readonly commands: readonly string[]
   readonly at: number
   readonly rejected: number
+  inputs: boolean
+  /** When the first of the scripts that may send input side by side with it was called. */
+  inputsAt: number
 }
 
 /** The calls a rollout's later records answer. */
@@ -31,6 +37,8 @@ export type Calls = {
    * Patch` as its PermissionRequest names it: an apply_patch call's, or a shell's heredoc's.
    */
   readonly patches: Map<string, string>
+  /** What each `write_stdin` call sends, as `stdinCall` names it, by call id, until its output. */
+  readonly inputs: Map<string, unknown>
 }
 
 export const newCalls = (): Calls => ({
@@ -39,6 +47,7 @@ export const newCalls = (): Calls => ({
   cells: new Map(),
   waits: new Map(),
   patches: new Map(),
+  inputs: new Map(),
 })
 
 // How many calls of each kind are remembered unanswered.
@@ -51,15 +60,29 @@ const remember = <T>(calls: Map<string, T>, key: string, value: T) => {
 
 /**
  * Whether a rollout line may matter here: a command's or a script's call, a `wait` on a
- * cell, an output saying a command was rejected or a script yielded, or a followed `wait`'s
- * output. Most lines are long outputs, parsed only where they may be one of these.
+ * cell, an output saying a command was rejected or a script yielded, or the output of a
+ * followed `wait`, of a `write_stdin` or of a script that may make one. Most lines are long
+ * outputs, parsed only where they may be one of these.
  */
 export const callLine = (line: string, calls: Calls): boolean =>
   line.includes('"function_call"') ||
   line.includes('"custom_tool_call"') ||
   line.includes("Rejected(") ||
   line.includes("Script running with cell ID") ||
-  [...calls.waits.keys()].some((call) => line.includes(call))
+  [...calls.waits.keys(), ...calls.inputs.keys()].some((call) => line.includes(call)) ||
+  [...calls.scripts].some(([call, { inputs }]) => inputs && line.includes(call))
+
+// Whether a script may send input to a running command: it names the tool, or runs a helper
+// an earlier script stored, which may.
+const sendsInput = /\bwrite_stdin\b|\bload\s*\(/
+
+/**
+ * A turn's start leaves no request of the last one's waiting, so a script of that turn still
+ * running, which may never be waited on, holds up no later one's settling.
+ */
+export const turnStarted = ({ cells }: Calls) => {
+  for (const script of cells.values()) script.inputs = false
+}
 
 /** Remembers what a response item calls for, as its later output may need it. */
 export const called = (
@@ -69,10 +92,17 @@ export const called = (
 ) => {
   if (typeof call !== "string") return
   if (type === "custom_tool_call" && name === "exec" && typeof input === "string")
-    remember(calls.scripts, call, { commands: scriptCommands(input), at, rejected: 0 })
+    remember(calls.scripts, call, {
+      commands: scriptCommands(input),
+      at,
+      rejected: 0,
+      inputs: sendsInput.test(input),
+      inputsAt: at,
+    })
   if (type === "custom_tool_call" && name === "apply_patch") rememberPatch(calls, call, input)
   if (type !== "function_call" || typeof args !== "string") return
   const fields = parseFields(args) ?? {}
+  if (name === stdinTool) return remember(calls.inputs, call, stdinCall(fields))
   rememberPatch(
     calls,
     call,
@@ -225,6 +255,12 @@ const callSlackMs = 1000
  * its item too). Rejections beyond those (a command the script builds as it runs, as a
  * template string with `${…}` does) settle the actor's oldest Bash requests asked since the
  * script was called, which may be another script's where scripts run side by side.
+ *
+ * Input to a running command (`write_stdin`) fires nothing and writes no item once decided,
+ * allowed or not, by the reviewer or the person (probed 2026-12-15, 0.177.3,
+ * fixtures/reviewed-calls.probe.json): its call's output settles it, and a script's end
+ * every one asked since the script was called, or, where several that may send input run
+ * side by side, the last one's end all of theirs.
  */
 export const rejected = (
   base: EventBase<"codex">,
@@ -251,9 +287,32 @@ export const rejected = (
       remember(calls.cells, cell, { ...script, rejected: count })
       return []
     }
-    if (count === 0) return []
+    // While another script, or a call of its own, may still ask to send input, which of them
+    // asked can't be told: the last to end settles them all, from when the first was called.
+    const others = [...calls.scripts, ...calls.cells].filter(([, each]) => each.inputs)
+    if (script.inputs)
+      for (const [, each] of others) each.inputsAt = Math.min(each.inputsAt, script.inputsAt)
+    const inputs: HarnessEvent[] =
+      script.inputs && others.length === 0 && calls.inputs.size === 0
+        ? [
+            {
+              type: "attention-resolved",
+              ...base,
+              // Its own id, which no request has, as below.
+              requestId: callId(actor, stdinTool, { script: key }),
+              actor,
+              toolName: stdinTool,
+              loose: true,
+              every: true,
+              since: script.inputsAt - callSlackMs,
+              outcome: "settled",
+            },
+          ]
+        : []
+    if (count === 0) return inputs
     const unnamed = Math.max(0, count - script.commands.length)
     return [
+      ...inputs,
       ...script.commands.map(settle),
       ...Array.from({ length: unnamed }, (_, index): HarnessEvent => ({
         type: "attention-resolved",
@@ -282,6 +341,25 @@ export const rejected = (
     if (!script) return []
     calls.cells.delete(cell)
     return ended(script, `cell:${cell}`)
+  }
+  if (calls.inputs.has(call)) {
+    const input = calls.inputs.get(call)
+    calls.inputs.delete(call)
+    // The same input sent again side by side asks as the same request, once this one is
+    // done (Codex writes to a terminal in turn): the last of them settles it.
+    const same = JSON.stringify(input)
+    if ([...calls.inputs.values()].some((each) => JSON.stringify(each) === same)) return []
+    return [
+      {
+        type: "attention-resolved",
+        ...base,
+        requestId: callId(actor, stdinTool, input),
+        actor,
+        toolName: stdinTool,
+        loose: false,
+        outcome: textOf(output).startsWith(`${stdinTool} rejected:`) ? "denied" : "settled",
+      },
+    ]
   }
   const ran = calls.commands.get(call)
   if (!ran || rejections(output) === 0) return []

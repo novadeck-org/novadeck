@@ -854,6 +854,228 @@ describe.skipIf(!supported)("Codex ask surfaces (probe)", () => {
     expect(detail.requests).toEqual([])
   })
 
+  // Extracted into fixtures/reviewed-calls.probe.json with the write_stdin approvals below.
+  // The other calls the reviewer decides, beside a command and a patch: input to a command
+  // still running (`write_stdin`), an MCP server's tool and `request_permissions`. Each is
+  // reviewed for a few seconds, then allowed or denied, with the turn held open after the
+  // model reads its result, so only what the call itself fires or writes can have settled it.
+  const reviewable = {
+    stdin: {
+      flags: "",
+      tool: "write_stdin",
+      // In the running command, so the first review is the command's own.
+      first: {
+        name: "exec_command",
+        input: {
+          cmd: "cat > probe-out.txt",
+          tty: true,
+          yield_time_ms: 1000,
+          sandbox_permissions: "require_escalated",
+          justification: "Wait for input outside the sandbox",
+        },
+      },
+      call: (seen: string) => ({
+        name: "write_stdin",
+        input: {
+          session_id: Number(/session ID (\d+)/.exec(seen)?.[1]),
+          chars: "hello\n",
+          yield_time_ms: 1000,
+        },
+      }),
+      script: `const ran = await tools.exec_command({cmd:"cat > probe-out.txt",tty:true,yield_time_ms:1000,sandbox_permissions:"require_escalated",justification:"Wait for input outside the sandbox"}); text(ran); text(await tools.write_stdin({session_id:ran.session_id,chars:"hello\\n",yield_time_ms:1000}));`,
+    },
+    mcp: {
+      flags: "",
+      tool: "mcp__probe__touch",
+      first: undefined,
+      call: (_seen: string) => ({ name: "mcp__probe.touch", input: { name: "a.txt" } }),
+      script: `text(await tools.mcp__probe__touch({name:"a.txt"}));`,
+    },
+    permissions: {
+      flags: "--enable request_permissions_tool",
+      tool: "request_permissions",
+      first: undefined,
+      call: (_seen: string) => ({
+        name: "request_permissions",
+        input: {
+          reason: "Need network for the build",
+          permissions: { network: { enabled: true } },
+        },
+      }),
+      script: `text(await tools.request_permissions({reason:"Need network for the build",permissions:{network:{enabled:true}}}));`,
+    },
+  } as const
+  for (const [kind, { flags, first, call: asks, script: program }] of Object.entries(reviewable))
+    for (const mode of ["tool", "code"] as const)
+      for (const outcome of ["allow", "deny"] as const)
+        it(`auto-reviewed ${mode} mode ${kind}: ${outcome}`, async ({ e2e: run }) => {
+          if (mode === "code") codeModeOnly(run)
+          if (kind === "mcp") withMcp(run, "prompt")
+          const hooks = probe(run)
+          const reviewing = gate()
+          const decided = gate()
+          const returned = gate()
+          const finish = gate()
+          let reviews = 0
+          run.model.use(
+            async (call) => {
+              if (!call.side || !reviewed(call)) return undefined
+              reviews += 1
+              // The command a stdin write goes to is reviewed first, and allowed.
+              const own = reviews > (first ? 1 : 0)
+              if (own) {
+                reviewing.open()
+                await sleep(4000)
+                decided.open()
+              }
+              const denied = own && outcome === "deny"
+              return {
+                text: JSON.stringify({
+                  risk_level: denied ? "high" : "low",
+                  user_authorization: denied ? "low" : "high",
+                  outcome: denied ? "deny" : "allow",
+                  rationale: "The probe decides it.",
+                }),
+              }
+            },
+            async (call) => {
+              if (call.side || !afterTool(call)) return undefined
+              const results = call.turns.filter((turn) => turn.role === "tool").length
+              if (mode === "tool" && first && results === 1)
+                return { calls: [asks(result(call) ?? "")] }
+              returned.open()
+              await finish.opened
+              return { text: "Finished the request." }
+            },
+            ...script("Do the thing", () => ({
+              calls: [
+                mode === "code" ? { name: "exec", input: { input: program } } : (first ?? asks("")),
+              ],
+            })),
+          )
+          const t = await open(run, `${flags} -c approvals_reviewer="auto_review"`.trim())
+          await t.prompt("Do the thing")
+          const before = await Promise.race([
+            reviewing.opened.then(() => true),
+            returned.opened.then(() => false),
+          ])
+          const seen = before ? await watched(t, decided.opened) : []
+          await returned.opened
+          await sleep(2500)
+          const detail = await t.detail()
+          save(run, `auto-review-${mode}-mode-${kind}-${outcome}`, {
+            reviewed: before,
+            hooksAll: hookLines(hooks),
+            novadeckSeesWhileReviewing: seen,
+            novadeckSees: { activity: detail.activity, requests: detail.requests },
+            rolloutAfter: interesting(rollout(run)),
+            toolOutputSeenByModel: lastTool(run) ?? null,
+          })
+          finish.open()
+          for (const each of seen) {
+            expect(each.state).toBe("working")
+            expect(each.pending).toBe(0)
+            expect(each.requests).toBe(0)
+          }
+          expect(detail.activity?.attention.pending).toBe(0)
+          expect(detail.requests).toEqual([])
+        })
+
+  // A project marked untrusted, whose policy Codex makes `untrusted`: it names the reviewer in
+  // its records and asks the person all the same.
+  it("auto review in an untrusted project: the person is asked", async ({ e2e: run }) => {
+    const config = join(run.sandbox.home, ".codex", "config.toml")
+    writeFileSync(
+      config,
+      readFileSync(config, "utf8").replaceAll(
+        'trust_level = "trusted"',
+        'trust_level = "untrusted"',
+      ),
+    )
+    withMcp(run, "prompt")
+    const hooks = probe(run)
+    run.model.use(...script("Do the thing", () => ({ calls: [reviewable.mcp.call("")] })))
+    const t = await run.deck.open()
+    // Opened restricted, its project's settings off, as Codex offers for such a folder.
+    await t.confirm(
+      /Open restricted/,
+      () => t.submit(`codex --dangerously-bypass-hook-trust -c approvals_reviewer="auto_review"`),
+      { timeoutMs: 60_000 },
+    )
+    await t.reached("ready", { timeoutMs: 60_000 })
+    await prompted(t, codex)
+    await t.prompt("Do the thing")
+    await waitScreen(t, /to run tool/)
+    await sleep(2500)
+    const detail = await t.detail()
+    save(run, "auto-review-untrusted-mcp", {
+      screen: rows(await settled(t)),
+      novadeckSees: { activity: detail.activity, requests: detail.requests },
+      hooksAll: hookLines(hooks),
+      turnContext: rollout(run).find(({ type }) => type === "turn_context") ?? null,
+    })
+    expect(detail.activity?.attention.pending).toBe(1)
+    expect(detail.requests).toHaveLength(1)
+  })
+
+  // Input to a running command, which the person approves themselves: its own dialog, after
+  // the command's. The turn is held open after the model reads the answer's result.
+  for (const mode of ["tool", "code"] as const)
+    for (const [key, label] of [
+      ["y", "approve"],
+      ["n", "cancel"],
+    ] as const)
+      it(`${mode} mode write_stdin approval: ${label} (${key})`, async ({ e2e: run }) => {
+        if (mode === "code") codeModeOnly(run)
+        const hooks = probe(run)
+        const { first, call: asks, script: program } = reviewable.stdin
+        const finish = gate()
+        run.model.use(
+          async (call) => {
+            if (call.side || !afterTool(call)) return undefined
+            const results = call.turns.filter((turn) => turn.role === "tool").length
+            if (mode === "tool" && results === 1) return { calls: [asks(result(call) ?? "")] }
+            await finish.opened
+            return { text: "Finished the request." }
+          },
+          ...script("Do the thing", () => ({
+            calls: [mode === "code" ? { name: "exec", input: { input: program } } : first],
+          })),
+        )
+        const t = await open(run)
+        await t.prompt("Do the thing")
+        await waitScreen(t, /Would you like to run the following command/)
+        await settled(t)
+        t.press("y")
+        const asking = Date.now() + 20_000
+        const stdinAsked = () =>
+          hookLines(hooks).some(
+            ({ event, payload }) =>
+              event === "PermissionRequest" && (payload as Json)?.tool_name === "write_stdin",
+          )
+        // eslint-disable-next-line no-await-in-loop -- Its hook is looked for in turn.
+        while (!stdinAsked() && Date.now() < asking) await sleep(100)
+        const screens = await shoot(t)
+        const waiting = await t.detail()
+        t.press(key)
+        await sleep(4000)
+        const detail = await t.detail()
+        save(run, `stdin-${mode}-mode-${label}`, {
+          asked: stdinAsked(),
+          screens,
+          novadeckSeesAsked: { activity: waiting.activity, requests: waiting.requests },
+          screenAfter: rows(await settled(t)),
+          novadeckSees: { activity: detail.activity, requests: detail.requests },
+          hooksAll: hookLines(hooks),
+          rolloutAfter: interesting(rollout(run)),
+          toolOutputSeenByModel: lastTool(run) ?? null,
+        })
+        finish.open()
+        // The command's own request waits for it to end (see dev-docs/harness-adapters.md).
+        expect(waiting.requests.map(({ tool }) => tool)).toContain("write_stdin")
+        expect(detail.requests.map(({ tool }) => tool)).not.toContain("write_stdin")
+      })
+
   // The command approval, answered with each of its keys.
   for (const [key, label] of [
     ["y", "approve"],

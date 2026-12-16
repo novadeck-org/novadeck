@@ -15,6 +15,7 @@ import { loadProbe } from "@novadeck/harness-core/testing/probes"
 import { afterEach, describe, expect, it } from "vitest"
 
 import { decode } from "./decode.js"
+import { hook as reported } from "./report.test-support.js"
 import { followRollout, rolloutEvents, rolloutWords, subagentEvents } from "./rollout.js"
 
 const session = { sessionId: "s", instance: "7" }
@@ -286,48 +287,48 @@ describe("who decides Codex's permission requests", () => {
     )
   })
 
-  it("may decide a command's or a patch's PermissionRequest, and no other tool's", () => {
-    const capture = JSON.parse(
-      readFileSync(new URL("./fixtures/rejected.probe.json", import.meta.url), "utf8"),
-    ) as {
-      scenarios: Record<
-        string,
-        { hooks: { kind: string; event: string; payload?: Report["payload"] }[] }
-      >
+  it("decides only under a policy that leaves asking to the model", () => {
+    const under = (approval_policy: unknown) =>
+      reviewers(
+        rolloutEvents(
+          line("turn_context", { approvals_reviewer: "auto_review", approval_policy }),
+          session,
+        ),
+      )
+    expect(under("on-request")).toEqual([true])
+    expect(under({ granular: { sandbox_approval: true } })).toEqual([true])
+    expect(under("never")).toEqual([true])
+    // A project marked untrusted: Codex names the reviewer, and asks the person.
+    expect(under("untrusted")).toEqual([false])
+    expect(under("one-day")).toEqual([false])
+  })
+
+  it("may decide every permission Codex asks, whatever the tool", () => {
+    const { scenarios } = loadProbe(import.meta.dirname, "reviewed-calls.probe.json") as {
+      scenarios: Record<string, { hooks: { event: string; payload: Report["payload"] }[] }>
     }
-    const payload = capture.scenarios.code!.hooks.find(
-      (hook) => hook.kind === "start" && hook.event === "PermissionRequest",
-    )!.payload!
-    const asked = decode({
-      terminalId: "t",
-      token: "0".repeat(48),
-      agent: "codex",
-      event: "PermissionRequest",
-      seq: 5,
-      instance: "7",
-      env: { cursor: false },
-      // The capture's session id is scrubbed.
-      payload: { ...payload, session_id: "s" },
+    const asked = Object.values(scenarios).flatMap(({ hooks }) =>
+      hooks.flatMap(({ event, payload }) =>
+        // The capture's session id is scrubbed.
+        reported(event, { ...payload, session_id: "s" }).filter(
+          ({ type }) => type === "attention-requested",
+        ),
+      ),
+    )
+    expect(new Set(asked.map((each) => "toolName" in each && each.toolName))).toEqual(
+      new Set(["Bash", "write_stdin", "mcp__probe__touch", "request_permissions"]),
+    )
+    for (const each of asked) expect(each).toMatchObject({ kind: "permission", reviewable: true })
+  })
+
+  it("decides no question: that stays the person's", () => {
+    const [question] = reported("PreToolUse", {
+      session_id: "s",
+      tool_name: "request_user_input",
+      tool_input: { questions: [] },
     })
-    expect(asked).toEqual([
-      expect.objectContaining({
-        type: "attention-requested",
-        kind: "permission",
-        reviewable: true,
-      }),
-    ])
-    const mcp = decode({
-      terminalId: "t",
-      token: "0".repeat(48),
-      agent: "codex",
-      event: "PermissionRequest",
-      seq: 5,
-      instance: "7",
-      env: { cursor: false },
-      payload: { ...payload, session_id: "s", tool_name: "mcp__docs__search", tool_input: {} },
-    })
-    expect(mcp).toEqual([expect.objectContaining({ type: "attention-requested" })])
-    expect(mcp[0]).not.toHaveProperty("reviewable")
+    expect(question).toMatchObject({ type: "attention-requested", kind: "question" })
+    expect(question).not.toHaveProperty("reviewable")
   })
 
   it("keeps its own time when only the backlog named it, for requests asked since", async () => {

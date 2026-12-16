@@ -1,0 +1,1621 @@
+{
+  "harness": "codex",
+  "version": "0.177.3",
+  "source": "captured",
+  "how": "the calls beside a command and a patch that Codex's approval reviewer decides (approvals_reviewer=\"auto_review\"): input to a running command (write_stdin), an MCP server's tool whose approval mode is prompt, and request_permissions (--enable request_permissions_tool; code mode offers none), each called as a tool or from a code-mode script, the fake model as the reviewer answering allow or deny after 4 s; \"-person\" is write_stdin with the person as the reviewer, approved with y, and its dialog. The turn is held open after the call's result. Extracted from codex-ask.e2e.ts's \"auto-reviewed … mode …: allow|deny\" and \"mode write_stdin approval\" probes; paths and ids scrubbed; novadeckSawBefore is what Novadeck showed on the build before its fix: the most requests waiting on the person while the reviewer decided, and those still waiting once the call had returned",
+  "scenarios": {
+    "stdin-tool-allow": {
+      "hooks": [
+        {
+          "event": "PreToolUse",
+          "payload": {
+            "session_id": "<uuid>",
+            "turn_id": "<uuid>",
+            "transcript_path": "/tmp/sandbox/home/.codex/sessions/<date>/rollout-<time>-<uuid>.jsonl",
+            "cwd": "/tmp/sandbox/project",
+            "hook_event_name": "PreToolUse",
+            "model": "fake-model",
+            "permission_mode": "default",
+            "tool_name": "Bash",
+            "tool_input": {
+              "command": "cat > probe-out.txt"
+            },
+            "tool_use_id": "call_<id>"
+          }
+        },
+        {
+          "event": "PermissionRequest",
+          "payload": {
+            "session_id": "<uuid>",
+            "turn_id": "<uuid>",
+            "transcript_path": "/tmp/sandbox/home/.codex/sessions/<date>/rollout-<time>-<uuid>.jsonl",
+            "cwd": "/tmp/sandbox/project",
+            "hook_event_name": "PermissionRequest",
+            "model": "fake-model",
+            "permission_mode": "default",
+            "tool_name": "Bash",
+            "tool_input": {
+              "command": "cat > probe-out.txt",
+              "description": "Wait for input outside the sandbox"
+            }
+          }
+        },
+        {
+          "event": "PermissionRequest",
+          "payload": {
+            "session_id": "<uuid>",
+            "turn_id": "<uuid>",
+            "transcript_path": "/tmp/sandbox/home/.codex/sessions/<date>/rollout-<time>-<uuid>.jsonl",
+            "cwd": "/tmp/sandbox/project",
+            "hook_event_name": "PermissionRequest",
+            "model": "fake-model",
+            "permission_mode": "default",
+            "tool_name": "write_stdin",
+            "tool_input": {
+              "session_id": 84694,
+              "chars": "hello\n",
+              "parent_call_id": "call_<id>",
+              "approval_id": "call_<id>",
+              "environment_id": "local",
+              "cwd": "file:///tmp/sandbox/project",
+              "tty": true,
+              "sandbox_permissions": "require_escalated",
+              "additional_permissions": null
+            }
+          }
+        }
+      ],
+      "rollout": [
+        {
+          "timestamp": "2000-01-01T00:00:00.000Z",
+          "ordinal": 10,
+          "type": "response_item",
+          "payload": {
+            "type": "function_call",
+            "status": "completed",
+            "id": "fc_<id>",
+            "name": "exec_command",
+            "arguments": "{\"cmd\":\"cat > probe-out.txt\",\"tty\":true,\"yield_time_ms\":1000,\"sandbox_permissions\":\"require_escalated\",\"justification\":\"Wait for input outside the sandbox\"}",
+            "call_id": "call_<id>",
+            "internal_chat_message_metadata_passthrough": {
+              "turn_id": "<uuid>"
+            }
+          },
+          "metadata": {
+            "history_sequence": 5,
+            "sampled_through_sequence": 4,
+            "client_authored": false,
+            "user_input_order": 1
+          }
+        },
+        {
+          "timestamp": "2000-01-01T00:00:00.000Z",
+          "ordinal": 13,
+          "type": "response_item",
+          "payload": {
+            "type": "function_call_output",
+            "id": "fco_<uuid>",
+            "call_id": "call_<id>",
+            "output": "Chunk ID: <id>\nWall time: <n> seconds\nProcess running with session ID 84694\nOriginal token count: 0\nOutput:\n",
+            "internal_chat_message_metadata_passthrough": {
+              "turn_id": "<uuid>",
+              "create_time": 0
+            }
+          },
+          "metadata": {
+            "history_sequence": 6,
+            "sampled_through_sequence": 4,
+            "client_authored": false,
+            "fallback_token_limit_override": 12000
+          }
+        },
+        {
+          "timestamp": "2000-01-01T00:00:00.000Z",
+          "ordinal": 17,
+          "type": "response_item",
+          "payload": {
+            "type": "function_call",
+            "status": "completed",
+            "id": "fc_<id>",
+            "name": "write_stdin",
+            "arguments": "{\"session_id\":84694,\"chars\":\"hello\\n\",\"yield_time_ms\":1000}",
+            "call_id": "call_<id>",
+            "internal_chat_message_metadata_passthrough": {
+              "turn_id": "<uuid>"
+            }
+          },
+          "metadata": {
+            "history_sequence": 8,
+            "sampled_through_sequence": 7,
+            "client_authored": false,
+            "user_input_order": 2
+          }
+        },
+        {
+          "timestamp": "2000-01-01T00:00:00.000Z",
+          "ordinal": 20,
+          "type": "response_item",
+          "payload": {
+            "type": "function_call_output",
+            "id": "fco_<uuid>",
+            "call_id": "call_<id>",
+            "output": "Chunk ID: <id>\nWall time: <n> seconds\nProcess running with session ID 84694\nOriginal token count: 2\nOutput:\nhello\r\n",
+            "internal_chat_message_metadata_passthrough": {
+              "turn_id": "<uuid>",
+              "create_time": 0
+            }
+          },
+          "metadata": {
+            "history_sequence": 9,
+            "sampled_through_sequence": 7,
+            "client_authored": false,
+            "fallback_token_limit_override": 12000
+          }
+        }
+      ],
+      "novadeckSawBefore": {
+        "mostPending": 1,
+        "pendingAfter": 1
+      }
+    },
+    "stdin-tool-deny": {
+      "hooks": [
+        {
+          "event": "PreToolUse",
+          "payload": {
+            "session_id": "<uuid>",
+            "turn_id": "<uuid>",
+            "transcript_path": "/tmp/sandbox/home/.codex/sessions/<date>/rollout-<time>-<uuid>.jsonl",
+            "cwd": "/tmp/sandbox/project",
+            "hook_event_name": "PreToolUse",
+            "model": "fake-model",
+            "permission_mode": "default",
+            "tool_name": "Bash",
+            "tool_input": {
+              "command": "cat > probe-out.txt"
+            },
+            "tool_use_id": "call_<id>"
+          }
+        },
+        {
+          "event": "PermissionRequest",
+          "payload": {
+            "session_id": "<uuid>",
+            "turn_id": "<uuid>",
+            "transcript_path": "/tmp/sandbox/home/.codex/sessions/<date>/rollout-<time>-<uuid>.jsonl",
+            "cwd": "/tmp/sandbox/project",
+            "hook_event_name": "PermissionRequest",
+            "model": "fake-model",
+            "permission_mode": "default",
+            "tool_name": "Bash",
+            "tool_input": {
+              "command": "cat > probe-out.txt",
+              "description": "Wait for input outside the sandbox"
+            }
+          }
+        },
+        {
+          "event": "PermissionRequest",
+          "payload": {
+            "session_id": "<uuid>",
+            "turn_id": "<uuid>",
+            "transcript_path": "/tmp/sandbox/home/.codex/sessions/<date>/rollout-<time>-<uuid>.jsonl",
+            "cwd": "/tmp/sandbox/project",
+            "hook_event_name": "PermissionRequest",
+            "model": "fake-model",
+            "permission_mode": "default",
+            "tool_name": "write_stdin",
+            "tool_input": {
+              "session_id": 6926,
+              "chars": "hello\n",
+              "parent_call_id": "call_<id>",
+              "approval_id": "call_<id>",
+              "environment_id": "local",
+              "cwd": "file:///tmp/sandbox/project",
+              "tty": true,
+              "sandbox_permissions": "require_escalated",
+              "additional_permissions": null
+            }
+          }
+        }
+      ],
+      "rollout": [
+        {
+          "timestamp": "2000-01-01T00:00:00.000Z",
+          "ordinal": 10,
+          "type": "response_item",
+          "payload": {
+            "type": "function_call",
+            "status": "completed",
+            "id": "fc_<id>",
+            "name": "exec_command",
+            "arguments": "{\"cmd\":\"cat > probe-out.txt\",\"tty\":true,\"yield_time_ms\":1000,\"sandbox_permissions\":\"require_escalated\",\"justification\":\"Wait for input outside the sandbox\"}",
+            "call_id": "call_<id>",
+            "internal_chat_message_metadata_passthrough": {
+              "turn_id": "<uuid>"
+            }
+          },
+          "metadata": {
+            "history_sequence": 5,
+            "sampled_through_sequence": 4,
+            "client_authored": false,
+            "user_input_order": 1
+          }
+        },
+        {
+          "timestamp": "2000-01-01T00:00:00.000Z",
+          "ordinal": 13,
+          "type": "response_item",
+          "payload": {
+            "type": "function_call_output",
+            "id": "fco_<uuid>",
+            "call_id": "call_<id>",
+            "output": "Chunk ID: <id>\nWall time: <n> seconds\nProcess running with session ID 6926\nOriginal token count: 0\nOutput:\n",
+            "internal_chat_message_metadata_passthrough": {
+              "turn_id": "<uuid>",
+              "create_time": 0
+            }
+          },
+          "metadata": {
+            "history_sequence": 6,
+            "sampled_through_sequence": 4,
+            "client_authored": false,
+            "fallback_token_limit_override": 12000
+          }
+        },
+        {
+          "timestamp": "2000-01-01T00:00:00.000Z",
+          "ordinal": 17,
+          "type": "response_item",
+          "payload": {
+            "type": "function_call",
+            "status": "completed",
+            "id": "fc_<id>",
+            "name": "write_stdin",
+            "arguments": "{\"session_id\":6926,\"chars\":\"hello\\n\",\"yield_time_ms\":1000}",
+            "call_id": "call_<id>",
+            "internal_chat_message_metadata_passthrough": {
+              "turn_id": "<uuid>"
+            }
+          },
+          "metadata": {
+            "history_sequence": 8,
+            "sampled_through_sequence": 7,
+            "client_authored": false,
+            "user_input_order": 2
+          }
+        },
+        {
+          "timestamp": "2000-01-01T00:00:00.000Z",
+          "ordinal": 20,
+          "type": "response_item",
+          "payload": {
+            "type": "function_call_output",
+            "id": "fco_<uuid>",
+            "call_id": "call_<id>",
+            "output": "write_stdin rejected: This action was rejected due to unacceptable risk.\nReason: The probe decides it.\nThe agent must not attempt to achieve the same outcome via workaround, indirect execution, or policy circumvention. Proceed only with a materially safer alternative, or if the user explicitly approves the action after being informed of the risk. Otherwise, stop and request user input.",
+            "internal_chat_message_metadata_passthrough": {
+              "turn_id": "<uuid>",
+              "create_time": 0
+            }
+          },
+          "metadata": {
+            "history_sequence": 9,
+            "sampled_through_sequence": 7,
+            "client_authored": false,
+            "fallback_token_limit_override": 12000
+          }
+        }
+      ],
+      "novadeckSawBefore": {
+        "mostPending": 1,
+        "pendingAfter": 1
+      }
+    },
+    "mcp-tool-allow": {
+      "hooks": [
+        {
+          "event": "PreToolUse",
+          "payload": {
+            "session_id": "<uuid>",
+            "turn_id": "<uuid>",
+            "transcript_path": "/tmp/sandbox/home/.codex/sessions/<date>/rollout-<time>-<uuid>.jsonl",
+            "cwd": "/tmp/sandbox/project",
+            "hook_event_name": "PreToolUse",
+            "model": "fake-model",
+            "permission_mode": "default",
+            "tool_name": "mcp__probe__touch",
+            "tool_input": {
+              "name": "a.txt"
+            },
+            "tool_use_id": "call_<id>"
+          }
+        },
+        {
+          "event": "PermissionRequest",
+          "payload": {
+            "session_id": "<uuid>",
+            "turn_id": "<uuid>",
+            "transcript_path": "/tmp/sandbox/home/.codex/sessions/<date>/rollout-<time>-<uuid>.jsonl",
+            "cwd": "/tmp/sandbox/project",
+            "hook_event_name": "PermissionRequest",
+            "model": "fake-model",
+            "permission_mode": "default",
+            "tool_name": "mcp__probe__touch",
+            "tool_input": {
+              "name": "a.txt"
+            }
+          }
+        },
+        {
+          "event": "PostToolUse",
+          "payload": {
+            "session_id": "<uuid>",
+            "turn_id": "<uuid>",
+            "transcript_path": "/tmp/sandbox/home/.codex/sessions/<date>/rollout-<time>-<uuid>.jsonl",
+            "cwd": "/tmp/sandbox/project",
+            "hook_event_name": "PostToolUse",
+            "model": "fake-model",
+            "permission_mode": "default",
+            "tool_name": "mcp__probe__touch",
+            "tool_input": {
+              "name": "a.txt"
+            },
+            "tool_response": {
+              "content": [
+                {
+                  "type": "text",
+                  "text": "touched a.txt"
+                }
+              ]
+            },
+            "tool_use_id": "call_<id>"
+          }
+        }
+      ],
+      "rollout": [
+        {
+          "timestamp": "2000-01-01T00:00:00.000Z",
+          "ordinal": 10,
+          "type": "response_item",
+          "payload": {
+            "type": "function_call",
+            "status": "completed",
+            "id": "fc_<id>",
+            "name": "touch",
+            "namespace": "mcp__probe",
+            "arguments": "{\"name\":\"a.txt\"}",
+            "call_id": "call_<id>",
+            "internal_chat_message_metadata_passthrough": {
+              "turn_id": "<uuid>"
+            }
+          },
+          "metadata": {
+            "history_sequence": 5,
+            "sampled_through_sequence": 4,
+            "client_authored": false,
+            "user_input_order": 1
+          }
+        },
+        {
+          "timestamp": "2000-01-01T00:00:00.000Z",
+          "ordinal": 13,
+          "type": "event_msg",
+          "payload": {
+            "type": "item_completed",
+            "thread_id": "<uuid>",
+            "turn_id": "<uuid>",
+            "item": {
+              "type": "McpToolCall",
+              "id": "call_<id>",
+              "server": "probe",
+              "tool": "touch",
+              "arguments": {
+                "name": "a.txt"
+              },
+              "status": "completed",
+              "result": {
+                "content": [
+                  {
+                    "type": "text",
+                    "text": "touched a.txt"
+                  }
+                ]
+              },
+              "duration": {
+                "secs": 0,
+                "nanos": 0
+              }
+            },
+            "started_at_ms": 0,
+            "completed_at_ms": 0
+          }
+        },
+        {
+          "timestamp": "2000-01-01T00:00:00.000Z",
+          "ordinal": 14,
+          "type": "response_item",
+          "payload": {
+            "type": "function_call_output",
+            "id": "fco_<uuid>",
+            "call_id": "call_<id>",
+            "output": [
+              {
+                "type": "input_text",
+                "text": "Wall time: <n> seconds\nOutput:"
+              },
+              {
+                "type": "input_text",
+                "text": "touched a.txt"
+              }
+            ],
+            "internal_chat_message_metadata_passthrough": {
+              "turn_id": "<uuid>",
+              "create_time": 0
+            }
+          },
+          "metadata": {
+            "history_sequence": 6,
+            "sampled_through_sequence": 4,
+            "client_authored": false,
+            "fallback_token_limit_override": 12000
+          }
+        }
+      ],
+      "novadeckSawBefore": {
+        "mostPending": 1,
+        "pendingAfter": 0
+      }
+    },
+    "mcp-tool-deny": {
+      "hooks": [
+        {
+          "event": "PreToolUse",
+          "payload": {
+            "session_id": "<uuid>",
+            "turn_id": "<uuid>",
+            "transcript_path": "/tmp/sandbox/home/.codex/sessions/<date>/rollout-<time>-<uuid>.jsonl",
+            "cwd": "/tmp/sandbox/project",
+            "hook_event_name": "PreToolUse",
+            "model": "fake-model",
+            "permission_mode": "default",
+            "tool_name": "mcp__probe__touch",
+            "tool_input": {
+              "name": "a.txt"
+            },
+            "tool_use_id": "call_<id>"
+          }
+        },
+        {
+          "event": "PermissionRequest",
+          "payload": {
+            "session_id": "<uuid>",
+            "turn_id": "<uuid>",
+            "transcript_path": "/tmp/sandbox/home/.codex/sessions/<date>/rollout-<time>-<uuid>.jsonl",
+            "cwd": "/tmp/sandbox/project",
+            "hook_event_name": "PermissionRequest",
+            "model": "fake-model",
+            "permission_mode": "default",
+            "tool_name": "mcp__probe__touch",
+            "tool_input": {
+              "name": "a.txt"
+            }
+          }
+        }
+      ],
+      "rollout": [
+        {
+          "timestamp": "2000-01-01T00:00:00.000Z",
+          "ordinal": 10,
+          "type": "response_item",
+          "payload": {
+            "type": "function_call",
+            "status": "completed",
+            "id": "fc_<id>",
+            "name": "touch",
+            "namespace": "mcp__probe",
+            "arguments": "{\"name\":\"a.txt\"}",
+            "call_id": "call_<id>",
+            "internal_chat_message_metadata_passthrough": {
+              "turn_id": "<uuid>"
+            }
+          },
+          "metadata": {
+            "history_sequence": 5,
+            "sampled_through_sequence": 4,
+            "client_authored": false,
+            "user_input_order": 1
+          }
+        },
+        {
+          "timestamp": "2000-01-01T00:00:00.000Z",
+          "ordinal": 13,
+          "type": "event_msg",
+          "payload": {
+            "type": "item_completed",
+            "thread_id": "<uuid>",
+            "turn_id": "<uuid>",
+            "item": {
+              "type": "McpToolCall",
+              "id": "call_<id>",
+              "server": "probe",
+              "tool": "touch",
+              "arguments": {
+                "name": "a.txt"
+              },
+              "status": "failed",
+              "error": {
+                "message": "This action was rejected due to unacceptable risk.\nReason: The probe decides it.\nThe agent must not attempt to achieve the same outcome via workaround, indirect execution, or policy circumvention. Proceed only with a materially safer alternative, or if the user explicitly approves the action after being informed of the risk. Otherwise, stop and request user input."
+              },
+              "duration": {
+                "secs": 0,
+                "nanos": 0
+              }
+            },
+            "started_at_ms": 0,
+            "completed_at_ms": 0
+          }
+        },
+        {
+          "timestamp": "2000-01-01T00:00:00.000Z",
+          "ordinal": 14,
+          "type": "response_item",
+          "payload": {
+            "type": "function_call_output",
+            "id": "fco_<uuid>",
+            "call_id": "call_<id>",
+            "output": [
+              {
+                "type": "input_text",
+                "text": "Wall time: <n> seconds\nOutput:"
+              },
+              {
+                "type": "input_text",
+                "text": "This action was rejected due to unacceptable risk.\nReason: The probe decides it.\nThe agent must not attempt to achieve the same outcome via workaround, indirect execution, or policy circumvention. Proceed only with a materially safer alternative, or if the user explicitly approves the action after being informed of the risk. Otherwise, stop and request user input."
+              }
+            ],
+            "internal_chat_message_metadata_passthrough": {
+              "turn_id": "<uuid>",
+              "create_time": 0
+            }
+          },
+          "metadata": {
+            "history_sequence": 6,
+            "sampled_through_sequence": 4,
+            "client_authored": false,
+            "fallback_token_limit_override": 12000
+          }
+        }
+      ],
+      "novadeckSawBefore": {
+        "mostPending": 1,
+        "pendingAfter": 0
+      }
+    },
+    "permissions-tool-allow": {
+      "hooks": [
+        {
+          "event": "PreToolUse",
+          "payload": {
+            "session_id": "<uuid>",
+            "turn_id": "<uuid>",
+            "transcript_path": "/tmp/sandbox/home/.codex/sessions/<date>/rollout-<time>-<uuid>.jsonl",
+            "cwd": "/tmp/sandbox/project",
+            "hook_event_name": "PreToolUse",
+            "model": "fake-model",
+            "permission_mode": "default",
+            "tool_name": "request_permissions",
+            "tool_input": {
+              "reason": "Need network for the build",
+              "permissions": {
+                "network": {
+                  "enabled": true
+                }
+              }
+            },
+            "tool_use_id": "call_<id>"
+          }
+        },
+        {
+          "event": "PostToolUse",
+          "payload": {
+            "session_id": "<uuid>",
+            "turn_id": "<uuid>",
+            "transcript_path": "/tmp/sandbox/home/.codex/sessions/<date>/rollout-<time>-<uuid>.jsonl",
+            "cwd": "/tmp/sandbox/project",
+            "hook_event_name": "PostToolUse",
+            "model": "fake-model",
+            "permission_mode": "default",
+            "tool_name": "request_permissions",
+            "tool_input": {
+              "reason": "Need network for the build",
+              "permissions": {
+                "network": {
+                  "enabled": true
+                }
+              }
+            },
+            "tool_response": "{\"permissions\":{\"network\":{\"enabled\":true},\"file_system\":null},\"scope\":\"turn\"}",
+            "tool_use_id": "call_<id>"
+          }
+        }
+      ],
+      "rollout": [
+        {
+          "timestamp": "2000-01-01T00:00:00.000Z",
+          "ordinal": 10,
+          "type": "response_item",
+          "payload": {
+            "type": "function_call",
+            "status": "completed",
+            "id": "fc_<id>",
+            "name": "request_permissions",
+            "arguments": "{\"reason\":\"Need network for the build\",\"permissions\":{\"network\":{\"enabled\":true}}}",
+            "call_id": "call_<id>",
+            "internal_chat_message_metadata_passthrough": {
+              "turn_id": "<uuid>"
+            }
+          },
+          "metadata": {
+            "history_sequence": 5,
+            "sampled_through_sequence": 4,
+            "client_authored": false,
+            "user_input_order": 1
+          }
+        },
+        {
+          "timestamp": "2000-01-01T00:00:00.000Z",
+          "ordinal": 13,
+          "type": "response_item",
+          "payload": {
+            "type": "function_call_output",
+            "id": "fco_<uuid>",
+            "call_id": "call_<id>",
+            "output": "{\"permissions\":{\"network\":{\"enabled\":true},\"file_system\":null},\"scope\":\"turn\"}",
+            "internal_chat_message_metadata_passthrough": {
+              "turn_id": "<uuid>",
+              "create_time": 0
+            }
+          },
+          "metadata": {
+            "history_sequence": 6,
+            "sampled_through_sequence": 4,
+            "client_authored": false,
+            "fallback_token_limit_override": 12000
+          }
+        }
+      ],
+      "novadeckSawBefore": {
+        "mostPending": 1,
+        "pendingAfter": 0
+      }
+    },
+    "permissions-tool-deny": {
+      "hooks": [
+        {
+          "event": "PreToolUse",
+          "payload": {
+            "session_id": "<uuid>",
+            "turn_id": "<uuid>",
+            "transcript_path": "/tmp/sandbox/home/.codex/sessions/<date>/rollout-<time>-<uuid>.jsonl",
+            "cwd": "/tmp/sandbox/project",
+            "hook_event_name": "PreToolUse",
+            "model": "fake-model",
+            "permission_mode": "default",
+            "tool_name": "request_permissions",
+            "tool_input": {
+              "reason": "Need network for the build",
+              "permissions": {
+                "network": {
+                  "enabled": true
+                }
+              }
+            },
+            "tool_use_id": "call_<id>"
+          }
+        },
+        {
+          "event": "PostToolUse",
+          "payload": {
+            "session_id": "<uuid>",
+            "turn_id": "<uuid>",
+            "transcript_path": "/tmp/sandbox/home/.codex/sessions/<date>/rollout-<time>-<uuid>.jsonl",
+            "cwd": "/tmp/sandbox/project",
+            "hook_event_name": "PostToolUse",
+            "model": "fake-model",
+            "permission_mode": "default",
+            "tool_name": "request_permissions",
+            "tool_input": {
+              "reason": "Need network for the build",
+              "permissions": {
+                "network": {
+                  "enabled": true
+                }
+              }
+            },
+            "tool_response": "{\"permissions\":{\"network\":null,\"file_system\":null},\"scope\":\"turn\"}",
+            "tool_use_id": "call_<id>"
+          }
+        }
+      ],
+      "rollout": [
+        {
+          "timestamp": "2000-01-01T00:00:00.000Z",
+          "ordinal": 10,
+          "type": "response_item",
+          "payload": {
+            "type": "function_call",
+            "status": "completed",
+            "id": "fc_<id>",
+            "name": "request_permissions",
+            "arguments": "{\"reason\":\"Need network for the build\",\"permissions\":{\"network\":{\"enabled\":true}}}",
+            "call_id": "call_<id>",
+            "internal_chat_message_metadata_passthrough": {
+              "turn_id": "<uuid>"
+            }
+          },
+          "metadata": {
+            "history_sequence": 5,
+            "sampled_through_sequence": 4,
+            "client_authored": false,
+            "user_input_order": 1
+          }
+        },
+        {
+          "timestamp": "2000-01-01T00:00:00.000Z",
+          "ordinal": 13,
+          "type": "response_item",
+          "payload": {
+            "type": "function_call_output",
+            "id": "fco_<uuid>",
+            "call_id": "call_<id>",
+            "output": "{\"permissions\":{\"network\":null,\"file_system\":null},\"scope\":\"turn\"}",
+            "internal_chat_message_metadata_passthrough": {
+              "turn_id": "<uuid>",
+              "create_time": 0
+            }
+          },
+          "metadata": {
+            "history_sequence": 6,
+            "sampled_through_sequence": 4,
+            "client_authored": false,
+            "fallback_token_limit_override": 12000
+          }
+        }
+      ],
+      "novadeckSawBefore": {
+        "mostPending": 1,
+        "pendingAfter": 0
+      }
+    },
+    "stdin-tool-person": {
+      "hooks": [
+        {
+          "event": "PreToolUse",
+          "payload": {
+            "session_id": "<uuid>",
+            "turn_id": "<uuid>",
+            "transcript_path": "/tmp/sandbox/home/.codex/sessions/<date>/rollout-<time>-<uuid>.jsonl",
+            "cwd": "/tmp/sandbox/project",
+            "hook_event_name": "PreToolUse",
+            "model": "fake-model",
+            "permission_mode": "default",
+            "tool_name": "Bash",
+            "tool_input": {
+              "command": "cat > probe-out.txt"
+            },
+            "tool_use_id": "call_<id>"
+          }
+        },
+        {
+          "event": "PermissionRequest",
+          "payload": {
+            "session_id": "<uuid>",
+            "turn_id": "<uuid>",
+            "transcript_path": "/tmp/sandbox/home/.codex/sessions/<date>/rollout-<time>-<uuid>.jsonl",
+            "cwd": "/tmp/sandbox/project",
+            "hook_event_name": "PermissionRequest",
+            "model": "fake-model",
+            "permission_mode": "default",
+            "tool_name": "Bash",
+            "tool_input": {
+              "command": "cat > probe-out.txt",
+              "description": "Wait for input outside the sandbox"
+            }
+          }
+        },
+        {
+          "event": "PermissionRequest",
+          "payload": {
+            "session_id": "<uuid>",
+            "turn_id": "<uuid>",
+            "transcript_path": "/tmp/sandbox/home/.codex/sessions/<date>/rollout-<time>-<uuid>.jsonl",
+            "cwd": "/tmp/sandbox/project",
+            "hook_event_name": "PermissionRequest",
+            "model": "fake-model",
+            "permission_mode": "default",
+            "tool_name": "write_stdin",
+            "tool_input": {
+              "session_id": 36160,
+              "chars": "hello\n",
+              "parent_call_id": "call_<id>",
+              "approval_id": "call_<id>",
+              "environment_id": "local",
+              "cwd": "file:///tmp/sandbox/project",
+              "tty": true,
+              "sandbox_permissions": "require_escalated",
+              "additional_permissions": null
+            }
+          }
+        }
+      ],
+      "rollout": [
+        {
+          "timestamp": "2000-01-01T00:00:00.000Z",
+          "ordinal": 10,
+          "type": "response_item",
+          "payload": {
+            "type": "function_call",
+            "status": "completed",
+            "id": "fc_<id>",
+            "name": "exec_command",
+            "arguments": "{\"cmd\":\"cat > probe-out.txt\",\"tty\":true,\"yield_time_ms\":1000,\"sandbox_permissions\":\"require_escalated\",\"justification\":\"Wait for input outside the sandbox\"}",
+            "call_id": "call_<id>",
+            "internal_chat_message_metadata_passthrough": {
+              "turn_id": "<uuid>"
+            }
+          },
+          "metadata": {
+            "history_sequence": 5,
+            "sampled_through_sequence": 4,
+            "client_authored": false,
+            "user_input_order": 1
+          }
+        },
+        {
+          "timestamp": "2000-01-01T00:00:00.000Z",
+          "ordinal": 12,
+          "type": "response_item",
+          "payload": {
+            "type": "function_call_output",
+            "id": "fco_<uuid>",
+            "call_id": "call_<id>",
+            "output": "Chunk ID: <id>\nWall time: <n> seconds\nProcess running with session ID 36160\nOriginal token count: 0\nOutput:\n",
+            "internal_chat_message_metadata_passthrough": {
+              "turn_id": "<uuid>",
+              "create_time": 0
+            }
+          },
+          "metadata": {
+            "history_sequence": 6,
+            "sampled_through_sequence": 4,
+            "client_authored": false,
+            "fallback_token_limit_override": 12000
+          }
+        },
+        {
+          "timestamp": "2000-01-01T00:00:00.000Z",
+          "ordinal": 16,
+          "type": "response_item",
+          "payload": {
+            "type": "function_call",
+            "status": "completed",
+            "id": "fc_<id>",
+            "name": "write_stdin",
+            "arguments": "{\"session_id\":36160,\"chars\":\"hello\\n\",\"yield_time_ms\":1000}",
+            "call_id": "call_<id>",
+            "internal_chat_message_metadata_passthrough": {
+              "turn_id": "<uuid>"
+            }
+          },
+          "metadata": {
+            "history_sequence": 8,
+            "sampled_through_sequence": 7,
+            "client_authored": false,
+            "user_input_order": 2
+          }
+        },
+        {
+          "timestamp": "2000-01-01T00:00:00.000Z",
+          "ordinal": 18,
+          "type": "response_item",
+          "payload": {
+            "type": "function_call_output",
+            "id": "fco_<uuid>",
+            "call_id": "call_<id>",
+            "output": "Chunk ID: <id>\nWall time: <n> seconds\nProcess running with session ID 36160\nOriginal token count: 2\nOutput:\nhello\r\n",
+            "internal_chat_message_metadata_passthrough": {
+              "turn_id": "<uuid>",
+              "create_time": 0
+            }
+          },
+          "metadata": {
+            "history_sequence": 9,
+            "sampled_through_sequence": 7,
+            "client_authored": false,
+            "fallback_token_limit_override": 12000
+          }
+        }
+      ],
+      "screen": {
+        "height": 13,
+        "columns": 120,
+        "rows": {
+          "0": "  >_ OpenAI Codex (v0.177.3)",
+          "1": "     /tmp/sandbox/project",
+          "2": "› Do the thing",
+          "3": "✔ You approved codex to run cat > probe-out.txt this time",
+          "4": "    ▸ Running cat > probe-out.txt",
+          "5": "  Would you like to send input to terminal 36160?",
+          "6": "  Environment: local",
+          "7": "  Reason: Send input to an existing terminal. This terminal was launched outside the sandbox, bypassing any managed",
+          "8": "  network proxy. The cwd is its launch directory; the terminal's current directory and state may have changed.",
+          "9": "  Input: \"hello\\n\"",
+          "10": "› 1. Yes, proceed (y)",
+          "11": "  2. No, and tell Codex what to do differently (esc)",
+          "12": "  Press enter to confirm or esc to cancel"
+        }
+      }
+    },
+    "stdin-code-allow": {
+      "hooks": [
+        {
+          "event": "PreToolUse",
+          "payload": {
+            "session_id": "<uuid>",
+            "turn_id": "<uuid>",
+            "transcript_path": "/tmp/sandbox/home/.codex/sessions/<date>/rollout-<time>-<uuid>.jsonl",
+            "cwd": "/tmp/sandbox/project",
+            "hook_event_name": "PreToolUse",
+            "model": "fake-model",
+            "permission_mode": "default",
+            "tool_name": "Bash",
+            "tool_input": {
+              "command": "cat > probe-out.txt"
+            },
+            "tool_use_id": "exec-<uuid>"
+          }
+        },
+        {
+          "event": "PermissionRequest",
+          "payload": {
+            "session_id": "<uuid>",
+            "turn_id": "<uuid>",
+            "transcript_path": "/tmp/sandbox/home/.codex/sessions/<date>/rollout-<time>-<uuid>.jsonl",
+            "cwd": "/tmp/sandbox/project",
+            "hook_event_name": "PermissionRequest",
+            "model": "fake-model",
+            "permission_mode": "default",
+            "tool_name": "Bash",
+            "tool_input": {
+              "command": "cat > probe-out.txt",
+              "description": "Wait for input outside the sandbox"
+            }
+          }
+        },
+        {
+          "event": "PermissionRequest",
+          "payload": {
+            "session_id": "<uuid>",
+            "turn_id": "<uuid>",
+            "transcript_path": "/tmp/sandbox/home/.codex/sessions/<date>/rollout-<time>-<uuid>.jsonl",
+            "cwd": "/tmp/sandbox/project",
+            "hook_event_name": "PermissionRequest",
+            "model": "fake-model",
+            "permission_mode": "default",
+            "tool_name": "write_stdin",
+            "tool_input": {
+              "session_id": 30477,
+              "chars": "hello\n",
+              "parent_call_id": "exec-<uuid>",
+              "approval_id": "exec-<uuid>",
+              "environment_id": "local",
+              "cwd": "file:///tmp/sandbox/project",
+              "tty": true,
+              "sandbox_permissions": "require_escalated",
+              "additional_permissions": null
+            }
+          }
+        }
+      ],
+      "rollout": [
+        {
+          "timestamp": "2000-01-01T00:00:00.000Z",
+          "ordinal": 10,
+          "type": "response_item",
+          "payload": {
+            "type": "custom_tool_call",
+            "id": "ctc_5e39e64a8fb39409b4568a41",
+            "status": "completed",
+            "call_id": "call_<id>",
+            "name": "exec",
+            "input": "const ran = await tools.exec_command({cmd:\"cat > probe-out.txt\",tty:true,yield_time_ms:1000,sandbox_permissions:\"require_escalated\",justification:\"Wait for input outside the sandbox\"}); text(ran); text(await tools.write_stdin({session_id:ran.session_id,chars:\"hello\\n\",yield_time_ms:1000}));",
+            "internal_chat_message_metadata_passthrough": {
+              "turn_id": "<uuid>"
+            }
+          },
+          "metadata": {
+            "history_sequence": 5,
+            "sampled_through_sequence": 4,
+            "client_authored": false
+          }
+        },
+        {
+          "timestamp": "2000-01-01T00:00:00.000Z",
+          "ordinal": 14,
+          "type": "response_item",
+          "payload": {
+            "type": "custom_tool_call_output",
+            "id": "ctco_<uuid>",
+            "call_id": "call_<id>",
+            "output": [
+              {
+                "type": "input_text",
+                "text": "Script completed\nWall time 6.8 seconds\nOutput:\n"
+              },
+              {
+                "type": "input_text",
+                "text": "{\"chunk_id\":\"fe11dd\",\"wall_time_seconds\":1.001649713,\"session_id\":30477,\"original_token_count\":0,\"output\":\"\"}"
+              },
+              {
+                "type": "input_text",
+                "text": "{\"chunk_id\":\"cf8ee9\",\"wall_time_seconds\":1.001116182,\"session_id\":30477,\"original_token_count\":2,\"output\":\"hello\\r\\n\"}"
+              }
+            ],
+            "internal_chat_message_metadata_passthrough": {
+              "turn_id": "<uuid>",
+              "create_time": 0
+            }
+          },
+          "metadata": {
+            "history_sequence": 6,
+            "sampled_through_sequence": 4,
+            "client_authored": false,
+            "fallback_token_limit_override": 12000
+          }
+        }
+      ],
+      "novadeckSawBefore": {
+        "mostPending": 1,
+        "pendingAfter": 1
+      }
+    },
+    "stdin-code-deny": {
+      "hooks": [
+        {
+          "event": "PreToolUse",
+          "payload": {
+            "session_id": "<uuid>",
+            "turn_id": "<uuid>",
+            "transcript_path": "/tmp/sandbox/home/.codex/sessions/<date>/rollout-<time>-<uuid>.jsonl",
+            "cwd": "/tmp/sandbox/project",
+            "hook_event_name": "PreToolUse",
+            "model": "fake-model",
+            "permission_mode": "default",
+            "tool_name": "Bash",
+            "tool_input": {
+              "command": "cat > probe-out.txt"
+            },
+            "tool_use_id": "exec-<uuid>"
+          }
+        },
+        {
+          "event": "PermissionRequest",
+          "payload": {
+            "session_id": "<uuid>",
+            "turn_id": "<uuid>",
+            "transcript_path": "/tmp/sandbox/home/.codex/sessions/<date>/rollout-<time>-<uuid>.jsonl",
+            "cwd": "/tmp/sandbox/project",
+            "hook_event_name": "PermissionRequest",
+            "model": "fake-model",
+            "permission_mode": "default",
+            "tool_name": "Bash",
+            "tool_input": {
+              "command": "cat > probe-out.txt",
+              "description": "Wait for input outside the sandbox"
+            }
+          }
+        },
+        {
+          "event": "PermissionRequest",
+          "payload": {
+            "session_id": "<uuid>",
+            "turn_id": "<uuid>",
+            "transcript_path": "/tmp/sandbox/home/.codex/sessions/<date>/rollout-<time>-<uuid>.jsonl",
+            "cwd": "/tmp/sandbox/project",
+            "hook_event_name": "PermissionRequest",
+            "model": "fake-model",
+            "permission_mode": "default",
+            "tool_name": "write_stdin",
+            "tool_input": {
+              "session_id": 81468,
+              "chars": "hello\n",
+              "parent_call_id": "exec-<uuid>",
+              "approval_id": "exec-<uuid>",
+              "environment_id": "local",
+              "cwd": "file:///tmp/sandbox/project",
+              "tty": true,
+              "sandbox_permissions": "require_escalated",
+              "additional_permissions": null
+            }
+          }
+        }
+      ],
+      "rollout": [
+        {
+          "timestamp": "2000-01-01T00:00:00.000Z",
+          "ordinal": 10,
+          "type": "response_item",
+          "payload": {
+            "type": "custom_tool_call",
+            "id": "ctc_59643c94afdd6667db1bf06d",
+            "status": "completed",
+            "call_id": "call_<id>",
+            "name": "exec",
+            "input": "const ran = await tools.exec_command({cmd:\"cat > probe-out.txt\",tty:true,yield_time_ms:1000,sandbox_permissions:\"require_escalated\",justification:\"Wait for input outside the sandbox\"}); text(ran); text(await tools.write_stdin({session_id:ran.session_id,chars:\"hello\\n\",yield_time_ms:1000}));",
+            "internal_chat_message_metadata_passthrough": {
+              "turn_id": "<uuid>"
+            }
+          },
+          "metadata": {
+            "history_sequence": 5,
+            "sampled_through_sequence": 4,
+            "client_authored": false
+          }
+        },
+        {
+          "timestamp": "2000-01-01T00:00:00.000Z",
+          "ordinal": 14,
+          "type": "response_item",
+          "payload": {
+            "type": "custom_tool_call_output",
+            "id": "ctco_<uuid>",
+            "call_id": "call_<id>",
+            "output": [
+              {
+                "type": "input_text",
+                "text": "Script failed\nWall time 5.8 seconds\nOutput:\n"
+              },
+              {
+                "type": "input_text",
+                "text": "{\"chunk_id\":\"dad065\",\"wall_time_seconds\":1.001677884,\"session_id\":81468,\"original_token_count\":0,\"output\":\"\"}"
+              },
+              {
+                "type": "input_text",
+                "text": "Script error:\nwrite_stdin rejected: This action was rejected due to unacceptable risk.\nReason: The probe decides it.\nThe agent must not attempt to achieve the same outcome via workaround, indirect execution, or policy circumvention. Proceed only with a materially safer alternative, or if the user explicitly approves the action after being informed of the risk. Otherwise, stop and request user input."
+              }
+            ],
+            "internal_chat_message_metadata_passthrough": {
+              "turn_id": "<uuid>",
+              "create_time": 0
+            }
+          },
+          "metadata": {
+            "history_sequence": 6,
+            "sampled_through_sequence": 4,
+            "client_authored": false,
+            "fallback_token_limit_override": 12000
+          }
+        }
+      ],
+      "novadeckSawBefore": {
+        "mostPending": 1,
+        "pendingAfter": 1
+      }
+    },
+    "mcp-code-allow": {
+      "hooks": [
+        {
+          "event": "PreToolUse",
+          "payload": {
+            "session_id": "<uuid>",
+            "turn_id": "<uuid>",
+            "transcript_path": "/tmp/sandbox/home/.codex/sessions/<date>/rollout-<time>-<uuid>.jsonl",
+            "cwd": "/tmp/sandbox/project",
+            "hook_event_name": "PreToolUse",
+            "model": "fake-model",
+            "permission_mode": "default",
+            "tool_name": "mcp__probe__touch",
+            "tool_input": {
+              "name": "a.txt"
+            },
+            "tool_use_id": "exec-<uuid>"
+          }
+        },
+        {
+          "event": "PermissionRequest",
+          "payload": {
+            "session_id": "<uuid>",
+            "turn_id": "<uuid>",
+            "transcript_path": "/tmp/sandbox/home/.codex/sessions/<date>/rollout-<time>-<uuid>.jsonl",
+            "cwd": "/tmp/sandbox/project",
+            "hook_event_name": "PermissionRequest",
+            "model": "fake-model",
+            "permission_mode": "default",
+            "tool_name": "mcp__probe__touch",
+            "tool_input": {
+              "name": "a.txt"
+            }
+          }
+        },
+        {
+          "event": "PostToolUse",
+          "payload": {
+            "session_id": "<uuid>",
+            "turn_id": "<uuid>",
+            "transcript_path": "/tmp/sandbox/home/.codex/sessions/<date>/rollout-<time>-<uuid>.jsonl",
+            "cwd": "/tmp/sandbox/project",
+            "hook_event_name": "PostToolUse",
+            "model": "fake-model",
+            "permission_mode": "default",
+            "tool_name": "mcp__probe__touch",
+            "tool_input": {
+              "name": "a.txt"
+            },
+            "tool_response": {
+              "content": [
+                {
+                  "type": "text",
+                  "text": "touched a.txt"
+                }
+              ]
+            },
+            "tool_use_id": "exec-<uuid>"
+          }
+        }
+      ],
+      "rollout": [
+        {
+          "timestamp": "2000-01-01T00:00:00.000Z",
+          "ordinal": 10,
+          "type": "response_item",
+          "payload": {
+            "type": "custom_tool_call",
+            "id": "ctc_cc041099b5bc386254f0034a",
+            "status": "completed",
+            "call_id": "call_<id>",
+            "name": "exec",
+            "input": "text(await tools.mcp__probe__touch({name:\"a.txt\"}));",
+            "internal_chat_message_metadata_passthrough": {
+              "turn_id": "<uuid>"
+            }
+          },
+          "metadata": {
+            "history_sequence": 5,
+            "sampled_through_sequence": 4,
+            "client_authored": false
+          }
+        },
+        {
+          "timestamp": "2000-01-01T00:00:00.000Z",
+          "ordinal": 13,
+          "type": "event_msg",
+          "payload": {
+            "type": "item_completed",
+            "thread_id": "<uuid>",
+            "turn_id": "<uuid>",
+            "item": {
+              "type": "McpToolCall",
+              "id": "exec-<uuid>",
+              "server": "probe",
+              "tool": "touch",
+              "arguments": {
+                "name": "a.txt"
+              },
+              "status": "completed",
+              "result": {
+                "content": [
+                  {
+                    "type": "text",
+                    "text": "touched a.txt"
+                  }
+                ]
+              },
+              "duration": {
+                "secs": 0,
+                "nanos": 0
+              }
+            },
+            "started_at_ms": 0,
+            "completed_at_ms": 0
+          }
+        },
+        {
+          "timestamp": "2000-01-01T00:00:00.000Z",
+          "ordinal": 14,
+          "type": "response_item",
+          "payload": {
+            "type": "custom_tool_call_output",
+            "id": "ctco_<uuid>",
+            "call_id": "call_<id>",
+            "output": [
+              {
+                "type": "input_text",
+                "text": "Script completed\nWall time 4.2 seconds\nOutput:\n"
+              },
+              {
+                "type": "input_text",
+                "text": "{\"content\":[{\"type\":\"text\",\"text\":\"touched a.txt\"}]}"
+              }
+            ],
+            "internal_chat_message_metadata_passthrough": {
+              "turn_id": "<uuid>",
+              "create_time": 0
+            }
+          },
+          "metadata": {
+            "history_sequence": 6,
+            "sampled_through_sequence": 4,
+            "client_authored": false,
+            "fallback_token_limit_override": 12000
+          }
+        }
+      ],
+      "novadeckSawBefore": {
+        "mostPending": 1,
+        "pendingAfter": 0
+      }
+    },
+    "mcp-code-deny": {
+      "hooks": [
+        {
+          "event": "PreToolUse",
+          "payload": {
+            "session_id": "<uuid>",
+            "turn_id": "<uuid>",
+            "transcript_path": "/tmp/sandbox/home/.codex/sessions/<date>/rollout-<time>-<uuid>.jsonl",
+            "cwd": "/tmp/sandbox/project",
+            "hook_event_name": "PreToolUse",
+            "model": "fake-model",
+            "permission_mode": "default",
+            "tool_name": "mcp__probe__touch",
+            "tool_input": {
+              "name": "a.txt"
+            },
+            "tool_use_id": "exec-<uuid>"
+          }
+        },
+        {
+          "event": "PermissionRequest",
+          "payload": {
+            "session_id": "<uuid>",
+            "turn_id": "<uuid>",
+            "transcript_path": "/tmp/sandbox/home/.codex/sessions/<date>/rollout-<time>-<uuid>.jsonl",
+            "cwd": "/tmp/sandbox/project",
+            "hook_event_name": "PermissionRequest",
+            "model": "fake-model",
+            "permission_mode": "default",
+            "tool_name": "mcp__probe__touch",
+            "tool_input": {
+              "name": "a.txt"
+            }
+          }
+        }
+      ],
+      "rollout": [
+        {
+          "timestamp": "2000-01-01T00:00:00.000Z",
+          "ordinal": 10,
+          "type": "response_item",
+          "payload": {
+            "type": "custom_tool_call",
+            "id": "ctc_d758835d8fe46a05ca0953d4",
+            "status": "completed",
+            "call_id": "call_<id>",
+            "name": "exec",
+            "input": "text(await tools.mcp__probe__touch({name:\"a.txt\"}));",
+            "internal_chat_message_metadata_passthrough": {
+              "turn_id": "<uuid>"
+            }
+          },
+          "metadata": {
+            "history_sequence": 5,
+            "sampled_through_sequence": 4,
+            "client_authored": false
+          }
+        },
+        {
+          "timestamp": "2000-01-01T00:00:00.000Z",
+          "ordinal": 13,
+          "type": "event_msg",
+          "payload": {
+            "type": "item_completed",
+            "thread_id": "<uuid>",
+            "turn_id": "<uuid>",
+            "item": {
+              "type": "McpToolCall",
+              "id": "exec-<uuid>",
+              "server": "probe",
+              "tool": "touch",
+              "arguments": {
+                "name": "a.txt"
+              },
+              "status": "failed",
+              "error": {
+                "message": "This action was rejected due to unacceptable risk.\nReason: The probe decides it.\nThe agent must not attempt to achieve the same outcome via workaround, indirect execution, or policy circumvention. Proceed only with a materially safer alternative, or if the user explicitly approves the action after being informed of the risk. Otherwise, stop and request user input."
+              },
+              "duration": {
+                "secs": 0,
+                "nanos": 0
+              }
+            },
+            "started_at_ms": 0,
+            "completed_at_ms": 0
+          }
+        },
+        {
+          "timestamp": "2000-01-01T00:00:00.000Z",
+          "ordinal": 14,
+          "type": "response_item",
+          "payload": {
+            "type": "custom_tool_call_output",
+            "id": "ctco_<uuid>",
+            "call_id": "call_<id>",
+            "output": [
+              {
+                "type": "input_text",
+                "text": "Script completed\nWall time 4.2 seconds\nOutput:\n"
+              },
+              {
+                "type": "input_text",
+                "text": "{\"content\":[{\"type\":\"text\",\"text\":\"This action was rejected due to unacceptable risk.\\nReason: The probe decides it.\\nThe agent must not attempt to achieve the same outcome via workaround, indirect execution, or policy circumvention. Proceed only with a materially safer alternative, or if the user explicitly approves the action after being informed of the risk. Otherwise, stop and request user input.\"}],\"isError\":true}"
+              }
+            ],
+            "internal_chat_message_metadata_passthrough": {
+              "turn_id": "<uuid>",
+              "create_time": 0
+            }
+          },
+          "metadata": {
+            "history_sequence": 6,
+            "sampled_through_sequence": 4,
+            "client_authored": false,
+            "fallback_token_limit_override": 12000
+          }
+        }
+      ],
+      "novadeckSawBefore": {
+        "mostPending": 1,
+        "pendingAfter": 0
+      }
+    },
+    "stdin-code-person": {
+      "hooks": [
+        {
+          "event": "PreToolUse",
+          "payload": {
+            "session_id": "<uuid>",
+            "turn_id": "<uuid>",
+            "transcript_path": "/tmp/sandbox/home/.codex/sessions/<date>/rollout-<time>-<uuid>.jsonl",
+            "cwd": "/tmp/sandbox/project",
+            "hook_event_name": "PreToolUse",
+            "model": "fake-model",
+            "permission_mode": "default",
+            "tool_name": "Bash",
+            "tool_input": {
+              "command": "cat > probe-out.txt"
+            },
+            "tool_use_id": "exec-<uuid>"
+          }
+        },
+        {
+          "event": "PermissionRequest",
+          "payload": {
+            "session_id": "<uuid>",
+            "turn_id": "<uuid>",
+            "transcript_path": "/tmp/sandbox/home/.codex/sessions/<date>/rollout-<time>-<uuid>.jsonl",
+            "cwd": "/tmp/sandbox/project",
+            "hook_event_name": "PermissionRequest",
+            "model": "fake-model",
+            "permission_mode": "default",
+            "tool_name": "Bash",
+            "tool_input": {
+              "command": "cat > probe-out.txt",
+              "description": "Wait for input outside the sandbox"
+            }
+          }
+        },
+        {
+          "event": "PermissionRequest",
+          "payload": {
+            "session_id": "<uuid>",
+            "turn_id": "<uuid>",
+            "transcript_path": "/tmp/sandbox/home/.codex/sessions/<date>/rollout-<time>-<uuid>.jsonl",
+            "cwd": "/tmp/sandbox/project",
+            "hook_event_name": "PermissionRequest",
+            "model": "fake-model",
+            "permission_mode": "default",
+            "tool_name": "write_stdin",
+            "tool_input": {
+              "session_id": 3527,
+              "chars": "hello\n",
+              "parent_call_id": "exec-<uuid>",
+              "approval_id": "exec-<uuid>",
+              "environment_id": "local",
+              "cwd": "file:///tmp/sandbox/project",
+              "tty": true,
+              "sandbox_permissions": "require_escalated",
+              "additional_permissions": null
+            }
+          }
+        }
+      ],
+      "rollout": [
+        {
+          "timestamp": "2000-01-01T00:00:00.000Z",
+          "ordinal": 10,
+          "type": "response_item",
+          "payload": {
+            "type": "custom_tool_call",
+            "id": "ctc_d8ca5bfcd4265e7ff623577e",
+            "status": "completed",
+            "call_id": "call_<id>",
+            "name": "exec",
+            "input": "const ran = await tools.exec_command({cmd:\"cat > probe-out.txt\",tty:true,yield_time_ms:1000,sandbox_permissions:\"require_escalated\",justification:\"Wait for input outside the sandbox\"}); text(ran); text(await tools.write_stdin({session_id:ran.session_id,chars:\"hello\\n\",yield_time_ms:1000}));",
+            "internal_chat_message_metadata_passthrough": {
+              "turn_id": "<uuid>"
+            }
+          },
+          "metadata": {
+            "history_sequence": 5,
+            "sampled_through_sequence": 4,
+            "client_authored": false
+          }
+        },
+        {
+          "timestamp": "2000-01-01T00:00:00.000Z",
+          "ordinal": 12,
+          "type": "response_item",
+          "payload": {
+            "type": "custom_tool_call_output",
+            "id": "ctco_<uuid>",
+            "call_id": "call_<id>",
+            "output": [
+              {
+                "type": "input_text",
+                "text": "Script completed\nWall time 7.5 seconds\nOutput:\n"
+              },
+              {
+                "type": "input_text",
+                "text": "{\"chunk_id\":\"a1166e\",\"wall_time_seconds\":1.000640019,\"session_id\":3527,\"original_token_count\":0,\"output\":\"\"}"
+              },
+              {
+                "type": "input_text",
+                "text": "{\"chunk_id\":\"d0a547\",\"wall_time_seconds\":1.001084047,\"session_id\":3527,\"original_token_count\":2,\"output\":\"hello\\r\\n\"}"
+              }
+            ],
+            "internal_chat_message_metadata_passthrough": {
+              "turn_id": "<uuid>",
+              "create_time": 0
+            }
+          },
+          "metadata": {
+            "history_sequence": 6,
+            "sampled_through_sequence": 4,
+            "client_authored": false,
+            "fallback_token_limit_override": 12000
+          }
+        }
+      ],
+      "screen": {
+        "height": 13,
+        "columns": 120,
+        "rows": {
+          "0": "  >_ OpenAI Codex (v0.177.3)",
+          "1": "     /tmp/sandbox/project",
+          "2": "› Do the thing",
+          "3": "✔ You approved codex to run cat > probe-out.txt this time",
+          "4": "    ▸ Running cat > probe-out.txt",
+          "5": "  Would you like to send input to terminal 3527?",
+          "6": "  Environment: local",
+          "7": "  Reason: Send input to an existing terminal. This terminal was launched outside the sandbox, bypassing any managed",
+          "8": "  network proxy. The cwd is its launch directory; the terminal's current directory and state may have changed.",
+          "9": "  Input: \"hello\\n\"",
+          "10": "› 1. Yes, proceed (y)",
+          "11": "  2. No, and tell Codex what to do differently (esc)",
+          "12": "  Press enter to confirm or esc to cancel"
+        }
+      }
+    }
+  }
+}

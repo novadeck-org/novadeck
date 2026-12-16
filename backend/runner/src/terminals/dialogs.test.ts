@@ -517,6 +517,40 @@ describe("a request its harness's reviewer decides", () => {
   })
 })
 
+describe("a request its harness's reviewer was taken to decide, whose dialog can't be read", () => {
+  const reviewed = (ref: string) => ({ ...request(ref, "ls"), reviewing: true })
+  const unread = (): DialogAdapter => ({
+    read: () => undefined,
+    shows: (rows) => rows.some((row) => row.includes("FAKE ELSEWHERE")),
+  })
+
+  it("waits on the person once it shows, as the screen's text: the oldest it may be", async () => {
+    const { tui, dialogs, handed } = terminal({
+      requests: [reviewed("r1"), reviewed("r2")],
+      adapter: unread(),
+    })
+    dialogs.changed("t")
+    await new Promise((resolve) => setTimeout(resolve, 60))
+    expect(handed).toEqual([])
+    tui.state = "other"
+    dialogs.changed("t")
+    await until(() => dialogs.shown("t", "r1") !== null)
+    expect(handed).toEqual(["r1"])
+    expect(dialogs.shown("t", "r1")).toMatchObject({ type: "raw" })
+  })
+
+  it("stays the reviewer's while the person has a request the dialog may be", async () => {
+    const { tui, dialogs, handed } = terminal({
+      requests: [reviewed("r1"), request("r2", "ls")],
+      adapter: unread(),
+    })
+    tui.state = "other"
+    dialogs.changed("t")
+    await until(() => dialogs.shown("t", "r2") !== null)
+    expect(handed).toEqual([])
+  })
+})
+
 describe("requests only the screen tells", () => {
   const prompt: ScreenRequest = { kind: "plan", tool: "plan", input: null, subject: "A plan" }
 

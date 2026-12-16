@@ -30,13 +30,13 @@ import { agentLimits } from "@novadeck/protocol"
 export type Elicitation = { readonly server: string | null; readonly message: string }
 
 const formHeader = /^\s*Field \d+\/\d+(?: \(\d+ required unanswered\))?$/
-const formFooter = /^\s*enter to submit\b/
+export const formFooter = /^\s*enter to submit\b/
 // An MCP tool's approval, its message joined from the rows it wraps over, which on a narrow
 // screen may break inside a name and put its `?` on a row of its own; and its options, which
 // no elicitation draws, the first row of each whatever the width (probed 2026-11-20, 0.170.0,
 // at 120 down to 40 columns, fixtures/elicitation.probe.json `approvals`).
 const toolApproval = /^Allow .+ run tool "/
-const approvalOption =
+export const approvalOption =
   /^\s*(?:› )?\d+\. (?:Allow {2,}Run the tool\b|Cancel {2,}Cancel this tool call\b)/
 // The call that asked, above the form: its server, then its tool.
 const calling = /^\s*[•◦] Call(?:ing|ed) ([^\s.]+)\.\S+$/
