@@ -1,4 +1,4 @@
-import { onTestFinished } from "vitest"
+import { onTestFinished, vi } from "vitest"
 import { page, userEvent } from "vitest/browser"
 
 import { bounds, focusView, gridView, headerGap } from "../support/layouts"
@@ -15,6 +15,7 @@ import {
   view,
   viewSwitcher,
   labelled,
+  nextFrames,
 } from "../support/workspace"
 import { context, describe, expect, it } from "../test"
 
@@ -215,6 +216,32 @@ describe("Focus view", () => {
       await userEvent.keyboard("{Escape}")
       // Hidden, the panel's controls are out of reach.
       await expect.element(create).not.toBeInTheDocument()
+      await expect.element(sidebarPanel("Sessions")).toHaveFocus()
+    })
+
+    it("keeps the keyboard on that toggle when the frame after its click comes late", async () => {
+      await openWorkspace()
+      onTestFinished(() => page.viewport(1440, 900))
+      await page.viewport(390, 800)
+      await expect.element(sidebarPanel("Terminals")).toBeChecked()
+      // As on a busy machine, the frame the click asks for comes only after Escape.
+      const late: FrameRequestCallback[] = []
+      const hold = (): void => {
+        vi.spyOn(window, "requestAnimationFrame").mockImplementation((run) => late.push(run))
+      }
+      window.addEventListener("click", hold, { capture: true, once: true })
+      await sidebarPanel("Sessions").click()
+      const create = page.getByRole("complementary").getByRole("button", { name: "New session" })
+      await expect.element(create).toBeVisible()
+      create.element().focus()
+      await userEvent.keyboard("{Escape}")
+      await expect.element(create).not.toBeInTheDocument()
+
+      vi.mocked(window.requestAnimationFrame).mockRestore()
+      expect(late).not.toHaveLength(0)
+      for (const run of late) run(performance.now())
+      await nextFrames(3)
+
       await expect.element(sidebarPanel("Sessions")).toHaveFocus()
     })
   })
