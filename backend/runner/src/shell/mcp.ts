@@ -608,11 +608,13 @@ const openedText = (answer: Opened): string => {
     )
   }
   const modelNote =
-    answer.model || answer.effort
-      ? " It runs on " +
-        [answer.model, answer.effort].filter(Boolean).join(", effort ") +
-        "."
-      : ""
+    answer.model && answer.effort
+      ? ` It runs on ${answer.model} at ${answer.effort} effort.`
+      : answer.model
+        ? ` It runs on ${answer.model}.`
+        : answer.effort
+          ? ` It runs at ${answer.effort} effort.`
+          : ""
   return (
     "Opened a new terminal" +
     (answer.handle ? ", " + mention(answer.handle) + titled(answer.title) + "," : "") +

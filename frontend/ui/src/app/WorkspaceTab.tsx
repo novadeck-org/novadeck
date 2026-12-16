@@ -127,9 +127,13 @@ const TabOfTile = memo(
     )
     const stats = agentStats(telemetrySnap ?? undefined)
     const modelWords =
-      stats?.model || stats?.effort
-        ? [stats.model, stats.effort].filter(Boolean).join(", ")
-        : undefined
+      stats?.model && stats?.effort
+        ? `${stats.model}, ${stats.effort} effort`
+        : stats?.model
+          ? stats.model
+          : stats?.effort
+            ? `${stats.effort} effort`
+            : undefined
     return (
       <TerminalTab
         terminal={terminal}

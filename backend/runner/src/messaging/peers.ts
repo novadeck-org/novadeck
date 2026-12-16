@@ -819,8 +819,10 @@ export const failureLine = (peer: Peer, now: number): string | null => {
  */
 export const modelLine = (peer: Peer): string | null => {
   if (!peer.agent || (!peer.model && !peer.effort)) return null
-  const parts = [peer.model, peer.effort].filter((p): p is string => p !== null && p.length > 0)
-  return parts.length > 0 ? `  model: ${parts.join(" · ")}` : null
+  const parts: string[] = []
+  if (peer.model) parts.push(`model: ${peer.model}`)
+  if (peer.effort) parts.push(`effort: ${peer.effort}`)
+  return `  ${parts.join(" · ")}`
 }
 
 /** One terminal as `agents` shows it: one line for a shell, up to nine for an agent. */
