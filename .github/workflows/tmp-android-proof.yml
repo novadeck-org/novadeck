@@ -6,28 +6,72 @@ on:
 permissions:
   contents: read
 jobs:
-  checksums:
-    name: Checksums
+  proof:
+    name: ${{ matrix.case }}
+    strategy:
+      max-parallel: 1
+      matrix:
+        case: [fill, blocked, tampered]
     runs-on: ubuntu-24.04
-    timeout-minutes: 45
+    timeout-minutes: 50
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: ./.github/actions/setup
       - run: echo "JAVA_HOME=$JAVA_HOME_21_X64" >> "$GITHUB_ENV"
-      - run: ls "$ANDROID_HOME/platforms" "$ANDROID_HOME/build-tools"
       - run: pnpm --filter @novadeck/mobile sync android
-      - name: Write Checksums
+      - name: Restore Android Downloads
+        id: downloads
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: &android-downloads |
+            ~/.gradle/caches/modules-2/files-*
+            ~/.gradle/caches/modules-2/metadata-*
+          key: android-downloads-${{ hashFiles('apps/mobile/android/gradle/verification-metadata.xml') }}
+          restore-keys: android-downloads-
+      - name: Block Both Mavens
+        if: matrix.case != 'fill'
+        run: |
+          test "${{ steps.downloads.outputs.cache-hit }}" = true
+          for host in repo.maven.apache.org repo1.maven.org dl.google.com maven.google.com; do
+            echo "127.0.0.1 $host" | sudo tee -a /etc/hosts; echo "::1 $host" | sudo tee -a /etc/hosts
+          done
+          ! curl -sS -m 10 https://repo.maven.apache.org/maven2/junit/junit/maven-metadata.xml
+          ! curl -sS -m 10 https://dl.google.com/dl/android/maven2/master-index.xml
+      - name: Tamper With a Plugin
+        if: matrix.case == 'tampered'
+        run: |
+          jar="$(find ~/.gradle/caches/modules-2/files-* -name 'builder-9.*.jar' | head -1)"; test -n "$jar"; echo "$jar"
+          mkdir t && echo evil > t/evil.txt && (cd t && zip -q "$jar" evil.txt)
+      - name: Build Unsigned
+        if: matrix.case != 'tampered'
+        run: |
+          apps/mobile/scripts/gradle-retry.sh --console=plain --no-daemon --dependency-verification=strict \
+            -PnovadeckVersionName="1.2.3" -PnovadeckVersionCode="1002003" :app:assembleRelease
+      - name: Refuse the Tampered Plugin
+        if: matrix.case == 'tampered'
+        run: |
+          if apps/mobile/scripts/gradle-retry.sh --console=plain --no-daemon --dependency-verification=strict \
+            -PnovadeckVersionName="1.2.3" -PnovadeckVersionCode="1002003" :app:assembleRelease > out.txt 2>&1; then
+            tail -20 out.txt; echo "::error::The tampered file was used"; exit 1
+          fi
+          tail -30 out.txt; grep -q "Dependency verification failed" out.txt
+      - name: Save Android Downloads
+        if: matrix.case == 'fill' && steps.downloads.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: *android-downloads
+          key: ${{ steps.downloads.outputs.cache-primary-key }}
+      - name: Build Signed Offline
+        if: matrix.case != 'tampered'
         working-directory: apps/mobile/android
         run: |
-          for pause in 60 120 300 600 0; do
-            if ./gradlew --console=plain --no-daemon --write-verification-metadata sha256 \
-              :app:assembleDebug :app:testDebugUnitTest :app:assembleRelease; then exit 0; fi
-            sleep "$pause"
-          done
-          exit 1
-      - run: du -sh ~/.gradle/caches/* ~/.gradle/caches/modules-2/* ~/.gradle/wrapper; ls "$ANDROID_HOME/platforms"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: verification-metadata
-          path: apps/mobile/android/gradle/verification-metadata.xml
-          retention-days: 1
+          key="$RUNNER_TEMP/k"; mkdir -p "$key"; password=throwaway-password
+          "$JAVA_HOME/bin/keytool" -genkeypair -storetype PKCS12 -keystore "$key/release.p12" -alias throwaway -keyalg RSA \
+            -keysize 2048 -validity 1 -dname CN=Throwaway -storepass "$password" -keypass "$password"
+          NOVADECK_ANDROID_KEYSTORE="$key/release.p12" NOVADECK_ANDROID_KEYSTORE_PASSWORD="$password" \
+            NOVADECK_ANDROID_KEY_ALIAS=throwaway NOVADECK_ANDROID_KEY_PASSWORD="$password" \
+            ./gradlew --console=plain --no-daemon --offline --dependency-verification=strict \
+            -PnovadeckVersionName="1.2.3" -PnovadeckVersionCode="1002003" :app:assembleRelease
+          ls -l app/build/outputs/apk/release
+      - if: matrix.case != 'tampered'
+        run: apps/mobile/scripts/check-release-apk.sh apps/mobile/android/app/build/outputs/apk/release/app-release.apk 1.2.3 1002003
