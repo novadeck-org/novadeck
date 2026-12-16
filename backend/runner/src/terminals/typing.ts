@@ -865,6 +865,21 @@ export class Typing {
       working: (terminalId) => this.host.live(terminalId)?.bound?.activity.state === "working",
       ringing: (terminalId) => this.host.messaging().ringing(terminalId),
       screen: (terminalId) => this.screenOf(terminalId),
+      redraw: async (terminalId) => {
+        // A width change makes Antigravity redraw with its draft intact (mode-hint.probe).
+        // The prompt holds the window's resizes. Give the first size time to reach the TUI
+        // before restoring it, as two changes together can arrive as one.
+        const terminal = this.host.live(terminalId)?.terminal
+        if (!terminal) return
+        const {
+          pty,
+          size: { cols, rows },
+        } = terminal
+        if (cols <= 2) return
+        terminal.resize(cols - 1, rows)
+        await sleep(100)
+        if (this.host.live(terminalId)?.terminal.pty === pty) terminal.resize(cols, rows)
+      },
       type: (terminalId, data) => this.typed(terminalId, data),
       write: (terminalId, data) => this.written(terminalId, data),
       known: (terminalId, text) => this.receipts.known(terminalId, text),
