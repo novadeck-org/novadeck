@@ -140,6 +140,8 @@ export type PromptHost = {
   readonly ringing: (terminalId: string) => string | undefined
   /** The screen once it has drawn all pending output; undefined once the terminal is gone. */
   readonly screen: (terminalId: string) => Promise<ScreenText | undefined>
+  /** Asks the program to repaint without typing, while the prompt holds input and resizes. */
+  readonly redraw?: (terminalId: string) => Promise<void>
   /**
    * Writes keys to the program as the person's, through the bookkeeping their own keys get,
    * ahead of anything their held input waits to send; false once the terminal is gone.
@@ -1065,11 +1067,21 @@ export class Prompts {
   ): Promise<ScreenText> {
     const until = Date.now() + this.emptyMs
     let now = first
+    let redrawn = false
     // Where the box read empty on the read before, if it did.
     let seen: string | undefined
     for (;;) {
       if (!holding()) throw this.gone()
       const box = profile.read(now)
+      // One redraw for a frame the program left damaged. Even a client that saw the box
+      // can't have seen a draft hidden under it. Only a fresh, empty box will do.
+      if (!box && !redrawn && this.host.redraw && profile.damaged?.(now)) {
+        redrawn = true
+        // eslint-disable-next-line no-await-in-loop -- Once, before reading the box again.
+        await this.host.redraw(terminalId)
+      }
+      if (redrawn && !now.bracketedPaste)
+        throw new PromptRefusal("no-paste", "The screen takes no bracketed paste.")
       const view = box !== undefined && profile.overlay(now)
       const empty = box !== undefined && box.mode === "prompt" && isEmpty(box) && !view
       const key = empty ? `${box.first}:${box.last}` : undefined
@@ -1080,7 +1092,7 @@ export class Prompts {
           if (leftover) this.host.note?.(terminalId, "no-box")
           throw new PromptRefusal("no-box", "The input box is not on the screen.")
         }
-        if (leftover) return now
+        if (leftover && !redrawn) return now
         throw box.mode === "shell" ? this.inShell() : this.draft()
       }
       seen = key
