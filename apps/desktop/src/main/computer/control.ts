@@ -70,7 +70,7 @@ class Hold {
         return
       }
       if (action.action === "wait") await delay(action.ms, undefined, { signal })
-      else await this.helper.input(action)
+      else await this.helper.input(action, Math.max(0, deadline - Date.now()))
       check()
       await reply(done)
     } catch (error) {

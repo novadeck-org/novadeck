@@ -164,6 +164,22 @@ impl Desktop for X11 {
         Ok(picture(&image, self.colors))
     }
 
+    fn pointer(&self) -> Option<(f64, f64)> {
+        let monitor = self.last.as_ref()?;
+        let pointer = self
+            .connection
+            .query_pointer(self.root)
+            .ok()?
+            .reply()
+            .ok()?;
+        pointer.same_screen.then(|| {
+            (
+                f64::from(pointer.root_x) - f64::from(monitor.x),
+                f64::from(pointer.root_y) - f64::from(monitor.y),
+            )
+        })
+    }
+
     fn move_to(&mut self, x: f64, y: f64) -> Result<()> {
         let monitor = self.monitor()?;
         if self.last.as_ref() != Some(&monitor) {
@@ -250,7 +266,7 @@ impl Desktop for X11 {
         Ok(())
     }
 
-    fn type_text(&mut self, text: &str) -> Result<()> {
+    fn type_text(&mut self, text: &str, pace: &mut crate::motion::Typing) -> Result<()> {
         let keyboard = Keyboard::read(&self.connection)?;
         let strokes = keyboard.plan(text)?;
         for ch in text.chars() {
@@ -258,6 +274,7 @@ impl Desktop for X11 {
                 return Err(Error::unavailable("Desktop control stopped."));
             }
             self.stroke(&strokes[&ch])?;
+            pace.pause();
         }
         Ok(())
     }

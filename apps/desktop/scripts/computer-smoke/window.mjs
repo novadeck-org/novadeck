@@ -27,6 +27,18 @@ const page = `<!doctype html>
   const button = document.querySelector("button")
   const field = document.querySelector("input")
   let clicks = 0, wheels = 0, keys = 0
+  let doubles = 0, approach = 0, released = false
+  const moves = new Set(), drag = new Set()
+  window.track = () => moves.clear()
+  window.onmousemove = event => {
+    if (event.buttons & 1) drag.add(event.clientY)
+    else moves.add(event.clientX)
+  }
+  button.onmousedown = () => {
+    if (!clicks) approach = moves.size
+  }
+  button.ondblclick = () => doubles++
+  window.onmouseup = () => { if (drag.size) released = true }
   button.onclick = () => {
     clicks++
     field.readOnly = false
@@ -52,7 +64,7 @@ const page = `<!doctype html>
     const rect = field.getBoundingClientRect()
     return { startX: source.x + source.width * 0.75, x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 }
   }
-  window.seen = () => ({ clicks, wheels, keys, text: field.value })
+  window.seen = () => ({ clicks, wheels, keys, text: field.value, approach, doubles, drag: drag.size, released })
 </script>`
 
 // Read the helper's screenshot in its own pixel coordinates, even on a scaled display.
@@ -83,8 +95,9 @@ const target = ({ png, mime, width, height }, name) => {
   assert.ok(first && last - first.y > 5, `${name}: no pink button in the screenshot`)
   return {
     point: { x: first.x - Math.floor(first.run / 2), y: Math.floor((first.y + last) / 2) },
-    width,
-    height,
+    buttonWidth: first.run,
+    imageWidth: width,
+    imageHeight: height,
   }
 }
 
@@ -138,14 +151,14 @@ const test = async (window) => {
       "new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve(true))))",
     )
     await delay(700)
-    const { point, width, height } = await capture("before")
+    const { point, buttonWidth, imageWidth, imageHeight } = await capture("before")
     if (process.platform !== "linux") {
       // A similarly coloured patch in another app must never become the test target.
       const display = screen.getPrimaryDisplay().bounds
       const bounds = window.getContentBounds()
       // Retina screenshots can contain more pixels than the screen has points.
-      const x = display.x + (point.x * display.width) / width - bounds.x
-      const y = display.y + (point.y * display.height) / height - bounds.y
+      const x = display.x + (point.x * display.width) / imageWidth - bounds.x
+      const y = display.y + (point.y * display.height) / imageHeight - bounds.y
       assert.ok(
         await window.webContents.executeJavaScript(
           `document.elementFromPoint(${x}, ${y}) === document.querySelector("button")`,
@@ -170,14 +183,49 @@ const test = async (window) => {
       return state
     }
 
-    await ordinary("first", 1)
+    // Set a known starting point inside the window even on Wayland, where
+    // the helper cannot query the current pointer position.
+    await send("move", { x: point.x - Math.round(buttonWidth * 0.75), y: point.y })
+    await window.webContents.executeJavaScript("track()")
+    const first = await ordinary("first", 1)
+    assert.ok(first.approach >= 4, "Expected several pointer positions before the click")
     await ordinary("second", 2)
+    await send("click", {
+      ...point,
+      x: point.x - Math.round(buttonWidth * 0.2),
+      button: "left",
+      count: 2,
+    })
+    await send("drag", { ...point, toX: point.x, toY: point.y + Math.round(buttonWidth * 0.65) })
+    await capture("dragged")
+    const final = await seen()
+    console.log("dragged", final)
+    assert.equal(final.doubles, 1)
+    assert.ok(final.drag >= 4, "Expected several pointer positions with the button held")
+    assert.ok(final.released, "The page missed the end of the drag")
+    assert.equal(final.text, "deckdeck")
+    if (desktop === "wlroots") {
+      // A long burst can fill either Wayland socket. Count the shifted
+      // characters without making the renderer lay out a growing field.
+      await window.webContents.executeJavaScript(`
+        window.received = new Promise(resolve => {
+          let count = 0
+          window.onkeydown = event => {
+            event.preventDefault()
+            if (event.key === "A" && ++count === 8192) resolve(true)
+          }
+        })
+        true
+      `)
+      await send("type", { text: "A".repeat(8192) })
+      await window.webContents.executeJavaScript("window.received")
+    }
     if (testDrop) {
       const field = await window.webContents.executeJavaScript("prepareDrop()")
       const bounds = window.getContentBounds()
       const display = screen.getPrimaryDisplay().bounds
-      const screenX = (x) => Math.round(((bounds.x + x - display.x) * width) / display.width)
-      const toY = Math.round(((bounds.y + field.y - display.y) * height) / display.height)
+      const screenX = (x) => Math.round(((bounds.x + x - display.x) * imageWidth) / display.width)
+      const toY = Math.round(((bounds.y + field.y - display.y) * imageHeight) / display.height)
       await send("drag", { x: screenX(field.startX), y: point.y, toX: screenX(field.x), toY })
       const dropped = await Promise.race([
         window.webContents.executeJavaScript("window.dropped"),
@@ -197,7 +245,9 @@ const test = async (window) => {
       }
       await send("close")
     }
-    console.log(`PASS: ${desktop} captured the window and clicked, typed and scrolled in it.`)
+    console.log(
+      `PASS: ${desktop} captured the window and clicked, dragged, typed and scrolled in it.`,
+    )
   } finally {
     clearTimeout(timer)
     child.stdin.end()
@@ -209,14 +259,28 @@ const test = async (window) => {
   }
 }
 
+// The input watchdog starts only once the window exists. Bound startup
+// separately, without timing out a person's decision to run the test.
+const startup = async (step, work) => {
+  console.log(`Waiting for ${step}.`)
+  const timer = setTimeout(() => {
+    console.error(`Timed out waiting for ${step}.`)
+    app.exit(1)
+  }, 30000)
+  try {
+    await work()
+  } finally {
+    clearTimeout(timer)
+  }
+}
+
 const main = async () => {
-  await app.whenReady()
+  await startup("Electron to start", () => app.whenReady())
   if (process.platform !== "linux" && !hosted) {
     const choice = await dialog.showMessageBox({
       buttons: ["Cancel", "Run test"],
-      message: testDrop
-        ? "Capture your primary screen and test clicks, typing, scrolling and a text drop?"
-        : "Capture your primary screen and send clicks, typing and scrolling?",
+      message:
+        "Capture your primary screen and test clicks, drags, typing, scrolling and a text drop?",
       detail:
         "Close other apps and leave the mouse and keyboard alone during the test. Screenshots stay in memory.",
       defaultId: 0,
@@ -225,10 +289,11 @@ const main = async () => {
     if (!choice.response) throw new Error("Smoke test cancelled.")
   }
   const window = new BrowserWindow({ width: 520, height: 330, show: false, frame: false })
-  await Promise.all([
-    once(window, "ready-to-show"),
+  const painted = once(window, "ready-to-show")
+  await startup("the smoke page to load", () =>
     window.loadURL("data:text/html;charset=utf-8," + encodeURIComponent(page)),
-  ])
+  )
+  await startup("the first paint", () => painted)
   window.show()
   await test(window)
 }

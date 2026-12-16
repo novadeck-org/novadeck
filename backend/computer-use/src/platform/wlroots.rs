@@ -6,7 +6,11 @@ use super::{
     wayland::{Keyboard, Layout, button_code, unavailable},
 };
 use keyboard::Keys;
-use std::{fs::File, os::fd::FromRawFd, time::Instant};
+use std::{
+    fs::File,
+    os::fd::FromRawFd,
+    time::{Duration, Instant},
+};
 use wayland_client::{
     Connection, Dispatch, EventQueue, QueueHandle, WEnum, delegate_noop,
     globals::{GlobalListContents, registry_queue_init},
@@ -300,9 +304,23 @@ impl Desktop for Wlroots {
         result.and(self.sync())
     }
 
-    fn type_text(&mut self, text: &str) -> Result<()> {
+    fn type_text(&mut self, text: &str, pace: &mut crate::motion::Typing) -> Result<()> {
         self.sync()?;
-        let result = self.keys.type_text(&self.layout, text);
+        let mut last = Instant::now();
+        let result = self.keys.type_text(&self.layout, text, |_| {
+            // Round trips protect our socket. Wayland doesn't tell us when
+            // the focused client drains its own. Spacing out bursts reduces
+            // the risk of a disconnect, but an overloaded client can still
+            // fall behind. Count delivery and pacing toward the same floor.
+            self.queue.roundtrip(&mut self.state).map_err(unavailable)?;
+            pace.pause();
+            let delay = Duration::from_millis(1).saturating_sub(last.elapsed());
+            if !delay.is_zero() {
+                std::thread::sleep(delay);
+            }
+            last = Instant::now();
+            Ok(())
+        });
         result.and(self.sync())
     }
 

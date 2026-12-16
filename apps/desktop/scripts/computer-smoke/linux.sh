@@ -72,15 +72,10 @@ if [[ $desktop != wlroots ]]; then
       --method org.freedesktop.DBus.Properties.Set org.gnome.Shell OverviewActive '<false>'
     launch=(python3 "$SMOKE_PORTAL")
   elif [[ $desktop == KDE ]]; then
-    # KWin can activate the portal before its Wayland socket exists. Holding up that
-    # activation could deadlock KWin. Once the socket is ready, replace only a portal
-    # that started without the KDE backend and kept the bus name without RemoteDesktop.
-    remote_desktop() {
-      gdbus call --session --timeout=40 --dest "$portal" --object-path /org/freedesktop/portal/desktop \
-        --method org.freedesktop.DBus.Properties.Get org.freedesktop.portal.RemoteDesktop version
-    }
-    if ! remote_desktop; then
-      python3 - "$portal" <<'PY'
+    # KWin can activate the portal before its Wayland socket exists. Even
+    # a portal offering RemoteDesktop may have lost other interfaces while
+    # its backend was starting. With the socket ready, start a fresh owner.
+    python3 - "$portal" <<'PY'
 import os
 import select
 import signal
@@ -103,9 +98,12 @@ signal.pidfd_send_signal(fd, signal.SIGTERM)
 if not select.select([fd], [], [], 10)[0]:
     raise RuntimeError("The private desktop portal did not exit")
 PY
-      gdbus wait --session --timeout=40 --activate "$portal"
-      remote_desktop
-    fi
+    gdbus wait --session --timeout=40 --activate "$portal"
+    for interface in Settings FileChooser RemoteDesktop; do
+      echo "Checking the KDE portal's $interface interface."
+      gdbus call --session --timeout=10 --dest "$portal" --object-path /org/freedesktop/portal/desktop \
+        --method org.freedesktop.DBus.Properties.Get "org.freedesktop.portal.$interface" version
+    done
   fi
 fi
 "${launch[@]}" "$electron" --no-sandbox --ozone-platform=wayland "$@"

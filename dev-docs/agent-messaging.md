@@ -3904,6 +3904,21 @@ comes back at the end even on failure, at most 1536 pixels on its longer side. T
 allows 18 seconds for actions and four more for the picture, leaving the relay time to
 answer within `openCallMs` (24 seconds).
 
+The pointer glides to its target, pauses before a click and stays still between
+repeated clicks. A drag follows the same path with the button down. X11 and Windows
+report the current pointer position. On Wayland the helper starts at its last known
+position, going straight to the first target when it has none. Scrolling proceeds
+one notch at a time. Typing validates the whole text before the
+first stroke and releases every key before pausing. Windows sends both UTF-16
+units of a surrogate pair together.
+
+The runner reserves time for later waits, leaving room for input delivery even
+when those waits won't all fit. The app tells the helper how much time remains
+until the action deadline. The helper schedules pauses within one eighth of
+the time left after setting aside two seconds. Time spent delivering events
+counts toward that schedule, so long actions speed up and late ones skip the
+pauses. Stop interrupts a glide or typing and releases held input.
+
 ### When murmur titles a terminal
 
 Only with a describer, and only while it is usable (installed, enabled and working): murmur

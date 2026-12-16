@@ -10,8 +10,8 @@ pub(crate) use launch::start;
 use objc2::rc::autoreleasepool;
 use objc2_core_foundation::CGRect;
 use objc2_core_graphics::{
-    CGDisplayBounds, CGMainDisplayID, CGPreflightPostEventAccess, CGPreflightScreenCaptureAccess,
-    CGRequestPostEventAccess, CGRequestScreenCaptureAccess,
+    CGDisplayBounds, CGEvent, CGMainDisplayID, CGPreflightPostEventAccess,
+    CGPreflightScreenCaptureAccess, CGRequestPostEventAccess, CGRequestScreenCaptureAccess,
 };
 
 fn recording_denied() -> Error {
@@ -77,6 +77,16 @@ impl Desktop for Mac {
         autoreleasepool(|_| self.capture.frame())
     }
 
+    fn pointer(&self) -> Option<(f64, f64)> {
+        // A fresh event samples the cursor in global points without an event tap.
+        // Leave points on other displays outside the bounds for Glide to discard.
+        let event = CGEvent::new(None)?;
+        let point = CGEvent::location(Some(&event));
+        let x = point.x - self.bounds.origin.x;
+        let y = point.y - self.bounds.origin.y;
+        (x.is_finite() && y.is_finite()).then_some((x, y))
+    }
+
     fn move_to(&mut self, x: f64, y: f64) -> Result<()> {
         self.input
             .move_to(x + self.bounds.origin.x, y + self.bounds.origin.y)
@@ -94,7 +104,7 @@ impl Desktop for Mac {
         self.input.key(key, down)
     }
 
-    fn type_text(&mut self, text: &str) -> Result<()> {
-        self.input.type_text(text)
+    fn type_text(&mut self, text: &str, pace: &mut crate::motion::Typing) -> Result<()> {
+        self.input.type_text(text, pace)
     }
 }

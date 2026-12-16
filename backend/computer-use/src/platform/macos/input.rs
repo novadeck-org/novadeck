@@ -57,7 +57,8 @@ impl Input {
         );
         post(&event);
         self.point = point;
-        // A click action moves once, then sends one to three down/up pairs.
+        // The approach ends before the first press. Repeated clicks have no
+        // move between pairs, and drag steps keep the initial press count.
         if !self.dragging {
             self.clicks = 0;
         }
@@ -136,7 +137,7 @@ impl Input {
         Ok(())
     }
 
-    pub fn type_text(&self, text: &str) -> Result<()> {
+    pub fn type_text(&self, text: &str, pace: &mut crate::motion::Typing) -> Result<()> {
         check()?;
         // One Unicode scalar per pair keeps surrogate pairs intact, without
         // using the clipboard. Verify composition and line breaks in Electron.
@@ -160,6 +161,7 @@ impl Input {
                 }
                 post(event);
             }
+            pace.pause();
         }
         Ok(())
     }

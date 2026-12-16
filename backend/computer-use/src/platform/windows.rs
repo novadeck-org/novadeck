@@ -2,6 +2,7 @@ mod capture;
 mod keyboard;
 
 use super::{Button, Desktop, Error, Key, Picture, Result, Screen};
+use windows_sys::Win32::Foundation::POINT;
 use windows_sys::Win32::UI::{
     HiDpi::{
         DPI_AWARENESS_CONTEXT, DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2,
@@ -153,6 +154,14 @@ impl Desktop for Windows {
         Ok(picture)
     }
 
+    fn pointer(&self) -> Option<(f64, f64)> {
+        let mut point = POINT::default();
+        // SAFETY: GetCursorPos writes to a valid POINT. With the thread's
+        // per-monitor DPI context these are physical pixels, relative to
+        // the primary monitor's origin (0, 0), just like move_to.
+        (unsafe { GetCursorPos(&mut point) } != 0).then(|| (f64::from(point.x), f64::from(point.y)))
+    }
+
     fn move_to(&mut self, x: f64, y: f64) -> Result<()> {
         check_position(self.last, self.screen(), x, y)?;
         mouse(
@@ -211,8 +220,8 @@ impl Desktop for Windows {
         Ok(())
     }
 
-    fn type_text(&mut self, text: &str) -> Result<()> {
-        keyboard::type_text(text)
+    fn type_text(&mut self, text: &str, pace: &mut crate::motion::Typing) -> Result<()> {
+        keyboard::type_text(text, pace)
     }
 }
 

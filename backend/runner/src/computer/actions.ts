@@ -18,10 +18,12 @@ type Run = {
 // Leave time for the final picture and for the relay to deliver it within openCallMs.
 export const perform = async (actions: ComputerAction[], run: Run, end: number) => {
   const shot = () => run.act({ action: "screenshot" }, end + 4_000)
+  let waits = actions.reduce((sum, a) => sum + (a.action === "wait" ? a.ms : 0), 0)
   let count = 0
   let failure: string | undefined
   for (const action of actions) {
-    if (Date.now() >= end || (action.action === "wait" && Date.now() + action.ms >= end)) {
+    const now = Date.now()
+    if (now >= end || (action.action === "wait" && now + action.ms >= end)) {
       failure = "There wasn't time to start it."
       break
     }
@@ -31,8 +33,17 @@ export const perform = async (actions: ComputerAction[], run: Run, end: number) 
     }
     // A screenshot always comes last. Positions use only a picture the caller has seen.
     if (action.action !== "screenshot") {
+      // Reserve later waits when pacing input. The desktop also stops the hold
+      // at this deadline, so leave room for delivery even if the waits won't
+      // all fit. A portal can take nearly 2 ms per shifted character.
+      let deadline = end
+      if (action.action === "wait") waits -= action.ms
+      else {
+        const floor = 5_000 + (action.action === "type" ? 2 * action.text.length : 0)
+        deadline = Math.max(end - waits, Math.min(end, now + floor))
+      }
       // eslint-disable-next-line no-await-in-loop -- One action at a time, stopping at the first failure.
-      const result = await run.act(action, end)
+      const result = await run.act(action, deadline)
       failure = run.ended() ?? result.error
       if (failure) break
     }

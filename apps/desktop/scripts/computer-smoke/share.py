@@ -2,7 +2,6 @@
 import os
 import subprocess
 import sys
-import time
 
 import gi
 
@@ -42,20 +41,51 @@ def controls(node):
         yield from controls(child)
 
 
-# Let the portal lay out its controls after RemoteDesktop.Start.
-time.sleep(2)
+def chooser():
+    # The portal can appear before we subscribe, or register with AT-SPI
+    # before its controls exist. Inspect once after subscribing, then on events.
+    loop = GLib.MainLoop()
+    found = None
+
+    def inspect():
+        nonlocal found
+        for app in children(Atspi.get_desktop(0)):
+            if app.get_name() != portal:
+                continue
+            for window in children(app):
+                if window.get_name() != title:
+                    continue
+                items = {(c.get_role_name(), c.get_name()): c for c in controls(window)}
+                if gnome:
+                    if (("check box", "Allow Remote Interaction") not in items
+                            or ("push button", "Share") not in items
+                            or not any(role == "toggle button" for role, _ in items)):
+                        continue
+                elif not any(name.replace("&", "") == "Approve" for _, name in items):
+                    continue
+                found = items
+                loop.quit()
+                return
+
+    listener = Atspi.EventListener.new(lambda *_: GLib.idle_add(inspect))
+    events = ["window:create", "window:activate", "object:children-changed:add"]
+    for event in events:
+        listener.register(event)
+    GLib.idle_add(inspect)
+    GLib.timeout_add_seconds(30, loop.quit)
+    loop.run()
+    for event in events:
+        listener.deregister(event)
+    if found is None:
+        raise RuntimeError(f"No {title} controls in {portal} after 30 seconds")
+    return found
+
+
 Atspi.init()
 gnome = os.environ["XDG_CURRENT_DESKTOP"] == "GNOME"
 portal = "xdg-desktop-portal-gnome" if gnome else "xdg-desktop-portal-kde"
 title = "Remote Desktop" if gnome else "Remote Control"
-apps = {app.get_name(): app for app in children(Atspi.get_desktop(0))}
-if portal not in apps:
-    raise RuntimeError(f"No {portal} among {list(apps)}")
-windows = {window.get_name(): window for window in children(apps[portal])}
-if title not in windows:
-    raise RuntimeError(f"No {title} among {list(windows)}")
-window = windows[title]
-buttons = {(c.get_role_name(), c.get_name()): c for c in controls(window)}
+buttons = chooser()
 if gnome:
     interaction = buttons["check box", "Allow Remote Interaction"]
     if not interaction.get_state_set().contains(Atspi.StateType.CHECKED):

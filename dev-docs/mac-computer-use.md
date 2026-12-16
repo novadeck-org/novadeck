@@ -35,9 +35,15 @@ copies of the app. A screenshot goes to the agent you approve.
 4. Repeat step 2 in a new Novadeck terminal. Both results must still be false.
    Repeat the Node check from step 1 in that terminal. All three launches must still
    fail without a prompt.
-5. In a disposable project, have the approved agent switch views, type into an unsent
-   draft, scroll and drop plain text in Novadeck. Each action should reach the page.
-6. Revoke the helper's grants when done.
+5. In a disposable project, have the approved agent switch views and scroll. Watch
+   the pointer glide from its current position to a distant target. It should be
+   easy to follow and land on the target without an Input Monitoring prompt.
+6. Ask the agent to type a short sentence with an emoji into an unsent draft.
+   Check that the text appears gradually and in order. Have it double-click a
+   word to select it, then drag and drop the selection elsewhere in the draft.
+7. During another long drag, use Stop. Move the mouse yourself without pressing
+   a button. The pointer should move freely without dragging the selection.
+8. Revoke the helper's grants when done.
 
 The signed launcher checks the Electron parent on both pipes. Launch Services starts
 `Novadeck Computer Use.app`. Both sides check the other's signing identifier and team

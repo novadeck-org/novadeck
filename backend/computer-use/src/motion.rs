@@ -1,0 +1,291 @@
+//! Timed input on the desktop thread. All delays share one clock per action:
+//! time spent sending events counts towards their schedule.
+use crate::platform::{Result, Screen};
+use std::time::{Duration, Instant};
+
+pub type Point = (f64, f64);
+
+pub struct Pace {
+    start: Instant,
+    scale: f64,
+    elapsed: u64,
+}
+
+impl Pace {
+    // Reserve two seconds for delivery and later actions. Recalculate for each
+    // input so even a batch of twenty long actions gradually speeds up.
+    pub fn new(remaining_ms: u64, planned_ms: u64) -> Self {
+        let budget = remaining_ms.saturating_sub(2000) / 8;
+        Self {
+            start: Instant::now(),
+            scale: (budget as f64 / planned_ms.max(1) as f64).min(1.),
+            elapsed: 0,
+        }
+    }
+
+    fn duration(&self, ms: u64) -> Duration {
+        Duration::from_secs_f64(ms as f64 * self.scale / 1000.)
+    }
+
+    pub fn wait(&mut self, ms: u64) {
+        self.wait_until(self.elapsed + ms);
+    }
+
+    fn wait_until(&mut self, ms: u64) {
+        self.elapsed = ms;
+        let delay = self.duration(ms).saturating_sub(self.start.elapsed());
+        if !delay.is_zero() {
+            std::thread::sleep(delay);
+        }
+    }
+}
+
+pub struct Glide {
+    from: Point,
+    to: Point,
+    screen: Screen,
+    pub ms: u64,
+}
+
+impl Glide {
+    pub fn new(from: Option<Point>, to: Point, screen: Screen) -> Self {
+        // The pointer can be on another monitor. Do not invent a starting
+        // position inside the shared picture in that case.
+        let from = from
+            .filter(|&(x, y)| {
+                (0. ..=f64::from(screen.width - 1)).contains(&x)
+                    && (0. ..=f64::from(screen.height - 1)).contains(&y)
+            })
+            .unwrap_or(to);
+        let distance = (to.0 - from.0).hypot(to.1 - from.1);
+        let ms = if distance < 1. {
+            0
+        } else {
+            (120. + 24. * distance.sqrt()).min(1100.) as u64
+        };
+        Self {
+            from,
+            to,
+            screen,
+            ms,
+        }
+    }
+
+    pub fn target(&self) -> Point {
+        self.to
+    }
+
+    fn point(&self, t: f64) -> Point {
+        if t >= 1. {
+            return self.to;
+        }
+        // Smootherstep starts and finishes at rest. Bend perpendicular to the
+        // line, at most 32 pixels at the midpoint, without passing the target.
+        let u = t * t * t * (10. + t * (6. * t - 15.));
+        let (x, y) = self.from;
+        let (dx, dy) = (self.to.0 - x, self.to.1 - y);
+        let bend = 4. * u * (1. - u) * (32. / dx.hypot(dy)).min(0.055);
+        (
+            (x + dx * u - dy * bend).clamp(0., f64::from(self.screen.width - 1)),
+            (y + dy * u + dx * bend).clamp(0., f64::from(self.screen.height - 1)),
+        )
+    }
+
+    pub fn run(
+        &self,
+        pace: &mut Pace,
+        dragging: bool,
+        mut send: impl FnMut(Point) -> Result<()>,
+    ) -> Result<()> {
+        // Preserve the intermediate drag events needed for drag thresholds
+        // and drop targets even when there is no time left for animation.
+        let start = pace.elapsed;
+        let duration = pace.duration(self.ms);
+        let minimum = if dragging { 10 } else { 1 };
+        let frames = (duration.as_millis() as u64 / 12).max(minimum);
+        let mut frame = 0;
+        while frame < frames {
+            let next = frame + 1;
+            pace.wait_until(start + self.ms * next / frames);
+            // Skip overdue frames, but never skip across a whole drag.
+            let last = (frame + frames / minimum).min(frames);
+            frame = if next == last {
+                next
+            } else {
+                let elapsed = pace.start.elapsed().saturating_sub(pace.duration(start));
+                let due = elapsed.as_secs_f64() / duration.as_secs_f64() * frames as f64;
+                (due as u64).clamp(next, last)
+            };
+            send(self.point(frame as f64 / frames as f64))?;
+        }
+        pace.elapsed = start + self.ms;
+        Ok(())
+    }
+}
+
+/// One delay after each completed stroke, except the last. Adapters keep their
+/// whole-string validation and choose how to send a character on their layout.
+pub struct Typing {
+    pace: Pace,
+    gaps: std::vec::IntoIter<u64>,
+}
+
+impl Typing {
+    pub fn new(text: &str, remaining_ms: u64) -> Self {
+        let mut seed = 41_u32;
+        let mut gaps: Vec<_> = text
+            .chars()
+            .map(|ch| {
+                seed = seed.wrapping_mul(1664525).wrapping_add(1013904223);
+                let extra = match ch {
+                    '.' | '?' | '!' | '\n' => 80,
+                    ',' | ':' | ';' => 45,
+                    _ => 0,
+                };
+                54 + u64::from(seed >> 27) + extra
+            })
+            .collect();
+        gaps.pop();
+        Self {
+            pace: Pace::new(remaining_ms, gaps.iter().sum()),
+            gaps: gaps.into_iter(),
+        }
+    }
+
+    pub fn pause(&mut self) {
+        if let Some(ms) = self.gaps.next() {
+            self.pace.wait(ms);
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::platform::Error;
+
+    const SCREEN: Screen = Screen {
+        width: 1920,
+        height: 1080,
+    };
+
+    #[test]
+    fn curved_paths_stay_on_screen_and_advance_to_the_exact_pixel() {
+        let points = [
+            (0., 0.),
+            (1919., 0.),
+            (0., 1079.),
+            (1919., 1079.),
+            (5., 985.),
+            (904.25, 9.5),
+        ];
+        for from in points {
+            for to in points {
+                let glide = Glide::new(Some(from), to, SCREEN);
+                assert_eq!(glide.point(0.), from);
+                assert_eq!(glide.point(1.), to);
+                let mut last = 0.;
+                for frame in 1..=100 {
+                    let (x, y) = glide.point(f64::from(frame) / 100.);
+                    assert!((0.0..=1919.).contains(&x) && (0.0..=1079.).contains(&y));
+                    let progress = (x - from.0) * (to.0 - from.0) + (y - from.1) * (to.1 - from.1);
+                    assert!(progress >= last);
+                    last = progress;
+                }
+            }
+        }
+        let path = Glide::new(Some((20., 50.)), (1820., 50.), SCREEN);
+        assert!(path.point(0.5).1 > 50.);
+        assert_eq!(path.ms, 1100);
+        let duration = |x| Glide::new(Some((0., 0.)), (x, 0.), SCREEN).ms;
+        assert_eq!(duration(0.5), 0);
+        assert_eq!(duration(200.), 459);
+        assert_eq!(duration(350.), 568);
+        assert_eq!(duration(1000.), 878);
+        assert!(path.point(0.1).0 < 50.);
+    }
+
+    #[test]
+    fn no_invented_start_and_no_frames_after_an_error() {
+        for from in [None, Some((-1., 10.)), Some((20., 1080.))] {
+            let path = Glide::new(from, (100., 120.), SCREEN);
+            assert_eq!(path.ms, 0);
+            let mut sent = vec![];
+            path.run(&mut Pace::new(18000, 0), false, |point| {
+                sent.push(point);
+                Ok(())
+            })
+            .unwrap();
+            assert_eq!(sent, [(100., 120.)]);
+        }
+        let path = Glide::new(Some((0., 0.)), (1200., 700.), SCREEN);
+        let mut calls = 0;
+        let result = path.run(&mut Pace::new(0, path.ms), true, |_| {
+            calls += 1;
+            if calls == 3 {
+                Err(Error::failed("stopped"))
+            } else {
+                Ok(())
+            }
+        });
+        assert!(result.is_err());
+        assert_eq!(calls, 3);
+    }
+
+    #[test]
+    fn slow_delivery_skips_late_frames_but_preserves_a_drag_path() {
+        let path = Glide::new(Some((0., 0.)), (1919., 1079.), SCREEN);
+        for dragging in [false, true] {
+            let mut pace = Pace::new(18_000, path.ms);
+            pace.start -= Duration::from_millis(path.ms + 1);
+            let mut sent = vec![];
+            path.run(&mut pace, dragging, |point| {
+                sent.push(point);
+                Ok(())
+            })
+            .unwrap();
+            assert_eq!(sent.last(), Some(&path.target()));
+            if dragging {
+                assert!((10..20).contains(&sent.len()));
+            } else {
+                assert_eq!(sent.len(), 1);
+            }
+        }
+    }
+
+    #[test]
+    fn twenty_long_moves_fit_and_late_actions_have_no_pauses() {
+        let path = Glide::new(Some((0., 0.)), (1919., 1079.), SCREEN);
+        let mut left = 18_000;
+        for _ in 0..20 {
+            let time = Pace::new(left, path.ms).duration(path.ms).as_millis() as u64;
+            assert!(time > 0 && time <= (left - 2000) / 8);
+            left -= time;
+        }
+        assert!(left >= 2000);
+        for remaining in [0, 1500, 2000] {
+            let mut sent = vec![];
+            path.run(&mut Pace::new(remaining, path.ms), false, |p| {
+                sent.push(p);
+                Ok(())
+            })
+            .unwrap();
+            assert_eq!(sent, [path.target()]);
+        }
+    }
+
+    #[test]
+    fn typing_follows_characters_with_a_longer_pause_after_punctuation() {
+        let gaps: Vec<_> = Typing::new("Łaa,bb.!", 18000).gaps.collect();
+        assert_eq!(gaps.len(), 7);
+        assert_ne!(gaps[1], gaps[2]);
+        assert!(gaps[3] > gaps[2] && gaps[6] > gaps[3]);
+        let text = "a".repeat(8192);
+        let typing = Typing::new(&text, 18000);
+        assert_eq!(typing.gaps.len(), 8191);
+        assert_eq!(
+            typing.pace.duration(typing.gaps.sum()),
+            Duration::from_secs(2)
+        );
+    }
+}

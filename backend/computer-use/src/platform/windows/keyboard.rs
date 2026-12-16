@@ -117,24 +117,20 @@ fn validate(text: &str) -> Result<()> {
     }
 }
 
-pub fn type_text(text: &str) -> Result<()> {
+pub fn type_text(text: &str, pace: &mut crate::motion::Typing) -> Result<()> {
     validate(text)?;
     ready()?;
-    // Keep surrogate pairs together, but let Stop interrupt a long string
-    // between small batches. Verify VK_PACKET handling in Electron on Windows.
-    let mut events = Vec::with_capacity(66);
+    // Send both UTF-16 units of a surrogate pair together. Each unit's
+    // key-up is in the same SendInput call, before the pause.
+    let mut events = Vec::with_capacity(4);
     for ch in text.chars() {
         if crate::stopping() {
             return Err(Error::unavailable("Desktop control stopped."));
         }
+        events.clear();
         append(&mut events, ch);
-        if events.len() >= 64 {
-            send(&events)?;
-            events.clear();
-        }
-    }
-    if !events.is_empty() {
         send(&events)?;
+        pace.pause();
     }
     Ok(())
 }

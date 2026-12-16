@@ -136,7 +136,10 @@ export class Helper {
     return { png, mime, screen: { width, height, still } }
   }
 
-  async input(input: Exclude<ComputerAction, { action: "screenshot" | "wait" }>) {
+  async input(
+    input: Exclude<ComputerAction, { action: "screenshot" | "wait" }>,
+    remainingMs: number,
+  ) {
     const { action, ...fields } = input
     const defaults =
       action === "click"
@@ -144,7 +147,7 @@ export class Helper {
         : action === "scroll"
           ? { down: 0, right: 0 }
           : {}
-    await this.send({ op: action, ...defaults, ...fields })
+    await this.send({ op: action, ...defaults, ...fields, remainingMs })
   }
 
   close() {
