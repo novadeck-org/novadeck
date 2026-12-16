@@ -177,6 +177,7 @@ fn code(key: Key) -> Result<u16> {
         Enter => 36,
         Tab => 48,
         Space => 49,
+        Char('`') => 50,
         Backspace => 51,
         Delete => 117,
         Escape => 53,
@@ -194,8 +195,8 @@ fn code(key: Key) -> Result<u16> {
         }
         Function(_) => return Err(Error::invalid("Use F1 through F12.")),
         Char(ch) => {
-            // Gaps are ISO Section, Return and Tab, respectively.
-            let index = b"asdfhgzxcv bqwerty123465=97-80]ou[ip lj'k;\\,/nm. \x60"
+            // The two gaps are ISO Section and Return.
+            let index = b"asdfhgzxcv bqwerty123465=97-80]ou[ip lj'k;\\,/nm."
                 .iter()
                 .position(|&b| char::from(b) == ch && b != b' ')
                 .ok_or_else(|| Error::invalid("Unknown Mac key."))?;
@@ -219,5 +220,6 @@ fn shortcuts_use_ansi_positions() {
     ] {
         assert_eq!(code(Key::Char(ch)).unwrap(), expected);
     }
+    assert_eq!(code(Key::Space).unwrap(), 49);
     assert_eq!(code(Key::Function(12)).unwrap(), 111);
 }
