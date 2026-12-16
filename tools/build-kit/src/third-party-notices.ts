@@ -65,6 +65,21 @@ export const licenceFiles = (folder: string): string[] =>
  * name: the file in `../licences` with the text their source repository ships.
  */
 export const held: Readonly<Record<string, string>> = {
+  // The macOS bindings share the MIT option in madsmtm/objc2's LICENSE.md.
+  block2: "objc2.txt",
+  dispatch2: "objc2.txt",
+  objc2: "objc2.txt",
+  "objc2-core-audio": "objc2.txt",
+  "objc2-core-audio-types": "objc2.txt",
+  "objc2-core-foundation": "objc2.txt",
+  "objc2-core-graphics": "objc2.txt",
+  "objc2-core-media": "objc2.txt",
+  "objc2-core-video": "objc2.txt",
+  "objc2-encode": "objc2.txt",
+  "objc2-foundation": "objc2.txt",
+  "objc2-io-surface": "objc2.txt",
+  "objc2-screen-capture-kit": "objc2.txt",
+  "objc2-security": "objc2.txt",
   // Published from the xterm.js repository without its LICENSE, which @xterm/xterm ships.
   "@xterm/headless": "xterm.js.txt",
   "@xterm/addon-serialize": "xterm.js.txt",

@@ -87,6 +87,11 @@ fn main() -> io::Result<()> {
         return Ok(());
     }
 
+    #[cfg(target_os = "macos")]
+    if !platform::macos::start()? {
+        return Ok(());
+    }
+
     #[cfg(unix)]
     for signal in [libc::SIGINT, libc::SIGTERM, libc::SIGHUP] {
         // SAFETY: stop only stores a flag. All platform cleanup stays on the main thread.

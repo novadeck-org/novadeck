@@ -63,6 +63,9 @@ description in `mac.extendInfo`, which is the text of the prompt. Some resources
 Bluetooth, the Desktop and Documents folders and the local network, have a description
 but no hardened-runtime entitlement, so they need nothing in the plist.
 
+For the signed desktop helper, [check which app gets computer access](mac-computer-use.md)
+before shipping. The package checks cannot establish this on their own.
+
 ## Windows
 
 [Azure Artifact Signing](https://learn.microsoft.com/en-us/azure/artifact-signing/quickstart)

@@ -13,6 +13,7 @@ const [binary, desktop, output] = process.argv.slice(-3)
 // Only an explicit workflow step on a GitHub-hosted runner has a disposable real desktop.
 const hosted =
   process.env.RUNNER_ENVIRONMENT === "github-hosted" && process.env.COMPUTER_SMOKE_HOSTED === "1"
+const testDrop = desktop === "win32" || desktop === "darwin"
 if (desktop === "x11") app.disableHardwareAcceleration()
 const page = `<!doctype html>
 <style>
@@ -94,7 +95,9 @@ const target = ({ png, mime, width, height }, name) => {
   assert.ok(first && last - first.y > 5, `${name}: no pink button in the screenshot`)
   return {
     point: { x: first.x - Math.floor(first.run / 2), y: Math.floor((first.y + last) / 2) },
-    width: first.run,
+    buttonWidth: first.run,
+    imageWidth: width,
+    imageHeight: height,
   }
 }
 
@@ -148,13 +151,14 @@ const test = async (window) => {
       "new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve(true))))",
     )
     await delay(700)
-    const { point, width } = await capture("before")
+    const { point, buttonWidth, imageWidth, imageHeight } = await capture("before")
     if (process.platform !== "linux") {
       // A similarly coloured patch in another app must never become the test target.
       const display = screen.getPrimaryDisplay().bounds
       const bounds = window.getContentBounds()
-      const x = display.x + (point.x * display.width) / opened.screen.width - bounds.x
-      const y = display.y + (point.y * display.height) / opened.screen.height - bounds.y
+      // Retina screenshots can contain more pixels than the screen has points.
+      const x = display.x + (point.x * display.width) / imageWidth - bounds.x
+      const y = display.y + (point.y * display.height) / imageHeight - bounds.y
       assert.ok(
         await window.webContents.executeJavaScript(
           `document.elementFromPoint(${x}, ${y}) === document.querySelector("button")`,
@@ -181,18 +185,18 @@ const test = async (window) => {
 
     // Set a known starting point inside the window even on Wayland, where
     // the helper cannot query the current pointer position.
-    await send("move", { x: point.x - Math.round(width * 0.75), y: point.y })
+    await send("move", { x: point.x - Math.round(buttonWidth * 0.75), y: point.y })
     await window.webContents.executeJavaScript("track()")
     const first = await ordinary("first", 1)
     assert.ok(first.approach >= 4, "Expected several pointer positions before the click")
     await ordinary("second", 2)
     await send("click", {
       ...point,
-      x: point.x - Math.round(width * 0.2),
+      x: point.x - Math.round(buttonWidth * 0.2),
       button: "left",
       count: 2,
     })
-    await send("drag", { ...point, toX: point.x, toY: point.y + Math.round(width * 0.65) })
+    await send("drag", { ...point, toX: point.x, toY: point.y + Math.round(buttonWidth * 0.65) })
     await capture("dragged")
     const final = await seen()
     console.log("dragged", final)
@@ -216,15 +220,12 @@ const test = async (window) => {
       await send("type", { text: "A".repeat(8192) })
       await window.webContents.executeJavaScript("window.received")
     }
-    if (desktop === "win32") {
+    if (testDrop) {
       const field = await window.webContents.executeJavaScript("prepareDrop()")
       const bounds = window.getContentBounds()
       const display = screen.getPrimaryDisplay().bounds
-      const screenX = (x) =>
-        Math.round(((bounds.x + x - display.x) * opened.screen.width) / display.width)
-      const toY = Math.round(
-        ((bounds.y + field.y - display.y) * opened.screen.height) / display.height,
-      )
+      const screenX = (x) => Math.round(((bounds.x + x - display.x) * imageWidth) / display.width)
+      const toY = Math.round(((bounds.y + field.y - display.y) * imageHeight) / display.height)
       await send("drag", { x: screenX(field.startX), y: point.y, toX: screenX(field.x), toY })
       const dropped = await Promise.race([
         window.webContents.executeJavaScript("window.dropped"),
@@ -233,8 +234,15 @@ const test = async (window) => {
       assert.equal(dropped, "deck", "The page missed the drop")
     }
     await send("close")
-    if (desktop === "x11") {
-      assert.equal((await send("open")).system, desktop)
+    if (desktop === "x11" || desktop === "darwin") {
+      assert.equal((await send("open")).system, opened.system)
+      if (desktop === "darwin") {
+        await capture("reopened")
+        await window.webContents.executeJavaScript("document.querySelector('input').select()")
+        await send("type", { text: "Zażółć 👍" })
+        await capture("typed")
+        assert.equal((await seen()).text, "Zażółć 👍")
+      }
       await send("close")
     }
     console.log(
@@ -271,7 +279,8 @@ const main = async () => {
   if (process.platform !== "linux" && !hosted) {
     const choice = await dialog.showMessageBox({
       buttons: ["Cancel", "Run test"],
-      message: "Capture your primary screen and send clicks, drags, typing and scrolling?",
+      message:
+        "Capture your primary screen and test clicks, drags, typing, scrolling and a text drop?",
       detail:
         "Close other apps and leave the mouse and keyboard alone during the test. Screenshots stay in memory.",
       defaultId: 0,

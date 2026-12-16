@@ -178,7 +178,7 @@ try {
 
 // This package check never opens a desktop or asks the system for permission.
 const computer = join(resources, "computer-use")
-const shipsComputer = process.platform === "linux" || process.platform === "win32"
+const shipsComputer = ["linux", "win32", "darwin"].includes(process.platform)
 if (shipsComputer) {
   if (!existsSync(join(computer, "RUST_LIBRARY_NOTICES.html")))
     fail("The Rust standard library's notices are missing beside the desktop control helper.")
@@ -337,6 +337,9 @@ process.stdout.write(readFileSync(process.argv[2], "utf8"))
               "image",
               "png",
               "Rust standard library",
+              ...(process.platform === "darwin"
+                ? ["objc2-screen-capture-kit", "objc2-security"]
+                : []),
               ...(process.platform === "win32" ? ["windows-sys"] : []),
             ],
           ],
