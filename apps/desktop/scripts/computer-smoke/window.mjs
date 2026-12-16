@@ -251,8 +251,23 @@ const test = async (window) => {
   }
 }
 
+// The input watchdog starts only once the window exists. Bound startup
+// separately, without timing out a person's decision to run the test.
+const startup = async (step, work) => {
+  console.log(`Waiting for ${step}.`)
+  const timer = setTimeout(() => {
+    console.error(`Timed out waiting for ${step}.`)
+    app.exit(1)
+  }, 30000)
+  try {
+    await work()
+  } finally {
+    clearTimeout(timer)
+  }
+}
+
 const main = async () => {
-  await app.whenReady()
+  await startup("Electron to start", () => app.whenReady())
   if (process.platform !== "linux" && !hosted) {
     const choice = await dialog.showMessageBox({
       buttons: ["Cancel", "Run test"],
@@ -265,10 +280,11 @@ const main = async () => {
     if (!choice.response) throw new Error("Smoke test cancelled.")
   }
   const window = new BrowserWindow({ width: 520, height: 330, show: false, frame: false })
-  await Promise.all([
-    once(window, "ready-to-show"),
+  const painted = once(window, "ready-to-show")
+  await startup("the smoke page to load", () =>
     window.loadURL("data:text/html;charset=utf-8," + encodeURIComponent(page)),
-  ])
+  )
+  await startup("the first paint", () => painted)
   window.show()
   await test(window)
 }
