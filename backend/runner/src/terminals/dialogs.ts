@@ -561,6 +561,10 @@ export class Dialogs {
     const adapter = found && {
       read: (rows: readonly string[], facts: Waiting["facts"], whole?: ScreenText) =>
         attempt(state, () => found.read(rows, facts, whole)),
+      ...(found.shows && {
+        shows: (rows: readonly string[], facts: Waiting["facts"]) =>
+          attempt(state, () => found.shows!(rows, facts)) === true,
+      }),
       ...(found.screenRequest && {
         screenRequest: (rows: readonly string[]) =>
           attempt(state, () => ({ seen: found.screenRequest!(rows) })),
@@ -615,14 +619,21 @@ export class Dialogs {
     // One the reviewer decides has no dialog to wait for: read only for its dialog showing
     // after all, which hands it to the person (looked at again then), and never shown raw. A
     // dialog another request reads too, as the person's own ask of the same command, is that
-    // one's.
+    // one's. One that shows but can't be read is the oldest reviewed request's it may be, where
+    // the person has no request it may be instead: left hidden, it would wait unseen.
     const readable = (request: Waiting) => {
       const read = adapter?.read(rows, request.facts, screen)
       return read !== undefined && read.reveal === undefined && identifiedRead(read) !== undefined
     }
-    if (!requests.some(readable))
-      for (const request of all.filter(({ reviewing }) => reviewing === true))
-        if (readable(request)) this.host.shown(terminalId, request.ref)
+    if (!requests.some(readable)) {
+      const reviewed = all.filter(({ reviewing }) => reviewing === true)
+      const read = reviewed.filter(readable)
+      const unreadable =
+        read.length === 0 && requests.length === 0
+          ? reviewed.filter(({ facts }) => adapter?.shows?.(rows, facts)).slice(0, 1)
+          : []
+      for (const { ref } of [...read, ...unreadable]) this.host.shown(terminalId, ref)
+    }
     for (const ref of state.revealedFor)
       if (!requests.some((each) => each.ref === ref)) state.revealedFor.delete(ref)
     const live = new Set(all.map(({ ref }) => ref))

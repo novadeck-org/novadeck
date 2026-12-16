@@ -414,15 +414,18 @@ const resolved = (
     (request) => request.requestId === event.requestId && asked(request),
   )
   if (exact >= 0 || !event.loose) return exact
-  const { since = Number.NEGATIVE_INFINITY } = event
-  return pending.findIndex(
-    (request) =>
-      request.actor === event.actor &&
-      request.toolName === event.toolName &&
-      request.askedAt >= since &&
-      asked(request),
-  )
+  return pending.findIndex((request) => loosely(request, event))
 }
+
+/** Whether a loose result may be the request's: its actor's and tool's, asked in its time. */
+const loosely = (
+  request: Request,
+  event: Extract<ActivityEvent, { type: "attention-resolved" }>,
+): boolean =>
+  request.actor === event.actor &&
+  request.toolName === event.toolName &&
+  request.askedAt >= (event.since ?? Number.NEGATIVE_INFINITY) &&
+  request.askedAt <= event.startedAt
 
 /**
  * The requests a root turn's start or end leaves waiting: a running subagent's, as a
@@ -927,6 +930,12 @@ export const apply = (
       }
     }
     case "attention-resolved": {
+      if (event.every === true) {
+        // As below, the root's own results answer to its turns.
+        if (event.actor === null && event.startedAt < activity.turnAt) return undefined
+        const left = activity.pending.filter((request) => !loosely(request, event))
+        return left.length === activity.pending.length ? undefined : { ...activity, pending: left }
+      }
       const index = resolved(activity.pending, event)
       // A subagent's request outlives the root's turn, and so does its result; the root's
       // own results answer to its turns, but for a detached request's, which outlives them.

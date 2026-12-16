@@ -16,6 +16,7 @@ import {
   type Wording,
   wrapped,
 } from "./dialog-screen.js"
+import { approvalOption, formFooter } from "./elicitation-dialog.js"
 import { patchPaths } from "./patch.js"
 import { mcpName, mcpTool } from "./tools.js"
 
@@ -289,3 +290,30 @@ const mcpApproval = (lines: readonly string[], facts: RequestFacts): Parsed | un
 /** An approval Codex asks of the person: an MCP tool's form, or a command, patch or permissions. */
 export const permission = (lines: readonly string[], facts: RequestFacts): Parsed | undefined =>
   mcpApproval(lines, facts) ?? approval(lines, facts)
+
+// The title each tool's approval goes by; an MCP server's tool has a form instead.
+const titles: Readonly<Record<string, RegExp>> = {
+  Bash: /^\s*Would you like to run the following command\?$/,
+  apply_patch: /^\s*Would you like to make the following edits\?$/,
+  request_permissions: /^\s*Would you like to grant these permissions\?$/,
+  // Probed 2026-12-15, 0.177.3 (fixtures/reviewed-calls.probe.json `stdin-tool-person`).
+  write_stdin: /^\s*Would you like to send input to terminal \S+\?$/,
+}
+
+/**
+ * Whether the screen's dialog asks the person to approve a call of the request's tool, read in
+ * full or not: one whose words the adapter can't vouch for still waits on them.
+ */
+export const permissionShown = (lines: readonly string[], facts: RequestFacts): boolean => {
+  if (facts.kind !== "permission") return false
+  if (facts.tool.startsWith("mcp__"))
+    // The footer may wrap onto a second row.
+    return (
+      lines.slice(-2).some((line) => formFooter.test(line)) &&
+      lines.some((line) => approvalOption.test(line))
+    )
+  const title = titles[facts.tool]
+  if (!title || !cancelled.test(lines.at(-1) ?? "")) return false
+  const at = lines.findLastIndex((line) => title.test(line))
+  return at >= 0 && lastOptions(lines, at + 1) >= 0
+}

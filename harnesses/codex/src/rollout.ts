@@ -17,7 +17,15 @@ import { wordsIn } from "@novadeck/harness-core/items"
 import { agentLimits, telemetryLimits, type AgentTelemetry } from "@novadeck/protocol"
 
 import { callOf } from "./decode.js"
-import { callLine, called, newCalls, patchDeclined, rejected, type Calls } from "./rejections.js"
+import {
+  callLine,
+  called,
+  newCalls,
+  patchDeclined,
+  rejected,
+  turnStarted,
+  type Calls,
+} from "./rejections.js"
 import { commandRanIn, mcpTool, scriptOf } from "./tools.js"
 import { transcripts } from "./transcripts.js"
 
@@ -43,14 +51,29 @@ const errored = (error: unknown): { error?: string; limited?: true } => {
  * when it fails or times out: the action is rejected then, with "automatic approval review
  * could not be completed" in its output (probed 2026-12-13, 0.177.3,
  * fixtures/reviewer.probe.json). `/permissions` can change it mid-session.
+ *
+ * It decides only under a policy that leaves asking to the model: in a project marked
+ * untrusted, whose policy is `untrusted`, Codex names it all the same and asks the person
+ * (codex-rs 0.177.3, ext/guardian-reviewer/src/routing.rs). Under `never` no one is asked.
  */
 const reviewer = (
   base: EventBase<"codex">,
-  { approvals_reviewer: named }: Fields,
+  { approvals_reviewer: named, approval_policy: policy }: Fields,
 ): HarnessEvent[] =>
   typeof named === "string"
-    ? [{ type: "reviewer-observed", ...base, automatic: named === "auto_review" }]
+    ? [
+        {
+          type: "reviewer-observed",
+          ...base,
+          automatic: named === "auto_review" && reviewedPolicy(policy),
+        },
+      ]
     : []
+
+// `granular` is an object, naming what may be asked; a record that names no policy is taken
+// by its reviewer alone.
+const reviewedPolicy = (policy: unknown): boolean =>
+  policy === undefined || policy === "on-request" || policy === "never" || isFields(policy)
 
 type Limit = AgentTelemetry["limits"][number]
 
@@ -144,6 +167,7 @@ export const rolloutEvents = (
     case "token_count":
       return [telemetry(base, fields)]
     case "task_started":
+      turnStarted(calls)
       return typeof fields.collaboration_mode_kind === "string"
         ? [{ type: "mode-observed", ...base, planning: fields.collaboration_mode_kind === "plan" }]
         : []
