@@ -142,6 +142,19 @@ built and signed by the Release workflow (`dev-docs/release-signing.md`, "The An
 `node_modules` and aren't committed. The Mobile workflow (`.github/workflows/mobile.yml`) runs
 these on a pull request that touches the app.
 
+Gradle takes only dependencies whose checksums are in `android/gradle/verification-metadata.xml`,
+so a change of one, Dependabot's included, fails with "Dependency verification failed" until the
+file has the new ones. Check that the update is one you expect, then write them, and commit the
+file:
+
+```sh
+./gradlew --write-verification-metadata sha256 :app:assembleDebug :app:testDebugUnitTest :app:assembleRelease
+```
+
+It adds and never removes, so take out the versions no longer used. It also writes only your own
+system's `aapt2`, which comes with the Android Gradle plugin: when that changes, add the `linux`
+(CI's), `osx` and `windows` jars' checksums, from Google's Maven.
+
 A debug build also opens computers on a relay on your own machine, as
 `http://<slot>.localhost:<port>`, with `adb reverse tcp:<port> tcp:<port>`. The build people
 get opens `novadeck.link` alone, over https.

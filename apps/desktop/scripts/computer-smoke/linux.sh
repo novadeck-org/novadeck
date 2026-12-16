@@ -64,13 +64,48 @@ launch=()
 if [[ $desktop != wlroots ]]; then
   export SMOKE_PORTAL
   SMOKE_PORTAL="$(dirname "$0")/share.py"
-  # Start the backend before opening the helper. KWin's output list starts empty.
-  gdbus wait --session --timeout=40 --activate org.freedesktop.portal.Desktop
-  sleep 3
+  portal=org.freedesktop.portal.Desktop
+  gdbus wait --session --timeout=40 --activate "$portal"
   if [[ $desktop == GNOME ]]; then
+    sleep 3
     gdbus call --session --dest org.gnome.Shell --object-path /org/gnome/Shell \
       --method org.freedesktop.DBus.Properties.Set org.gnome.Shell OverviewActive '<false>'
     launch=(python3 "$SMOKE_PORTAL")
+  elif [[ $desktop == KDE ]]; then
+    # KWin can activate the portal before its Wayland socket exists. Holding up that
+    # activation could deadlock KWin. Once the socket is ready, replace only a portal
+    # that started without the KDE backend and kept the bus name without RemoteDesktop.
+    remote_desktop() {
+      gdbus call --session --timeout=40 --dest "$portal" --object-path /org/freedesktop/portal/desktop \
+        --method org.freedesktop.DBus.Properties.Get org.freedesktop.portal.RemoteDesktop version
+    }
+    if ! remote_desktop; then
+      python3 - "$portal" <<'PY'
+import os
+import select
+import signal
+import sys
+from gi.repository import Gio, GLib
+
+bus = Gio.bus_get_sync(Gio.BusType.SESSION)
+
+def owner():
+    return bus.call_sync("org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus",
+                         "GetConnectionUnixProcessID", GLib.Variant("(s)", (sys.argv[1],)),
+                         None, 0, 5000, None).unpack()[0]
+
+# Pin the process and confirm the private bus still identifies it before signalling.
+pid = owner()
+fd = os.pidfd_open(pid)
+if owner() != pid:
+    raise RuntimeError("The private desktop portal changed owners")
+signal.pidfd_send_signal(fd, signal.SIGTERM)
+if not select.select([fd], [], [], 10)[0]:
+    raise RuntimeError("The private desktop portal did not exit")
+PY
+      gdbus wait --session --timeout=40 --activate "$portal"
+      remote_desktop
+    fi
   fi
 fi
 "${launch[@]}" "$electron" --no-sandbox --ozone-platform=wayland "$@"

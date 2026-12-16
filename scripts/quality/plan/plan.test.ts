@@ -586,6 +586,7 @@ describe("the plan script", () => {
 describe("the computer smoke tests", () => {
   it.each([
     "backend/computer-use/src/platform/x11.rs",
+    "backend/computer-use/src/platform/windows.rs",
     "backend/computer-use/Cargo.lock",
     "apps/desktop/src/main/computer/control.ts",
     "apps/desktop/scripts/computer-smoke.mjs",
@@ -705,9 +706,9 @@ describe("Quality's workflow", () => {
     return workflow.slice(start, end < 0 ? undefined : end)
   }
 
-  it("gates the four private desktops on the plan", () => {
+  it("gates the desktop input tests on the plan", () => {
     expect(job("computer")).toContain("needs.plan.outputs.computer != 'false'")
-    expect(job("computer")).toContain("desktop: [GNOME, KDE, wlroots, x11]")
+    expect(job("computer")).toContain("desktop: [GNOME, KDE, wlroots, x11, Windows]")
     expect(job("test")).toContain("COMPUTER_PLANNED: ${{ needs.plan.outputs.computer != 'false' }}")
   })
 
@@ -906,7 +907,7 @@ describe("Quality's workflow", () => {
 
   it("gives each row's tests their time: macOS's whole suite 40 and 55, its system packages 30", () => {
     expect(job("quality")).toContain(
-      "runner.os == 'macOS' && (matrix.command == 'npm run test:macos2' && 55 || matrix.command == 'npm run test:macos3' && 55 || matrix.command == 'npm run test:macos1' && 40 || 30) || runner.os == 'Windows' && matrix.shard == 0 && 22 ||",
+      "runner.os == 'macOS' && (matrix.command == 'npm run test:macos2' && 55 || matrix.command == 'npm run test:macos3' && 55 || matrix.command == 'npm run test:macos1' && 40 || 30) ||",
     )
     expect(job("macos")).toContain(
       "timeout-minutes: ${{ matrix.command == 'npm run test:macos2' && 65 || matrix.command == 'npm run test:macos3' && 65 || matrix.command == 'npm run test:macos1' && 50 || 40 }}",
@@ -987,6 +988,7 @@ describe("Quality's workflow", () => {
       }
       const step = Number(evaluate(tests, { runner, matrix: row }))
       const whole = Number(evaluate(ofJob(id), { runner, matrix: row }))
+      if (runner.os === "Windows") expect(step, String(row.name)).toBe(27)
       expect(step, `${id} ${String(row.name)}`).toBeGreaterThan(0)
       expect(whole, `${id} ${String(row.name)}`).toBeGreaterThanOrEqual(step + 10)
     }

@@ -30,7 +30,7 @@ jobs:
     name: Android
     # Pinned, so the image and the Android SDK and JDKs it carries don't move under the build.
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 50
     steps:
       - name: Check Out Repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -70,7 +70,7 @@ jobs:
 
       - name: Build App
         working-directory: apps/mobile/android
-        run: ./gradlew --console=plain :app:assembleDebug
+        run: ../scripts/gradle-retry.sh --console=plain :app:assembleDebug
 
       - name: Test
         working-directory: apps/mobile/android
@@ -83,12 +83,15 @@ jobs:
         env:
           NOVADECK_ANDROID_BUILT: "1"
 
-      # A release build, so a change that breaks R8's build or the APK's checks fails here and
-      # not in a release. The key is made for this run, valid a day, and has no secret behind it.
+      # A release build as the Release workflow makes one, so a change that breaks R8's build or the
+      # APK's checks fails here and not in a release: with no key first, then offline with one,
+      # which fails if the first didn't download all the second needs. The key is made for this
+      # run, valid a day, and has no secret behind it.
       - name: Build Release
         working-directory: apps/mobile/android
         run: |
           set -euo pipefail
+          ../scripts/gradle-retry.sh --console=plain :app:assembleRelease
           umask 077
           key="$RUNNER_TEMP/throwaway-key"
           mkdir -p "$key"
@@ -99,7 +102,7 @@ jobs:
           password="$(cat "$key/password")"
           NOVADECK_ANDROID_KEYSTORE="$key/release.p12" NOVADECK_ANDROID_KEYSTORE_PASSWORD="$password" \
             NOVADECK_ANDROID_KEY_ALIAS=throwaway NOVADECK_ANDROID_KEY_PASSWORD="$password" \
-            ./gradlew --console=plain :app:assembleRelease
+            ./gradlew --console=plain --offline :app:assembleRelease
 
       # Local builds keep version 1.0, code 1.
       - name: Check Release APK

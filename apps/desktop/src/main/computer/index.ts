@@ -21,7 +21,7 @@ export const desktopControl = (
   helper: () => string,
 ): Control | undefined => {
   const linux = process.platform === "linux" && (process.env.DISPLAY || process.env.WAYLAND_DISPLAY)
-  if (!linux && process.platform !== "darwin") return
+  if (process.platform !== "win32" && process.platform !== "darwin" && !linux) return
   const path = helper()
   if (!existsSync(path)) return
   const shortcut = (stop: () => void) => registerStop(shortcuts, stop)

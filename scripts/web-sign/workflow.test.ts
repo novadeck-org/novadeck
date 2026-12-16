@@ -236,8 +236,44 @@ describe("the job that signs the phone app", () => {
     expect(android.steps[at - 1]!.name).toBe("Build App")
     expect(android.steps[at]!.text).toContain("        if: always()")
     expect(android.steps[at]!.run).toBe('rm -rf "$RUNNER_TEMP/android-signing"')
-    // No Gradle cache to restore a poisoned build from, or to carry the build's files out.
-    expect(android.text).not.toMatch(/actions\/cache/)
+  })
+
+  // A cache could bring a poisoned build in, or carry the key out. So it holds only files Gradle
+  // checks as it uses them, never what Gradle compiled, and it is saved before the key is written.
+  it("downloads and caches only before the key is there, and signs offline", () => {
+    const { steps } = job("android")
+    const key = steps.findIndex((step) => step.name === "Write Keystore")
+    const [restore, unsigned, save] = steps.slice(key - 3, key)
+    expect([restore!.name, unsigned!.name, save!.name]).toEqual([
+      "Restore Android Downloads",
+      "Build Unsigned",
+      "Save Android Downloads",
+    ])
+    expect(steps.filter((step) => step.text.includes("actions/cache"))).toEqual([restore, save])
+    expect(restore!.text).toContain(
+      [
+        "          path: &android-downloads |",
+        "            ~/.gradle/caches/modules-2/files-*",
+        "            ~/.gradle/caches/modules-2/metadata-*",
+        "          key: ",
+      ].join("\n"),
+    )
+    expect(save!.text).toContain("          path: *android-downloads\n")
+    const build = steps.find((step) => step.name === "Build App")!
+    expect(build.run).toContain(" --offline ")
+    for (const step of [unsigned!, build])
+      expect(step.run, step.name).toContain("--dependency-verification=strict")
+  })
+
+  it("has Gradle check every dependency but the sources and docs an IDE reads", () => {
+    const checks = readFileSync(
+      join(root, "apps/mobile/android/gradle/verification-metadata.xml"),
+      "utf8",
+    )
+    expect(checks).toContain("<verify-metadata>true</verify-metadata>")
+    expect(checks.match(/<trust .*$/gm)).toEqual([
+      '<trust file=".*-(javadoc|sources)[.]jar" regex="true" reason="Read by IDEs, never run"/>',
+    ])
   })
 
   // A replaced key would sign an update no installed phone takes: the check holds the APK to

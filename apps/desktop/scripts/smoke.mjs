@@ -178,11 +178,14 @@ try {
 
 // This package check never opens a desktop or asks the system for permission.
 const computer = join(resources, "computer-use")
-const shipsComputer = process.platform === "linux" || process.platform === "darwin"
+const shipsComputer = ["linux", "win32", "darwin"].includes(process.platform)
 if (shipsComputer) {
   if (!existsSync(join(computer, "RUST_LIBRARY_NOTICES.html")))
     fail("The Rust standard library's notices are missing beside the desktop control helper.")
-  const helper = join(computer, "novadeck-computer-use")
+  const helper = join(
+    computer,
+    process.platform === "win32" ? "novadeck-computer-use.exe" : "novadeck-computer-use",
+  )
   try {
     const version = execFileSync(helper, ["--version"], {
       timeout: 10_000,
@@ -337,6 +340,7 @@ process.stdout.write(readFileSync(process.argv[2], "utf8"))
               ...(process.platform === "darwin"
                 ? ["objc2-screen-capture-kit", "objc2-security"]
                 : []),
+              ...(process.platform === "win32" ? ["windows-sys"] : []),
             ],
           ],
         ]

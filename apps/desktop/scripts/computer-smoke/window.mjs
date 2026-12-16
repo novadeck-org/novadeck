@@ -13,6 +13,7 @@ const [binary, desktop, output] = process.argv.slice(-3)
 // Only an explicit workflow step on a GitHub-hosted runner has a disposable real desktop.
 const hosted =
   process.env.RUNNER_ENVIRONMENT === "github-hosted" && process.env.COMPUTER_SMOKE_HOSTED === "1"
+const testDrop = desktop === "win32" || desktop === "darwin"
 if (desktop === "x11") app.disableHardwareAcceleration()
 const page = `<!doctype html>
 <style>
@@ -31,24 +32,27 @@ const page = `<!doctype html>
     field.readOnly = false
     field.focus()
   }
-  let dropped = ""
+  window.onwheel = () => wheels++
+  window.onkeydown = () => keys++
   window.prepareDrop = () => {
     button.draggable = true
     button.ondragstart = (event) => event.dataTransfer.setData("text/plain", "deck")
+    // Give the native drag several motion events over the drop target.
+    field.style.height = "110px"
     field.ondragover = (event) => event.preventDefault()
-    field.ondrop = (event) => {
-      event.preventDefault()
-      dropped = event.dataTransfer.getData("text/plain")
-    }
-    const center = (node) => {
-      const rect = node.getBoundingClientRect()
-      return rect.y + rect.height / 2
-    }
-    return center(field) - center(button)
+    window.dropped = new Promise((resolve) => {
+      field.ondrop = (event) => {
+        event.preventDefault()
+        resolve(event.dataTransfer.getData("text/plain"))
+      }
+    })
+    // Starting at the previous click position can count as a triple click
+    // and select text instead of starting a drag.
+    const source = button.getBoundingClientRect()
+    const rect = field.getBoundingClientRect()
+    return { startX: source.x + source.width * 0.75, x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 }
   }
-  window.onwheel = () => wheels++
-  window.onkeydown = () => keys++
-  window.seen = () => ({ clicks, wheels, keys, dropped, text: field.value })
+  window.seen = () => ({ clicks, wheels, keys, text: field.value })
 </script>`
 
 // Read the helper's screenshot in its own pixel coordinates, even on a scaled display.
@@ -86,6 +90,8 @@ const target = ({ png, mime, width, height }, name) => {
 
 const test = async (window) => {
   const child = spawn(binary, [], {
+    // A console window would cover the target and steal its keyboard focus.
+    windowsHide: true,
     stdio: ["pipe", "pipe", openSync(join(output, "helper.log"), "w")],
   })
   const lines = createInterface({ input: child.stdout })[Symbol.asyncIterator]()
@@ -166,13 +172,18 @@ const test = async (window) => {
 
     await ordinary("first", 1)
     await ordinary("second", 2)
-    if (desktop === "darwin") {
-      // Keep the drop inside this page, mapping the field offset back to screenshot pixels.
-      const offset = await window.webContents.executeJavaScript("prepareDrop()")
-      const toY = point.y + Math.round((offset * height) / screen.getPrimaryDisplay().bounds.height)
-      await send("drag", { ...point, toX: point.x, toY })
-      await capture("dropped")
-      assert.equal((await seen()).dropped, "deck", "The page missed the text drop")
+    if (testDrop) {
+      const field = await window.webContents.executeJavaScript("prepareDrop()")
+      const bounds = window.getContentBounds()
+      const display = screen.getPrimaryDisplay().bounds
+      const screenX = (x) => Math.round(((bounds.x + x - display.x) * width) / display.width)
+      const toY = Math.round(((bounds.y + field.y - display.y) * height) / display.height)
+      await send("drag", { x: screenX(field.startX), y: point.y, toX: screenX(field.x), toY })
+      const dropped = await Promise.race([
+        window.webContents.executeJavaScript("window.dropped"),
+        delay(3000, null),
+      ])
+      assert.equal(dropped, "deck", "The page missed the drop")
     }
     await send("close")
     if (desktop === "x11" || desktop === "darwin") {
@@ -203,10 +214,9 @@ const main = async () => {
   if (process.platform !== "linux" && !hosted) {
     const choice = await dialog.showMessageBox({
       buttons: ["Cancel", "Run test"],
-      message:
-        desktop === "darwin"
-          ? "Capture your primary screen and test clicks, typing, scrolling and a text drop?"
-          : "Capture your primary screen and send clicks, typing and scrolling?",
+      message: testDrop
+        ? "Capture your primary screen and test clicks, typing, scrolling and a text drop?"
+        : "Capture your primary screen and send clicks, typing and scrolling?",
       detail:
         "Close other apps and leave the mouse and keyboard alone during the test. Screenshots stay in memory.",
       defaultId: 0,
