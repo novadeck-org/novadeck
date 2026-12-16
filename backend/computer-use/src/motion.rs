@@ -54,13 +54,17 @@ impl Pace {
     // Reserve two seconds for delivery and later actions. Recalculate for each
     // input so even a batch of twenty long actions gradually speeds up.
     pub fn new(remaining_ms: u64, planned_ms: u64) -> Self {
-        let budget = remaining_ms.saturating_sub(2000) / 8;
+        let budget = Self::budget(remaining_ms);
         Self {
             start: Instant::now(),
             scale: (budget as f64 / planned_ms.max(1) as f64).min(1.),
             elapsed: 0,
             pointer: PointerStats::default(),
         }
+    }
+
+    fn budget(remaining_ms: u64) -> u64 {
+        remaining_ms.saturating_sub(2000) / 8
     }
 
     fn duration(&self, ms: u64) -> Duration {
@@ -168,14 +172,17 @@ impl Glide {
     }
 }
 
-/// One delay after each completed stroke, except the last. Adapters keep their
-/// whole-string validation and choose how to send a character on their layout.
+/// Each interval between presses includes the time spent holding the key.
+/// Adapters validate the whole string and send one stroke per character.
 pub struct Typing {
     pace: Pace,
+    budget: Duration,
     gaps: std::vec::IntoIter<u64>,
 }
 
 impl Typing {
+    const HOLD: u64 = 8;
+
     pub fn new(text: &str, remaining_ms: u64) -> Self {
         let mut seed = 41_u32;
         let mut gaps: Vec<_> = text
@@ -191,10 +198,31 @@ impl Typing {
             })
             .collect();
         gaps.pop();
+        // Bring the last press forward to fit its hold into the old schedule.
+        // A single character has no preceding interval to borrow from.
+        if let Some(last) = gaps.last_mut() {
+            *last -= Self::HOLD;
+        }
+        let planned = gaps.iter().sum::<u64>() + Self::HOLD;
         Self {
-            pace: Pace::new(remaining_ms, gaps.iter().sum()),
+            pace: Pace::new(remaining_ms, planned),
+            budget: Duration::from_millis(Pace::budget(remaining_ms)),
             gaps: gaps.into_iter(),
         }
+    }
+
+    pub fn hold(&self) {
+        // Measure from key-down, even if layout lookup or delivery ran late.
+        // pause() still waits for the next press on the original clock.
+        let delay = self.hold_delay(self.pace.start.elapsed());
+        if !delay.is_zero() {
+            std::thread::sleep(delay);
+        }
+    }
+
+    fn hold_delay(&self, elapsed: Duration) -> Duration {
+        let left = self.budget.saturating_sub(elapsed);
+        self.pace.duration(Self::HOLD).min(left)
     }
 
     pub fn pause(&mut self) {
@@ -341,6 +369,32 @@ mod tests {
     }
 
     #[test]
+    fn typing_holds_and_pauses_share_the_batch_budget() {
+        let text = "aĄc!";
+        let remaining = 2_080;
+        let mut typing = Typing::new(text, remaining);
+        let budget = Duration::from_millis(10);
+        let hold = typing.hold_delay(Duration::ZERO);
+        assert!(hold > Duration::ZERO && hold < Duration::from_millis(8));
+        // Simulate each deadline without depending on the OS sleep resolution.
+        typing.pace.start -= Duration::from_secs(1);
+        let mut elapsed = Duration::ZERO;
+        for _ in text.chars() {
+            elapsed += typing.hold_delay(elapsed);
+            typing.pause();
+            let next = typing.pace.duration(typing.pace.elapsed);
+            elapsed = elapsed.max(next);
+        }
+        assert_eq!(elapsed, budget);
+        assert_eq!(typing.hold_delay(budget), Duration::ZERO);
+        assert!(elapsed + Duration::from_millis(900) < Duration::from_millis(remaining));
+        for (remaining, ms) in [(18_000, 8), (2_040, 5), (2_000, 0)] {
+            let single = Typing::new("a", remaining);
+            assert_eq!(single.hold_delay(Duration::ZERO), Duration::from_millis(ms));
+        }
+    }
+
+    #[test]
     fn typing_follows_characters_with_a_longer_pause_after_punctuation() {
         let gaps: Vec<_> = Typing::new("Łaa,bb.!", 18000).gaps.collect();
         assert_eq!(gaps.len(), 7);
@@ -350,7 +404,9 @@ mod tests {
         let typing = Typing::new(&text, 18000);
         assert_eq!(typing.gaps.len(), 8191);
         assert_eq!(
-            typing.pace.duration(typing.gaps.sum()),
+            typing
+                .pace
+                .duration(typing.gaps.sum::<u64>() + Typing::HOLD),
             Duration::from_secs(2)
         );
     }

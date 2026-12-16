@@ -54,8 +54,8 @@ fn metric(index: SYSTEM_METRICS_INDEX) -> i32 {
 // Neither the count nor GetLastError identifies UIPI. A full count also
 // cannot prove delivery. Verify the result over an elevated window on Windows.
 fn send(events: &[INPUT]) -> Result<()> {
-    // SAFETY: All callers pass one event or a short batch of complete
-    // down/up pairs. The slice stays alive for the synchronous call.
+    // SAFETY: Callers pass a single event or a UTF-16 pair's down, up,
+    // down. The slice stays alive for the synchronous call.
     let sent = unsafe {
         SendInput(
             events.len() as u32,

@@ -1,10 +1,12 @@
 use super::*;
 use platform::*;
-use std::{cell::RefCell, rc::Rc};
+use std::{cell::RefCell, rc::Rc, time::Instant};
 
 #[derive(Default)]
 struct Fake {
     events: Rc<RefCell<Vec<String>>>,
+    key_times: Rc<RefCell<Vec<Instant>>>,
+    fail_key: Option<Key>,
     moves: usize,
     fail_move: Option<usize>,
     stop_on_move: Option<usize>,
@@ -56,7 +58,8 @@ impl Desktop for Fake {
     }
     fn key(&mut self, key: Key, down: bool) -> Result<()> {
         self.events.borrow_mut().push(format!("{key:?} {down}"));
-        if down && key == Key::Enter {
+        self.key_times.borrow_mut().push(Instant::now());
+        if down && self.fail_key == Some(key) {
             return Err(Error::failed("Key failed."));
         }
         Ok(())
@@ -84,8 +87,40 @@ fn rejects_malformed_requests_before_input() {
 }
 
 #[test]
+fn holds_the_complete_chord_then_releases_in_reverse_order() {
+    for (keys, last, remaining, hold_ms) in [
+        ("ctrl+shift+a", "Char('a')", 18_000, 20),
+        ("ctrl+shift+enter", "Enter", 2_040, 5),
+    ] {
+        let fake = Fake::default();
+        let events = fake.events.clone();
+        let times = fake.key_times.clone();
+        let mut session = Session::new(Box::new(fake));
+        session
+            .run(Action::Key { keys: keys.into() }, remaining)
+            .unwrap();
+        assert_eq!(
+            *events.borrow(),
+            [
+                "Ctrl true",
+                "Shift true",
+                &format!("{last} true"),
+                &format!("{last} false"),
+                "Shift false",
+                "Ctrl false"
+            ]
+        );
+        let times = times.borrow();
+        assert!(times[3] - times[2] >= Duration::from_millis(hold_ms));
+    }
+}
+
+#[test]
 fn releases_every_key_in_reverse_order_on_failure() {
-    let fake = Fake::default();
+    let fake = Fake {
+        fail_key: Some(Key::Enter),
+        ..Default::default()
+    };
     let events = fake.events.clone();
     let mut session = Session::new(Box::new(fake));
     assert!(

@@ -292,9 +292,11 @@ impl Session {
                 .desktop
                 .type_text(&text, &mut Typing::new(&text, remaining_ms))?,
             Key { keys } => {
+                const HOLD: u64 = 20;
                 for key in keys::chord(&keys)? {
                     self.press(Held::Key(key))?;
                 }
+                Pace::new(remaining_ms, HOLD).wait(HOLD);
             }
             Release | Close => (),
         }

@@ -159,8 +159,10 @@ impl Input {
                         units.as_ptr(),
                     );
                 }
-                post(event);
             }
+            post(&press);
+            pace.hold();
+            post(&release);
             pace.pause();
         }
         Ok(())

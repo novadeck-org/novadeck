@@ -369,8 +369,11 @@ impl Desktop for Portal {
     }
     fn type_text(&mut self, text: &str, pace: &mut crate::motion::Typing) -> Result<()> {
         let layout = self.layout(true)?;
-        wayland::Keyboard::type_text(self, &layout, text, |_| {
-            pace.pause();
+        wayland::Keyboard::type_text(self, &layout, text, |_, phase| {
+            match phase {
+                wayland::Phase::Pressed => pace.hold(),
+                wayland::Phase::Released => pace.pause(),
+            }
             Ok(())
         })
     }

@@ -62,8 +62,9 @@ pub trait Desktop {
     fn button(&mut self, button: Button, down: bool) -> Result<()>;
     fn scroll(&mut self, right: i32, down: i32) -> Result<()>;
     fn key(&mut self, key: Key, down: bool) -> Result<()>;
-    /// Validate the entire text first. Call pace.pause() after releasing all
-    /// keys for each character. Release pressed keys on error or stop too.
+    /// Validate the entire text first. For each character call pace.hold()
+    /// after key-down and pace.pause() after releasing all keys. Release
+    /// pressed keys on error or stop too.
     fn type_text(&mut self, text: &str, pace: &mut crate::motion::Typing) -> Result<()>;
     fn stopped(&mut self) -> Option<Stop> {
         None
