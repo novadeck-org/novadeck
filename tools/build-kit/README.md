@@ -37,6 +37,9 @@ policy, so it needs no library fences.
   gzipped and every woff2 font they declare, and `demo`, the module `demoModule` names with
   what it loads and the first chunk does not. The visitor build sets them in
   `apps/try/vite.config.ts`; the others have none.
+- `installRust(root)` and `addRustTargets(root, targets)` (`/rustup`) put in place the Rust a
+  package's `rust-toolchain.toml` names, one install at a time on the machine: Turborepo and
+  pnpm build our Rust packages side by side, and two rustups at once break each other.
 - `thirdPartyNotices()` (`/third-party-notices`) writes `THIRD_PARTY_NOTICES.txt` beside a
   build's code: every package it took code from (its chunks' modules and the files it watched,
   such as a viewer's frame bundle), with its licence and the texts of its licence files, at

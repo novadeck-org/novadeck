@@ -52,6 +52,27 @@ describe("the Android app's sources", () => {
     expect(code(page)).toContain("views.isLive(this) && views.navigation.onOrigin(origin, url)")
   })
 
+  it("gives the keyboard's images only to a document on the live origin that asked", () => {
+    const page = code(join(main, "java/dev/novadeck/app/computerview/Page.kt")).replace(/\s+/g, " ")
+    expect(page).toContain(
+      "val mayTake = main && !signingOut && views.isLive(this) && views.navigation.onOrigin(origin, source.toString())",
+    )
+    expect(page).toContain("if (mayTake) { images = reply")
+    expect(page).toContain("takes = { !closed && images != null }")
+    expect(page).toMatch(/override fun onPageStarted\([^)]*\) \{ images = null/)
+    const view = code(join(main, "java/dev/novadeck/app/computerview/PageView.kt"))
+    expect(view).toContain(
+      "if (!handedOver(content.contentUri.scheme, content.contentUri.authority, context.packageName)) return false",
+    )
+    expect(view).not.toContain("ClipboardManager")
+  })
+
+  it("takes the keyboard's height once, though Capacitor passes on what it already padded", () => {
+    const views = code(join(main, "java/dev/novadeck/app/computerview/ComputerViews.kt"))
+    expect(views).toContain("val taken = activity.window.decorView.paddingBottom")
+    expect(views).toContain("maxOf(bars.bottom, keyboard.bottom) - taken")
+  })
+
   it("answers refused requests without waiting for a WebView action", () => {
     const page = code(join(main, "java/dev/novadeck/app/computerview/Page.kt"))
     const request = page.slice(

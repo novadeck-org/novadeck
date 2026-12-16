@@ -23,6 +23,7 @@ import {
 import { silenceQueries } from "./queries.js"
 import { scaleToFit } from "./scale.js"
 import { xtermScreen } from "./screen-input.js"
+import { softKeyboard } from "./soft-keyboard.js"
 import { touchScroll } from "./touch-scroll.js"
 import {
   createStore,
@@ -595,7 +596,8 @@ export const createTerminalScreens = <K>(o: TerminalScreensOptions<K>): Terminal
     const pastes = takeFilePastes(container, target)
     // The copy and paste keys of Linux and Windows: Ctrl+C copies a selection, and Ctrl+V
     // pastes through the browser's paste, which `takeFilePastes` above completes for files.
-    takeClipboardKeys(xterm, copy)
+    const keyboard = softKeyboard(xterm, container)
+    takeClipboardKeys(xterm, copy, { edits: keyboard.edits })
     // A mouse selection copies as it ends, and a program may copy with OSC 52 while the
     // person is in this terminal; on every platform.
     const selections = copyOnSelect(xterm, container, copy)
@@ -654,6 +656,7 @@ export const createTerminalScreens = <K>(o: TerminalScreensOptions<K>): Terminal
       binary.dispose()
       gone = true
       pastes()
+      keyboard.undo()
       selections()
       writes.dispose()
       container.removeEventListener("copy", browserCopy)

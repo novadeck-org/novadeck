@@ -13,6 +13,7 @@ import {
   toolchainPackages,
   uniqueCrates,
 } from "@novadeck/build-kit/cargo-notices"
+import { addRustTargets, installRust } from "@novadeck/build-kit/rustup"
 import { noticesFile, noticesText, unlicensed } from "@novadeck/build-kit/third-party-notices"
 
 import { cmdShimName, pwshShimName, relayName } from "../index.js"
@@ -41,16 +42,11 @@ const run = (command: string, args: readonly string[]): void => {
 const has = (command: string): boolean =>
   !spawnSync(command, ["--version"], { stdio: "ignore" }).error
 
-// Rust as rust-toolchain.toml names it, put in place once: not every rustup installs it
-// by itself when cargo first runs.
 let rust = false
 const pinnedRust = (): void => {
   if (rust) return
-  if (!has("cargo")) {
-    throw new Error("Building Novadeck needs Rust: install it from https://rustup.rs.")
-  }
+  installRust(root)
   rust = true
-  if (has("rustup")) run("rustup", ["toolchain", "install", "--no-self-update"])
 }
 
 // On Linux, the Rust target the relay is built for: linked statically against musl, so
@@ -134,7 +130,7 @@ const compile = (): Buffer => {
   // Without rustup, as with a distribution's own cargo, it links as that cargo does.
   if (process.platform === "linux" && has("rustup")) {
     const triple = linuxTriple()
-    run("rustup", ["target", "add", triple])
+    addRustTargets(root, [triple])
     cargo("--target", triple)
     return readFileSync(join(root, "target", triple, "release", relayName))
   }
@@ -143,7 +139,7 @@ const compile = (): Buffer => {
     return signed(join(root, "target", "release", relayName))
   }
   const triples = ["aarch64-apple-darwin", "x86_64-apple-darwin"]
-  run("rustup", ["target", "add", ...triples])
+  addRustTargets(root, triples)
   for (const triple of triples) cargo("--target", triple)
   const merged = join(root, "target", relayName)
   run("lipo", [
@@ -184,7 +180,7 @@ const clippy = (...triple: string[]) =>
 // needs no linker, so one runner checks them all.
 const lint = (): void => {
   if (!process.env.CI) return clippy()
-  run("rustup", ["target", "add", ...lintTriples])
+  addRustTargets(root, lintTriples)
   for (const triple of lintTriples) clippy("--target", triple)
 }
 

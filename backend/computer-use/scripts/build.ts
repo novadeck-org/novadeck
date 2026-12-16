@@ -13,6 +13,7 @@ import {
   toolchainPackages,
   uniqueCrates,
 } from "@novadeck/build-kit/cargo-notices"
+import { addRustTargets, installRust } from "@novadeck/build-kit/rustup"
 import { noticesFile, noticesText, unlicensed } from "@novadeck/build-kit/third-party-notices"
 
 import { computerUseName } from "../index.js"
@@ -35,19 +36,11 @@ const run = (command: string, args: readonly string[]): void => {
   if (result.status !== 0) throw new Error(`${command} ${args.join(" ")} failed`)
 }
 
-const has = (command: string): boolean =>
-  !spawnSync(command, ["--version"], { stdio: "ignore" }).error
-
-// Rust as rust-toolchain.toml names it, put in place once: not every rustup installs it
-// by itself when cargo first runs.
 let rust = false
 const pinnedRust = (): void => {
   if (rust) return
-  if (!has("cargo")) {
-    throw new Error("Building Novadeck needs Rust: install it from https://rustup.rs.")
-  }
+  installRust(root)
   rust = true
-  if (has("rustup")) run("rustup", ["toolchain", "install", "--no-self-update"])
 }
 
 // Apple silicon runs only signed code, and stripping or merging architectures can leave a
@@ -123,7 +116,7 @@ const compile = (): Buffer => {
     return signed(join(root, "target", "release", computerUseName))
   }
   const triples = ["aarch64-apple-darwin", "x86_64-apple-darwin"]
-  run("rustup", ["target", "add", ...triples])
+  addRustTargets(root, triples)
   for (const triple of triples) cargo("--target", triple)
   const merged = join(root, "target", computerUseName)
   run("lipo", [
@@ -164,7 +157,7 @@ const clippy = (...triple: string[]) =>
 // needs no linker, so one runner checks them all.
 const lint = (): void => {
   if (!process.env.CI) return clippy()
-  run("rustup", ["target", "add", ...lintTriples])
+  addRustTargets(root, lintTriples)
   for (const triple of lintTriples) clippy("--target", triple)
 }
 

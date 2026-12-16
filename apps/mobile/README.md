@@ -37,13 +37,23 @@ Cancel drops the pending link from native memory and reopens the current pool.
 - **A pairing link never reaches the shell.** `scan()` and `paste()` take no argument: native
   code reads the camera or the clipboard and hands the link to the computer's own loader. The
   shell learns only the outcome and an opaque row id.
-- **The pool page has one fixed message channel.** See below. It has no Capacitor
-  bridge. Native code injects no scripts.
+- **The pool page has one fixed message channel.** See "Unpair" and "Images". It has no
+  Capacitor bridge. Native code injects no scripts.
 - **No workspace package, and no tunnel client.** The package depends on Capacitor and its
   build tools alone, which `scripts/workspace/graph.test.ts` holds. Its colours are copies of
   the desktop app's default theme, compared to their source by `src/shell/tokens.test.ts`.
 - **Capacitor is pinned exactly,** every part at one version.
 - **Capacitor logs nothing** (`loggingBehavior: "none"`), in every build.
+
+## Images
+
+An Android keyboard offers an image, such as one just copied, only to a field that says it takes
+them, which a web page's never does. So the page sends `1 images` on its channel once it starts,
+and native code answers `1 ok` to the main frame of the live pool view. From then on its keyboard
+is told that the page takes PNG, JPEG, GIF and WebP. Each image the person picks there goes back
+to that document alone, as `1 image <type>` and then its bytes, and the page pastes it where the
+person is. Nothing is read from the clipboard, and only another app's `content:` address is
+opened. A page that never asks, as the loader's, gets none.
 
 ## Unpair
 
