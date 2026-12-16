@@ -219,8 +219,8 @@ impl Session {
         );
         let start = Instant::now();
         let result = self.act(action, remaining_ms);
-        let input_ms = millis(start.elapsed());
         let release = self.release();
+        let input_ms = millis(start.elapsed());
         if input {
             self.last_input = Some(Instant::now());
         }

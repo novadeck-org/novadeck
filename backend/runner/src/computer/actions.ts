@@ -33,6 +33,7 @@ export const perform = async (
   run: Run,
   end: number,
 ): Promise<Result> => {
+  const callStart = performance.now()
   const diagnostics: Measurement[] = []
   const record = (action: ComputerAction["action"], details: ComputerDiagnostics | undefined) => {
     if (details && Object.keys(details).length) diagnostics.push({ action, ...details })
@@ -75,21 +76,60 @@ export const perform = async (
     : count === 1
       ? "Completed one action."
       : `Completed all ${count} actions.`
-  if (run.ended()) return { ok: false, reason: done, ...measurements() }
+  if (run.ended()) {
+    const result: Result = { ok: false, reason: done, ...measurements() }
+    logDiagnostics(result, callStart)
+    return result
+  }
   const shot = await run.act({ action: { action: "screenshot" }, deadline: end + 4_000, screenshotLongest })
   record("screenshot", shot.diagnostics)
   const { picture, screen, error } = shot
   const ended = run.ended()
-  if (ended || !picture || !screen)
-    return {
+  if (ended || !picture || !screen) {
+    const result: Result = {
       ok: false,
       reason: `${done} ${ended ?? error ?? "No screenshot came back."}`,
       ...measurements(),
     }
+    logDiagnostics(result, callStart)
+    return result
+  }
   const text = `${done} Screen: ${screen.width} × ${screen.height} pixels.${screen.still ? "" : " The screen was still changing."}`
-  return {
+  const result: Result = {
     ...(failure ? { ok: false, reason: text } : { ok: true, text }),
     picture,
     ...measurements(),
   }
+  logDiagnostics(result, callStart)
+  return result
+}
+
+const percentile = (values: number[], pct: number) => {
+  if (!values.length) return undefined
+  const sorted = values.toSorted((a, b) => a - b)
+  return sorted[Math.min(Math.ceil(sorted.length * pct) - 1, sorted.length - 1)]
+}
+
+const logDiagnostics = (result: Result, callStart: number) => {
+  if (!process.env.NOVADECK_COMPUTER_DIAGNOSTICS) return
+  const callMs = Math.round(performance.now() - callStart)
+  const bytes = result.picture ? Math.ceil((result.picture.data.length * 3) / 4) : 0
+  const entries = result.diagnostics ?? []
+  const inputEntries = entries.filter((d) => d.inputMs != null)
+  const screenshotEntries = entries.filter((d) => d.totalMs != null)
+  const inputMs = inputEntries.map((d) => d.inputMs!)
+  const captureMs = screenshotEntries.map((d) => d.captureMs!).filter((v) => v != null)
+  const stabilizeMs = screenshotEntries.map((d) => d.stabilizeMs!).filter((v) => v != null)
+  const encodeMs = screenshotEntries.map((d) => d.encodeMs!).filter((v) => v != null)
+  // eslint-disable-next-line no-console -- opt-in diagnostic output
+  console.warn(
+    `[computer-diagnostics] callMs=${callMs} bytes=${bytes}` +
+      ` actions=${entries.length}` +
+      (inputMs.length ? ` inputMs:median=${percentile(inputMs, 0.5)} p95=${percentile(inputMs, 0.95)}` : "") +
+      (captureMs.length ? ` captureMs:median=${percentile(captureMs, 0.5)} p95=${percentile(captureMs, 0.95)}` : "") +
+      (stabilizeMs.length
+        ? ` stabilizeMs:median=${percentile(stabilizeMs, 0.5)} p95=${percentile(stabilizeMs, 0.95)}`
+        : "") +
+      (encodeMs.length ? ` encodeMs:median=${percentile(encodeMs, 0.5)} p95=${percentile(encodeMs, 0.95)}` : ""),
+  )
 }

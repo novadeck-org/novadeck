@@ -162,6 +162,42 @@ describe("Computer use", () => {
     ])
   })
 
+  it("logs diagnostics when NOVADECK_COMPUTER_DIAGNOSTICS is set", async () => {
+    const spy = vi.spyOn(console, "warn").mockImplementation(() => {})
+    process.env.NOVADECK_COMPUTER_DIAGNOSTICS = "1"
+    try {
+      const { call, allow, first, screenshot } = setup()
+      await allow()
+      const result = call()
+      screenshot((await first()).value, { captureMs: 5, stabilizeMs: 150, encodeMs: 2, totalMs: 160, inputMs: 161 })
+      await result
+      expect(spy).toHaveBeenCalledOnce()
+      const line = spy.mock.calls[0]?.[0] as string
+      expect(line).toContain("[computer-diagnostics]")
+      expect(line).toContain("callMs=")
+      expect(line).toContain("bytes=")
+      expect(line).toContain("actions=")
+    } finally {
+      delete process.env.NOVADECK_COMPUTER_DIAGNOSTICS
+      spy.mockRestore()
+    }
+  })
+
+  it("does not log diagnostics without the env var", async () => {
+    delete process.env.NOVADECK_COMPUTER_DIAGNOSTICS
+    const spy = vi.spyOn(console, "warn").mockImplementation(() => {})
+    try {
+      const { call, allow, first, screenshot } = setup()
+      await allow()
+      const result = call()
+      screenshot((await first()).value)
+      await result
+      expect(spy).not.toHaveBeenCalled()
+    } finally {
+      spy.mockRestore()
+    }
+  })
+
   it("takes only the answer from the client that got the modal", async () => {
     const { approvals, ask, call, notice, refusedUntilPrompt } = setup()
     expect(await call(shot, "fox", "wrong")).toMatchObject({ ok: false })

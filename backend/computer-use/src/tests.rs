@@ -356,6 +356,25 @@ fn reports_screenshot_phases_and_failed_input_time_on_stdout() {
 }
 
 #[test]
+fn key_input_ms_includes_release() {
+    let fake = Fake::default();
+    let times = fake.key_times.clone();
+    let mut session = Session::new(Box::new(fake));
+    let reply = session
+        .run(Action::Key { keys: "ctrl+a".into() }, 18_000)
+        .unwrap();
+    let times = times.borrow();
+    let first_press = times[0];
+    let last_release = *times.last().unwrap();
+    let span_ms = (last_release - first_press).as_secs_f64() * 1000.;
+    let input_ms = reply["inputMs"].as_f64().unwrap();
+    assert!(
+        input_ms >= span_ms,
+        "inputMs ({input_ms}) must include release time (span {span_ms})"
+    );
+}
+
+#[test]
 fn close_releases_the_desktop_and_allows_another_open() {
     let r = replies(&["open", "close", "screenshot", "open", "close"], None);
     assert_eq!(r.len(), 5);
