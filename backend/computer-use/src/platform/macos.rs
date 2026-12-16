@@ -70,11 +70,11 @@ impl Desktop for Mac {
         }
     }
 
-    fn capture(&mut self) -> Result<Picture> {
+    fn capture(&mut self, longest: u32) -> Result<Picture> {
         if !CGPreflightScreenCaptureAccess() {
             return Err(recording_denied());
         }
-        autoreleasepool(|_| self.capture.frame())
+        autoreleasepool(|_| self.capture.frame(longest))
     }
 
     fn pointer(&self) -> Option<(f64, f64)> {

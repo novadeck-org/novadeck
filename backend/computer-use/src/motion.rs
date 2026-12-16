@@ -1,26 +1,70 @@
 //! Timed input on the desktop thread. All delays share one clock per action:
 //! time spent sending events counts towards their schedule.
 use crate::platform::{Result, Screen};
+use serde::Serialize;
 use std::time::{Duration, Instant};
 
 pub type Point = (f64, f64);
+
+pub fn millis(duration: Duration) -> f64 {
+    duration.as_secs_f64() * 1000.
+}
+
+/// Successful move deliveries on one action's clock, including both legs of a drag.
+#[derive(Clone, Copy, Default, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PointerStats {
+    frames: u32,
+    displacement: f64,
+    min_interval_ms: f64,
+    max_interval_ms: f64,
+    mean_interval_ms: f64,
+    endpoint_reached: bool,
+    #[serde(skip)]
+    last_event: Option<Instant>,
+}
+
+impl PointerStats {
+    fn record(&mut self, now: Instant, from: Point, point: Point, target: Point) {
+        if let Some(last) = self.last_event {
+            let gap = millis(now - last);
+            self.min_interval_ms = if self.frames == 1 {
+                gap
+            } else {
+                self.min_interval_ms.min(gap)
+            };
+            self.max_interval_ms = self.max_interval_ms.max(gap);
+            self.mean_interval_ms += (gap - self.mean_interval_ms) / f64::from(self.frames);
+        }
+        self.last_event = Some(now);
+        self.frames += 1;
+        self.displacement += (point.0 - from.0).hypot(point.1 - from.1);
+        self.endpoint_reached = point == target;
+    }
+}
 
 pub struct Pace {
     start: Instant,
     scale: f64,
     elapsed: u64,
+    pointer: PointerStats,
 }
 
 impl Pace {
     // Reserve two seconds for delivery and later actions. Recalculate for each
     // input so even a batch of twenty long actions gradually speeds up.
     pub fn new(remaining_ms: u64, planned_ms: u64) -> Self {
-        let budget = remaining_ms.saturating_sub(2000) / 8;
+        let budget = Self::budget(remaining_ms);
         Self {
             start: Instant::now(),
             scale: (budget as f64 / planned_ms.max(1) as f64).min(1.),
             elapsed: 0,
+            pointer: PointerStats::default(),
         }
+    }
+
+    fn budget(remaining_ms: u64) -> u64 {
+        remaining_ms.saturating_sub(2000) / 8
     }
 
     fn duration(&self, ms: u64) -> Duration {
@@ -96,7 +140,7 @@ impl Glide {
         pace: &mut Pace,
         dragging: bool,
         mut send: impl FnMut(Point) -> Result<()>,
-    ) -> Result<()> {
+    ) -> Result<PointerStats> {
         // Preserve the intermediate drag events needed for drag thresholds
         // and drop targets even when there is no time left for animation.
         let start = pace.elapsed;
@@ -104,6 +148,7 @@ impl Glide {
         let minimum = if dragging { 10 } else { 1 };
         let frames = (duration.as_millis() as u64 / 12).max(minimum);
         let mut frame = 0;
+        let mut previous = self.from;
         while frame < frames {
             let next = frame + 1;
             pace.wait_until(start + self.ms * next / frames);
@@ -116,21 +161,28 @@ impl Glide {
                 let due = elapsed.as_secs_f64() / duration.as_secs_f64() * frames as f64;
                 (due as u64).clamp(next, last)
             };
-            send(self.point(frame as f64 / frames as f64))?;
+            let point = self.point(frame as f64 / frames as f64);
+            send(point)?;
+            pace.pointer
+                .record(Instant::now(), previous, point, self.to);
+            previous = point;
         }
         pace.elapsed = start + self.ms;
-        Ok(())
+        Ok(pace.pointer)
     }
 }
 
-/// One delay after each completed stroke, except the last. Adapters keep their
-/// whole-string validation and choose how to send a character on their layout.
+/// Each interval between presses includes the time spent holding the key.
+/// Adapters validate the whole string and send one stroke per character.
 pub struct Typing {
     pace: Pace,
+    budget: Duration,
     gaps: std::vec::IntoIter<u64>,
 }
 
 impl Typing {
+    const HOLD: u64 = 8;
+
     pub fn new(text: &str, remaining_ms: u64) -> Self {
         let mut seed = 41_u32;
         let mut gaps: Vec<_> = text
@@ -146,10 +198,31 @@ impl Typing {
             })
             .collect();
         gaps.pop();
+        // Bring the last press forward to fit its hold into the old schedule.
+        // A single character has no preceding interval to borrow from.
+        if let Some(last) = gaps.last_mut() {
+            *last -= Self::HOLD;
+        }
+        let planned = gaps.iter().sum::<u64>() + Self::HOLD;
         Self {
-            pace: Pace::new(remaining_ms, gaps.iter().sum()),
+            pace: Pace::new(remaining_ms, planned),
+            budget: Duration::from_millis(Pace::budget(remaining_ms)),
             gaps: gaps.into_iter(),
         }
+    }
+
+    pub fn hold(&self) {
+        // Measure from key-down, even if layout lookup or delivery ran late.
+        // pause() still waits for the next press on the original clock.
+        let delay = self.hold_delay(self.pace.start.elapsed());
+        if !delay.is_zero() {
+            std::thread::sleep(delay);
+        }
+    }
+
+    fn hold_delay(&self, elapsed: Duration) -> Duration {
+        let left = self.budget.saturating_sub(elapsed);
+        self.pace.duration(Self::HOLD).min(left)
     }
 
     pub fn pause(&mut self) {
@@ -233,17 +306,38 @@ mod tests {
     }
 
     #[test]
+    fn intervals_start_at_the_first_delivery_and_distance_follows_the_path() {
+        let mut stats = PointerStats::default();
+        let start = Instant::now();
+        let target = (6., 0.);
+        stats.record(start, (0., 0.), (3., 4.), target);
+        assert_eq!(stats.mean_interval_ms, 0.);
+        assert!(!stats.endpoint_reached);
+        stats.record(start + Duration::from_millis(6), (3., 4.), (3., 0.), target);
+        stats.record(start + Duration::from_millis(8), (3., 0.), target, target);
+        assert_eq!(stats.frames, 3);
+        assert_eq!(stats.displacement, 12.);
+        assert_eq!(stats.min_interval_ms, 2.);
+        assert_eq!(stats.max_interval_ms, 6.);
+        assert_eq!(stats.mean_interval_ms, 4.);
+        assert!(stats.endpoint_reached);
+    }
+
+    #[test]
     fn slow_delivery_skips_late_frames_but_preserves_a_drag_path() {
         let path = Glide::new(Some((0., 0.)), (1919., 1079.), SCREEN);
         for dragging in [false, true] {
             let mut pace = Pace::new(18_000, path.ms);
             pace.start -= Duration::from_millis(path.ms + 1);
             let mut sent = vec![];
-            path.run(&mut pace, dragging, |point| {
-                sent.push(point);
-                Ok(())
-            })
-            .unwrap();
+            let stats = path
+                .run(&mut pace, dragging, |point| {
+                    sent.push(point);
+                    Ok(())
+                })
+                .unwrap();
+            assert_eq!(stats.frames as usize, sent.len());
+            assert!(stats.endpoint_reached);
             assert_eq!(sent.last(), Some(&path.target()));
             if dragging {
                 assert!((10..20).contains(&sent.len()));
@@ -275,6 +369,32 @@ mod tests {
     }
 
     #[test]
+    fn typing_holds_and_pauses_share_the_batch_budget() {
+        let text = "aĄc!";
+        let remaining = 2_080;
+        let mut typing = Typing::new(text, remaining);
+        let budget = Duration::from_millis(10);
+        let hold = typing.hold_delay(Duration::ZERO);
+        assert!(hold > Duration::ZERO && hold < Duration::from_millis(8));
+        // Simulate each deadline without depending on the OS sleep resolution.
+        typing.pace.start -= Duration::from_secs(1);
+        let mut elapsed = Duration::ZERO;
+        for _ in text.chars() {
+            elapsed += typing.hold_delay(elapsed);
+            typing.pause();
+            let next = typing.pace.duration(typing.pace.elapsed);
+            elapsed = elapsed.max(next);
+        }
+        assert_eq!(elapsed, budget);
+        assert_eq!(typing.hold_delay(budget), Duration::ZERO);
+        assert!(elapsed + Duration::from_millis(900) < Duration::from_millis(remaining));
+        for (remaining, ms) in [(18_000, 8), (2_040, 5), (2_000, 0)] {
+            let single = Typing::new("a", remaining);
+            assert_eq!(single.hold_delay(Duration::ZERO), Duration::from_millis(ms));
+        }
+    }
+
+    #[test]
     fn typing_follows_characters_with_a_longer_pause_after_punctuation() {
         let gaps: Vec<_> = Typing::new("Łaa,bb.!", 18000).gaps.collect();
         assert_eq!(gaps.len(), 7);
@@ -284,7 +404,9 @@ mod tests {
         let typing = Typing::new(&text, 18000);
         assert_eq!(typing.gaps.len(), 8191);
         assert_eq!(
-            typing.pace.duration(typing.gaps.sum()),
+            typing
+                .pace
+                .duration(typing.gaps.sum::<u64>() + Typing::HOLD),
             Duration::from_secs(2)
         );
     }

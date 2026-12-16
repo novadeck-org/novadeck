@@ -470,6 +470,12 @@ const computer: Tool<Listing & { readonly picture?: Picture }> = {
           additionalProperties: false,
         },
       },
+      screenshotLongest: {
+        type: "integer",
+        enum: [1024, 1280, 1536],
+        description:
+          "Maximum pixels on the longer side of the returned screenshot. Defaults to 1536.",
+      },
       why: {
         type: "string",
         maxLength: 1024,

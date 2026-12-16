@@ -120,8 +120,8 @@ fn validate(text: &str) -> Result<()> {
 pub fn type_text(text: &str, pace: &mut crate::motion::Typing) -> Result<()> {
     validate(text)?;
     ready()?;
-    // Send both UTF-16 units of a surrogate pair together. Each unit's
-    // key-up is in the same SendInput call, before the pause.
+    // Keep both UTF-16 units of a surrogate pair in one SendInput call.
+    // Only the final key-up waits, so each scalar gets exactly one hold.
     let mut events = Vec::with_capacity(4);
     for ch in text.chars() {
         if crate::stopping() {
@@ -129,7 +129,14 @@ pub fn type_text(text: &str, pace: &mut crate::motion::Typing) -> Result<()> {
         }
         events.clear();
         append(&mut events, ch);
-        send(&events)?;
+        let (press, release) = events.split_at(events.len() - 1);
+        send(press)?;
+        pace.hold();
+        if let Err(error) = send(release) {
+            // As with a partial batch, make one more attempt to release.
+            let _ = send(release);
+            return Err(error);
+        }
         pace.pause();
     }
     Ok(())

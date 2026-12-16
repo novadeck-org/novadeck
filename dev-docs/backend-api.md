@@ -1204,12 +1204,24 @@ system session ends, the runner's `ready`, and the close where that connection i
   A person's Stop, a timeout or switching off ends the process. Switching off without a
   holder sends `stop` with a null lease and `keepHelper: false`. Main also ends the process
   when the connection goes away. Main can report a registered `shortcut` while opening.
+  A screenshot `act` can set `screenshotLongest` to cap the longer side of the returned
+  image at 1024, 1280 or 1536 pixels (the default).
   A screenshot comes back in ordered base64 `part` replies, then `done` with the screen
   dimensions, whether it settled and the MIME type (PNG by default, or JPEG). Other actions
   get just `done`, with an error on failure. Main can end a lease with `stopped` at any time.
   Its `revoked` flag distinguishes a person stopping control from a helper failure. Main
   sets `reusable: true` only when the system has already closed the share and the helper
   can open another.
+  From revision 59, `done` can include measurements in fractional milliseconds. `inputMs`
+  times the helper's action (including a screenshot) or the desktop's wait. A screenshot's
+  `totalMs` runs from entry to base64 ready, including any wait after input. `captureMs`
+  times the first capture, `stabilizeMs` the comparison loop and `encodeMs` the resize and
+  PNG or JPEG encoding. A move, click, scroll or drag can report `pointer` with the number
+  of delivered `frames`, `displacement` along the path in screen units from the known start,
+  and `minIntervalMs`, `maxIntervalMs` and `meanIntervalMs` between deliveries (zero for a
+  single frame). A drag includes its approach. `endpointReached` means the helper delivered
+  the exact requested endpoint to the platform. The runner keeps these measurements in
+  execution order in `perform`'s optional `diagnostics` list, including the final screenshot.
 - `host.transcriptKey` hands over the key transcripts are sealed with, base64 of 32 bytes, or
   null; the first settles it. A runner that keeps its own key (a standalone runner's key file)
   is a CONFLICT.

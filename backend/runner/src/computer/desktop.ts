@@ -1,11 +1,22 @@
 import { randomUUID } from "node:crypto"
 
-import type { ComputerAction, ComputerReply, ComputerRequest } from "@novadeck/protocol"
+import {
+  computerDiagnostics,
+  type ComputerDiagnostics,
+  type ComputerReply,
+  type ComputerRequest,
+} from "@novadeck/protocol"
 
 import { DomainError } from "../errors.js"
 import { Follower } from "../terminals/followers.js"
 
+export type Act = Pick<
+  Extract<ComputerRequest, { type: "act" }>,
+  "action" | "deadline" | "screenshotLongest"
+>
+
 export type Answer = {
+  diagnostics?: ComputerDiagnostics
   error?: string
   picture?: { data: string; mimeType: string }
   screen?: { width: number; height: number; still: boolean }
@@ -77,7 +88,8 @@ export class Desktop {
     this.pending?.finish({ error })
   }
 
-  act(lease: string, action: ComputerAction, deadline: number): Promise<Answer> {
+  act(lease: string, request: Act): Promise<Answer> {
+    const { deadline } = request
     const stream = this.stream
     if (!stream || this.pending) return Promise.resolve({ error: unavailable })
     if (deadline <= Date.now()) {
@@ -100,7 +112,7 @@ export class Desktop {
           resolve(answer)
         },
       }
-      stream.push({ type: "act", requestId, lease, action, deadline })
+      stream.push({ type: "act", requestId, lease, ...request })
     })
   }
 
@@ -118,11 +130,15 @@ export class Desktop {
       if (pending.size > 13 * 1024 * 1024 || pending.parts.length >= 100)
         pending.finish({ error: "The screenshot was too large." })
       else pending.parts.push(reply.data)
-    } else if (reply.error) pending.finish({ error: reply.error })
-    else if (!reply.screen) pending.finish({})
-    else if (!pending.size) pending.finish({ error: "The desktop sent no picture." })
+      return
+    }
+    const diagnostics = computerDiagnostics.parse(reply)
+    if (reply.error) pending.finish({ error: reply.error, diagnostics })
+    else if (!reply.screen) pending.finish({ diagnostics })
+    else if (!pending.size) pending.finish({ error: "The desktop sent no picture.", diagnostics })
     else
       pending.finish({
+        diagnostics,
         screen: reply.screen,
         picture: { data: pending.parts.join(""), mimeType: reply.mime ?? "image/png" },
       })

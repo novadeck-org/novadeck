@@ -11,6 +11,9 @@ export const computerState = z.strictObject({
   holder: z.strictObject({ terminalId: id, handle }).nullable(),
 })
 
+export const screenshotLongest = z.union([z.literal(1024), z.literal(1280), z.literal(1536)])
+export type ScreenshotLongest = z.infer<typeof screenshotLongest>
+
 const pixel = z.int().min(0).max(1535)
 const position = { x: pixel, y: pixel }
 const steps = z.int().min(-100).max(100)
@@ -44,10 +47,31 @@ export const computerRequest = z.discriminatedUnion("type", [
     lease: id,
     requestId: id,
     action: computerAction,
+    screenshotLongest: screenshotLongest.optional(),
     deadline: z.int().positive(),
   }),
   z.strictObject({ type: z.literal("stop"), lease: id.nullable(), keepHelper: z.boolean() }),
 ])
+
+// Also selects just these fields from a native helper reply.
+const measurement = z.number().nonnegative()
+export const computerDiagnostics = z.object({
+  inputMs: measurement.optional(),
+  captureMs: measurement.optional(),
+  stabilizeMs: measurement.optional(),
+  encodeMs: measurement.optional(),
+  totalMs: measurement.optional(),
+  pointer: z
+    .strictObject({
+      frames: z.int().positive(),
+      displacement: measurement,
+      minIntervalMs: measurement,
+      maxIntervalMs: measurement,
+      meanIntervalMs: measurement,
+      endpointReached: z.boolean(),
+    })
+    .optional(),
+})
 
 // A picture can be larger than one wire message. Parts arrive in order, then done.
 export const computerReply = z.discriminatedUnion("type", [
@@ -65,6 +89,7 @@ export const computerReply = z.discriminatedUnion("type", [
   z.strictObject({
     type: z.literal("done"),
     requestId: id,
+    ...computerDiagnostics.shape,
     mime: z.enum(["image/png", "image/jpeg"]).optional(),
     screen: z
       .strictObject({
@@ -86,5 +111,6 @@ export const computerReply = z.discriminatedUnion("type", [
 
 export type ComputerState = z.infer<typeof computerState>
 export type ComputerAction = z.infer<typeof computerAction>
+export type ComputerDiagnostics = z.infer<typeof computerDiagnostics>
 export type ComputerRequest = z.infer<typeof computerRequest>
 export type ComputerReply = z.infer<typeof computerReply>

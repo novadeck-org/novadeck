@@ -3865,7 +3865,7 @@ nothing when exactly one page is on the bar. The rules:
 
 ### Computer use
 
-The desktop app offers `computer({ actions, why? })` through the same relay as `look`
+The desktop app offers `computer({ actions, screenshotLongest?, why? })` through the same relay as `look`
 when the person turns on Computer use in Experimental and the app follows `host.computer`.
 A standalone runner never offers it. Every call checks both conditions again because a
 harness can keep its list of tools. Claude Code, Codex, Antigravity, opencode and pi get
@@ -3900,7 +3900,9 @@ positions can run. `click`, `move` and `scroll` take `x` and `y`, and `drag` als
 `toX` and `toY`. `type` writes `text` at the focus, `key` presses a chord in `keys`, and
 `wait` takes up to 3000 `ms`. A `screenshot` alone takes a look. The first failure ends
 the list and the answer says how far it got. While the desktop is still open, one picture
-comes back at the end even on failure, at most 1536 pixels on its longer side. The runner
+comes back at the end even on failure. `screenshotLongest` caps its longer side at 1024,
+1280 or 1536 pixels (the default). Changing the limit affects the picture returned by
+this call. Positions in the call still use the previous picture. The runner
 allows 18 seconds for actions and four more for the picture, leaving the relay time to
 answer within `openCallMs` (24 seconds).
 

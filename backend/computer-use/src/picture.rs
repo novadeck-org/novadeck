@@ -1,5 +1,4 @@
 use crate::platform::{Error, Result};
-use base64::{Engine, engine::general_purpose::STANDARD};
 use serde::Serialize;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize)]
@@ -15,12 +14,19 @@ pub struct Picture {
     pub rgb: Vec<u8>,
 }
 
+pub const DEFAULT_LONGEST: u32 = 1536;
+
 impl Screen {
-    pub fn scaled(self) -> Result<Self> {
+    pub fn validate(self) -> Result<()> {
         if self.width == 0 || self.height == 0 {
             return Err(Error::unavailable("The display has no size."));
         }
-        let scale = 1536.0 / f64::from(self.width.max(self.height).max(1536));
+        Ok(())
+    }
+
+    pub fn scaled(self, longest: u32) -> Result<Self> {
+        self.validate()?;
+        let scale = f64::from(longest) / f64::from(self.width.max(self.height).max(longest));
         let scaled = |n| ((f64::from(n) * scale).round() as u32).max(1);
         Ok(Self {
             width: scaled(self.width),
@@ -65,12 +71,12 @@ impl Picture {
             .is_some()
     }
 
-    pub fn encode(self) -> Result<(Screen, &'static str, String)> {
+    pub fn encode(self, longest: u32) -> Result<(Screen, &'static str, Vec<u8>)> {
         let size = Screen {
             width: self.width,
             height: self.height,
         };
-        let scaled = size.scaled()?;
+        let scaled = size.scaled(longest)?;
         let source = image::RgbImage::from_raw(size.width, size.height, self.rgb)
             .ok_or_else(|| Error::failed("Incomplete screenshot."))?;
         let pixels = if scaled == size {
@@ -97,14 +103,40 @@ impl Picture {
         // encoded bytes. Keep text sharp on ordinary screens, but avoid
         // sending a multi-megabyte PNG of a photo to the model provider.
         if bytes.len().div_ceil(3) * 4 <= 3_500_000 {
-            return Ok((scaled, "image/png", STANDARD.encode(bytes)));
+            return Ok((scaled, "image/png", bytes));
         }
         bytes.clear();
         image::codecs::jpeg::JpegEncoder::new_with_quality(&mut bytes, 85)
             .encode_image(&pixels)
             .map_err(|e| Error::failed(e.to_string()))?;
-        Ok((scaled, "image/jpeg", STANDARD.encode(bytes)))
+        Ok((scaled, "image/jpeg", bytes))
     }
+}
+
+#[test]
+fn scales_and_maps_pixel_centres_at_each_screenshot_limit() {
+    let native = Screen {
+        width: 1920,
+        height: 1080,
+    };
+    for (longest, height, centre) in [(1024, 576, 4.1875), (1280, 720, 3.25), (1536, 864, 2.625)] {
+        let picture = native.scaled(longest).unwrap();
+        assert_eq!(
+            picture,
+            Screen {
+                width: longest,
+                height
+            }
+        );
+        assert_eq!(picture.point(2, 2, native).unwrap(), (centre, centre));
+        assert!(picture.point(longest, 0, native).is_err());
+        assert!(picture.point(0, height, native).is_err());
+    }
+    let small = Screen {
+        width: 480,
+        height: 640,
+    };
+    assert_eq!(small.scaled(1024).unwrap(), small);
 }
 
 #[test]
@@ -123,10 +155,9 @@ fn sends_a_large_noisy_screen_as_jpeg_at_the_same_resolution() {
         height: 1024,
         rgb,
     };
-    let (screen, mime, data) = picture.encode().unwrap();
+    let (screen, mime, bytes) = picture.encode(DEFAULT_LONGEST).unwrap();
     assert_eq!(mime, "image/jpeg");
-    assert!(data.len() < 3_500_000);
-    let bytes = STANDARD.decode(data).unwrap();
+    assert!(bytes.len().div_ceil(3) * 4 < 3_500_000);
     assert!(bytes.starts_with(&[0xff, 0xd8, 0xff]));
     let decoded = image::load_from_memory(&bytes).unwrap();
     assert_eq!(

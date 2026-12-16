@@ -26,7 +26,7 @@ unsafe impl Send for Display {}
 
 pub struct Capture {
     filter: Retained<SCContentFilter>,
-    config: Retained<SCStreamConfiguration>,
+    pixels: Screen,
     stop: Arc<OnceLock<Stop>>,
 }
 
@@ -58,26 +58,21 @@ impl Capture {
             CGDisplayCopyDisplayMode(id).ok_or_else(|| Error::unavailable("No display mode."))?;
         // Ask the compositor to downsample Retina pixels, preserving the
         // physical aspect ratio. CGEvent uses logical points instead.
-        let size = Screen {
+        let pixels = Screen {
             width: CGDisplayMode::pixel_width(Some(&mode)) as u32,
             height: CGDisplayMode::pixel_height(Some(&mode)) as u32,
-        }
-        .scaled()?;
-        // SAFETY: All settings and the filter are configured before use.
+        };
+        pixels.validate()?;
+        // SAFETY: The display remains retained while the filter is created.
         unsafe {
             let filter = SCContentFilter::initWithDisplay_excludingWindows(
                 SCContentFilter::alloc(),
                 &display.0,
                 &NSArray::new(),
             );
-            let config = SCStreamConfiguration::new();
-            config.setWidth(size.width as usize);
-            config.setHeight(size.height as usize);
-            config.setPixelFormat(kCVPixelFormatType_32BGRA);
-            config.setShowsCursor(true);
             Ok(Self {
                 filter,
-                config,
+                pixels,
                 stop: Arc::default(),
             })
         }
@@ -87,10 +82,12 @@ impl Capture {
         self.stop.get().copied()
     }
 
-    pub fn frame(&self) -> Result<Picture> {
+    pub fn frame(&self, longest: u32) -> Result<Picture> {
+        let size = self.pixels.scaled(longest)?;
         let (tx, rx) = mpsc::sync_channel(1);
         let callbacks = Callbacks {
             tx,
+            longest: longest as usize,
             stop: self.stop.clone(),
         };
         let output = Output::alloc().set_ivars(callbacks.clone());
@@ -99,10 +96,15 @@ impl Capture {
         unsafe {
             let output: Retained<Output> = msg_send![super(output), init];
             let queue = DispatchQueue::new("dev.mzpk.novadeck.capture", None);
+            let config = SCStreamConfiguration::new();
+            config.setWidth(size.width as usize);
+            config.setHeight(size.height as usize);
+            config.setPixelFormat(kCVPixelFormatType_32BGRA);
+            config.setShowsCursor(true);
             let stream = SCStream::initWithFilter_configuration_delegate(
                 SCStream::alloc(),
                 &self.filter,
-                &self.config,
+                &config,
                 Some(ProtocolObject::from_ref(&*output)),
             );
             stream
@@ -142,6 +144,7 @@ unsafe fn capture_error(error: *mut NSError) -> Error {
 #[derive(Clone)]
 struct Callbacks {
     tx: SyncSender<Result<Picture>>,
+    longest: usize,
     stop: Arc<OnceLock<Stop>>,
 }
 
@@ -202,7 +205,7 @@ define_class!(
         #[unsafe(method(stream:didOutputSampleBuffer:ofType:))]
         fn receive(&self, _stream: &SCStream, sample: &CMSampleBuffer, kind: SCStreamOutputType) {
             if kind == SCStreamOutputType::Screen
-                && let Some(result) = frame(sample)
+                && let Some(result) = frame(sample, self.ivars().longest)
             {
                 let _ = self.ivars().tx.try_send(result);
             }
@@ -210,7 +213,7 @@ define_class!(
     }
 );
 
-fn frame(sample: &CMSampleBuffer) -> Option<Result<Picture>> {
+fn frame(sample: &CMSampleBuffer, longest: usize) -> Option<Result<Picture>> {
     // SAFETY: All CF objects are borrowed from the live callback or retained.
     // Core Media supplies an array of sample dictionaries. Skip idle and
     // incomplete frames, which carry no usable image.
@@ -231,18 +234,18 @@ fn frame(sample: &CMSampleBuffer) -> Option<Result<Picture>> {
             return None;
         }
         let image = sample.image_buffer()?;
-        Some(copy_pixels(&image))
+        Some(copy_pixels(&image, longest))
     }
 }
 
-fn copy_pixels(image: &CVPixelBuffer) -> Result<Picture> {
+fn copy_pixels(image: &CVPixelBuffer, longest: usize) -> Result<Picture> {
     let width = CVPixelBufferGetWidth(image);
     let height = CVPixelBufferGetHeight(image);
     let stride = CVPixelBufferGetBytesPerRow(image);
     let flags = CVPixelBufferLockFlags::ReadOnly;
     if CVPixelBufferGetPixelFormatType(image) != kCVPixelFormatType_32BGRA
-        || !(1..=1536).contains(&width)
-        || !(1..=1536).contains(&height)
+        || !(1..=longest).contains(&width)
+        || !(1..=longest).contains(&height)
         || stride < width * 4
     {
         return Err(Error::failed("Unexpected screenshot format."));

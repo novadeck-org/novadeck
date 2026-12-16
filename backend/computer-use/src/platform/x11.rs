@@ -111,7 +111,7 @@ impl X11 {
             .map)
     }
 
-    fn stroke(&self, codes: &[u8]) -> Result<()> {
+    fn stroke(&self, codes: &[u8], pace: &crate::motion::Typing) -> Result<()> {
         let mut result = Ok(());
         let mut pressed = 0;
         for &code in codes {
@@ -120,6 +120,9 @@ impl X11 {
                 break;
             }
             pressed += 1;
+        }
+        if result.is_ok() {
+            pace.hold();
         }
         for &code in codes[..pressed].iter().rev() {
             result = result.and(self.input(KEY_RELEASE_EVENT, code, 0, 0));
@@ -149,7 +152,7 @@ impl Desktop for X11 {
         )
     }
 
-    fn capture(&mut self) -> Result<Picture> {
+    fn capture(&mut self, _longest: u32) -> Result<Picture> {
         let monitor = self.monitor()?;
         let (image, _) = Image::get(
             &self.connection,
@@ -273,7 +276,7 @@ impl Desktop for X11 {
             if crate::stopping() {
                 return Err(Error::unavailable("Desktop control stopped."));
             }
-            self.stroke(&strokes[&ch])?;
+            self.stroke(&strokes[&ch], pace)?;
             pace.pause();
         }
         Ok(())

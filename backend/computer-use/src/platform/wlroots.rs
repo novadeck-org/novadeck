@@ -3,7 +3,7 @@ mod keyboard;
 
 use super::{
     Button, Desktop, Error, Key, Picture, Result, Screen, Stop,
-    wayland::{Keyboard, Layout, button_code, unavailable},
+    wayland::{Keyboard, Layout, Phase, button_code, unavailable},
 };
 use keyboard::Keys;
 use std::{
@@ -91,7 +91,7 @@ pub fn open() -> Result<Box<dyn Desktop>> {
         ..Default::default()
     };
     queue.roundtrip(&mut state).map_err(unavailable)?;
-    state.display.screen().scaled()?;
+    state.display.screen().validate()?;
     let layout = Layout::read(true)?;
     let keys = Keys::new(keyboards.create_virtual_keyboard(&seat, &q, ()), &layout)?;
     let pointer = pointers.create_virtual_pointer_with_output(Some(&seat), Some(&output), &q, ());
@@ -240,7 +240,7 @@ impl Desktop for Wlroots {
         self.state.display.screen()
     }
 
-    fn capture(&mut self) -> Result<Picture> {
+    fn capture(&mut self, _longest: u32) -> Result<Picture> {
         self.sync()?;
         let display = self.state.display;
         let picture = self.screenshot()?;
@@ -307,7 +307,14 @@ impl Desktop for Wlroots {
     fn type_text(&mut self, text: &str, pace: &mut crate::motion::Typing) -> Result<()> {
         self.sync()?;
         let mut last = Instant::now();
-        let result = self.keys.type_text(&self.layout, text, |_| {
+        let result = self.keys.type_text(&self.layout, text, |_, phase| {
+            if let Phase::Pressed = phase {
+                // Deliver key-down before waiting, rather than buffering it
+                // until the round trip after key-up.
+                self.queue.flush().map_err(unavailable)?;
+                pace.hold();
+                return Ok(());
+            }
             // Round trips protect our socket. Wayland doesn't tell us when
             // the focused client drains its own. Spacing out bursts reduces
             // the risk of a disconnect, but an overloaded client can still

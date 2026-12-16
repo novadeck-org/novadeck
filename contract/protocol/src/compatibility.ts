@@ -160,7 +160,9 @@ export const compatibility: Compatibility = {
   // `at`. A UI before it shows every approval as the dialog, and a runner before it sends none.
   // 57: the tunnel reports v1 as its relay protocol. Other protocols read as unknown.
   // 58: agents ask to use the computer, behind a local Experimental switch.
-  revision: 58,
+  // 59: optional action, screenshot and pointer measurements on host.computerReply;
+  // computer actions can limit the longest side of the returned screenshot.
+  revision: 59,
   oldestClient: 11,
   oldestRunner: 12,
 }

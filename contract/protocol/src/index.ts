@@ -289,6 +289,10 @@ export {
 } from "./devices.js"
 export {
   computerAction,
+  computerDiagnostics,
+  screenshotLongest,
+  type ComputerDiagnostics,
+  type ScreenshotLongest,
   type ComputerState,
   type ComputerAction,
   type ComputerRequest,
