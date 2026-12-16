@@ -61,7 +61,7 @@ impl Glide {
         let ms = if distance < 1. {
             0
         } else {
-            (12. * distance.sqrt()).min(600.) as u64
+            (120. + 24. * distance.sqrt()).min(1100.) as u64
         };
         Self {
             from,
@@ -196,7 +196,12 @@ mod tests {
         }
         let path = Glide::new(Some((20., 50.)), (1820., 50.), SCREEN);
         assert!(path.point(0.5).1 > 50.);
-        assert!((470..=540).contains(&path.ms));
+        assert_eq!(path.ms, 1100);
+        let duration = |x| Glide::new(Some((0., 0.)), (x, 0.), SCREEN).ms;
+        assert_eq!(duration(0.5), 0);
+        assert_eq!(duration(200.), 459);
+        assert_eq!(duration(350.), 568);
+        assert_eq!(duration(1000.), 878);
         assert!(path.point(0.1).0 < 50.);
     }
 
@@ -232,7 +237,7 @@ mod tests {
         let path = Glide::new(Some((0., 0.)), (1919., 1079.), SCREEN);
         for dragging in [false, true] {
             let mut pace = Pace::new(18_000, path.ms);
-            pace.start -= Duration::from_secs(1);
+            pace.start -= Duration::from_millis(path.ms + 1);
             let mut sent = vec![];
             path.run(&mut pace, dragging, |point| {
                 sent.push(point);

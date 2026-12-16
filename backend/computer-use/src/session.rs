@@ -216,7 +216,7 @@ impl Session {
                 if !(1..=3).contains(&count) {
                     return Err(Error::invalid("Click one to three times."));
                 }
-                const REST: u64 = 65;
+                const REST: u64 = 120;
                 const PRESS: u64 = 70;
                 const GAP: u64 = 72;
                 let path = self.approach(x, y)?;
