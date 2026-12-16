@@ -279,9 +279,15 @@ jobs:
           ubuntu=/etc/apt/sources.list.d/ubuntu.sources
           [[ -f $ubuntu ]] || ubuntu=/etc/apt/sources.list
           sources=(-o "Dir::Etc::sourcelist=$ubuntu" -o Dir::Etc::sourceparts=-)
+          packages+=(dbus-daemon libgl1-mesa-dri libgtk-3-0t64 libasound2t64)
+          install=(apt-get "${sources[@]}" install -y --no-install-recommends)
           sudo apt-get "${sources[@]}" update -qq
-          sudo env DEBIAN_FRONTEND=noninteractive apt-get "${sources[@]}" install -y --no-install-recommends \
-            dbus-daemon libgl1-mesa-dri libgtk-3-0t64 libasound2t64 "${packages[@]}"
+          # The mirror can stall for minutes partway (Quality run 49837382927). A new try
+          # connects again and keeps what has arrived. The install fetches what is left.
+          for _ in 1 2; do
+            sudo timeout --kill-after=10s 100 "${install[@]}" --download-only "${packages[@]}" && break
+          done
+          sudo env DEBIAN_FRONTEND=noninteractive "${install[@]}" "${packages[@]}"
 
       # KWin only streams OpenGL outputs. Give it the VM's virtual graphics device.
       - name: Set Up Virtual Graphics
