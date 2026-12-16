@@ -305,13 +305,15 @@ impl Desktop for Wlroots {
         let mut batch = Instant::now();
         let mut strokes = 0;
         let result = self.keys.type_text(&self.layout, text, |_| {
-            // Round trips protect our socket. Also give the focused client
-            // time to drain its socket or Sway can disconnect it mid-burst.
+            // Round trips protect our socket. Wayland doesn't tell us when
+            // the focused client drains its own. Spacing out bursts reduces
+            // the risk of a disconnect, but an overloaded client can still
+            // fall behind. Count delivery and pacing toward the same floor.
             self.queue.roundtrip(&mut self.state).map_err(unavailable)?;
             strokes += 1;
             if strokes % 8 == 0 {
                 std::thread::sleep(
-                    std::time::Duration::from_millis(2).saturating_sub(batch.elapsed()),
+                    std::time::Duration::from_millis(4).saturating_sub(batch.elapsed()),
                 );
                 batch = Instant::now();
             }
