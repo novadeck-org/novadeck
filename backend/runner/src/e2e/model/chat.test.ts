@@ -62,6 +62,19 @@ describe("the chat completions dialect", () => {
     expect(call.side).toBe(true)
   })
 
+  it("takes Grok Build's session_title-only call for a side call", () => {
+    const call = parse({
+      model: "fake-composer",
+      messages: [
+        { role: "system", content: "You name sessions." },
+        { role: "user", content: "<user_query>\nSay the word\n</user_query>" },
+      ],
+      tools: [{ type: "function", function: { name: "session_title" } }],
+    })
+    expect(call.side).toBe(true)
+    expect(call.tools).toEqual(["session_title"])
+  })
+
   it("streams text, then each call whole, the finish reason, the usage and DONE", () => {
     const call = parse(request)
     const chunks = stream(call, {

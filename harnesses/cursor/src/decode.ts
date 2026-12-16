@@ -119,6 +119,7 @@ const decodeReport = ({ event, seq, instance, payload }: Report): readonly Harne
       const request = text(payload.tool_use_id) ?? text(payload.toolUseId)
       const question =
         name === "ask_user_question" || name === "AskQuestion" || name === "AskUserQuestion"
+      const input = payload.tool_input ?? payload.toolInput
       return [
         ...(request && (event === "PostToolUse" || question)
           ? [
@@ -140,7 +141,7 @@ const decodeReport = ({ event, seq, instance, payload }: Report): readonly Harne
           ...base,
           actor: null,
           toolName: name,
-          kind: kindOf(name),
+          kind: kindOf(name, input),
           ...(payload.isBackgrounded === true && { background: true as const }),
           ...(folder !== undefined && { folder }),
         },
@@ -206,5 +207,16 @@ const denied = (
   ]
 }
 
-/** Grok's model-facing shell is `Shell`; the hook names the call `run_terminal_command`. */
-const kindOf = (name: string): ToolKind => (name.startsWith("novadeck_") ? "novadeck" : "work")
+/**
+ * Grok's model-facing shell is `Shell`; the hook names the call `run_terminal_command`.
+ * Novadeck MCP goes through `CallMcpTool` with `server: "novadeck"` (or a `novadeck_*` name).
+ */
+const kindOf = (name: string, input?: unknown): ToolKind => {
+  if (name.startsWith("novadeck_")) return "novadeck"
+  if (name === "CallMcpTool" && input && typeof input === "object") {
+    const fields = input as Record<string, unknown>
+    const server = typeof fields.server === "string" ? fields.server : undefined
+    if (server === "novadeck") return "novadeck"
+  }
+  return "work"
+}

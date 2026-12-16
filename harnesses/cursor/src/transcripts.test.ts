@@ -5,7 +5,7 @@ import { join } from "node:path"
 import { describe, expect, it } from "vitest"
 
 import { shapes } from "./shapes.js"
-import { guessTranscript, projectSlug, transcripts } from "./transcripts.js"
+import { grokHomeOf, guessTranscript, projectSlug, transcripts } from "./transcripts.js"
 
 const user = JSON.stringify({
   role: "user",
@@ -34,6 +34,18 @@ describe("Grok Build transcripts", () => {
     expect(projectSlug("/mnt/apps/novadeck")).toBe("mnt-apps-novadeck")
     expect(guessTranscript("/mnt/apps/novadeck", "11111111-1111-4111-8111-111111111111")).toMatch(
       /agent-host\/projects\/mnt-apps-novadeck\/agent-transcripts\/11111111-1111-4111-8111-111111111111\/11111111-1111-4111-8111-111111111111\.jsonl$/,
+    )
+  })
+
+  it("takes the .grok home from a detached worktree cwd", () => {
+    const cwd = "/tmp/e2e/home/.grok/worktrees/proj/2026-12-16-abc"
+    expect(grokHomeOf(cwd)).toBe("/tmp/e2e/home/.grok")
+    expect(guessTranscript(cwd, "11111111-1111-4111-8111-111111111111")).toBe(
+      join(
+        "/tmp/e2e/home/.grok/agent-host/projects",
+        projectSlug(cwd),
+        "agent-transcripts/11111111-1111-4111-8111-111111111111/11111111-1111-4111-8111-111111111111.jsonl",
+      ),
     )
   })
 

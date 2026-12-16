@@ -256,33 +256,28 @@ describe("prompted", () => {
     "   Yes, I trust this folder",
   ].join("\n")
 
-  it("dismisses Grok Build's welcome card before waiting on its prompt", async () => {
+  it("leaves Grok Build's welcome card when its prompt is already on screen", async () => {
     const welcome = [
       "Thanks for trying Grok Build",
       "Resume session",
       "New worktree",
       "Fake composer",
     ].join("\n")
-    const worktree = ["Thanks for trying Grok Build", "Enter create", "Esc cancel"].join("\n")
-    const session = ["[Dashboard]", "Fake composer", "Enter:send"].join("\n")
     let pressed = false
-    let entered = false
     const terminal = {
       handle: "moth",
-      press: (keys: string) => {
-        pressed ||= keys === "\x17"
+      press: () => {
+        pressed = true
       },
-      confirm: async (_shows: RegExp, trigger: () => Promise<unknown>) => {
-        await trigger()
-        entered = true
+      confirm: async () => {
+        throw new Error("welcome must not open a worktree dialog")
       },
-      screen: async () => (entered ? session : pressed ? worktree : welcome),
+      screen: async () => welcome,
     }
 
     await prompted(terminal, cursor, 2000)
 
-    expect(pressed).toBe(true)
-    expect(entered).toBe(true)
+    expect(pressed).toBe(false)
   })
 
   it("waits past the folder question, though it names the harness, for its prompt", async () => {

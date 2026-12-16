@@ -149,12 +149,43 @@ export const latest = (call: Call): string =>
 /**
  * The name a harness gives one of Novadeck's MCP tools (`send`, `agents`, `open_agent`),
  * as each prefixes it its own way (Claude Code's `mcp__plugin_novadeck_novadeck__send`);
- * undefined when the call doesn't offer it.
+ * undefined when the call doesn't offer it. Grok Build offers `CallMcpTool` instead of a
+ * prefixed name (user-guide/14-headless-mode.md); that counts for snake_case Novadeck tools.
  */
-export const tool = (call: Call, name: string): string | undefined =>
-  call.tools.find(
+export const tool = (call: Call, name: string): string | undefined => {
+  const found = call.tools.find(
     (offered) => offered === name || new RegExp(`novadeck[\\W_]+${name}$`).test(offered),
   )
+  if (found) return found
+  // Daemon-route Grok: one CallMcpTool for every MCP server; Novadeck tools stay snake_case.
+  if (call.tools.includes("CallMcpTool") && /^[a-z][a-z0-9_]*$/.test(name)) return "CallMcpTool"
+  return undefined
+}
+
+/**
+ * A model call of Novadeck's MCP tool `name` with `input`: the harness's prefixed tool, or
+ * Grok Build's `CallMcpTool` with `server` / `toolName` / `arguments`.
+ */
+export const novadeckCall = (
+  call: Call,
+  name: string,
+  input: Readonly<Record<string, unknown>>,
+): Omit<ToolCall, "id"> | undefined => {
+  const offered = tool(call, name)
+  if (!offered) return undefined
+  if (offered === "CallMcpTool")
+    return {
+      name: "CallMcpTool",
+      input: {
+        server: "novadeck",
+        toolName: name,
+        // Daemon-route CallMcpTool asks for a short description of the call (user-guide).
+        description: `Novadeck ${name}`,
+        arguments: input,
+      },
+    }
+  return { name: offered, input }
+}
 
 /**
  * Whether a user turn holding `words` came after the model last answered: the call is the

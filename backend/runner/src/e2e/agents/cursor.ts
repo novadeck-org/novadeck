@@ -1,6 +1,6 @@
 import { execFile } from "node:child_process"
 import { existsSync } from "node:fs"
-import { mkdir, writeFile } from "node:fs/promises"
+import { mkdir, readFile, writeFile } from "node:fs/promises"
 import { join } from "node:path"
 import { promisify } from "node:util"
 
@@ -10,6 +10,32 @@ import { chat } from "../model/chat.js"
 import type { AgentSetup } from "./agent.js"
 
 export const e2eModelId = "fake-composer"
+
+/** Novadeck's MCP launcher path in the e2e sandbox (written by createDeck before start). */
+const mcpPath = (sandbox: { readonly root: string }) =>
+  join(sandbox.root, "data", "shell", "mcp")
+
+/**
+ * `agent plugin install` may rewrite ~/.grok/config.toml and drop [mcp_servers]. Re-add
+ * after connect so CallMcpTool sees a user-scope stdio server (probed 2026-12-16, 2.0.21).
+ */
+const ensureMcpServer = async (sandbox: { readonly root: string; readonly home: string }) => {
+  const mcp = mcpPath(sandbox)
+  if (!existsSync(mcp)) return
+  const configPath = join(sandbox.home, ".grok", "config.toml")
+  const current = await readFile(configPath, "utf8").catch(() => "")
+  if (current.includes("[mcp_servers.novadeck]")) return
+  await writeFile(
+    configPath,
+    `${current.trimEnd()}
+
+[mcp_servers.novadeck]
+command = "${mcp.replaceAll("\\", "/")}"
+enabled = true
+startup_timeout_sec = 60
+`,
+  )
+}
 
 const nested = (prompt: string): string => `agent -p '${prompt}'`
 
@@ -28,11 +54,13 @@ export const cursor: AgentSetup = {
   // A follow-up given while a turn runs stays queued until the turn ends (probed 2026-12-16,
   // 2.0.21). Escape leaves it there; Ctrl+C cancels the turn and sends the queue next.
   queueHint: /[▾▸] Queued \d+/,
+  // The welcome card shares the screen with the prompt box (Fake composer). Ctrl+W would
+  // open a detached worktree and break transcript locate / MCP / nested `agent -p`; stay
+  // in the project folder (dismiss empty = use the prompt under the card).
   welcome: {
     shows: /Thanks for trying Grok Build/i,
-    dismiss: "\x17",
-    dialog: /Enter create/i,
-    gone: /\[Dashboard\]|Enter:send/i,
+    dismiss: "",
+    gone: /Fake composer|Enter:send|\[Dashboard\]/i,
   },
   bindsAtReady: true,
   keepsHookText: true,
@@ -44,6 +72,9 @@ export const cursor: AgentSetup = {
   },
   hosts: ["api2.cursor.sh", "api.cursor.com", "grok.com"],
   credentials: [],
+  connected: async (sandbox) => {
+    await ensureMcpServer(sandbox)
+  },
   interrupted: () => /(cancel|abort|interrupted)/i,
   trust: {
     folder: {
@@ -142,6 +173,14 @@ model_list_refresh = false
 
 [plugins]
 enabled = []
+
+# Plugin .mcp.json is healthy under agent mcp doctor, but CallMcpTool's in-session
+# catalog stayed empty with only the plugin source (probed 2026-12-16, 2.0.21). A
+# user-scope stdio entry registers the same launcher for the daemon-route meta-tools.
+[mcp_servers.novadeck]
+command = "${mcpPath(sandbox).replaceAll("\\", "/")}"
+enabled = true
+startup_timeout_sec = 60
 `,
     )
     return {
@@ -214,13 +253,16 @@ enabled = []
   absent: {
     idleCommand:
       "`/status` opens the slash menu and Enter completes `/statusline` into the box (probed 2026-12-16, 2.0.21)",
+    // Nested shell and mid-turn messaging both need CallMcpTool(send). On 2.0.21 managed-local
+    // + cli_chat_proxy, GetMcpTools catalog and host.mcp.listServers stay empty even with a
+    // healthy plugin and user-scope [mcp_servers.novadeck] (probed 2026-12-16).
+    shell:
+      "Shell and agent -p run; CallMcpTool/host.mcp see no servers in-session under the fake model (probed 2026-12-16, 2.0.21)",
     background:
       "`spawn_subagent` and `run_terminal_command` with `block_until_ms: 0` exist (user-guide/16-subagents.md, 20-background-tasks.md); activity hooks for idle wake not probed in e2e yet",
     "background.command": "same",
     "trust.hooks":
       "no separate hooks review: project hooks wait on folder trust, and an enabled trusted plugin runs unasked (probed 2026-12-16, 2.0.21, docs/user-guide/10-hooks.md)",
-    shell:
-      "hook shape is run_terminal_command (probed); nested `agent -p` starts but agent-messaging mid-nested-turn timed out on a detached worktree (nested.e2e.ts, 2026-12-16, 2.0.21)",
     rewind:
       "Esc on an empty Normal-mode composer rewinds; shared rewind-picker scenarios not probed (user-guide/03-keyboard-shortcuts.md, 2.0.21)",
     popup: "no paywall popup in Grok Build e2e (probed 2026-12-16, 2.0.21)",

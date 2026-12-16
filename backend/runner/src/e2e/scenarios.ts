@@ -15,7 +15,15 @@ import {
   type ReachOptions,
   type Snapshot,
 } from "./history.js"
-import { asked, latest, tool, type Call, type Reply, type Rule } from "./model/script.js"
+import {
+  asked,
+  latest,
+  novadeckCall,
+  tool,
+  type Call,
+  type Reply,
+  type Rule,
+} from "./model/script.js"
 
 /**
  * What the scenarios share, whichever harness they run: starting a terminal and taking a
@@ -91,7 +99,9 @@ const pastWelcome = async (
     throw await withScreen(error, terminal.screen)
   })
   let shown = await terminal.screen()
-  if (gone.test(shown) && !shows.test(shown)) return
+  // Already past the card, or the prompt is usable under it (Grok Build: Fake composer on
+  // the welcome screen; dismiss is empty so no New worktree).
+  if (gone.test(shown) && (!shows.test(shown) || dismiss === "")) return
   if (dialog) {
     await terminal.confirm(
       dialog,
@@ -105,7 +115,7 @@ const pastWelcome = async (
     await poll(
       async () => {
         shown = await terminal.screen()
-        if (gone.test(shown) && !shows.test(shown)) return true
+        if (gone.test(shown) && (!shows.test(shown) || dismiss === "")) return true
         return undefined
       },
       `${terminal.handle} past its welcome card`,
@@ -117,7 +127,7 @@ const pastWelcome = async (
   await poll(
     async () => {
       shown = await terminal.screen()
-      if (gone.test(shown) && !shows.test(shown)) return true
+      if (gone.test(shown) && (!shows.test(shown) || dismiss === "")) return true
       return undefined
     },
     `${terminal.handle} past its welcome card`,
@@ -135,6 +145,8 @@ export const prompted = async (
   if (setup.welcome) await pastWelcome(terminal, setup.welcome, timeoutMs)
   const { banner } = setup
   const welcomeShows = setup.welcome?.shows
+  // Empty dismiss: the prompt is usable under the welcome card (Grok Build Fake composer).
+  const welcomeBlocks = setup.welcome?.dismiss !== ""
   const questions = [setup.trust?.folder?.shows, setup.trust?.hooks?.shows].filter(
     (question) => question !== undefined,
   )
@@ -151,7 +163,7 @@ export const prompted = async (
       const at = typeof banner === "string" ? shown.includes(banner) : banner.test(shown)
       return (at || (loaded && shown.trim() !== "")) &&
         !loading &&
-        !(welcomeShows?.test(shown) === true) &&
+        !(welcomeBlocks && welcomeShows?.test(shown) === true) &&
         !questions.some((question) => question.test(shown))
         ? true
         : undefined
@@ -391,9 +403,9 @@ export const replies = (text: string, reply: string): Rule =>
  */
 export const sends = (text: string, to: string, message: string): Rule =>
   own((call) => {
-    const send = tool(call, "send")
-    if (!send || !asked(call, text)) return undefined
-    return { calls: [{ name: send, input: { to, text: message } }] }
+    if (!asked(call, text)) return undefined
+    const call_ = novadeckCall(call, "send", { to, text: message })
+    return call_ ? { calls: [call_] } : undefined
   })
 
 /**
@@ -403,9 +415,9 @@ export const sends = (text: string, to: string, message: string): Rule =>
  */
 export const opens = (text: string, agent: AgentName, message: string): Rule =>
   own((call) => {
-    const open = tool(call, "open_agent")
-    if (!open || !asked(call, text)) return undefined
-    return { calls: [{ name: open, input: { agent, message } }] }
+    if (!asked(call, text)) return undefined
+    const call_ = novadeckCall(call, "open_agent", { agent, message })
+    return call_ ? { calls: [call_] } : undefined
   })
 
 /**
@@ -415,9 +427,9 @@ export const opens = (text: string, agent: AgentName, message: string): Rule =>
  */
 export const closes = (text: string, to: string): Rule =>
   own((call) => {
-    const close = tool(call, "close_terminal")
-    if (!close || !asked(call, text)) return undefined
-    return { calls: [{ name: close, input: { to } }] }
+    if (!asked(call, text)) return undefined
+    const call_ = novadeckCall(call, "close_terminal", { to })
+    return call_ ? { calls: [call_] } : undefined
   })
 
 /**
@@ -427,9 +439,9 @@ export const closes = (text: string, to: string): Rule =>
  */
 export const leads = (text: string, to: string, message: string): Rule =>
   own((call) => {
-    const lead = tool(call, "lead")
-    if (!lead || !asked(call, text)) return undefined
-    return { calls: [{ name: lead, input: { to, message } }] }
+    if (!asked(call, text)) return undefined
+    const call_ = novadeckCall(call, "lead", { to, message })
+    return call_ ? { calls: [call_] } : undefined
   })
 
 /**
@@ -438,9 +450,9 @@ export const leads = (text: string, to: string, message: string): Rule =>
  */
 export const releases = (text: string, to: string): Rule =>
   own((call) => {
-    const release = tool(call, "release")
-    if (!release || !asked(call, text)) return undefined
-    return { calls: [{ name: release, input: { to } }] }
+    if (!asked(call, text)) return undefined
+    const call_ = novadeckCall(call, "release", { to })
+    return call_ ? { calls: [call_] } : undefined
   })
 
 /** Whether the call is the agent's next look after its `lead` asked the person about `handle`. */

@@ -8,14 +8,17 @@ import { fieldsOf, parseFields, type Fields } from "@novadeck/harness-core/field
 import type { TranscriptDecoder, TranscriptEntry } from "@novadeck/harness-core/harness"
 import { entry } from "@novadeck/harness-core/items"
 import type { Report } from "@novadeck/harness-core/report"
-import { otherRun, shellCall } from "@novadeck/harness-core/tools"
+import { shellCall } from "@novadeck/harness-core/tools"
 import { transcripts as pi } from "@novadeck/harness-pi/transcripts"
-import type { ToolRun } from "@novadeck/protocol"
+
+import { describe as describeTool } from "./tools.js"
 
 /**
  * Grok Build writes one JSONL per session:
  * `~/.grok/agent-host/projects/<project>/agent-transcripts/<id>/<id>.jsonl`.
  * The project folder is the working directory with separators and dots removed.
+ * A detached worktree's cwd sits under `~/.grok/worktrees/…`; the transcript still lives
+ * under that same `.grok` home's `agent-host/projects`.
  * Lines are `{role, message}` (Claude-shaped blocks) or `{type:"turn_ended"}`.
  * Pi-shaped lines still decode, so the scaffold fixtures keep reading.
  */
@@ -26,16 +29,36 @@ const sessionFile = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{1
 export const projectSlug = (cwd: string): string =>
   cwd.replace(/^[\\/]+/, "").replace(/[\\/]/g, "-").replace(/\./g, "")
 
-const grokRoot = (): string => {
-  const moved = process.env.GROK_HOME
+/** `GROK_HOME` from the environment, or `~/.grok`. */
+export const grokRoot = (env: NodeJS.ProcessEnv = process.env): string => {
+  const moved = env.GROK_HOME
   if (moved && moved !== "~") return moved.startsWith("~/") ? join(homedir(), moved.slice(2)) : moved
   return join(homedir(), ".grok")
+}
+
+/**
+ * The `.grok` home that owns `cwd` or `path` when it sits under that home (a worktree or an
+ * `agent-host` transcript); otherwise the process `GROK_HOME` / `~/.grok`.
+ */
+export const grokHomeOf = (path?: string | null, env: NodeJS.ProcessEnv = process.env): string => {
+  if (path) {
+    const normalised = path.replace(/\\/g, "/")
+    const at = normalised.toLowerCase().indexOf("/.grok/")
+    const end = at >= 0 ? at + "/.grok".length : normalised.toLowerCase().endsWith("/.grok")
+      ? normalised.length
+      : -1
+    if (end > 0) {
+      const home = normalised.slice(0, end)
+      return path.includes("\\") ? home.replace(/\//g, "\\") : home
+    }
+  }
+  return grokRoot(env)
 }
 
 /** Where a session's transcript is written when a hook has not named the file yet. */
 export const guessTranscript = (cwd: string, id: string): string =>
   join(
-    grokRoot(),
+    grokHomeOf(cwd),
     "agent-host",
     "projects",
     projectSlug(cwd),
@@ -62,9 +85,8 @@ export const namedTranscript = (
   return id !== undefined && transcript !== undefined ? { sessionId: id, transcript } : undefined
 }
 
-const findSession = async (id: string): Promise<string | undefined> => {
-  if (!sessionFile.test(id)) return undefined
-  const projects = join(grokRoot(), "agent-host", "projects")
+const findUnder = async (home: string, id: string): Promise<string | undefined> => {
+  const projects = join(home, "agent-host", "projects")
   const folders = await readdir(projects).catch(() => [])
   for (const folder of folders) {
     const path = join(projects, folder, "agent-transcripts", id, `${id}.jsonl`)
@@ -78,10 +100,18 @@ const findSession = async (id: string): Promise<string | undefined> => {
   return undefined
 }
 
-const describe = (tool: string, input: string): ToolRun =>
-  /shell|bash|run_terminal_command/i.test(tool)
-    ? shellCall(tool, input)
-    : otherRun(tool, parseFields(input), input)
+/** Walk `agent-host/projects` under the home that owns `hint` (or the process home). */
+const findSession = async (id: string, hint?: string): Promise<string | undefined> => {
+  if (!sessionFile.test(id)) return undefined
+  const primary = grokHomeOf(hint)
+  const found = await findUnder(primary, id)
+  if (found) return found
+  const fallback = grokRoot()
+  return fallback === primary ? undefined : findUnder(fallback, id)
+}
+
+const describe = (tool: string, input: string) =>
+  /shell|bash|run_terminal_command/i.test(tool) ? shellCall(tool, input) : describeTool(tool, input)
 
 const query = /<user_query>\s*([\s\S]*?)<\/user_query>/
 
@@ -120,7 +150,8 @@ const grokItems = (line: string): readonly TranscriptEntry[] | undefined => {
       ]
     }
     if (block.type === "tool_result") {
-      const text = typeof block.content === "string" ? block.content : JSON.stringify(block.content ?? "")
+      const text =
+        typeof block.content === "string" ? block.content : JSON.stringify(block.content ?? "")
       const id = typeof block.tool_use_id === "string" ? block.tool_use_id : undefined
       return [
         entry("tool", "tool-result", text, {
@@ -135,7 +166,7 @@ const grokItems = (line: string): readonly TranscriptEntry[] | undefined => {
 
 export const transcripts: TranscriptDecoder = {
   locate: async (reported, id, subagent) => {
-    const root = await reportedOr(reported, id, () => findSession(id))
+    const root = await reportedOr(reported, id, () => findSession(id, reported))
     if (subagent === null || !sessionFile.test(subagent)) return root
     return join(root, "..", "subagents", `${subagent}.jsonl`)
   },

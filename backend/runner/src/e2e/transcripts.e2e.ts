@@ -11,7 +11,7 @@ import { setups } from "./agents/index.js"
 import type { DeckTerminal } from "./deck.js"
 import { describe, e2e, expect, supported } from "./fixture.js"
 import { installHarness } from "./install.js"
-import { asked, tool, type Call, type Reply } from "./model/script.js"
+import { asked, novadeckCall, tool, type Call, type Reply } from "./model/script.js"
 import { allowLabel, own, start } from "./scenarios.js"
 
 // The chat's contract with each harness's transcript, the latest half (docs: the chat
@@ -276,22 +276,9 @@ const cursorSend: Step = {
   kinds: ["agent"],
   title: /^Messaged/,
   reply: (call) => {
-    const name = tool(call, "send")
-    if (name) return { calls: [{ name, input: { to: "fox", text: message } }] }
-    if (!call.tools.includes("CallMcpTool"))
-      throw new Error(`The harness offers no send tool: ${call.tools.join(", ")}`)
-    return {
-      calls: [
-        {
-          name: "CallMcpTool",
-          input: {
-            server: "novadeck",
-            toolName: "send",
-            arguments: { to: "fox", text: message },
-          },
-        },
-      ],
-    }
+    const invoke = novadeckCall(call, "send", { to: "fox", text: message })
+    if (!invoke) throw new Error(`The harness offers no send tool: ${call.tools.join(", ")}`)
+    return { calls: [invoke] }
   },
 }
 

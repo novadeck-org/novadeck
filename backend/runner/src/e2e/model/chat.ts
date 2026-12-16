@@ -110,6 +110,10 @@ const conversation = (messages: readonly z.infer<typeof message>[]) => {
 // The call a harness makes for itself rather than the agent's turn: its thread's title.
 const titling = /^\s*You are a title generator/
 
+/** Grok Build's session-title tool call: only that tool, not the agent's turn. */
+const sessionTitleOnly = (tools: readonly string[]): boolean =>
+  tools.length === 1 && tools[0] === "session_title"
+
 // A user message that holds only Novadeck's notices, no delivery of messages.
 const noticesOnly = (one: z.infer<typeof message>): boolean =>
   one.role === "user" && textOf(one.content).trimStart().startsWith(noticePrefix)
@@ -132,7 +136,7 @@ export const parse = (data: unknown): Call => {
     turns,
     tools,
     rawTools: request.tools,
-    side: titling.test(system[0] ?? ""),
+    side: titling.test(system[0] ?? "") || sessionTitleOnly(tools),
   }
 }
 

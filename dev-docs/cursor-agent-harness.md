@@ -81,7 +81,7 @@ Work in priority order. **Done** means the probe is green, fixtures live under `
 | P3 | Fork / resume / cwd | `resume.e2e.ts`, `forks.e2e.ts`, `session-cwd.e2e.ts` | launch + session fixtures | `fork.picker`, `fork.inPlace` |
 | P3 | Transcripts | locate `~/.grok` session paths | `transcripts.ts` + fixtures | `coverage.transcripts` |
 | P3 | Image attach | `images.e2e.ts` | image probe | `image` |
-| P3 | Shell nested / quit | `quit.e2e.ts`, `nested.e2e.ts`, `detached.e2e.ts` | shell tool shape | `shell` |
+| P3 | Shell nested / quit | `quit.e2e.ts`, `nested.e2e.ts`, `detached.e2e.ts` | shell tool shape | `shell` (blocked: CallMcpTool catalog empty under fake model / managed-local, probed 2.0.21) |
 | P3 | Plugin copy policy | `messaging.e2e.ts` (`pluginCopy`) | connect-only doc | `pluginCopy` |
 | P4 | Coverage doc + matrix | `dev-docs/harness-coverage.md` Grok row | — | `index.ts` `coverage` fields |
 | P4 | CI pin / release archives | `harnesses.json`, `e2e.yml` | — | (infra) |

@@ -73,7 +73,11 @@ export type Trust = {
 export type Welcome = {
   /** Text while the card holds the UI (Thanks for trying, Resume, …). */
   readonly shows: RegExp
-  /** Keys sent without Enter to start a session (Grok Build: ctrl+w for New worktree). */
+  /**
+   * Keys sent without Enter to start a session (Grok Build used to use ctrl+w for New
+   * worktree). Empty when the prompt is already usable under the card — stay in the
+   * project folder so transcript locate and MCP keep working.
+   */
   readonly dismiss: string
   /** When dismiss opens a follow-up dialog, text `confirm` waits for before Enter. */
   readonly dialog?: RegExp
