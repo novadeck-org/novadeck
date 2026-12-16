@@ -302,7 +302,21 @@ impl Desktop for Wlroots {
 
     fn type_text(&mut self, text: &str) -> Result<()> {
         self.sync()?;
-        let result = self.keys.type_text(&self.layout, text);
+        let mut batch = Instant::now();
+        let mut strokes = 0;
+        let result = self.keys.type_text(&self.layout, text, |_| {
+            // Round trips protect our socket. Also give the focused client
+            // time to drain its socket or Sway can disconnect it mid-burst.
+            self.queue.roundtrip(&mut self.state).map_err(unavailable)?;
+            strokes += 1;
+            if strokes % 8 == 0 {
+                std::thread::sleep(
+                    std::time::Duration::from_millis(2).saturating_sub(batch.elapsed()),
+                );
+                batch = Instant::now();
+            }
+            Ok(())
+        });
         result.and(self.sync())
     }
 

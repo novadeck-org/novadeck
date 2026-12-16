@@ -369,7 +369,7 @@ impl Desktop for Portal {
     }
     fn type_text(&mut self, text: &str) -> Result<()> {
         let layout = self.layout(true)?;
-        wayland::Keyboard::type_text(self, &layout, text)
+        wayland::Keyboard::type_text(self, &layout, text, |_| Ok(()))
     }
 }
 

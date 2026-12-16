@@ -458,7 +458,15 @@ pub trait Keyboard {
         result
     }
 
-    fn type_text(&mut self, layout: &Layout, text: &str) -> Result<()> {
+    fn type_text(
+        &mut self,
+        layout: &Layout,
+        text: &str,
+        mut after: impl FnMut(&mut Self) -> Result<()>,
+    ) -> Result<()>
+    where
+        Self: Sized,
+    {
         for stroke in layout.text(text)? {
             let result = stroke
                 .modifiers
@@ -467,6 +475,7 @@ pub trait Keyboard {
                 .try_for_each(|&key| self.press(key));
             let released = self.release_to(0);
             result.and(released)?;
+            after(self)?;
         }
         Ok(())
     }
@@ -522,6 +531,30 @@ mod tests {
     }
 
     #[test]
+    fn reports_each_stroke_only_after_releasing_its_modifiers() {
+        let layout = Layout {
+            keymap: Vec::new(),
+            shortcuts: HashMap::new(),
+            strokes: HashMap::from([(
+                'B',
+                Stroke {
+                    key: 48,
+                    modifiers: &[SHIFT],
+                },
+            )]),
+        };
+        let mut keys = Fake::default();
+        let mut strokes = vec![];
+        keys.type_text(&layout, "BB", |keyboard| {
+            assert!(keyboard.held.is_empty());
+            strokes.push(keyboard.events.len());
+            Ok(())
+        })
+        .unwrap();
+        assert_eq!(strokes, [4, 8]);
+    }
+
+    #[test]
     fn preflights_the_whole_string_and_cleans_up_after_transport_failure() {
         let mut keys = Fake::default();
         let layout = Layout {
@@ -535,11 +568,13 @@ mod tests {
                 },
             )]),
         };
-        let error = keys.type_text(&layout, "Aą👍ą").unwrap_err();
+        let error = keys
+            .type_text(&layout, "Aą👍ą", |_| unreachable!())
+            .unwrap_err();
         assert_eq!(error.message.matches('ą').count(), 1);
         assert!(error.message.contains("👍"));
         assert!(keys.events.is_empty());
-        assert!(keys.type_text(&layout, "A").is_err());
+        assert!(keys.type_text(&layout, "A", |_| unreachable!()).is_err());
         assert_eq!(
             keys.events,
             [(SHIFT, true), (30, true), (30, false), (SHIFT, false)]

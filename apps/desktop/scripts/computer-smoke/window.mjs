@@ -146,6 +146,22 @@ const test = async (window) => {
 
     await ordinary("first", 1)
     await ordinary("second", 2)
+    if (desktop === "wlroots") {
+      // A long burst can fill either Wayland socket. Count the shifted
+      // characters without making the renderer lay out a growing field.
+      await window.webContents.executeJavaScript(`
+        window.received = new Promise(resolve => {
+          let count = 0
+          window.onkeydown = event => {
+            event.preventDefault()
+            if (event.key === "A" && ++count === 8192) resolve(true)
+          }
+        })
+        true
+      `)
+      await send("type", { text: "A".repeat(8192) })
+      await window.webContents.executeJavaScript("window.received")
+    }
     await send("close")
     if (desktop === "x11") {
       assert.equal((await send("open")).system, desktop)
