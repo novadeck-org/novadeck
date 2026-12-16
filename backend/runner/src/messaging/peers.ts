@@ -61,6 +61,10 @@ export type Whereabouts = {
   readonly waitingFor?: Statement | null
   /** The terminals whose work its worktrees' work is based on (see `Stack`); absent for none. */
   readonly stacks?: readonly Stack[]
+  /** The model its agent runs on, as telemetry reports it; null before it starts or when unknown. */
+  readonly model?: string | null
+  /** The effort level its agent runs at, as telemetry reports it; null before or when unknown. */
+  readonly effort?: string | null
 }
 
 /**
@@ -246,6 +250,10 @@ export type Peer = {
   readonly waitingFor?: Statement | null
   /** The terminals whose work its work is based on; absent for none. */
   readonly stacks?: readonly Stack[]
+  /** The model its agent runs on, as telemetry reports it; null before it starts or when unknown. */
+  readonly model: string | null
+  /** The effort level its agent runs at, as telemetry reports it; null before or when unknown. */
+  readonly effort: string | null
 }
 
 /**
@@ -361,6 +369,8 @@ export const peerOf = (input: {
     standing: agent ? (where?.standing ?? false) : false,
     waitingFor: agent ? (where?.waitingFor ?? null) : null,
     stacks: agent ? (where?.stacks ?? []) : [],
+    model: agent ? (where?.model ?? null) : null,
+    effort: agent ? (where?.effort ?? null) : null,
   }
 }
 
@@ -803,11 +813,22 @@ export const failureLine = (peer: Peer, now: number): string | null => {
   return `  last turn failed ${ago(last.at, now)}${last.text ? `: ${flat(last.text, failureChars)}` : ""}`
 }
 
+/**
+ * The model and effort its agent runs at, when known: null for a plain shell or unknown.
+ * Shown early so a lead can verify what a worker runs at before trusting its output.
+ */
+export const modelLine = (peer: Peer): string | null => {
+  if (!peer.agent || (!peer.model && !peer.effort)) return null
+  const parts = [peer.model, peer.effort].filter((p): p is string => p !== null && p.length > 0)
+  return parts.length > 0 ? `  model: ${parts.join(" · ")}` : null
+}
+
 /** One terminal as `agents` shows it: one line for a shell, up to nine for an agent. */
 export const renderPeer = (peer: Peer, now: number, viewer: Viewer): readonly string[] =>
   [
     headLine(peer, now, viewer),
     detailLine(peer),
+    modelLine(peer),
     worktreesLine(peer),
     checksLine(pullsOf(peer.worktrees), now),
     statedLine(peer.waitingFor, now),

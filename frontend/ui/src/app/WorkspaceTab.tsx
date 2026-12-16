@@ -3,10 +3,11 @@ import { markEntry, type MarkKind } from "@novadeck/core/inbox/marks"
 import { isWindow, tileOf } from "@novadeck/core/roster"
 import { activeProject } from "@novadeck/core/state"
 import type { Tile } from "@novadeck/core/types"
+import { agentStats } from "@novadeck/core/agents/stats"
 import { barMembers, composeBar } from "@novadeck/items/bar"
 import { useHasMessages, useMessageBadge } from "@novadeck/items/messages"
 import { TabKinds } from "@novadeck/items/TabKinds"
-import { memo, useCallback, useEffect, useMemo } from "react"
+import { memo, useCallback, useEffect, useMemo, useSyncExternalStore } from "react"
 
 import { useInboxBeside } from "../inbox/InboxProvider"
 import { terminalProfile, windowProfile } from "../terminals/processes/profiles"
@@ -28,6 +29,10 @@ import { useTerminalBar } from "./terminal-bar"
 import { agentAvatarsOn } from "./ui-store"
 import { useMachineOf } from "./useMachines"
 import { useTerminalInbox } from "./useTerminalMarks"
+
+// Stable no-op subscribe/snapshot for useSyncExternalStore when there is no entry.
+const noSubscribe = () => () => undefined
+const noSnapshot = () => null
 
 // One terminal's or window's sidebar tab. It selects only what concerns its own tile, so
 // a rename keystroke re-renders the tab being renamed and no other.
@@ -108,6 +113,23 @@ const TabOfTile = memo(
     const level = useTeamLevel(id)
     const foldTeam = useFoldTeam(terminal)
     const machine = useMachineOf(terminal)
+    const { telemetry } = backend
+    const usage = useMemo(
+      () =>
+        !isWindow(terminal)
+          ? telemetry.entry({ context, terminalId: id })
+          : undefined,
+      [telemetry, context, id, terminal],
+    )
+    const telemetrySnap = useSyncExternalStore(
+      usage?.subscribe ?? noSubscribe,
+      usage?.getSnapshot ?? noSnapshot,
+    )
+    const stats = agentStats(telemetrySnap ?? undefined)
+    const modelWords =
+      stats?.model || stats?.effort
+        ? [stats.model, stats.effort].filter(Boolean).join(", ")
+        : undefined
     return (
       <TerminalTab
         terminal={terminal}
@@ -152,6 +174,7 @@ const TabOfTile = memo(
         moveTo={moveTo}
         foldedRows={foldTeam?.folded ? <FoldedTeamRows lead={id} /> : undefined}
         folder={folder}
+        {...(modelWords !== undefined ? { modelWords } : {})}
       />
     )
   },
