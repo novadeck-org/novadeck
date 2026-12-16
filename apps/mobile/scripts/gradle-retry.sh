@@ -6,13 +6,14 @@
 #   gradle-retry.sh <gradle arguments...>
 #
 # A download failed when a request did, timed out, or was refused with a 429 or 5xx, Gradle's own
-# or the wrapper's. Any other failure ends at once, a dependency that doesn't exist ("Could not
-# find") and one whose checksum is wrong included. GRADLE_RETRY_PAUSES is the seconds to wait
-# before each run after the first: some 18 minutes in all.
+# or the wrapper's. So did one for a dependency that's "not found": on 12-16 Maven Central said so
+# of 49 files it has. One that really is missing fails only after every wait. Any other failure
+# ends at once, a wrong checksum included. GRADLE_RETRY_PAUSES is the seconds to wait before each
+# run after the first: some 18 minutes in all.
 set -euo pipefail
 
 cd "$(dirname "${BASH_SOURCE[0]}")/../android"
-downloads="Could not (GET|HEAD|download|get resource) |Received status code (429|5[0-9][0-9])|HTTP response code: (429|5[0-9][0-9])|java\.net\.(SocketTimeout|Connect|UnknownHost)Exception"
+downloads="Could not (GET|HEAD|download|get resource) |Could not find [^ :]+:[^ :]+:|Received status code (429|5[0-9][0-9])|HTTP response code: (429|5[0-9][0-9])|java\.net\.(SocketTimeout|Connect|UnknownHost)Exception"
 read -r -a pauses <<< "${GRADLE_RETRY_PAUSES:-60 120 300 600}"
 attempts=$((${#pauses[@]} + 1))
 log="$(mktemp)"
