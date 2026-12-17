@@ -254,12 +254,20 @@ const CommandView = ({
   )
 }
 
+// The same warning whether the person answers in the dialog or the Inbox.
+export const computerAccess = {
+  screenshots: "Screenshots of the whole screen go to the agent’s model provider.",
+  privacy: "Private messages and notifications in view go with them.",
+  input: "The agent can use your mouse and keyboard in any app.",
+  duration: "Your OK lasts until the agent’s session ends or you press",
+}
+
 // The words under the title: none for a command, whose body says it.
 export const approvalDescription = ({ action, target }: ApprovalView): string | null => {
   if (action.type === "newer")
     return "Update Novadeck to answer it. Until then the agent waits, and Not now leaves it unanswered."
   if (action.type === "computer")
-    return `For the rest of this agent’s session, it can see one whole screen and use the mouse and keyboard in every app on it. Screenshots go to the agent’s model provider. Stop${action.machine ? ` on ${visibleText(action.machine)}` : ""} takes this permission back.`
+    return `${computerAccess.screenshots} ${computerAccess.privacy} ${computerAccess.input} ${computerAccess.duration} Stop${action.machine ? ` on ${visibleText(action.machine)}` : ""}.`
   if (action.type === "run") return null
   if (action.type === "take")
     return `It would own the worktree on branch “${clipped(action.branch, 60)}” from now on, and ${target ? short(target) : "its agent"} is told.`

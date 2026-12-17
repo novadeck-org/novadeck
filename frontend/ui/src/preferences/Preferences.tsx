@@ -1408,7 +1408,7 @@ export const Preferences = ({
                             id="computer-use-label"
                             icon={MonitorCog}
                             label="Computer use"
-                            description="With your OK, an agent can see your screen and use your mouse and keyboard for the rest of its session. Screenshots go to its model provider. Press Stop to take back control."
+                            description="Each agent needs your OK for its session. If you say yes, screenshots of your whole screen go to its model provider. Private messages and notifications in view go with them. The agent can use your mouse and keyboard in any app. Press Stop to take back control."
                             descriptionId="computer-use-description"
                           />
                           <Switch

@@ -14,6 +14,9 @@ describe("computer use", () => {
     await openWorkspace("/?computer=on&update=ready")
     await openPreferencesOn("Agents")
     await expect.element(toggle()).toBeVisible()
+    await expect
+      .element(toggle())
+      .toHaveAccessibleDescription(/screenshots of your whole screen go to its model provider/)
     await expect.element(toggle()).not.toBeChecked()
     offerComputer(false)
     await expect.element(toggle()).not.toBeInTheDocument()

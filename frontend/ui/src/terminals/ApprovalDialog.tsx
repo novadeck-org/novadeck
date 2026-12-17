@@ -6,6 +6,7 @@ import {
   ApprovalParty,
   approvalTitle,
   CommandText,
+  computerAccess,
   short,
   type ApprovalView,
 } from "@novadeck/requests/approval-view"
@@ -83,17 +84,19 @@ const commandSize = ({ action }: ApprovalView): ReactNode => {
 const computerScope = (machine: string | undefined): ReactNode => (
   <div className="approval-panel approval-scope">
     <p>
-      <MousePointer2 aria-hidden="true" />
-      <span>It can see one whole screen and use the mouse and keyboard in every app on it.</span>
+      <Camera aria-hidden="true" />
+      <span>
+        <strong>{computerAccess.screenshots}</strong> {computerAccess.privacy}
+      </span>
     </p>
     <p>
-      <Camera aria-hidden="true" />
-      <span>Screenshots go to the agent’s model provider.</span>
+      <MousePointer2 aria-hidden="true" />
+      <span>{computerAccess.input}</span>
     </p>
     <p>
       <Clock3 aria-hidden="true" />
       <span>
-        Access lasts until this agent’s session ends or you choose{" "}
+        {computerAccess.duration}{" "}
         <strong>
           Stop
           {machine && (
