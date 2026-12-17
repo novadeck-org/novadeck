@@ -180,37 +180,53 @@ impl Glide {
 pub struct Typing {
     pace: Pace,
     budget: Duration,
-    gaps: std::vec::IntoIter<u64>,
+    strokes: std::vec::IntoIter<Stroke>,
+}
+
+struct Stroke {
+    hold: u64,
+    interval: u64,
 }
 
 impl Typing {
-    const HOLD: u64 = 20;
-
     pub fn new(text: &str, remaining_ms: u64) -> Self {
-        let mut seed = 41_u32;
-        let mut gaps: Vec<_> = text
+        // Ease into a run of letters and slow down at word and sentence
+        // boundaries. Move a quarter of the way to the new tempo per key.
+        // A punctuation pause starts after release, never lengthening a hold.
+        let mut period = 160;
+        let mut strokes: Vec<_> = text
             .chars()
             .map(|ch| {
-                seed = seed.wrapping_mul(1664525).wrapping_add(1013904223);
-                let extra = match ch {
-                    '.' | '?' | '!' | '\n' => 80,
-                    ',' | ':' | ';' => 45,
-                    _ => 0,
+                let (target, pause) = match ch {
+                    '.' | '?' | '!' | '\n' => (180, 80),
+                    ',' | ':' | ';' => (160, 45),
+                    _ if ch.is_whitespace() => (150, 0),
+                    _ => (90, 0),
                 };
-                54 + u64::from(seed >> 27) + extra
+                let stroke = Stroke {
+                    hold: period / 2,
+                    interval: period + pause,
+                };
+                period = (3 * period + target) / 4;
+                stroke
             })
             .collect();
-        // The runner's delivery floor (computer/actions.ts) can overlap
-        // later waits. Only expand the ordinary budget from time above it,
-        // leaving two thirds of that slack for the rest of the batch.
+        // The final key has no following pause.
+        if let Some(last) = strokes.last_mut() {
+            last.interval = last.hold;
+        }
+        let planned = strokes.iter().map(|s| s.interval).sum();
+        // The runner's delivery floor (computer/actions.ts) can overlap later
+        // waits. Keep the existing shares near it. When there's ample time,
+        // retain two delivery allowances for this and subsequent actions.
         let floor = 5_000 + 2 * text.encode_utf16().count() as u64;
-        let budget = Pace::budget(remaining_ms).max(remaining_ms.saturating_sub(floor) / 3);
-        gaps.pop();
-        let planned = gaps.iter().sum::<u64>() + Self::HOLD;
+        let budget = Pace::budget(remaining_ms)
+            .max(remaining_ms.saturating_sub(floor) / 3)
+            .max(remaining_ms.saturating_sub(2 * floor));
         Self {
             pace: Pace::with_budget(budget, planned),
             budget: Duration::from_millis(budget),
-            gaps: gaps.into_iter(),
+            strokes: strokes.into_iter(),
         }
     }
 
@@ -223,12 +239,17 @@ impl Typing {
 
     fn hold_delay(&self, elapsed: Duration) -> Duration {
         let left = self.budget.saturating_sub(elapsed);
-        self.pace.duration(Self::HOLD).min(left)
+        self.strokes
+            .as_slice()
+            .first()
+            .map_or(Duration::ZERO, |stroke| {
+                self.pace.duration(stroke.hold).min(left)
+            })
     }
 
     pub fn pause(&mut self) {
-        if let Some(ms) = self.gaps.next() {
-            self.pace.elapsed += ms;
+        if let Some(stroke) = self.strokes.next() {
+            self.pace.elapsed += stroke.interval;
             self.sleep_until(self.pace.duration(self.pace.elapsed));
         }
     }
@@ -385,18 +406,25 @@ mod tests {
     #[test]
     fn a_sentence_before_a_wait_keeps_its_intervals_and_final_hold() {
         let text = "Please check the letter, repeat it, and press Enter!";
-        let typing = Typing::new(text, 18_000 - 900);
-        assert_eq!(typing.gaps.len(), 51);
-        let holds = typing.hold_delay(Duration::ZERO);
-        assert_eq!(holds, Duration::from_millis(20));
+        let mut typing = Typing::new(text, 18_000 - 900);
+        assert_eq!(typing.strokes.len(), 52);
+        typing.pace.start -= Duration::from_secs(18);
         let mut elapsed = Duration::ZERO;
-        for &gap in typing.gaps.as_slice() {
-            assert_eq!(typing.hold_delay(elapsed), holds);
-            assert_eq!(typing.pace.duration(gap), Duration::from_millis(gap));
-            elapsed += Duration::from_millis(gap);
+        for ch in text.chars() {
+            let hold = typing.hold_delay(elapsed);
+            assert!(hold >= Duration::from_millis(45));
+            typing.pause();
+            let next = typing.pace.duration(typing.pace.elapsed);
+            assert_eq!(next, Duration::from_millis(typing.pace.elapsed));
+            if typing.strokes.len() == 0 {
+                assert_eq!(ch, '!');
+                assert_eq!(elapsed + hold, next);
+            } else {
+                assert!(elapsed + hold < next);
+            }
+            elapsed = next;
         }
-        assert_eq!(typing.hold_delay(elapsed), holds);
-        assert!(elapsed + holds <= typing.budget);
+        assert!(elapsed <= typing.budget);
     }
 
     #[test]
@@ -414,7 +442,7 @@ mod tests {
             for _ in 0..count {
                 let remaining = left.saturating_sub(waits).max(floor).min(left);
                 let typing = Typing::new(&text, remaining);
-                let planned = typing.gaps.sum::<u64>() + Typing::HOLD;
+                let planned = typing.strokes.map(|s| s.interval).sum();
                 let duration = typing.pace.duration(planned);
                 assert!(duration <= typing.budget);
                 left -= duration.as_millis() as u64 + overhead;
@@ -429,7 +457,7 @@ mod tests {
         let mut previous = hold(1);
         for n in 2..=128 {
             let next = hold(n);
-            assert!(next <= previous && previous - next < Duration::from_millis(1));
+            assert!(next <= previous && previous - next < Duration::from_millis(2));
             previous = next;
         }
         assert!(previous < hold(1));
@@ -465,7 +493,8 @@ mod tests {
         let mut typing = Typing::new(text, remaining);
         let budget = Duration::from_millis(10);
         let hold = typing.hold_delay(Duration::ZERO);
-        assert!(hold > Duration::ZERO && hold < Duration::from_millis(Typing::HOLD));
+        assert!(hold > Duration::ZERO && hold < budget);
+        assert_eq!(typing.hold_delay(budget), Duration::ZERO);
         // Simulate each deadline without depending on the OS sleep resolution.
         typing.pace.start -= Duration::from_secs(1);
         let mut elapsed = Duration::ZERO;
@@ -478,25 +507,36 @@ mod tests {
         assert_eq!(elapsed, budget);
         assert_eq!(typing.hold_delay(budget), Duration::ZERO);
         assert!(elapsed + Duration::from_millis(900) < Duration::from_millis(remaining));
-        for (remaining, ms) in [(18_000, 20), (2_040, 5), (2_000, 0), (0, 0)] {
+        for (remaining, ms) in [(18_000, 80), (2_040, 5), (2_000, 0), (0, 0)] {
             let single = Typing::new("a", remaining);
             assert_eq!(single.hold_delay(Duration::ZERO), Duration::from_millis(ms));
         }
     }
 
     #[test]
-    fn typing_follows_characters_with_a_longer_pause_after_punctuation() {
-        let gaps: Vec<_> = Typing::new("Łaa,bb.!", 18000).gaps.collect();
-        assert_eq!(gaps.len(), 7);
-        assert_ne!(gaps[1], gaps[2]);
-        assert!(gaps[3] > gaps[2] && gaps[6] > gaps[3]);
+    fn holds_and_intervals_ease_into_a_run_and_recover_after_punctuation() {
+        let strokes: Vec<_> = Typing::new("Łaaaaa,bbb.aa", 18000).strokes.collect();
+        assert_eq!(strokes.len(), 13);
+        for pair in strokes[..6].windows(2) {
+            assert!(pair[0].hold > pair[1].hold);
+            assert!(pair[0].interval > pair[1].interval);
+        }
+        assert!(strokes[6].interval > strokes[5].interval);
+        assert!(strokes[7].hold > strokes[6].hold);
+        assert!(strokes[7].interval > strokes[8].interval);
+        assert!(strokes[10].interval > strokes[6].interval);
+        assert!(strokes[11].hold > strokes[10].hold);
+    }
+
+    #[test]
+    fn maximum_length_text_keeps_the_ordinary_budget() {
         let text = "a".repeat(8192);
         let typing = Typing::new(&text, 18000);
-        assert_eq!(typing.gaps.len(), 8191);
+        assert_eq!(typing.strokes.len(), 8192);
         assert_eq!(
             typing
                 .pace
-                .duration(typing.gaps.sum::<u64>() + Typing::HOLD),
+                .duration(typing.strokes.map(|s| s.interval).sum()),
             Duration::from_secs(2)
         );
     }
