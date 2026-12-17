@@ -527,8 +527,8 @@ describe("the folders a terminal and its project work in", () => {
     const companion = companionFor(project)
     // The first ask never waits on the file system: the folders as written.
     expect(companion.ownFolders(record)).toEqual([link, project])
-    await new Promise((resolve) => setTimeout(resolve, 50))
-    expect(companion.ownFolders(record)).toEqual([link, real, project])
+    // Once the link has resolved, however long a busy machine takes.
+    await vi.waitFor(() => expect(companion.ownFolders(record)).toEqual([link, real, project]))
   })
 
   it("ask again for a folder that could not be resolved, after a moment, and keep one that could", async ({

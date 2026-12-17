@@ -43,6 +43,7 @@ export type Tag = { readonly word: TagWord; readonly type: InboxType; readonly t
 const settledWords = {
   answered: "Answered",
   terminal: "Answered",
+  dropped: "Ended",
   dismissed: "Dismissed",
   replied: "Replied",
   released: "Released",

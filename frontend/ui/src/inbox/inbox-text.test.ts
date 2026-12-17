@@ -240,6 +240,9 @@ describe("How a resolved entry ended", () => {
       "You dismissed this entry. @moth was told.",
     )
     expect(endedLine(ended({ how: "ended", at: 1 }))).toContain("session ended")
+    expect(endedLine(ended({ how: "dropped", at: 1 }))).toBe(
+      "@moth's turn ended before this was answered, and it went on without an answer.",
+    )
     expect(endedLine(ask)).toBeNull()
   })
 
@@ -249,6 +252,7 @@ describe("How a resolved entry ended", () => {
       "away",
       "delivered",
       "dismissed",
+      "dropped",
       "ended",
       "gone",
       "lapsed",

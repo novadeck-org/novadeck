@@ -556,6 +556,46 @@ describe("applying activity", () => {
     expect(ids(next)).toEqual([])
   })
 
+  it("settles the detached requests asked before the last one a prompt after the turn answers", () => {
+    // Codex asked twice, the second replacing the first before an answer came, then its turn
+    // ended; the person answers the second, and Codex shows neither in the turn that starts
+    // (seen 2026-12-17, 0.178.0).
+    const ended = apply(
+      apply(inParts(), binding, {
+        ...request("q:other", null, 7),
+        toolName: "request_user_input_async",
+        kind: "question",
+        detached: true,
+        parts: ["Ship it?"],
+      } as ActivityEvent)!,
+      binding,
+      fact({ type: "turn-ended", outcome: "completed", startedAt: 10 }),
+    )!
+    const later = apply(
+      ended,
+      binding,
+      fact({ type: "turn-started", cause: "prompt", answers: ["Ship it?"], startedAt: 11 }),
+    )!
+    expect(ids(later)).toEqual([])
+    expect(summary(later).attention).toEqual({ pending: 0, kind: null })
+    // A message starting a turn isn't the person's word: the questions wait on them still.
+    const rung = apply(
+      ended,
+      binding,
+      fact({ type: "turn-started", cause: "doorbell", startedAt: 11 }),
+    )!
+    expect(ids(rung)).toEqual(["q:parts", "q:other"])
+    // Nor is the person's prompt while the turn runs, which its panel answers.
+    const running = apply(
+      inParts(),
+      binding,
+      fact({ type: "turn-started", cause: "prompt", answers: ["Which color?"], startedAt: 11 }),
+    )!
+    expect(running.pending.map(({ requestId, answered }) => [requestId, answered])).toEqual([
+      ["q:parts", undefined],
+    ])
+  })
+
   it("puts the requests that hold the agent ahead of a detached one asked before them", () => {
     const both = apply(detached(), binding, request("root:Bash:1", null, 7))!
     expect(ordered(both.pending).map(({ requestId }) => requestId)).toEqual([
