@@ -188,7 +188,8 @@ export type InboxContent =
 // How an entry ended, and when. An agent's ask was `answered` (here, with its `answer`),
 // `dismissed` by the person, or `replied` to by them writing in the terminal; a request the
 // harness shows was `answered` (here or in the chat, with its `answer` where it is known), or
-// `terminal` (answered in the terminal), or went `gone` closed in the terminal (a No or Escape, which look alike); a held message was `released` or `stopped`; trouble ended as the agent
+// `terminal` (answered in the terminal), or went `gone` closed in the terminal (a No or Escape, which look alike), or, one asked without waiting, `dropped` with
+// its turn's end before an answer came (as Codex drops its async questions); a held message was `released` or `stopped`; trouble ended as the agent
 // `worked` again, or messages waiting were `delivered`; a tell, a done report or a failed turn
 // was `read`; a shipping permit was `takenBack` by the person or `lapsed` (it was used and its
 // retry passed, it ran out, or its PR closed); and any entry `ended` with its agent session or its terminal, or `away` while the
@@ -196,6 +197,7 @@ export type InboxContent =
 export type SettledHow =
   | "answered"
   | "terminal"
+  | "dropped"
   | "dismissed"
   | "replied"
   | "released"

@@ -125,19 +125,27 @@ const delivered = ({ terminals }: MessagesState, entry: InboxEntry): boolean =>
     )
 
 // How an entry ended when the person did nothing the backend noted: with its agent asleep or gone,
-// or its terminal closed, `ended`; a dialog by whether the agent went on working (answered in
+// or its terminal closed, `ended`; a request asked without waiting that its agent was seen rest
+// past (`outlived`), `dropped`, as its harness drops it then and only the agent's next turn
+// clears it, whatever started that; a dialog by whether the agent went on working (answered in
 // its terminal) or rested (closed there, by a No or Escape, which looks alike); a held message
 // by what the messages say of its thread; waiting messages by whether any were delivered.
-const endedHow = (entry: InboxEntry, { workspace, messages }: HistoryFacts): SettledHow => {
+const endedHow = (
+  entry: InboxEntry,
+  { workspace, messages }: HistoryFacts,
+  outlived: boolean,
+): SettledHow => {
   const terminal = terminalOf(workspace, entry.source)
   if (!present(terminal, entry.source.agent)) return "ended"
   switch (entry.kind) {
     case "request":
       return entry.request.answered
         ? "answered"
-        : terminal && agentWorking(terminal)
-          ? "terminal"
-          : "gone"
+        : outlived
+          ? "dropped"
+          : terminal && agentWorking(terminal)
+            ? "terminal"
+            : "gone"
     case "held": {
       const thread = Object.values(messages.terminals)
         .flatMap((listing) => listing.threads)
@@ -294,13 +302,16 @@ export const createInboxHistory = ({
   const notes = new Map<string, { how: SettledHow; answer: string | undefined; at: number }>()
   // A copy listed under another id while its own is taken by a newer entry, kept the same.
   const renamed = new WeakMap<InboxEntry, InboxEntry>()
+  // The open requests asked without waiting whose agent was seen resting: its turn ended with
+  // them unanswered.
+  let outlived = new Set<string>()
 
   const resolve = (entry: InboxEntry, facts: HistoryFacts, fallback?: SettledHow): InboxEntry => {
     const at = now()
     const note = notes.get(entry.id)
     notes.delete(entry.id)
     const noted = note && at - note.at <= noteMs ? note : undefined
-    const how = noted?.how ?? fallback ?? endedHow(entry, facts)
+    const how = noted?.how ?? fallback ?? endedHow(entry, facts, outlived.has(entry.id))
     const { snoozed: _snoozed, ...rest } = entry
     const answer = noted?.answer
     return trimmedEntry({
@@ -349,6 +360,11 @@ export const createInboxHistory = ({
     const read = found.filter((entry) => moved(entry)).map(({ id }) => id)
     const listed = new Set(found.filter((entry) => entry.settled).map(({ id }) => id))
     const openKeys = new Set(open.map(entryKey))
+    for (const entry of open) {
+      if (entry.kind !== "request" || entry.request.detached !== true) continue
+      const terminal = terminalOf(facts.workspace, entry.source)
+      if (present(terminal, entry.source.agent) && !agentWorking(terminal!)) outlived.add(entry.id)
+    }
     const made: InboxEntry[] = []
     let wake: number | undefined
     if (steady) {
@@ -371,6 +387,9 @@ export const createInboxHistory = ({
       }
     }
     for (const entry of retiring) made.push(resolve(entry, facts, "worked"))
+    // Only what is still open is still to be told.
+    const openIds = new Set(open.map(({ id }) => id))
+    outlived = new Set([...outlived].filter((id) => openIds.has(id)))
     for (const entry of made)
       history = [...history.filter((each) => entryKey(each) !== entryKey(entry)), entry]
     if (made.length > 0)
