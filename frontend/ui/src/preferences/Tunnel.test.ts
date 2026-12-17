@@ -471,6 +471,23 @@ describe("Connect a device", () => {
     expect(text()).not.toContain(link)
   })
 
+  it("replaces a revoked pairing code on readmission at the same address", async () => {
+    const { tunnel, view, holds } = fakeTunnel(on)
+    const invite = vi.fn<MachineTunnel["invite"]>(tunnel.invite).mockResolvedValueOnce({
+      url: "https://relay.example/old-code",
+      expiresAt: Date.now() + 600_000,
+    })
+    show({ ...tunnel, invite })
+    pair()
+    await eventually(() => expect(text()).toContain("old-code"))
+    act(() => view.update(() => ({ ...on, connected: false, reason: "reconnecting" })))
+    expect(text()).not.toContain("old-code")
+    act(() => view.update(() => on))
+    await eventually(() => expect(text()).toContain(link))
+    expect(invite).toHaveBeenCalledTimes(2)
+    expect(holds).toEqual([true])
+  })
+
   it("puts a code away once this computer has a new address", async () => {
     const { tunnel, view } = fakeTunnel(on)
     show(tunnel)

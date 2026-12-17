@@ -16,6 +16,7 @@ import { ChevronRight, ServerCog } from "lucide-react"
 import { useEffect, useState, useSyncExternalStore } from "react"
 
 import { AddonFailure, AddonRow, addonRowClasses } from "./addon-parts"
+import { compactCardClasses } from "./CompactRows"
 import { machineRows, phoneNote, type Confirmation, type MachineEntry } from "./machine-rows"
 import { LinkConfirmation, RemoveMachine } from "./MachineChanges"
 import { MachineIcon } from "./MachineRoster"
@@ -477,7 +478,7 @@ export const LinkedMachines = ({
     <div className={settingsStackClasses}>
       <LinkMachine links={links} linking={linking} pool={pool} />
       {rows.length > 0 && (
-        <div className={settingsCardClasses}>
+        <div className={compactCardClasses}>
           {rows.map((machine) => (
             <MachineRow
               key={machine.id}

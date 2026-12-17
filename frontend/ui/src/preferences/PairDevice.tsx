@@ -132,6 +132,14 @@ export const PairDevice = ({
     const request = requested.current
     if (request && (request.origin !== view.origin || view.phones > request.phones)) close()
   }, [close, view.origin, view.phones])
+  useEffect(() => {
+    // Losing admission invalidates the invite, even if the relay address stays the same.
+    // Ignore any late reply and request a new code once admitted again.
+    if (!ready && !expired && requested.current) {
+      requested.current = null
+      setCode(null)
+    }
+  }, [ready, expired])
   const renew = (): void => {
     requested.current = null
     setCode(null)
