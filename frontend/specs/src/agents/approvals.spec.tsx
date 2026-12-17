@@ -310,7 +310,7 @@ describe("An agent's ask for the person's approval", () => {
       action: { type: "newer" },
       ...dialog,
     })
-    const newer = asking(/^@moth asks for something this Novadeck can't show$/)
+    const newer = asking(/^This version of Novadeck can't show @moth’s request$/)
 
     await expect.element(newer).toBeVisible()
     await expect.element(newer.getByRole("button", { name: "Not now" })).toHaveFocus()

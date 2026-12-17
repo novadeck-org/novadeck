@@ -43,7 +43,7 @@ describe("Preferences' Uninstall Novadeck", () => {
       await expect.element(about().getByText("Removes the app from this computer.")).toBeVisible()
       await row().click()
       await expect.element(dialog().getByText("Uninstall this app?")).toBeVisible()
-      await expect.element(dialog().getByText(/Running terminals will end/)).toBeVisible()
+      await expect.element(dialog().getByText(/Your running terminals close/)).toBeVisible()
       await expect
         .element(dialog().getByRole("checkbox", { name: "Keep my projects and sessions" }))
         .toBeChecked()
@@ -62,7 +62,7 @@ describe("Preferences' Uninstall Novadeck", () => {
       await expect.element(claude, slow).toHaveAttribute("aria-checked", "true")
       await tab("About").click()
       await row().click()
-      await expect.element(dialog().getByText(/disconnected from Claude Code\./)).toBeVisible()
+      await expect.element(dialog().getByText(/disconnects it from Claude Code\./)).toBeVisible()
       await dialog().getByRole("button", { name: "Uninstall", exact: true }).click()
       await expect.element(dialog().getByRole("button", { name: "Removing…" })).toBeDisabled()
       await expect.element(dialog().getByText("Novadeck is uninstalled."), slow).toBeVisible()

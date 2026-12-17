@@ -29,28 +29,27 @@ type CloseTerminalDialogProps = {
 // What a sleeping or waking agent's terminal says: where the agent is, with its session saved.
 const restingWords = (terminal: TerminalMetadata, then: string): string | undefined =>
   terminal.state === "sleeping"
-    ? `${terminal.agent === "newer" ? "An agent" : programWord(terminal.agent, terminal.nova)} is asleep in it, with its session saved, but ${then}`
+    ? `${terminal.agent === "newer" ? "An agent" : programWord(terminal.agent, terminal.nova)} is asleep. Its session is saved. ${then}`
     : terminal.state === "starting" && terminal.restoredProcess
-      ? `${programWord(terminal.restoredProcess, terminal.nova)} is waking in it, with its session saved, but ${then}`
+      ? `${programWord(terminal.restoredProcess, terminal.nova)} is waking up. Its session is saved. ${then}`
       : undefined
 
 const commandSentence = (command: string | undefined): string =>
-  command
-    ? `It runs \`${command}\` in its agent's shell mode, and closing it stops the command.`
-    : "It runs a command in its agent's shell mode, and closing it stops the command."
+  `You’re running ${command ? `\`${command}\`` : "a command"} in the agent’s shell mode. Closing this terminal stops the command.`
+
+const noRestore =
+  "Once you close this terminal, you can’t restore the agent’s session from History."
 
 // What closing it loses of its own; that it leads a team is the dialog's tree to say.
 const sentences = (terminal: TerminalMetadata): Readonly<Record<CloseReason, string>> => ({
-  program: `${terminal.process || "A program"} is still running in it.`,
-  working: "Its agent is working on a turn, and closing it stops the turn.",
+  program: `Closing this terminal stops ${terminal.process || "the program running here"}.`,
+  working: "The agent is still working. Closing this terminal stops its turn.",
   command: commandSentence(shellCommandCut(terminal)),
   background:
-    "Its agent is waiting on a job or a wake-up it set, or has tasks running in the background. Closing it ends them, and restoring it doesn't start them again.",
+    "Closing this terminal ends the agent’s background work and cancels any scheduled wake-ups. Restoring the terminal doesn’t restart them.",
   leads: "",
-  unrestorable:
-    restingWords(terminal, "its session can't be restored from History once it is closed.") ??
-    "It can't be restored from History once it is closed.",
-  asleep: restingWords(terminal, "closing it ends that session.") ?? "",
+  unrestorable: restingWords(terminal, noRestore) ?? noRestore,
+  asleep: restingWords(terminal, "Closing this terminal ends that session.") ?? "",
 })
 
 // What the dialog says, from the terminal as it is now: an agent's turn may end, or a program

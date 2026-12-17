@@ -123,8 +123,8 @@ export const MurmurAddon = ({
       title={() => (asking === "uninstall" ? "Uninstall this add-on?" : "Remove the model?")}
       description={(shown) =>
         asking === "uninstall"
-          ? `The engine and the model are removed from this computer, freeing ${formatSize(murmurInstallSize(shown))}. You can install them again.`
-          : `The model is removed from this computer, freeing ${formatSize(shown.sizes.model)}. A new check downloads it again.`
+          ? `Removes the engine and model from this computer, freeing ${formatSize(murmurInstallSize(shown))}. You can install them again.`
+          : `Removes the model from this computer, freeing ${formatSize(shown.sizes.model)}. The next check downloads it again.`
       }
       confirmLabel={asking === "uninstall" ? "Uninstall" : "Remove"}
       cancelLabel="Cancel"

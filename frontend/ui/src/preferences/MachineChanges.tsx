@@ -167,13 +167,13 @@ export const LinkConfirmation = ({
             . Phones then reach {reaches}.
           </p>
           <MachineRoster rows={rows} />
-          <p className={warning} data-tone="warning">
-            {here ? "" : `${target}'s `}
-            {phonesText(phones)} will pair again.{" "}
-            {here
-              ? `The ${phones === 1 ? "phone" : "phones"} paired with ${target} ${phones === 1 ? "signs" : "sign"} out, then ${phones === 1 ? "scans" : "scan"} a new code on any of these machines.`
-              : `${phones === 1 ? "It signs" : "They sign"} out of ${target}, then ${phones === 1 ? "scans" : "scan"} a new code on any of your machines.`}
-          </p>
+          {phones > 0 && (
+            <p className={warning} data-tone="warning">
+              The {phones === 1 ? "phone" : phonesText(phones)} paired with {target}{" "}
+              {phones === 1 ? "signs" : "sign"} out. To pair {phones === 1 ? "it" : "them"} again,
+              scan a new code on any of {here ? "these" : "your"} machines.
+            </p>
+          )}
         </>
       )}
       {!other && !failure && (
@@ -263,7 +263,7 @@ export const RemoveMachine = ({
               />
               <p className={warning} data-tone="warning">
                 {plan.phones
-                  ? `${phonesText(plan.phones)} will pair again with ${names(keep)}. `
+                  ? `${phonesText(plan.phones)} ${plan.phones === 1 ? "needs" : "need"} to pair again with ${names(keep)}. `
                   : ""}
                 Phones stay signed in on {names(leaving)}. Sign them out there too if you need to.
               </p>
@@ -275,7 +275,7 @@ export const RemoveMachine = ({
       ) : (
         <p className={words}>
           {through
-            ? `It's linked to ${through}, not to this computer. Removing it unlinks it from every machine, ${through} too, and your phones stop reaching it.`
+            ? `It links through ${through}. Removing it unlinks it from every machine, including ${through}. Your phones stop reaching it.`
             : plan
               ? "This unlinks it from every machine. Your phones stop reaching it. To bring it back, link it again."
               : links.pool && (!view || view.members.some((m) => m.runner.id === id))

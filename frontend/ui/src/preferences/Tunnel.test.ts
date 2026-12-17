@@ -267,9 +267,9 @@ describe("From anywhere: its words", () => {
 
   it("counts the phones a change signs out", () => {
     expect(relayChangeQuestion(1, "relay.example.com")).toBe(
-      "Your 1 phone is signed out once relay.example.com takes this computer. Pair it again after.",
+      "Your phone signs out once this computer connects to relay.example.com. Pair it again with a new code.",
     )
-    expect(relayChangeQuestion(3, "Novadeck's relay")).toContain("Your 3 phones are signed out")
+    expect(relayChangeQuestion(3, "Novadeck's relay")).toContain("Your 3 phones sign out")
     expect(forgetDescription(0)).toContain("No phone is paired now")
     expect(forgetDescription(1)).toContain("Your phone is signed out")
     expect(forgetDescription(4)).toContain("All 4 phones are signed out")
@@ -491,7 +491,7 @@ describe("From anywhere", () => {
     act(() => radio("Novadeck's").click())
     await eventually(() => expect(text()).toContain("Switch relays?"))
     expect(text()).toContain(
-      "Your 2 phones are signed out once Novadeck's relay takes this computer",
+      "Your 2 phones sign out once this computer connects to Novadeck's relay",
     )
     press("Cancel")
     await eventually(() => expect(text()).not.toContain("Switch relays?"))

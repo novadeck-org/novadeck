@@ -351,12 +351,11 @@ describe("the trash button on a row", () => {
     const text = dialog()!.textContent!
     expect(text).toContain("Close this worktree?")
     expect(text).toContain("2 changed files and 1 commit the main branch doesn't have")
-    expect(text).toContain("Committed work stays on the branch feat/a.")
     expect(text).toContain(
-      "Uncommitted work, and commits only a detached HEAD reaches, are kept on a ref",
+      "Novadeck may delete feat/a if it created the branch and its changes are already merged.",
     )
-    expect(text).toContain("refs/novadeck/kept/")
-    expect(text).toContain("Ignored files, such as .env, are not kept.")
+    expect(text).toContain("Novadeck saves uncommitted work under refs/novadeck/kept/.")
+    expect(text).toContain("Ignored files, such as .env, are lost.")
     act(() => answer("Close worktree").click())
     expect(onCloseWork).toHaveBeenLastCalledWith("/w/a", true)
   })
@@ -365,8 +364,8 @@ describe("the trash button on a row", () => {
     const { cross } = show([work("a", { branch: null })], { close: holding })
     act(() => cross("a").click())
     await eventually(() => expect(dialog()).not.toBeNull())
-    expect(dialog()!.textContent).not.toContain("stays on the branch")
-    expect(dialog()!.textContent).toContain("commits only a detached HEAD reaches")
+    expect(dialog()!.textContent).not.toContain("if it created the branch")
+    expect(dialog()!.textContent).toContain("commits reachable only from a detached HEAD")
   })
 
   it("keeps the worktree when the person keeps it", async () => {
@@ -466,7 +465,8 @@ describe("Trash N in the header", () => {
     act(() => sweep.click())
     await eventually(() => expect(dialog()).not.toBeNull())
     expect(dialog()!.textContent).toContain("Trash 2 worktrees?")
-    expect(dialog()!.textContent).toContain("Their branches stay.")
+    expect(dialog()!.textContent).toContain("This removes the folders, including ignored files.")
+    expect(dialog()!.textContent).toContain("Novadeck may also delete merged branches it created.")
     act(() => answer("Trash them").click())
     await eventually(() => expect(onCloseWork).toHaveBeenCalledTimes(2))
     expect(onCloseWork.mock.calls).toEqual([
@@ -486,7 +486,8 @@ describe("Trash N in the header", () => {
     })
     act(() => page.container.querySelector<HTMLButtonElement>(".worktrees-sweep")!.click())
     await eventually(() => expect(dialog()).not.toBeNull())
-    expect(dialog()!.textContent).toContain("Its branch stays.")
+    expect(dialog()!.textContent).toContain("This removes the folder, including ignored files.")
+    expect(dialog()!.textContent).toContain("Novadeck may also delete merged branches it created.")
     act(() => answer("Trash it").click())
     await eventually(() =>
       expect(page.container.querySelector("[role=alert]")?.textContent).toContain(
