@@ -3907,7 +3907,8 @@ allows 18 seconds for actions and four more for the picture, leaving the relay t
 answer within `openCallMs` (24 seconds).
 
 The pointer glides to its target, pauses before a click and stays still between
-repeated clicks. A drag follows the same path with the button down. X11 and Windows
+repeated clicks. A drag follows the same path with the button down. It pauses
+briefly after the grab because the path itself starts slowly. X11 and Windows
 report the current pointer position. On Wayland the helper starts at its last known
 position, going straight to the first target when it has none. Scrolling proceeds
 one notch at a time. Typing validates the whole text before the

@@ -273,14 +273,17 @@ impl Session {
             }
             Drag { x, y, to_x, to_y } => {
                 const REST: u64 = 75;
+                // The glide also starts at rest. Its first samples can round
+                // to the grab pixel, so use a shorter pause after button-down.
+                const GRAB: u64 = 30;
                 let path = self.approach(x, y)?;
                 let (end, screen) = self.point(to_x, to_y)?;
                 let drag = Glide::new(Some(path.target()), end, screen);
-                let mut pace = Pace::new(remaining_ms, path.ms + drag.ms + 3 * REST);
+                let mut pace = Pace::new(remaining_ms, path.ms + drag.ms + 2 * REST + GRAB);
                 self.glide(&path, &mut pace, false)?;
                 pace.wait(REST);
                 self.press(Held::Button(Button::Left))?;
-                pace.wait(REST);
+                pace.wait(GRAB);
                 pointer = Some(self.glide(&drag, &mut pace, true)?);
                 pace.wait(REST);
             }
