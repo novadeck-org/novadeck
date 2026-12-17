@@ -138,12 +138,14 @@ describe("The tour", () => {
       await consentSays(
         "You answer a question or two, approve one command, and play it at the end.",
       )
-      await consentSays("About 8 minutes. Free, paid by Novadeck.")
+      await consentSays("About 8 minutes. Novadeck pays for it.")
       await consentSays(
         "What the agents read and write goes through novadeck.dev to OpenRouter and Microsoft Azure, which runs OpenAI's models.",
       )
-      await consentSays("Runs in a sandbox repo under ~/.novadeck. The game is yours to keep.")
-      await consentSays("Downloads Pi, Novadeck's own agent, once: about 50–60 MB.")
+      await consentSays(
+        "Runs in a sandbox repository under ~/.novadeck. The game is yours to keep.",
+      )
+      await consentSays("Downloads Pi, Novadeck's own agent, once. About 50–60 MB.")
       await consentSays("Close the tour's terminal to stop it any time.")
       await expect.element(start()).toHaveFocus()
     })

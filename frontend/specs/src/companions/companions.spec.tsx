@@ -605,9 +605,7 @@ describe("A plan whose edits can't be saved", () => {
     // Beside Refactor auth's own plan, which only hides; the placed one would be lost.
     await chooseFromIconMenu("Refactor auth", "2 plans", "Close 2 plans")
     const dialog = page.getByRole("alertdialog")
-    await expect
-      .element(dialog.getByText(/couldn't be saved, and closing it loses them/))
-      .toBeVisible()
+    await expect.element(dialog.getByText(/Closing this plan loses them/)).toBeVisible()
     await dialog.getByRole("button", { name: "Cancel" }).click()
     await expect.element(dialog).not.toBeInTheDocument()
     const placed = taskbarIcon("Refactor auth", "Plan: A home for Studio")

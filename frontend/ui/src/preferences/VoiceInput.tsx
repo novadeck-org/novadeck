@@ -133,7 +133,7 @@ export const VoiceInput = ({
       bar={uninstallBar}
       title={() => "Uninstall this add-on?"}
       description={(shown) =>
-        `The speech engine and its models are removed from this computer, freeing ${formatSize(installedSize(shown))}. You can install them again.`
+        `Removes the speech engine and its models from this computer, freeing ${formatSize(installedSize(shown))}. You can install them again.`
       }
       confirmLabel="Uninstall"
       cancelLabel="Cancel"

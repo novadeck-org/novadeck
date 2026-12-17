@@ -10,16 +10,16 @@ export const tourHeading = "Watch a team build you a game"
 // What the person agrees to, kept short under the pitch: how long, that Novadeck pays, where
 // what the agents read and write goes, the sandbox, and Pi downloaded once.
 const facts = [
-  { icon: Clock, text: "About 8 minutes. Free, paid by Novadeck." },
+  { icon: Clock, text: "About 8 minutes. Novadeck pays for it." },
   {
     icon: Globe,
     text: "What the agents read and write goes through novadeck.dev to OpenRouter and Microsoft Azure, which runs OpenAI's models.",
   },
   {
     icon: FolderLock,
-    text: "Runs in a sandbox repo under ~/.novadeck. The game is yours to keep.",
+    text: "Runs in a sandbox repository under ~/.novadeck. The game is yours to keep.",
   },
-  { icon: Download, text: "Downloads Pi, Novadeck's own agent, once: about 50–60 MB." },
+  { icon: Download, text: "Downloads Pi, Novadeck's own agent, once. About 50–60 MB." },
 ] as const
 
 /**

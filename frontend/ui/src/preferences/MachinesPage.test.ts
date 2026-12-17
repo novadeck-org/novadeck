@@ -673,7 +673,10 @@ describe("one list of linked machines", () => {
       await eventually(() =>
         expect(dialog()?.textContent).toContain(here ? "Link laptop to vps?" : "Link vps?"),
       )
-      expect(dialog()?.textContent).toContain("2 phones will pair again")
+      expect(dialog()?.textContent).toContain(`The 2 phones paired with ${joining.name} sign out.`)
+      expect(dialog()?.textContent).toContain(
+        `To pair them again, scan a new code on any of ${here ? "these" : "your"} machines.`,
+      )
       expect(dialog()?.textContent).toContain(vps.id.slice(0, 8))
       expect(linkPlan).toHaveBeenCalledWith(vps.id)
       expect(confirmLink).not.toHaveBeenCalled()
@@ -709,7 +712,7 @@ describe("one list of linked machines", () => {
     click("Confirm linking laptop")
     await eventually(() => expect(dialog()?.textContent).toContain("Link vps to laptop?"))
     expect(dialog()?.textContent).toContain("Phones then reach all four.")
-    expect(dialog()?.textContent).toContain("The phones paired with vps sign out")
+    expect(dialog()?.textContent).toContain("The 2 phones paired with vps sign out")
     expect(dialog()?.querySelectorAll(".lucide-server")).toHaveLength(2)
     expect(dialog()?.querySelectorAll(".lucide-laptop")).toHaveLength(2)
     expect(dialog()?.querySelectorAll(".lucide-monitor")).toHaveLength(1)
@@ -896,7 +899,7 @@ describe("one list of linked machines", () => {
     await show({ value: on, experimental, machineLinks: links })
     click("Remove home-pc")
     await eventually(() =>
-      expect(dialog()?.textContent).toContain("unlinks it from every machine, vps too"),
+      expect(dialog()?.textContent).toContain("unlinks it from every machine, including vps"),
     )
     expect(removePlan).toHaveBeenCalledWith(home.id)
     expect(follow).toHaveBeenCalledTimes(2)
@@ -922,7 +925,7 @@ describe("one list of linked machines", () => {
     expect(dialog()?.textContent).toContain(
       "home-pc is linked only to vps. Removing vps leaves the two of them linked to each other",
     )
-    expect(dialog()?.textContent).toContain("3 phones will pair again with laptop")
+    expect(dialog()?.textContent).toContain("3 phones need to pair again with laptop")
     expect(dialog()?.querySelectorAll("ul")).toHaveLength(2)
     expect(removePool).not.toHaveBeenCalled()
     await act(async () => {

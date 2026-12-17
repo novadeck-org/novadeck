@@ -298,7 +298,7 @@ describe("The History panel", () => {
       await tabAction("Close Checkout implementation").click()
       await expect
         .poll(() => closeConfirmation().element().textContent)
-        .toMatch(/working on a turn/)
+        .toMatch(/Closing this terminal stops its turn/)
     })
   })
 })

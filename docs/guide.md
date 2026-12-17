@@ -83,9 +83,10 @@ withdrew itself leaves.
 In the desktop app, turn on **Computer use** in Preferences > Agents > Running to let agents
 ask to see your screen and use your mouse and keyboard. It’s off by default.
 
-Each agent needs your OK for its session. Once you allow it, the agent can act in any app,
-including Novadeck. Screenshots go to its model provider. Press **Stop** to take back control
-and revoke that session’s permission.
+Each agent needs your OK for its session. If you say yes, screenshots of your whole screen
+go to its model provider. Private messages and notifications in view go with them.
+The agent can use your mouse and keyboard in any app, including Novadeck.
+Press **Stop** to take back control and revoke that session’s permission.
 
 ## Teams
 

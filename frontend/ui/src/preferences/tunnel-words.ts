@@ -147,7 +147,7 @@ export const leftText = (ms: number): string => {
 
 // A relay change asks first where it signs phones out.
 export const relayChangeQuestion = (phones: number, to: string): string =>
-  `Your ${phonesText(phones)} ${phones === 1 ? "is" : "are"} signed out once ${to} takes this computer. Pair ${phones === 1 ? "it" : "them"} again after.`
+  `Your ${phones === 1 ? "phone signs" : `${phones} phones sign`} out once this computer connects to ${to}. Pair ${phones === 1 ? "it" : "them"} again with a new code.`
 
 // A relay that gives each computer its own address (no binding) gives a new one too, so a page
 // a phone saved stops working; a one-computer relay keeps its own address.

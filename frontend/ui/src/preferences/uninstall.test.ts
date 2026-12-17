@@ -69,9 +69,9 @@ describe("what the dialog says", () => {
   })
 
   it("names the connected agents, and drops the sentence when none is", () => {
-    expect(removalText([])).toBe("Novadeck is removed from this computer.")
+    expect(removalText([])).toBe("Removes Novadeck from this computer.")
     expect(removalText(["claude"])).toBe(
-      "Novadeck is removed from this computer and disconnected from Claude Code.",
+      "Removes Novadeck from this computer and disconnects it from Claude Code.",
     )
     expect(agentList(["claude", "codex", "agy"])).toBe("Claude Code, Codex and Antigravity")
   })
@@ -185,10 +185,10 @@ describe("the agents a failed removal had disconnected", () => {
     const dialog = noteDisconnected(noteDisconnected(askUninstall(), "claude"), "claude")
     expect(dialog.disconnected).toEqual(["claude"])
     expect(disconnectedNote(dialog.disconnected)).toBe(
-      "Claude Code was disconnected; connect it again in Preferences if you keep Novadeck.",
+      "Claude Code was disconnected. Connect it again in Preferences if you keep Novadeck.",
     )
     expect(disconnectedNote(["claude", "codex"])).toMatch(
-      /Claude Code and Codex were disconnected; connect them/,
+      /Claude Code and Codex were disconnected\. Connect them/,
     )
     expect(disconnectedNote([])).toBeUndefined()
     expect(namedAgents(dialog, ["codex", "claude"])).toEqual(["claude", "codex"])

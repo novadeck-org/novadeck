@@ -461,8 +461,8 @@ export const TerminalCompanion = ({
           title={() => "Close this plan?"}
           description={(item) =>
             uncopied?.id === item.id
-              ? "Your edits couldn't be copied, so the plan is still open. Try again, or copy them from the plan yourself."
-              : "Your edits to this plan couldn't be saved, and closing it loses them. Copy them first to keep them."
+              ? "Novadeck couldn't copy your edits. The plan stays open. Try again, or copy your edits from the plan."
+              : "Novadeck couldn't save your edits. Closing this plan loses them. Copy them first to keep them."
           }
           confirmLabel="Copy my edits and close"
           cancelLabel="Cancel"

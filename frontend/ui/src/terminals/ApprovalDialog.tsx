@@ -6,6 +6,7 @@ import {
   ApprovalParty,
   approvalTitle,
   CommandText,
+  computerAccess,
   short,
   type ApprovalView,
 } from "@novadeck/requests/approval-view"
@@ -83,17 +84,19 @@ const commandSize = ({ action }: ApprovalView): ReactNode => {
 const computerScope = (machine: string | undefined): ReactNode => (
   <div className="approval-panel approval-scope">
     <p>
-      <MousePointer2 aria-hidden="true" />
-      <span>It can see one whole screen and use the mouse and keyboard in every app on it.</span>
+      <Camera aria-hidden="true" />
+      <span>
+        <strong>{computerAccess.screenshots}</strong> {computerAccess.privacy}
+      </span>
     </p>
     <p>
-      <Camera aria-hidden="true" />
-      <span>Screenshots go to the agent’s model provider.</span>
+      <MousePointer2 aria-hidden="true" />
+      <span>{computerAccess.input}</span>
     </p>
     <p>
       <Clock3 aria-hidden="true" />
       <span>
-        Access lasts until this agent’s session ends or you choose{" "}
+        {computerAccess.duration}{" "}
         <strong>
           Stop
           {machine && (
@@ -148,12 +151,14 @@ const details = (view: ApprovalView, seen: string, mark: (id: string) => void): 
           </div>
         </div>
         {requestId !== seen && (
-          <p className="mt-2 mb-0 text-caption">Scroll to the end of the command to run it.</p>
+          <p className="mt-2 mb-0 text-caption">
+            Scroll to the end of the command before you run it.
+          </p>
         )}
       </>
     )
   const from = asker ? short(asker) : "The agent"
-  const to = target ? short(target) : "The other agent"
+  const to = target ? short(target) : "the other agent"
   const context = (
     <div className="approval-context">
       <ApprovalParty terminal={target} unknown="A terminal" draw={drawTerminal} />
@@ -163,7 +168,7 @@ const details = (view: ApprovalView, seen: string, mark: (id: string) => void): 
     return (
       <div className="approval-panel">
         {context}
-        <p>Closing this terminal will stop {closing(target)}.</p>
+        <p>Closing this terminal stops {closing(target)}.</p>
       </div>
     )
   }
@@ -182,7 +187,7 @@ const details = (view: ApprovalView, seen: string, mark: (id: string) => void): 
           </div>
         </div>
         <p className="approval-effect">
-          {from} will own the worktree. Novadeck will notify {to}.
+          {from} takes over the worktree. Novadeck lets {to} know.
         </p>
       </>
     )
@@ -190,11 +195,7 @@ const details = (view: ApprovalView, seen: string, mark: (id: string) => void): 
     return (
       <div className="approval-panel">
         {context}
-        <p>
-          {action.type === "leave"
-            ? `${to} will stop leading ${from}. They’ll still be able to message each other as peers.`
-            : `${to} will lead the team, including ${from}. If ${from} has a lead, ${to} will take its place under that lead.`}
-        </p>
+        <p>{approvalDescription(view)}</p>
       </div>
     )
   const lead = action.type === "lead"
@@ -218,11 +219,7 @@ const details = (view: ApprovalView, seen: string, mark: (id: string) => void): 
           </div>
         )}
       </div>
-      <p className="approval-effect">
-        {lead
-          ? `${from} will be able to direct ${to} and close its terminal.`
-          : `${to} will lead ${from} and can close its terminal.`}
-      </p>
+      <p className="approval-effect">{approvalDescription(view)}</p>
     </>
   )
 }
