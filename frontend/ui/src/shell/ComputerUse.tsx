@@ -14,9 +14,9 @@ export const ComputerUse = ({
   const [failed, setFailed] = useState<typeof holder>(null)
   if (!holder) return null
   return (
-    <div className="computer-use pointer-events-auto flex max-w-[calc(100vw-2rem)] items-center gap-2.5 py-1.5 pr-1.5 pl-3 text-body">
+    <div className="computer-use pointer-events-auto flex max-w-[calc(100vw-2rem)] items-center gap-2 py-1.5 pr-1.5 pl-3 text-body">
       <MonitorCog size={16} className="shrink-0" aria-hidden />
-      <div className="flex min-w-0 flex-wrap items-center gap-x-3">
+      <div className="flex min-w-0 flex-wrap items-center gap-x-2.5">
         <span role="status" className="min-w-0 [overflow-wrap:anywhere]">
           <strong>{handleText(holder.handle)}</strong> is using your computer.
           {failed === holder && " Couldn't stop it. Try again."}
@@ -25,7 +25,7 @@ export const ComputerUse = ({
       </div>
       <button
         type="button"
-        className="button primary h-7 shrink-0 px-3"
+        className="button primary h-7 shrink-0 gap-[5px] px-2"
         onClick={() => {
           setFailed(null)
           void stop().catch(() => setFailed(holder))

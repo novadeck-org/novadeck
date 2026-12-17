@@ -66,7 +66,7 @@ export const sameApprovalView = (a: ApprovalView | null, b: ApprovalView | null)
     a.why === b.why)
 
 // The agent a terminal runs, as people call it: the harness's name; none for a plain program.
-const agentOf = (terminal: Party): string | undefined =>
+export const agentOf = (terminal: Party): string | undefined =>
   terminal.process && isAgentProgram(terminal.process)
     ? agentNamed(terminal.process, terminal.nova, "name")
     : undefined
@@ -115,7 +115,7 @@ export type DrawTerminal = (terminal: TerminalMetadata) => ReactNode
 
 // A terminal in the bar: as the host draws one the workspace has, else by its handle and
 // name; or, where the app doesn't know it yet, what it would be.
-const Side = ({
+export const ApprovalParty = ({
   terminal,
   unknown,
   draw,
@@ -147,7 +147,7 @@ export const approvalBar = (
   draw?: DrawTerminal,
 ): React.JSX.Element => (
   <SubjectBar terminal>
-    <Side terminal={asker} unknown="An agent" draw={draw} />
+    <ApprovalParty terminal={asker} unknown="An agent" draw={draw} />
     {action.type !== "computer" && (
       <>
         <SubjectArrow />
@@ -157,25 +157,25 @@ export const approvalBar = (
             <SubjectNew>new terminal</SubjectNew>
           </SubjectSide>
         ) : (
-          <Side terminal={target} unknown="A terminal" draw={draw} />
+          <ApprovalParty terminal={target} unknown="A terminal" draw={draw} />
         )}
       </>
     )}
   </SubjectBar>
 )
 
-// The command exactly as the shell would be given it, with what draws as nothing written out,
-// its size, and a note until the person has scrolled to its end: the answer waits for that.
-const CommandView = ({
+// The dialog and Inbox share the same visibility gate, even when the command sits inside
+// another scrolling region. Highlight only a simple first word, keeping the text intact.
+export const CommandText = ({
   command,
-  cwd,
-  seen,
   onSeen,
+  highlight = false,
+  className,
 }: {
   readonly command: string
-  readonly cwd: string
-  readonly seen: boolean
   readonly onSeen: () => void
+  readonly highlight?: boolean
+  readonly className: string
 }): React.JSX.Element => {
   const pre = useRef<HTMLPreElement>(null)
   // Whether the command's box shows whole: in a sheet that scrolls, as the Inbox's, it may be
@@ -207,18 +207,41 @@ const CommandView = ({
     observer.observe(el)
     return () => observer.disconnect()
   }, [check])
+  const text = visibleText(command)
+  const word = highlight && /^[a-zA-Z0-9._/-]+(?=\s|$)/.exec(text)?.[0]
+  return (
+    <pre ref={pre} tabIndex={0} aria-label="The command" onScroll={check} className={className}>
+      {word ? (
+        <>
+          <span>{word}</span>
+          {text.slice(word.length)}
+        </>
+      ) : (
+        text
+      )}
+    </pre>
+  )
+}
+
+const CommandView = ({
+  command,
+  cwd,
+  seen,
+  onSeen,
+}: {
+  readonly command: string
+  readonly cwd: string
+  readonly seen: boolean
+  readonly onSeen: () => void
+}): React.JSX.Element => {
   const lines = command.split("\n").length
   return (
     <>
-      <pre
-        ref={pre}
-        tabIndex={0}
-        aria-label="The command"
-        onScroll={check}
+      <CommandText
+        command={command}
+        onSeen={onSeen}
         className="approval-brief m-0 max-h-[min(240px,40vh)] overflow-auto whitespace-pre-wrap break-all text-caption"
-      >
-        {visibleText(command)}
-      </pre>
+      />
       <div className="max-h-16 overflow-auto text-caption break-all">
         {"In "}
         <code>{visibleText(cwd)}</code>
