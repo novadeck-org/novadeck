@@ -543,7 +543,7 @@ export const switchOffMurmur = (murmurSwitch: Backend["murmurSwitch"]): void => 
 // The Experimental features a backend keeps as settings, which all go off with the switch.
 export type ExperimentalFeatures = Pick<
   Backend,
-  "shippingGate" | "nova" | "tourHelp" | "murmurSwitch" | "computerUse"
+  "shippingGate" | "nova" | "tourHelp" | "murmurSwitch"
 >
 
 export const switchOffExperimental = ({
@@ -551,9 +551,7 @@ export const switchOffExperimental = ({
   nova,
   tourHelp,
   murmurSwitch,
-  computerUse,
 }: ExperimentalFeatures): void => {
-  if (computerUse?.enabled.getSnapshot()) computerUse.set(false)
   switchOffShippingGate(shippingGate)
   switchOffNova(nova, tourHelp)
   switchOffTourHelp(tourHelp)

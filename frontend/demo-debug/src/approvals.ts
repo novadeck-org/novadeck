@@ -399,7 +399,7 @@ export const approvalGroups = (
       },
       {
         label: "Computer use available",
-        hint: "Preferences shows Computer use while Experimental is on.",
+        hint: "Computer use shows in Preferences → Agents.",
         run: () => controls.desktop.offer(true),
       },
       {

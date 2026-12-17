@@ -449,7 +449,7 @@ Agents:
   alone. Allow shows the agent with Stop, as "Computer in use" does. "Computer in use with
   stop key" adds the shortcut beside Stop. "Computer in use,
   Stop fails once" lets you retry Stop. "Computer use unavailable" hides the switch under
-  Preferences > Experimental unless it’s on. "Computer use available" brings it back.
+  Preferences > Agents > Running unless it’s on. "Computer use available" brings it back.
   These actions simulate control and never read or operate the desktop.
 - **A newer Novadeck's values:** the placeholders for what a newer runner sends that this build
   doesn't know show nowhere by default, so a visitor to the public demo never meets "update

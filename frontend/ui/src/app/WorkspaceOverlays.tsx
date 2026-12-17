@@ -142,10 +142,9 @@ const useMurmurSwitch = (
   return backend.murmur && murmurSwitch && { enabled, onChange: murmurSwitch.set }
 }
 
-// Whether an Experimental switch the backend keeps (the shipping gate, the Help menu) is on, for
-// Preferences; undefined where the backend has none.
+// Whether a switch the backend keeps is on, for Preferences; undefined where it has none.
 const useSwitch = (
-  toggle: Backend["shippingGate"] | Backend["tourHelp"],
+  toggle: Backend["shippingGate" | "tourHelp" | "computerUse"],
 ): { readonly enabled: boolean; readonly onChange: (enabled: boolean) => void } | undefined => {
   const enabled = useSyncExternalStore(
     toggle?.enabled.subscribe ?? always,

@@ -1242,7 +1242,7 @@ connection comes up, before the window's.
 ### Computer use
 
 `computer.watch` (revision 58) streams `{ available, holder, stopKey? }` from the start.
-`available` means the app can take requests, independently of the Experimental switch.
+`available` means the app can take requests, independently of the Computer use switch.
 `holder` is null or `{ terminalId, handle }`, including while the system asks which screen
 to share. The shortcut appears only if main registered it for this hold. `computer.stop`
 interrupts the holder and takes back that session's permission. With no holder it does

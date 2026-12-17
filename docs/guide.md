@@ -78,6 +78,15 @@ released, a report you read all stay in the list in gray, saying how they ended,
 and open as read-only cards. The list keeps the last ten of those; only a question an agent
 withdrew itself leaves.
 
+## Computer use
+
+In the desktop app, turn on **Computer use** in Preferences > Agents > Running to let agents
+ask to see your screen and use your mouse and keyboard. It’s off by default.
+
+Each agent needs your OK for its session. Once you allow it, the agent can act in any app,
+including Novadeck. Screenshots go to its model provider. Press **Stop** to take back control
+and revoke that session’s permission.
+
 ## Teams
 
 ![A lead, Orders API, wired to its three teammates.](assets/team-canvas.webp)
