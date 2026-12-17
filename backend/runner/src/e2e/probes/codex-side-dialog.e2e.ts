@@ -4,7 +4,8 @@
 // when the dialog comes (then Ctrl-/ to the root, and the dialog answered there); the side
 // opened after a first turn (it waits for the conversation to start), Ctrl-/ back to the root
 // before the prompt, so the root is in focus with the sidebar
-// beside it; and the same on a 99-column screen, where the side takes the whole screen. Runs
+// beside it; the same, then Ctrl-/ to the side again while the turn runs, as 0.178.0 opens no
+// side mid-turn; and those on a 99-column screen, where the side takes the whole screen. Runs
 // only with NOVADECK_E2E_PROBES=1 and NOVADECK_E2E_AGENTS=codex, by path, once per version;
 // writes $PROBE_OUT/codex-side-dialog-<version>.json, for
 // harnesses/codex/src/fixtures/side-dialog.probe.json (paths in it scrubbed).
@@ -52,8 +53,12 @@ const write = () => {
 
 type Scenario = {
   readonly kind: keyof typeof calls
-  /** Where focus is when the dialog comes. */
-  readonly focus: "side" | "root"
+  /**
+   * Where focus is when the dialog comes: the side, opened mid-turn; the root, the side opened
+   * after a first turn; or the side again, opened after a first turn, left for the root's prompt
+   * and gone back to mid-turn (as from 0.178.0, which can't open one mid-turn).
+   */
+  readonly focus: "side" | "root" | "sideAgain"
   readonly columns: number
 }
 
@@ -61,6 +66,8 @@ const scenarios: Readonly<Record<string, Scenario>> = {
   permissionSide: { kind: "permission", focus: "side", columns: 120 },
   permissionRoot: { kind: "permission", focus: "root", columns: 120 },
   permissionNarrow: { kind: "permission", focus: "side", columns: 99 },
+  permissionSideAgain: { kind: "permission", focus: "sideAgain", columns: 120 },
+  permissionSideAgainNarrow: { kind: "permission", focus: "sideAgain", columns: 99 },
 }
 
 describe.skipIf(!supported || !probing || !setup)("probe: a root dialog beside /side", () => {
@@ -121,7 +128,7 @@ describe.skipIf(!supported || !probing || !setup)("probe: a root dialog beside /
         await sleep(800)
         run.deck.terminals.write({ terminalId: t.id, data: "\r" }, "e2e")
       }
-      if (focus === "root") {
+      if (focus === "root" || focus === "sideAgain") {
         // `/side` waits for the conversation to have started.
         await turn(t, "Warm up", "Warmed up.")
         await side()
@@ -129,6 +136,11 @@ describe.skipIf(!supported || !probing || !setup)("probe: a root dialog beside /
         t.press(ctrlSlash)
         await take("RootBack")
         await t.prompt("Run the thing")
+        if (focus === "sideAgain") {
+          await sleep(2_000)
+          t.press(ctrlSlash)
+          await take("SideAgain")
+        }
       } else {
         await t.prompt("Run the thing")
         await sleep(2_000)

@@ -1285,12 +1285,17 @@ transcript says.
     `SessionStart` saying `fork`, and every hook of it gives `transcript_path` as null.
     From 0.171.0 Codex keeps it, its hooks naming its rollout. An approval the root asks
     while the side has the focus is held out of view until Ctrl-/ moves the focus to the
-    root (`e2e/probes/codex-side-dialog.e2e.ts`).
+    root (`e2e/probes/codex-side-dialog.e2e.ts`). From 0.178.0 `/side` opened while a command
+    of the root's turn runs fails ("Failed to start side conversation: The server did not
+    confirm the requested fork permissions or directories.", with plain codex too), so
+    `answers.e2e.ts` opens it between turns and goes back to it with Ctrl-/ mid-turn
+    (`permissionSideAgain` in that probe, 2026-12-17).
   - _Fork_: `codex fork` shows its "Fork a previous session" picker, latest first, each
     session by its first prompt, the first selected (`›`), with no title until one is
     picked ("enter fork"); picked, the fork shows "Thread forked from <id>", its title
     Ready with the fork's id, and its session binds at its first prompt; given an id,
-    `codex fork <id>` skips the picker. `/fork` at its prompt says "Fork created. You can continue
+    `codex fork <id>` skips the picker; from 0.178.0 it refuses launch roots, which the shim
+    then leaves out (`harness-adapters.md`, the shims). `/fork` at its prompt says "Fork created. You can continue
     here.": its title names the fork, whose new writer lock confirms it as the new root,
     so the parent's binding ends and the terminal is Ready, its messages gone.
 - **Refused tunnels.** Codex's curated-plugin sync and its startup tips try GitHub
