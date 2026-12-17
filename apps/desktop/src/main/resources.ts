@@ -7,10 +7,10 @@ import { pathToFileURL } from "node:url"
 
 import { app } from "electron"
 
+import { developmentOrigin } from "./development-origin.js"
 import { releaseDownloadsUrl, releaseRepositoryOf } from "./releases/repository.js"
 
-/** Where a development run's UI dev server serves the app's page. */
-export const developmentOrigin = "http://127.0.0.1:5173"
+export { developmentOrigin }
 
 /** The packaged UI's page, which the app's windows load once packaged. */
 export const uiFile = (): string => join(process.resourcesPath, "ui", "index.html")

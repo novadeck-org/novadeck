@@ -491,6 +491,13 @@ grant can survive a turn only in the helper's memory, tied to its connection. Cl
 the share releases the screen and input. Stop, switching off computer use, a timeout,
 a lost runner connection or quitting ends the helper and discards the grant.
 
+The floating Stop widget runs in a sandboxed page with its own in-memory partition
+and no workspace bridge. Its preload receives the holder's handle, the registered
+shortcut if any and the light or dark scheme. It can resize its own window within
+limits, follow a drag on Linux and stop only the hold it opened for. On Wayland
+a separate XWayland process shows this page with a temporary profile. Private
+pipes carry the widget state and Stop. It never starts a runner.
+
 An approved session can do anything the person can do with a mouse and keyboard, in any
 application, Novadeck included: type in other terminals, answer permission requests and
 questions, approve shipping and change settings. Novadeck doesn't tell its input from the

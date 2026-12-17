@@ -46,6 +46,12 @@ class FakeHost {
   closed = 0
   refuseClose = false
   readonly runner: HostRunner = {
+    computer: {
+      watch: () => {
+        throw new Error("No desktop")
+      },
+      stop: async () => {},
+    },
     host: {
       computer: async () => {
         throw new Error("No desktop")

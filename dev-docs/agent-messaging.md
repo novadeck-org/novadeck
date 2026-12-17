@@ -3894,6 +3894,14 @@ counted from the last answer. Neither ends a pending picker. A refusal in the pi
 lost connection, timeout or crashed helper ends the hold and leaves the session's approval
 in place. Ending an active share in the system's indicator takes permission back too.
 
+While a local agent holds the desktop, a focused Novadeck window shows the Stop
+widget in the workspace. Minimize it or switch to another app and a single floating
+copy appears near the bottom of the display with the pointer. Drag the label to
+move it. Stop interrupts the current action and revokes that hold's permission,
+like the global shortcut shown when available. The floating window can appear in
+screenshots and receive clicks. On Wayland only the widget uses XWayland. Without
+XWayland, use Stop in Novadeck or end the system share.
+
 Each call takes 1 to 20 actions in order. A position is a pixel in the last picture of
 this hold, measured from its top left. Before a picture comes back, only actions without
 positions can run. `click`, `move` and `scroll` take `x` and `y`, and `drag` also takes
