@@ -3915,8 +3915,10 @@ one notch at a time. Typing validates the whole text before the
 first stroke and releases every key before pausing. Windows sends both UTF-16
 units of a surrogate pair together.
 
-The runner reserves time for later waits, leaving room for input delivery even
-when those waits won't all fit. The app tells the helper how much time remains
+The runner reserves time for later waits. When pacing a typing action it also
+reserves 2 ms per UTF-16 unit of later text in the batch. The current action
+keeps room for delivery even when those reservations won't all fit.
+The app tells the helper how much time remains
 until the action deadline. The helper sets aside two seconds and normally
 uses up to one eighth of the rest for pacing. For typing, the runner allows
 at least five seconds plus 2 ms per UTF-16 unit for delivery, up to the batch

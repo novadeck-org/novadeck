@@ -361,6 +361,53 @@ describe("Computer use", () => {
 
   const click = { action: "click", x: 1, y: 2 }
   const wait = { action: "wait", ms: 3000 }
+  const sentence = { action: "type", text: "A".repeat(52) }
+  const settle = { action: "wait", ms: 900 }
+  it.each([
+    {
+      name: "one sentence followed by a wait",
+      actions: [sentence, settle],
+      deadlines: [17_100, 18_000],
+      elapsed: [5530, 900],
+    },
+    {
+      name: "a sentence and a slow shifted burst followed by a wait",
+      actions: [sentence, { action: "type", text: "A".repeat(8192) }, settle],
+      // The first action keeps its delivery floor. The burst itself gets
+      // the full remaining time and takes 1.5 ms per shifted character.
+      deadlines: [5104, 18_000, 18_000],
+      elapsed: [390, 12_288, 900],
+    },
+    {
+      name: "later UTF-16 units across a click and a wait",
+      actions: [sentence, click, wait, { action: "type", text: "🙂" }, sentence],
+      deadlines: [14_892, 15_000, 18_000, 17_896, 18_000],
+      elapsed: [4000, 400, 3000, 80, 4500],
+    },
+  ])("reserves only later typing while pacing $name", async ({ actions, deadlines, elapsed }) => {
+    vi.useFakeTimers()
+    const { computer, allow, first, stream, call, screenshot } = setup()
+    await allow()
+    const initial = call()
+    screenshot((await first()).value)
+    await initial
+    const start = Date.now()
+    const result = call(actions)
+    for (const [index, duration] of elapsed.entries()) {
+      // eslint-disable-next-line no-await-in-loop -- The desktop receives actions in sequence.
+      const { value } = await stream.next()
+      if (value?.type !== "act") throw Error("No action")
+      expect(value.action).toEqual(actions[index])
+      expect(value.deadline - start).toEqual(deadlines[index])
+      vi.advanceTimersByTime(duration)
+      computer.desktop.reply("main", { type: "done", requestId: value.requestId })
+    }
+    const capture = (await stream.next()).value
+    expect(capture).toMatchObject({ deadline: start + 22_000 })
+    screenshot(capture)
+    expect(await result).toMatchObject({ ok: true })
+  })
+
   it.each([
     { actions: Array.from({ length: 5 }, () => [click, wait]).flat(), completed: 10 },
     { actions: [click, ...Array.from({ length: 7 }, () => wait)], completed: 6 },
