@@ -251,6 +251,30 @@ describe("anthropic", () => {
     })
   })
 
+  it("loads a deferred tool by its name alone where its line describes it (2.1.351)", async () => {
+    const described = {
+      ...deferring,
+      messages: [
+        deferring.messages[0],
+        {
+          role: "system",
+          content: [
+            {
+              type: "text",
+              text: 'The following deferred tools are now available via ToolSearch. Use ToolSearch with query "select:<name>[,<name>...]":\nMcpTaskCheck: When the user asks how a background MCP task is going, use it to find out.\nWebFetch\n\nAvailable agent types:',
+            },
+          ],
+        },
+      ],
+    }
+    const { response, calls } = await handle(post("/v1/messages", described), { text: "Sent." })
+
+    expect(calls).toEqual([])
+    expect(JSON.parse(response.body as string)).toMatchObject({
+      content: [{ type: "tool_use", input: { query: "select:McpTaskCheck,WebFetch" } }],
+    })
+  })
+
   it("shows the rules the call after the load as its first look, every tool offered", async () => {
     const { calls } = await handle(post("/v1/messages", loaded), { text: "Sent." })
 

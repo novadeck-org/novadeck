@@ -143,7 +143,9 @@ const deferredList =
  * The tools a request names as deferred and doesn't offer yet: their schemas load only
  * once the model asks `ToolSearch` for them. Claude Code defers MCP tools, and some of its
  * own; from 2.1.304 behind any API, where 2.1.287 offered them all behind one not
- * Anthropic's own, as this one is.
+ * Anthropic's own, as this one is. From 2.1.351 a line may follow its tool's name with a
+ * colon and a description ("McpTaskCheck: When the user asks…"), which `ToolSearch` doesn't
+ * take as part of the name: the name alone is asked for.
  */
 const deferredOf = (request: z.infer<typeof messages>): string[] => {
   const offered = new Set((request.tools ?? []).map((tool) => tool.name))
@@ -153,7 +155,7 @@ const deferredOf = (request: z.infer<typeof messages>): string[] => {
   ]
   const named = texts.flatMap((text) =>
     [...text.matchAll(deferredList)].flatMap((match) =>
-      (match[1] ?? "").split("\n").map((line) => line.trim()),
+      (match[1] ?? "").split("\n").map((line) => line.trim().split(":")[0]!.trim()),
     ),
   )
   return [...new Set(named)].filter((name) => name !== "" && !offered.has(name))
