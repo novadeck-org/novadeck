@@ -451,7 +451,7 @@ const DirectAccess = ({
   if (!setup && !signIn) return null
   return (
     <details className="machine-advanced group">
-      <summary className="flex cursor-pointer list-none items-center gap-2 px-0.5">
+      <summary className="flex cursor-pointer items-center gap-2 px-0.5">
         <ChevronRight className="settings-description group-open:rotate-90" size={16} aria-hidden />
         <span className="flex flex-col gap-1">
           <span className={sectionTitleClasses}>Advanced</span>

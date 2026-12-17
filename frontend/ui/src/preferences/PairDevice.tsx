@@ -37,7 +37,7 @@ export const PairDialog = ({
     positionerClassName="fixed inset-0 z-50 flex items-center justify-center p-4"
     className="modal flex max-h-[calc(100dvh-32px)] w-[min(460px,calc(100vw-32px))] flex-col overflow-hidden"
   >
-    <header className="flex shrink-0 items-center justify-between gap-3 border-b border-line px-5 py-3">
+    <header className="modal-header flex shrink-0 items-center justify-between gap-3 px-5 py-3">
       <DialogTitle className="modal-title m-0 text-heading font-medium">{title}</DialogTitle>
       <button
         type="button"
