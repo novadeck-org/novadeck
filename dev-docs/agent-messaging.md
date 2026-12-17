@@ -3922,14 +3922,16 @@ The app tells the helper how much time remains
 until the action deadline. The helper sets aside two seconds and normally
 uses up to one eighth of the rest for pacing. For typing, the runner allows
 at least five seconds plus 2 ms per UTF-16 unit for delivery, up to the batch
-deadline. That allowance can overlap later waits. Typing gets the largest of
-the usual budget, one third of the time above that allowance and the time
-left after setting aside twice the allowance.
+deadline. That allowance can overlap later waits. For short inputs the helper
+caps the usual budget at 54 ms between presses plus 8 ms for the final key.
+It can spend more when there is time to spare. It takes the largest of that
+budget, one third of the time above the delivery allowance and the time left
+after setting aside twice the allowance.
 
 With enough time, the helper types ordinary prose at about seven keys per
 second. The interval between presses shortens gradually through a word and
 grows at word and sentence breaks. The same text and time budget give the
-same schedule. Each key stays down for two thirds of the current interval,
+same schedule. Each key is due for release two thirds through the interval,
 with any extra pause for punctuation after release. The last stroke ends at key-up.
 Time spent delivering events counts toward the schedule, so long actions
 speed up and late ones skip the pauses. Stop interrupts a glide or typing,

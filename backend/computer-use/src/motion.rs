@@ -179,7 +179,6 @@ impl Glide {
 /// Adapters validate the whole string and send one stroke per character.
 pub struct Typing {
     pace: Pace,
-    budget: Duration,
     strokes: std::vec::IntoIter<Stroke>,
 }
 
@@ -220,30 +219,33 @@ impl Typing {
         // delivery floor can overlap those reservations, so only spend
         // extra time on pacing when two delivery allowances still fit.
         let floor = 5_000 + 2 * text.encode_utf16().count() as u64;
+        // A few strokes used to finish well under the ordinary budget.
+        // At the delivery floor keep their old minimum schedule (54 ms
+        // between presses and an 8 ms final hold) so repeated short inputs
+        // don't eat into reserved waits.
+        let short = 54 * strokes.len().saturating_sub(1) as u64 + 8;
         let budget = Pace::budget(remaining_ms)
+            .min(short)
             .max(remaining_ms.saturating_sub(floor) / 3)
             .max(remaining_ms.saturating_sub(2 * floor));
         Self {
             pace: Pace::with_budget(budget, planned),
-            budget: Duration::from_millis(budget),
             strokes: strokes.into_iter(),
         }
     }
 
     pub fn hold(&self) {
-        // Measure from key-down, even if layout lookup or delivery ran late.
-        // pause() still waits for the next press on the original clock.
-        let elapsed = self.pace.start.elapsed();
-        self.sleep_until(elapsed + self.hold_delay(elapsed));
+        // A slow key-down consumes part of the hold. Adding a full hold
+        // after every late delivery can exhaust the time for later actions.
+        self.sleep_until(self.release_at());
     }
 
-    fn hold_delay(&self, elapsed: Duration) -> Duration {
-        let left = self.budget.saturating_sub(elapsed);
+    fn release_at(&self) -> Duration {
         self.strokes
             .as_slice()
             .first()
             .map_or(Duration::ZERO, |stroke| {
-                self.pace.duration(stroke.hold).min(left)
+                self.pace.duration(self.pace.elapsed + stroke.hold)
             })
     }
 
@@ -422,7 +424,7 @@ mod tests {
         typing.pace.start -= Duration::from_secs(18);
         let mut elapsed = Duration::ZERO;
         for ch in text.chars() {
-            let hold = typing.hold_delay(elapsed);
+            let hold = typing.release_at().saturating_sub(elapsed);
             assert!(hold >= Duration::from_millis(70));
             typing.pause();
             let next = typing.pace.duration(typing.pace.elapsed);
@@ -435,30 +437,48 @@ mod tests {
             }
             elapsed = next;
         }
-        assert_eq!(elapsed, typing.budget);
+        assert_eq!(elapsed, Duration::from_millis(6892));
+    }
+
+    fn scheduled(typing: &Typing) -> Duration {
+        let planned = typing.strokes.as_slice().iter().map(|s| s.interval).sum();
+        typing.pace.duration(planned)
+    }
+
+    fn simulate_delivery(text: &str, remaining: u64, one_way_us: u64) -> u64 {
+        let mut typing = Typing::new(text, remaining);
+        typing.pace.start -= Duration::from_secs(18);
+        let mut elapsed = Duration::ZERO;
+        let delivery = Duration::from_micros(one_way_us);
+        for _ in text.chars() {
+            elapsed += delivery;
+            elapsed = elapsed.max(typing.release_at());
+            elapsed += delivery;
+            typing.pause();
+            elapsed = elapsed.max(typing.pace.duration(typing.pace.elapsed));
+        }
+        elapsed.as_millis() as u64 + 1
     }
 
     #[test]
     fn a_short_action_leaves_time_for_a_slow_shifted_burst_and_wait() {
-        let mut left = 18_000_u64;
         // The runner reserves the burst and wait, so the first action
-        // gets its delivery floor. The burst gets the remaining batch.
-        for (text, limit) in [("A".repeat(52), 5104), ("A".repeat(8192), 18_000)] {
-            let mut typing = Typing::new(&text, left.min(limit));
-            // Simulate 1.5 ms per shifted character, including a round
-            // trip each way. A slow delivery can consume the whole pause.
-            let mut elapsed = Duration::ZERO;
-            typing.pace.start -= Duration::from_secs(18);
-            for _ in text.chars() {
-                elapsed += Duration::from_micros(750);
-                elapsed += typing.hold_delay(elapsed);
-                elapsed += Duration::from_micros(750);
-                typing.pause();
-                elapsed = elapsed.max(typing.pace.duration(typing.pace.elapsed));
-            }
-            left -= elapsed.as_millis() as u64 + 1;
-        }
+        // gets its delivery floor. Charge 1.5 ms per shifted character.
+        let mut left = 18_000 - simulate_delivery(&"A".repeat(52), 5104, 750);
+        left -= simulate_delivery(&"A".repeat(8192), left, 750);
         assert!(left > 900, "only {left} ms left for the wait");
+    }
+
+    #[test]
+    fn slow_delivery_consumes_the_hold_instead_of_adding_to_each_key() {
+        let text = "A".repeat(500);
+        let mut left = 18_000_u64;
+        // Thirteen bursts at 1 ms per stroke, then three 3 s waits and 1.5 s.
+        for later in (0..13).rev() {
+            let remaining = left.saturating_sub(10_500 + later * 1000).max(6000);
+            left -= simulate_delivery(&text, remaining, 500);
+        }
+        assert!(left > 10_500, "only {left} ms left for the waits");
     }
 
     #[test]
@@ -469,6 +489,10 @@ mod tests {
             (19, 72, 900, 144),
             // Four final waits (3 + 3 + 3 + 2 s) and 1 ms per request.
             (16, 52, 11_000, 1),
+            // Even the ordinary pacing budget is too much for repeated
+            // short inputs followed by five or six waits.
+            (15, 3, 15_000, 1),
+            (14, 1, 17_000, 1),
         ] {
             let text = "A".repeat(length);
             let floor = 5_000 + 2 * length as u64;
@@ -477,9 +501,8 @@ mod tests {
                 let reserved = waits + later * 2 * length as u64;
                 let remaining = left.saturating_sub(reserved).max(floor).min(left);
                 let typing = Typing::new(&text, remaining);
-                let planned = typing.strokes.map(|s| s.interval).sum();
-                let duration = typing.pace.duration(planned);
-                assert!(duration <= typing.budget);
+                let duration = scheduled(&typing);
+                assert!(duration <= Duration::from_millis(remaining));
                 left -= duration.as_millis() as u64 + overhead;
             }
             assert!(left > waits);
@@ -488,7 +511,7 @@ mod tests {
 
     #[test]
     fn typing_speeds_up_gradually_as_the_text_grows() {
-        let hold = |n| Typing::new(&"a".repeat(n), 17_100).hold_delay(Duration::ZERO);
+        let hold = |n| Typing::new(&"a".repeat(n), 17_100).release_at();
         let mut previous = hold(1);
         for n in 2..=128 {
             let next = hold(n);
@@ -501,7 +524,7 @@ mod tests {
         // units. The runner counts a pair as two units, even for one key.
         for (pairs, ms) in [(1749, 2001), (1750, 2000), (1751, 2000)] {
             let typing = Typing::new(&"🙂".repeat(pairs), 18_000);
-            assert_eq!(typing.budget, Duration::from_millis(ms));
+            assert_eq!(scheduled(&typing), Duration::from_millis(ms));
         }
     }
 
@@ -513,10 +536,10 @@ mod tests {
             let remaining = left.saturating_sub(3_000 * waits).max(5_104).min(left);
             let typing = Typing::new(&text, remaining);
             assert_eq!(
-                typing.budget,
+                scheduled(&typing),
                 Duration::from_millis(Pace::budget(remaining))
             );
-            left -= typing.budget.as_millis() as u64 + 3_000;
+            left -= scheduled(&typing).as_millis() as u64 + 3_000;
         }
         assert!(left > 0);
     }
@@ -527,24 +550,23 @@ mod tests {
         let remaining = 2_080;
         let mut typing = Typing::new(text, remaining);
         let budget = Duration::from_millis(10);
-        let hold = typing.hold_delay(Duration::ZERO);
+        let hold = typing.release_at();
         assert!(hold > Duration::ZERO && hold < budget);
-        assert_eq!(typing.hold_delay(budget), Duration::ZERO);
         // Simulate each deadline without depending on the OS sleep resolution.
         typing.pace.start -= Duration::from_secs(1);
         let mut elapsed = Duration::ZERO;
         for _ in text.chars() {
-            elapsed += typing.hold_delay(elapsed);
+            elapsed = elapsed.max(typing.release_at());
             typing.pause();
             let next = typing.pace.duration(typing.pace.elapsed);
             elapsed = elapsed.max(next);
         }
         assert_eq!(elapsed, budget);
-        assert_eq!(typing.hold_delay(budget), Duration::ZERO);
+        assert!(typing.release_at() <= budget);
         assert!(elapsed + Duration::from_millis(900) < Duration::from_millis(remaining));
         for (remaining, ms) in [(18_000, 140), (2_040, 5), (2_000, 0), (0, 0)] {
             let single = Typing::new("a", remaining);
-            assert_eq!(single.hold_delay(Duration::ZERO), Duration::from_millis(ms));
+            assert_eq!(single.release_at(), Duration::from_millis(ms));
         }
     }
 
