@@ -400,19 +400,46 @@ mod tests {
     }
 
     #[test]
-    fn repeated_typing_shares_time_with_later_actions_and_waits() {
-        let text = "AAaa!?".repeat(12);
-        let mut left = 18_000 - 900;
-        // Nineteen type actions followed by the reserved wait.
-        for _ in 0..19 {
-            let typing = Typing::new(&text, left);
-            let planned = typing.gaps.sum::<u64>() + Typing::HOLD;
-            let duration = typing.pace.duration(planned);
-            assert!(duration <= typing.budget);
-            assert!(duration.as_millis() <= u128::from((left - 2_000) / 3));
-            left -= duration.as_millis() as u64;
+    fn twenty_actions_fit_with_delivery_overhead_and_reserved_waits() {
+        for (count, length, waits, overhead) in [
+            // Charge the full portal delivery estimate on top of pacing.
+            (20, 72, 0, 144),
+            (19, 72, 900, 144),
+            // Four final waits (3 + 3 + 3 + 2 s) and 1 ms per request.
+            (16, 52, 11_000, 1),
+        ] {
+            let text = "A".repeat(length);
+            let floor = 5_000 + 2 * length as u64;
+            let mut left = 18_000_u64;
+            for _ in 0..count {
+                let remaining = left.saturating_sub(waits).max(floor).min(left);
+                let typing = Typing::new(&text, remaining);
+                let planned = typing.gaps.sum::<u64>() + Typing::HOLD;
+                let duration = typing.pace.duration(planned);
+                assert!(duration <= typing.budget);
+                left -= duration.as_millis() as u64 + overhead;
+            }
+            assert!(left > waits);
         }
-        assert!(left >= 2_000);
+    }
+
+    #[test]
+    fn typing_speeds_up_gradually_as_the_text_grows() {
+        let hold = |n| Typing::new(&"a".repeat(n), 17_100).hold_delay(Duration::ZERO);
+        let mut previous = hold(1);
+        for n in 2..=128 {
+            let next = hold(n);
+            assert!(next <= previous && previous - next < Duration::from_millis(1));
+            previous = next;
+        }
+        assert!(previous < hold(1));
+
+        // The extra allowance meets the ordinary budget at 3500 UTF-16
+        // units. The runner counts a pair as two units, even for one key.
+        for (pairs, ms) in [(1749, 2001), (1750, 2000), (1751, 2000)] {
+            let typing = Typing::new(&"🙂".repeat(pairs), 18_000);
+            assert_eq!(typing.budget, Duration::from_millis(ms));
+        }
     }
 
     #[test]
