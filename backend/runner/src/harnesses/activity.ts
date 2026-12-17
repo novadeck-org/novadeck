@@ -463,14 +463,40 @@ const answering = (request: Request, indices: readonly number[]): Request | unde
 }
 
 /**
- * The requests left once the person's prompt comes with no turn running: all but the
- * detached ones. The prompt is the person's next word, whether it answers some of them by
- * quoting them or none: their harness dropped them at its turn's end and shows none of
- * them in the turn the prompt starts, so none is answered any more. An agent that still
- * needs an answer asks again, as Codex does when a later question replaces an earlier one.
+ * The requests left once the person's prompt comes with no turn running. One that quotes
+ * questions (`answers`) answers those parts of the detached requests, and the detached
+ * requests asked before the last it answers go too: Codex shows none of them in the turn
+ * the prompt starts, and a question asked after them may be one that replaced them, as
+ * when Codex asked again before an answer came (seen 2026-12-17, 0.178.0). Those asked
+ * after it stay, to be answered in turn. Any other prompt is the person's next word, after
+ * which nothing detached is answered any more: its harness drops such questions at its
+ * turn's end, so they all go.
  */
-const afterPrompt = (pending: readonly Request[]): readonly Request[] =>
-  pending.filter(({ detached }) => detached !== true)
+const afterPrompt = (
+  pending: readonly Request[],
+  answers: readonly string[] | undefined,
+): readonly Request[] => {
+  if (!answers?.length) return pending.filter(({ detached }) => detached !== true)
+  const quotedIn = (request: Request): readonly number[] =>
+    (request.parts ?? []).flatMap((part, index) =>
+      answers.some((answer) => cut(answer, agentLimits.name) === part) ? [index] : [],
+    )
+  const quoted = pending.filter(
+    (request) => request.detached === true && quotedIn(request).length > 0,
+  )
+  // Nothing it quotes is asked here: it answers nothing, and leaves them all.
+  if (quoted.length === 0) return pending
+  const last = Math.max(...quoted.map(({ askedAt }) => askedAt))
+  return pending.flatMap((request) => {
+    if (!request.detached) return [request]
+    const indices = quotedIn(request)
+    if (indices.length > 0) {
+      const left = answering(request, indices)
+      return left ? [left] : []
+    }
+    return request.askedAt < last ? [] : [request]
+  })
+}
 
 /**
  * The requests that wait on the person: all but those the harness's reviewer decides now,
@@ -978,11 +1004,11 @@ export const apply = (
         ...activity,
         state: "working",
         // The person's prompt once no turn runs is their next word: what was asked without
-        // waiting goes with the turn it was asked in, as its harness drops it then, whether
-        // the prompt answers it or not.
+        // waiting goes with the turn it was asked in, as its harness drops it then, or is
+        // the answer itself.
         pending: outliving(
           event.cause === "prompt" && activity.state !== "working"
-            ? afterPrompt(activity.pending)
+            ? afterPrompt(activity.pending, event.answers)
             : activity.pending,
           activity.subagents,
         ),

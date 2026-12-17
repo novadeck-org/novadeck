@@ -121,6 +121,13 @@ export type ActivityEvent = EventBase &
         readonly replies?: true
         /** The turn's id, where the harness names one, as Codex does. */
         readonly turn?: string
+        /**
+         * The questions a prompt of the person's answers by quoting them, as Codex's answer
+         * to an async question once its turn ended does (`> question`, then the answer):
+         * those parts of detached requests it settles, and those asked before the last it
+         * answers, which Codex shows no more (see the runner's `afterPrompt`).
+         */
+        readonly answers?: readonly string[]
       }
     | {
         readonly type: "turn-ended"
