@@ -21,6 +21,7 @@ suite("what a Claude Code tool call was", () => {
     ["SendMessage", { to: "fox", message: "Hi\nthere" }, "agent", "Messaged fox", "Hi"],
     ["SendMessage", { message: "Hi" }, "agent", "Messaged", "Hi"],
     ["ListAgents", {}, "agent", "Listed subagents", ""],
+    ["McpTaskCheck", { task_id: "t1" }, "run", "Checked a task", ""],
     ["TaskStop", { task_id: "b1" }, "run", "Stopped a task", ""],
     ["ScheduleWakeup", { prompt: "p", reason: "CI" }, "run", "Scheduled a wake-up", "CI"],
     ["ScheduleWakeup", { stop: true }, "run", "Scheduled a wake-up", ""],
