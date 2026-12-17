@@ -771,7 +771,9 @@ Novadeck writes nothing to a harness's config. The `=` form matters: Claude Code
   `--add-dir`) exits "Cannot verify custom rules or additional directories when forking a saved
   thread.", and a resume that gives `--add-dir` beside roots or permissions of its own exits
   "Cannot confirm --add-dir in the current workspace before resuming." So for a `resume` or a
-  `fork` the shim asks the real codex its version first (`codex --version`, `keepsFrom` in
+  `fork`, its subcommand as Codex reads one (the first word that is neither an option nor an
+  option's value, by `takesValue` in `options.ts`: `codex -C resume` is a fresh session; cmd's
+  shim reads back the words cmd split at `=`), the shim asks the real codex its version first (`codex --version`, `keepsFrom` in
   `shim.ts`), and gives 0.178.0 or later no roots. There a resume has the roots and sandbox its
   thread was saved with, a thread of 0.177.3 too, and a fork has its parent's sandbox and approval
   policy but none of its writable roots: neither the worktrees folder and the person's own nor

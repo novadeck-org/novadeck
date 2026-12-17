@@ -3,6 +3,7 @@ import { header } from "@novadeck/harness-core/header"
 import { cmdLaunch, posixLaunch } from "@novadeck/harness-core/launch-mark"
 import { cmdValue, shQuote } from "@novadeck/harness-core/shim-root"
 
+import { takesMany, takesValue } from "./options.js"
 import { rootsFile } from "./plugin.js"
 import { titleSetting } from "./title.js"
 
@@ -106,6 +107,33 @@ if [ -n "$novadeck_keeps" ]; then
   fi
 fi`
 
+// Codex's options that take one value, and those that take a list, as its shims read them.
+const takesOne = takesValue.filter((flag) => !takesMany.includes(flag))
+
+/**
+ * How the POSIX shim finds the subcommand (`novadeck_thread`): the first word that is neither an
+ * option nor an option's value (`takesValue`; every word after one that `takesMany`, up to the
+ * next option), as Codex reads its line: 0.178.0 took `codex -C resume` and `codex --add-dir fork`
+ * for a fresh session, `codex -i x.png fork` for one with two images, and `codex -c model=o3
+ * resume` for a resume (probed 2026-12-17, its `--help` after each). After `--` comes a prompt.
+ */
+const posixCommand = `
+  [ -z "$novadeck_first" ] || continue
+  case $novadeck_arg in
+    --) novadeck_first=1 ;;
+    ${takesOne.join(" | ")}) novadeck_value=one ;;
+    ${takesMany.join(" | ")}) novadeck_value=many ;;
+    -?*) novadeck_value= ;;
+    *)
+      if [ "$novadeck_value" = one ]; then
+        novadeck_value=
+      elif [ "$novadeck_value" != many ]; then
+        novadeck_first=1
+        case $novadeck_arg in resume | fork) novadeck_thread=$novadeck_arg ;; esac
+      fi
+      ;;
+  esac`
+
 /** The setting giving Codex's commands `name` as `value`, a word for `-c`. */
 const commandsGet = (name: string, value: string): string =>
   `shell_environment_policy.set.${name}=${value}`
@@ -181,6 +209,8 @@ novadeck_roots=
 novadeck_policy=
 novadeck_thread=
 novadeck_mark=
+novadeck_value=
+novadeck_first=
 novadeck_file=$(dirname "$0")/../plugins/codex/${rootsFile}
 [ -n "$novadeck_root" ] && [ -d "$novadeck_root" ] && [ -f "$novadeck_file" ] &&
   novadeck_roots=$(cat "$novadeck_file")
@@ -195,10 +225,10 @@ for novadeck_arg in "$@"; do
     -p* | --profile | --profile=*) novadeck_roots= ;;
     # The person's own setting of its commands' environment (\`posixTerminal\`).
     *shell_environment_policy*) novadeck_policy=1 ;;
-    # What continues a saved thread (\`posixThreads\`), and Novadeck's own resume.
-    resume | fork) novadeck_thread=$novadeck_arg ;;
+    # Novadeck's own resume (\`posixThreads\`).
     ${resumeMark}) novadeck_mark=1 ;;
   esac
+  # What continues a saved thread (\`posixThreads\`): its subcommand.${posixCommand}
 done${posixThreads}${capture ? posixCapture(capture) : ""}${posixTerminal}
 ${posixLaunch("codex")}
 exec "$novadeck_real" \${novadeck_daemon:+"$novadeck_daemon"} \${novadeck_roots:+-c} \${novadeck_roots:+"$novadeck_roots"} -c "${titleSetting}" -c ${approveNovadeck} "$@"
@@ -248,18 +278,23 @@ exit /b %ERRORLEVEL%
 ${launchLine(args, pwshShimDir, `${label}_trimmed`, true)}
 exit /b %ERRORLEVEL%`
 
-// The same as `posixThreads`, on Windows. `call` runs a codex.cmd as it does a codex.exe under
-// `for /f`, which would strip a command's first quote. cmd splits a word at `=`, so Novadeck's mark
+// The same as `posixThreads`, on Windows. Its version is read with the command in quotes of its
+// own (`^"…^"`), which the `cmd /c` under `for /f` strips, leaving the program's quoted whole,
+// a codex.exe's or a codex.cmd's: without them it would strip the program's first quote, and with
+// `call` a `^` in its folder would come doubled. cmd splits a word at `=`, so Novadeck's mark
 // arrives as `tui.resume_cwd` and `session`; the trim cuts the line as typed instead, read delayed
 // so that no quote in it can expose a command separator: up to the mark, and its session, the last
 // word. The cut's length is counted, as `:~0,-n` takes it, since a search can hold no `=`, and the
 // flags after the mark do. The length's test reads each character through a variable, where a
-// quote in an `if "…"` would end it.
+// quote in an `if "…"` would end it. The words go back past `endlocal` as a `for /f` variable,
+// read after cmd has found its quotes, redirections and separators, so none in them acts; set
+// from `%novadeck_words%`, their own quotes would turn cmd's, and a `<` or `>` in a quoted word
+// before the mark redirect. A line `for /f` reads no words of (one starting with `;`) runs whole.
 const cmdThreads = `rem From 0.178.0 a thread keeps its own permissions and folders, which a resume's or
 rem a fork's launch roots would replace, or have refused: such a Codex is given none.
 if not defined novadeck_thread goto threads_done
 set "novadeck_version="
-for /f "tokens=2" %%v in ('call "%novadeck_real%" --version 2^>nul') do if not defined novadeck_version set "novadeck_version=%%v"
+for /f "tokens=2" %%v in ('^""%novadeck_real%" --version 2^>nul^"') do if not defined novadeck_version set "novadeck_version=%%v"
 if not defined novadeck_version goto threads_done
 set "novadeck_major=0"
 set "novadeck_minor=0"
@@ -289,9 +324,41 @@ for %%n in (4096 2048 1024 512 256 128 64 32 16 8 4 2 1) do (
 )
 set "novadeck_head=!novadeck_line:~2,-%novadeck_cut%!"
 set "novadeck_words=!novadeck_head!=session !novadeck_session!"
-endlocal & set "novadeck_words=%novadeck_words%"
+for /f "delims=" %%l in ("!novadeck_words!") do endlocal & set "novadeck_words=%%l" & goto threads_line
+endlocal
+set "novadeck_words="
+:threads_line
 set "novadeck_line="
 :threads_done`
+
+// `posixCommand` on Windows, where cmd splits each word at `=`: an option written with its value
+// joined on (`--cd=resume`) arrives as the option and its value, and a setting (`-c`, `--config`,
+// `-ck=v`) not in quotes of its own as its key and its value, both read as the setting's. A
+// setting's value with a second `=` not in quotes is read as one word short.
+const cmdCommand = `rem What continues a saved thread (\`cmdThreads\`): its subcommand, the first word that is
+rem neither an option nor an option's value.
+if defined novadeck_first goto words_mark
+if "%novadeck_arg%"=="--" (set "novadeck_first=1" & goto words_mark)
+if not "%novadeck_arg%"=="-" if "%novadeck_arg:~0,1%"=="-" goto words_option
+if "%novadeck_value%"=="config" goto words_config
+if "%novadeck_value%"=="one" (set "novadeck_value=" & goto words_mark)
+if "%novadeck_value%"=="many" goto words_mark
+set "novadeck_first=1"
+if "%novadeck_arg%"=="resume" set "novadeck_thread=resume"
+if "%novadeck_arg%"=="fork" set "novadeck_thread=fork"
+goto words_mark
+:words_option
+set "novadeck_value="
+for %%o in (${takesOne.join(" ")}) do if "%novadeck_arg%"=="%%o" set "novadeck_value=one"
+for %%o in (${takesMany.join(" ")}) do if "%novadeck_arg%"=="%%o" set "novadeck_value=many"
+for %%o in (-c --config) do if "%novadeck_arg%"=="%%o" set "novadeck_value=config"
+if "%novadeck_arg:~0,2%"=="-c" if not "%novadeck_arg%"=="-c" goto words_config
+goto words_mark
+:words_config
+rem A setting's key: one with no = in it had its value split off, the next word.
+set "novadeck_value=one"
+for /f "delims==" %%k in ("%novadeck_arg%") do if not "%%k"=="%novadeck_arg%" set "novadeck_value="
+goto words_mark`
 
 export const cmdShim = (root?: string, pwshShimDir?: string): string => {
   return `@echo off
@@ -315,6 +382,8 @@ set "novadeck_titled="
 set "novadeck_thread="
 set "novadeck_mark="
 set "novadeck_words="
+set "novadeck_value="
+set "novadeck_first="
 ${
   root === undefined
     ? ""
@@ -338,9 +407,9 @@ rem A profile's own roots stand, which the setting would replace, wherever it is
 if "%novadeck_arg:~0,2%"=="-p" set "novadeck_add="
 if /i "%novadeck_arg%"=="--profile" set "novadeck_add="
 if /i "%novadeck_arg%"=="--no-daemon" set "novadeck_titled=1"
-rem What continues a saved thread (\`cmdThreads\`), and Novadeck's own resume, its mark split at =.
-if "%novadeck_arg%"=="resume" set "novadeck_thread=resume"
-if "%novadeck_arg%"=="fork" set "novadeck_thread=fork"
+${cmdCommand}
+:words_mark
+rem Novadeck's own resume (\`cmdThreads\`), its mark split at =.
 if "%novadeck_arg%"=="tui.resume_cwd" set "novadeck_mark=1"
 goto words
 :session

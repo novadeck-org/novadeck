@@ -20,6 +20,7 @@ import { dialogs } from "./dialogs.js"
 import { codexHome } from "./home.js"
 import { fallbacks, installer } from "./install.js"
 import { readModels, unlistedEfforts } from "./models.js"
+import { takesMany, takesValue } from "./options.js"
 import { connect, connected, disconnect, files, hook, hookDialect, installed } from "./plugin.js"
 import { followRollout, followSubagent, rolloutPlans } from "./rollout.js"
 import { conversational, shapes } from "./shapes.js"
@@ -91,29 +92,8 @@ const nonSession = {
   flags: ["-h", "--help", "-V", "--version"],
   // Its `exec` runs it on a prompt, but that is a command; its `-p` is `--profile`.
   print: [],
-  takesValue: [
-    "-c",
-    "--config",
-    "--enable",
-    "--disable",
-    "--remote",
-    "--remote-auth-token-env",
-    "-i",
-    "--image",
-    "-m",
-    "--model",
-    "--local-provider",
-    "-p",
-    "--profile",
-    "-s",
-    "--sandbox",
-    "-C",
-    "--cd",
-    "--add-dir",
-    "-a",
-    "--ask-for-approval",
-  ],
-  takesMany: ["-i", "--image"],
+  takesValue,
+  takesMany,
 }
 
 // What an agent's `open_agent` may not pass it in `args` (`LaunchProfile.owned`), as 0.177.4's

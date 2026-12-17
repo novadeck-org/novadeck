@@ -270,6 +270,48 @@ for (const pwsh of [false, true])
           ])
     })
 
+    // As Codex 0.178.0 read each, its `--help` after it (harnesses/codex/src/shim.ts,
+    // `posixCommand`); cmd splits a word at `=`, which its shim reads back (`cmdCommand`).
+    it("takes for the subcommand the first word that is neither an option nor an option's value", ({
+      shim,
+    }) => {
+      mkdirSync(shim.worktrees)
+      const theirs = join(shim.root, "theirs")
+      const roots = [
+        "-c",
+        `sandbox_workspace_write.writable_roots=['${shim.worktrees}','${theirs}']`,
+      ]
+      const ours = ["-c", "tui.terminal_title=['status','thread-id']", "-c", approve]
+      const env = { CODEX_FAKE_VERSION: "0.178.0" }
+      for (const args of [
+        ["-c", "model=o3", "resume", "abc"],
+        ["--config=model=o3", "fork", "abc"],
+        ["--config", "model=o3", "fork"],
+        ["-cmodel=o3", "resume", "abc"],
+        ["-c", "developer_instructions=a b", "resume", "abc"],
+        ["--model=o3", "-C", "here", "resume"],
+        ["-i", "x.png", "y.png", "-m", "x", "fork"],
+        ["--no-alt-screen", "resume", "--last"],
+      ])
+        expect(shim.run(args, env), args.join(" ")).toEqual(["--no-daemon", ...ours, ...args])
+      for (const args of [
+        ["-C", "resume"],
+        ["--cd=resume"],
+        ["--add-dir", "fork", "do it"],
+        ["-i", "x.png", "fork"],
+        ["--", "resume"],
+        ["-", "resume"],
+        ["do", "resume"],
+        ["-c", "model=o3", "-m", "fork"],
+      ])
+        expect(shim.run(args, env), args.join(" ")).toEqual([
+          "--no-daemon",
+          ...roots,
+          ...ours,
+          ...args,
+        ])
+    })
+
     it("leaves out, for Codex 0.178.0 or later, the flags Novadeck's resume gives back after its mark", ({
       shim,
     }) => {
@@ -342,6 +384,22 @@ for (const pwsh of [false, true])
         ...ours,
         ...typed,
       ])
+      // Before the mark, words in quotes with what cmd would act on outside them come whole: the
+      // trimmed line is no command of cmd's.
+      const before = [
+        "resume",
+        "-c",
+        "developer_instructions=Keep <tags> & a ^ b, 100% done! -> x",
+        "--cd",
+        folder,
+        "-c",
+        "tui.resume_cwd=session",
+      ]
+      const after = ["--add-dir", folder, "--sandbox", "read-only", session]
+      expect(shim.run([...before, ...after], { CODEX_FAKE_VERSION: "0.178.0" }, shim.root)).toEqual(
+        ["--no-daemon", ...ours, ...before, session],
+      )
+      expect(existsSync(join(shim.root, "x")), "a stray redirection").toBe(false)
     })
 
     it("leaves alone what needs the shared server, and runs outside Novadeck's shells", ({
