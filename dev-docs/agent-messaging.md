@@ -3924,11 +3924,13 @@ uses up to one eighth of the rest for pacing. For typing, the runner allows
 at least five seconds plus 2 ms per UTF-16 unit for delivery, up to the batch
 deadline. That allowance can overlap later waits. Typing gets the largest of
 the usual budget, one third of the time above that allowance and the time
-left after setting aside twice the allowance. The interval
-between presses shortens gradually through a word and grows at word and
-sentence breaks. The same text and time budget give the same schedule.
-Each key stays down for half the current interval, with any extra pause for
-punctuation after release. The last stroke ends at key-up.
+left after setting aside twice the allowance.
+
+With enough time, the helper types ordinary prose at about seven keys per
+second. The interval between presses shortens gradually through a word and
+grows at word and sentence breaks. The same text and time budget give the
+same schedule. Each key stays down for two thirds of the current interval,
+with any extra pause for punctuation after release. The last stroke ends at key-up.
 Time spent delivering events counts toward the schedule, so long actions
 speed up and late ones skip the pauses. Stop interrupts a glide or typing,
 even during a key hold, and releases held input.

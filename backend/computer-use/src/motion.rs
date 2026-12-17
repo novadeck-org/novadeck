@@ -193,18 +193,18 @@ impl Typing {
         // Ease into a run of letters and slow down at word and sentence
         // boundaries. Move a quarter of the way to the new tempo per key.
         // A punctuation pause starts after release, never lengthening a hold.
-        let mut period = 160;
+        let mut period = 210;
         let mut strokes: Vec<_> = text
             .chars()
             .map(|ch| {
                 let (target, pause) = match ch {
-                    '.' | '?' | '!' | '\n' => (180, 80),
-                    ',' | ':' | ';' => (160, 45),
-                    _ if ch.is_whitespace() => (150, 0),
-                    _ => (90, 0),
+                    '.' | '?' | '!' | '\n' => (240, 80),
+                    ',' | ':' | ';' => (210, 45),
+                    _ if ch.is_whitespace() => (200, 0),
+                    _ => (120, 0),
                 };
                 let stroke = Stroke {
-                    hold: period / 2,
+                    hold: 2 * period / 3,
                     interval: period + pause,
                 };
                 period = (3 * period + target) / 4;
@@ -404,7 +404,18 @@ mod tests {
     }
 
     #[test]
-    fn a_sentence_before_a_wait_keeps_its_intervals_and_final_hold() {
+    fn prose_runs_at_about_seven_keys_per_second_when_time_allows() {
+        let text = "Please check the letter, repeat it, and press Enter!";
+        let typing = Typing::new(text, 18_000);
+        let planned = typing.strokes.map(|s| s.interval).sum();
+        let duration = typing.pace.duration(planned);
+        assert_eq!(duration, Duration::from_millis(planned));
+        let rate = text.chars().count() as f64 / duration.as_secs_f64();
+        assert!((6.8..=7.2).contains(&rate));
+    }
+
+    #[test]
+    fn a_later_wait_scales_the_sentence_including_its_final_hold() {
         let text = "Please check the letter, repeat it, and press Enter!";
         let mut typing = Typing::new(text, 18_000 - 900);
         assert_eq!(typing.strokes.len(), 52);
@@ -412,10 +423,10 @@ mod tests {
         let mut elapsed = Duration::ZERO;
         for ch in text.chars() {
             let hold = typing.hold_delay(elapsed);
-            assert!(hold >= Duration::from_millis(45));
+            assert!(hold >= Duration::from_millis(70));
             typing.pause();
             let next = typing.pace.duration(typing.pace.elapsed);
-            assert_eq!(next, Duration::from_millis(typing.pace.elapsed));
+            assert!(next < Duration::from_millis(typing.pace.elapsed));
             if typing.strokes.len() == 0 {
                 assert_eq!(ch, '!');
                 assert!((elapsed + hold).abs_diff(next) <= Duration::from_nanos(1));
@@ -424,7 +435,7 @@ mod tests {
             }
             elapsed = next;
         }
-        assert!(elapsed <= typing.budget);
+        assert_eq!(elapsed, typing.budget);
     }
 
     #[test]
@@ -481,7 +492,7 @@ mod tests {
         let mut previous = hold(1);
         for n in 2..=128 {
             let next = hold(n);
-            assert!(next <= previous && previous - next < Duration::from_millis(2));
+            assert!(next <= previous && previous - next < previous / 50);
             previous = next;
         }
         assert!(previous < hold(1));
@@ -531,7 +542,7 @@ mod tests {
         assert_eq!(elapsed, budget);
         assert_eq!(typing.hold_delay(budget), Duration::ZERO);
         assert!(elapsed + Duration::from_millis(900) < Duration::from_millis(remaining));
-        for (remaining, ms) in [(18_000, 80), (2_040, 5), (2_000, 0), (0, 0)] {
+        for (remaining, ms) in [(18_000, 140), (2_040, 5), (2_000, 0), (0, 0)] {
             let single = Typing::new("a", remaining);
             assert_eq!(single.hold_delay(Duration::ZERO), Duration::from_millis(ms));
         }
@@ -541,6 +552,9 @@ mod tests {
     fn holds_and_intervals_ease_into_a_run_and_recover_after_punctuation() {
         let strokes: Vec<_> = Typing::new("Łaaaaa,bbb.aa", 18000).strokes.collect();
         assert_eq!(strokes.len(), 13);
+        for stroke in &strokes[..6] {
+            assert_eq!(stroke.hold, 2 * stroke.interval / 3);
+        }
         for pair in strokes[..6].windows(2) {
             assert!(pair[0].hold > pair[1].hold);
             assert!(pair[0].interval > pair[1].interval);
