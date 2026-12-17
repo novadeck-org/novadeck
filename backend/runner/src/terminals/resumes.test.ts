@@ -126,11 +126,13 @@ describe("the session an agent asks to resume in a new terminal", () => {
       argv: [
         "codex",
         "resume",
-        "--sandbox",
-        "read-only",
         "--dangerously-bypass-hook-trust",
         "-c",
         "tui.resume_cwd=session",
+        // After the mark: what a Codex of 0.178.0 or later keeps with its thread, which its
+        // shim leaves out for one.
+        "--sandbox",
+        "read-only",
         "s-1",
       ],
     })

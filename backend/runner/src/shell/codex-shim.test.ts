@@ -3,6 +3,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from "node:os"
 import { delimiter, join } from "node:path"
 
+import { harnesses } from "../harnesses/registry.js"
 import { describe, expect, it as base } from "../test.js"
 import { hostless } from "../testing/host.js"
 import { installShellFiles } from "./install.js"
@@ -58,9 +59,12 @@ const shimTest = (pwsh: boolean) =>
       const log = join(root, "args.json")
       const pathLog = join(root, "path.txt")
       const recorder = join(root, "record.cjs")
+      // It says its version as Codex does, the one CODEX_FAKE_VERSION names, 0.177.3 by default,
+      // and records nothing for that.
       writeFileSync(
         recorder,
-        `const fs = require("node:fs"); fs.writeFileSync(${JSON.stringify(log)}, JSON.stringify(process.argv.slice(2))); fs.writeFileSync(${JSON.stringify(pathLog)}, process.env.PATH ?? process.env.Path ?? "")`,
+        `if (process.argv[2] === "--version") { console.log("codex-cli " + (process.env.CODEX_FAKE_VERSION ?? "0.177.3")); process.exit(0) }
+const fs = require("node:fs"); fs.writeFileSync(${JSON.stringify(log)}, JSON.stringify(process.argv.slice(2))); fs.writeFileSync(${JSON.stringify(pathLog)}, process.env.PATH ?? process.env.Path ?? "")`,
       )
       if (windows)
         writeFileSync(join(real, "codex.cmd"), `@"${process.execPath}" "${recorder}" %*\r\n`)
@@ -221,6 +225,123 @@ for (const pwsh of [false, true])
       expect(shim.run(["agents"])).toEqual(["agents"])
       expect(shim.run(["--remote", "ws://host"])).toEqual(["--remote", "ws://host"])
       expect(shim.run(["exec", "hi"], { NOVADECK_TERMINAL_ID: "" })).toEqual(["exec", "hi"])
+    })
+
+    // From 0.178.0 a thread keeps its own permissions and folders, which launch roots would replace
+    // at a resume, and have refused at a fork (harnesses/codex/src/shim.ts, `keepsFrom`).
+    it("gives a resume or a fork of Codex 0.178.0 or later no roots of its own, and an older one its roots", ({
+      shim,
+    }) => {
+      mkdirSync(shim.worktrees)
+      const theirs = join(shim.root, "theirs")
+      const roots = [
+        "-c",
+        `sandbox_workspace_write.writable_roots=['${shim.worktrees}','${theirs}']`,
+      ]
+      const ours = ["-c", "tui.terminal_title=['status','thread-id']", "-c", approve]
+      for (const version of ["0.178.0", "0.179.2", "0.178.0-alpha.3", "1.0.0"]) {
+        const env = { CODEX_FAKE_VERSION: version }
+        for (const args of [["resume", "abc"], ["fork", "abc"], ["fork"], ["-m", "x", "fork"]])
+          expect(shim.run(args, env), `${version} ${args.join(" ")}`).toEqual([
+            "--no-daemon",
+            ...ours,
+            ...args,
+          ])
+        // A session of its own still writes the worktrees folder.
+        expect(shim.run([], env)).toEqual(["--no-daemon", ...roots, ...ours])
+        expect(shim.run(["--no-daemon", "fork", "abc"], env)).toEqual([
+          ...ours,
+          "--no-daemon",
+          "fork",
+          "abc",
+        ])
+      }
+      // An older Codex, or one whose version doesn't read as one, as before.
+      for (const version of ["0.177.3", "0.99.0", "", "unknown"])
+        for (const args of [
+          ["resume", "abc"],
+          ["fork", "abc"],
+        ])
+          expect(shim.run(args, { CODEX_FAKE_VERSION: version })).toEqual([
+            "--no-daemon",
+            ...roots,
+            ...ours,
+            ...args,
+          ])
+    })
+
+    it("leaves out, for Codex 0.178.0 or later, the flags Novadeck's resume gives back after its mark", ({
+      shim,
+    }) => {
+      mkdirSync(shim.worktrees)
+      const theirs = join(shim.root, "theirs")
+      const roots = [
+        "-c",
+        `sandbox_workspace_write.writable_roots=['${shim.worktrees}','${theirs}']`,
+      ]
+      const ours = ["-c", "tui.terminal_title=['status','thread-id']", "-c", approve]
+      const session = "019b2c3d-0000-7000-8000-000000000001"
+      const folder = join(shim.root, "an extra folder").replaceAll("\\", "/")
+      const launched = [
+        "--add-dir",
+        folder,
+        "--sandbox",
+        "read-only",
+        "-c",
+        "sandbox_workspace_write.network_access=true",
+        "-c",
+        "features.x=true",
+        "--dangerously-bypass-hook-trust",
+      ]
+      const { launch } = harnesses.codex
+      const line = launch.resume!(session, { model: "gpt-5" }, launch.kept!(launched), undefined, [
+        "-p",
+        "work",
+      ]).slice(1)
+      expect(line).toEqual([
+        "resume",
+        "--model",
+        "gpt-5",
+        "--config",
+        "features.x=true",
+        "--dangerously-bypass-hook-trust",
+        "-p",
+        "work",
+        "-c",
+        "tui.resume_cwd=session",
+        "--add-dir",
+        folder,
+        "--sandbox",
+        "read-only",
+        "--config",
+        "sandbox_workspace_write.network_access=true",
+        session,
+      ])
+      // An older Codex forgets them, and is given them all. -p names a profile: no roots.
+      expect(shim.run(line)).toEqual(["--no-daemon", ...ours, ...line])
+      // Such a Codex keeps them with the thread.
+      const kept = line.slice(0, line.indexOf("tui.resume_cwd=session") + 1)
+      expect(shim.run(line, { CODEX_FAKE_VERSION: "0.178.0" })).toEqual([
+        "--no-daemon",
+        ...ours,
+        ...kept,
+        session,
+      ])
+      // With no flags given back, the line is the same.
+      const bare = launch.resume!(session).slice(1)
+      expect(shim.run(bare, { CODEX_FAKE_VERSION: "0.178.0" })).toEqual([
+        "--no-daemon",
+        ...ours,
+        ...bare,
+      ])
+      expect(shim.run(bare)).toEqual(["--no-daemon", ...roots, ...ours, ...bare])
+      // A resume the person types, without Novadeck's mark, keeps every word of theirs.
+      const typed = ["resume", "--sandbox", "read-only", session]
+      expect(shim.run(typed, { CODEX_FAKE_VERSION: "0.178.0" })).toEqual([
+        "--no-daemon",
+        ...ours,
+        ...typed,
+      ])
     })
 
     it("leaves alone what needs the shared server, and runs outside Novadeck's shells", ({
