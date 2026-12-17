@@ -505,10 +505,11 @@ describe("the PowerShell pass-through", () => {
     for (const name of ["pwsh.exe", "powershell.exe"])
       expect(readFileSync(join(shell.pwshDir, name), "utf8")).toBe("pwsh one")
     expect(shell.pwshShimDir).toBeDefined()
-    // For a session alone, and not for what needs the shared server.
+    // For a session alone, whole or as Novadeck's resume trimmed for Codex 0.178 (each by a
+    // codex.cmd or a codex.exe), and not for what needs the shared server.
     const shim = codexShim(shell)
     const path = `set "PATH=${shell.pwshShimDir};%PATH%"`
-    expect(shim.split(path).length - 1).toBe(2)
+    expect(shim.split(path).length - 1).toBe(4)
     expect(shim.slice(shim.indexOf(":plain"))).not.toContain(path)
   })
 

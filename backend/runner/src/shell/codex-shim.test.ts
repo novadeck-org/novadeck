@@ -323,7 +323,9 @@ for (const pwsh of [false, true])
       ]
       const ours = ["-c", "tui.terminal_title=['status','thread-id']", "-c", approve]
       const session = "019b2c3d-0000-7000-8000-000000000001"
-      const folder = join(shim.root, "an extra folder").replaceAll("\\", "/")
+      // Not under the temp folder: Windows CI's (`C:\\Users\\RUNNER~1\\…`) holds a `~`, which no resume
+      // carries (`shellSafe`), and the folder is only words here.
+      const folder = "D:/work/an extra folder"
       const launched = [
         "--add-dir",
         folder,

@@ -23,14 +23,12 @@ const brief = "Report what you can read."
 // bare resume forgets them, so Novadeck's resume gives them back (`KeptFlags.texts`): Antigravity
 // keeps its folders and opencode its agent with the session itself, as Codex does its folders from
 // 0.178.0, whose shim then leaves them out (`threadKeeps`; given, they'd be refused).
+// Codex's version is read only in its own job: the others have no Codex installed, nor the network
+// to install it.
 const carried = async (agent: AgentName): Promise<boolean> =>
-  ({
-    claude: true,
-    codex: !atLeast((await installHarness("codex")).version, [0, 178]),
-    agy: false,
-    opencode: false,
-    pi: true,
-  })[agent]
+  agent === "codex"
+    ? !atLeast((await installHarness("codex")).version, [0, 178])
+    : { claude: true, agy: false, opencode: false, pi: true }[agent]
 
 const said = "Read only (never edit *)"
 const flagsFor = (agent: AgentName, folder: string): readonly string[] =>

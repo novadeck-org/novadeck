@@ -223,8 +223,10 @@ export const codex: AgentSetup = {
   },
   // While a turn runs it counts the seconds, saying Escape interrupts it; an Escape pressed
   // before that is drawn is an idle one, offering to edit the previous message (seen in CI,
-  // 0.159.3).
-  running: /Working \(\d+s • esc to interrupt\)/,
+  // 0.159.3). 0.178.0 draws it at 0s a moment before it reads the key so: an Escape there, 2 ms
+  // after the turn's request, was an idle one, twice in one CI run (E2E run 50012313919). Its
+  // first second counted, it interrupts.
+  running: /Working \([1-9]\d*s • esc to interrupt\)/,
   // Escape mid-turn says so (probed 2026-10-02, 0.159.3).
   interrupted: () => /■ Conversation interrupted/,
   // Esc-Esc browses its transcript, its footer saying so ("↵ rewind · esc back"); a paste
