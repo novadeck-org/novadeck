@@ -62,6 +62,15 @@ describe("demo approvals", () => {
     expect(computerUse.enabled.getSnapshot()).toBe(true)
   })
 
+  it("names the linked computer without taking control of the local one", () => {
+    const { controls, run } = setup()
+    run("Ask to use a linked computer")
+    const first = controls.approvals.pending.getSnapshot()[0]!
+    expect(first.action).toEqual({ type: "computer", machine: "studio" })
+    controls.approvals.answer(first.requestId, true)
+    expect(controls.desktop.computer.state.getSnapshot().holder).toBeNull()
+  })
+
   it("asks for the selected terminal from another one, and queues a second", () => {
     const { controls, run } = setup()
     run("Ask to close selected")

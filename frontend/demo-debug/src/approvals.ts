@@ -55,7 +55,12 @@ export const createDemoApprovals = (
   workspace: () => Workspace | undefined = () => undefined,
 ): {
   readonly desktop: ReturnType<typeof demoComputer>
-  readonly askToUse: (from: TerminalKey, stage: ApprovalStage, reason?: boolean) => void
+  readonly askToUse: (
+    from: TerminalKey,
+    stage: ApprovalStage,
+    reason?: boolean,
+    machine?: string,
+  ) => void
   readonly approvals: Approvals
   // Makes `from` ask to close `terminal`, queued behind the approvals already waiting.
   readonly askToClose: (from: TerminalKey, terminal: TerminalKey) => void
@@ -126,10 +131,18 @@ export const createDemoApprovals = (
   }
   return {
     desktop,
-    askToUse: (from, stage, reason = true) => {
-      desktop.offer(true)
-      desktop.computerUse.set(true)
-      queue(from, from, { type: "computer" }, stage, reason ? demoWhy.computer : null)
+    askToUse: (from, stage, reason = true, machine) => {
+      if (!machine) {
+        desktop.offer(true)
+        desktop.computerUse.set(true)
+      }
+      queue(
+        from,
+        from,
+        { type: "computer", ...(machine && { machine }) },
+        stage,
+        reason ? demoWhy.computer : null,
+      )
     },
     approvals: {
       pending,
@@ -142,6 +155,7 @@ export const createDemoApprovals = (
         heard.delete(requestId)
         if (!approved || !found || !action) return
         if (action.type === "computer") {
+          if (action.machine) return
           const handle = terminalOf(workspace(), found.from)?.handle
           if (
             handle &&
@@ -338,6 +352,11 @@ export const approvalGroups = (
         label: "Ask to use the computer",
         hint: "The selected agent asks in the dialog and Inbox. Allow shows the agent with Stop.",
         run: onAgent(workspace, (key) => controls.askToUse(key, "confirm")),
+      },
+      {
+        label: "Ask to use a linked computer",
+        hint: "The selected agent asks to use studio. The dialog says which computer has Stop.",
+        run: onAgent(workspace, (key) => controls.askToUse(key, "confirm", true, "studio")),
       },
       {
         label: "Ask without a reason",

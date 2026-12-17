@@ -13,3 +13,173 @@
   color: var(--approval-brief-fg, var(--color-ink));
   font-family: var(--font-mono);
 }
+
+/* Only the details scroll. The question and the safe answer stay in sight. */
+.approval-dialog {
+  --_pad: 20px;
+  width: min(496px, 100%);
+  max-height: calc(100dvh - 24px);
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  text-wrap: pretty;
+}
+.approval-dialog .modal-title {
+  flex: none;
+  font-weight: 550;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 16px var(--_pad);
+  border-bottom: var(--border-width) solid var(--modal-header-border-color, var(--color-line));
+  max-height: 32dvh;
+  overflow: auto;
+}
+.approval-dialog svg {
+  flex: none;
+  color: var(--color-muted);
+}
+.approval-dialog .modal-title svg {
+  color: var(--color-strong);
+}
+.approval-content {
+  padding: 18px var(--_pad) 0;
+  overflow: auto;
+}
+.approval-content .modal-subject-name {
+  font-weight: 480;
+  white-space: nowrap;
+}
+.approval-content > .modal-subject-side svg {
+  width: 16px;
+  height: 16px;
+}
+.approval-reason {
+  max-height: min(160px, 30dvh);
+  overflow: auto;
+  margin: 7px 0 0 7px;
+  padding-left: 16px;
+  border-left: 2px solid var(--modal-border-color, var(--color-line-strong));
+  color: var(--color-muted);
+}
+.approval-details {
+  margin-top: 16px;
+}
+.approval-panel {
+  border: var(--border-width) solid var(--approval-brief-border-color, var(--color-line));
+  border-radius: var(--approval-brief-radius, var(--radius-panel));
+  background-color: var(--approval-brief-bg, var(--color-shell));
+  color: var(--approval-brief-fg, var(--color-ink));
+}
+.approval-panel p,
+.approval-message {
+  margin: 0;
+  padding: 11px 13px;
+}
+.approval-panel code {
+  white-space: pre-wrap;
+  font-size: var(--text-control);
+}
+.approval-context,
+.approval-path,
+.approval-command,
+.approval-scope p {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.approval-context {
+  padding: 9px 13px;
+  font-size: var(--text-control);
+  line-height: 20px;
+}
+.approval-context:not(:last-child) {
+  border-bottom: var(--border-width) solid var(--color-line);
+}
+.approval-context code,
+.approval-path code {
+  font-size: var(--text-caption);
+  line-height: var(--text-caption--line-height);
+}
+.approval-context code,
+.approval-path:last-child,
+.approval-message > span,
+.approval-dialog small {
+  color: var(--color-muted);
+}
+.approval-path {
+  padding: 10px 13px 0;
+}
+.approval-path:last-child {
+  padding-block: 5px 11px;
+}
+.approval-message pre {
+  font-family: inherit;
+}
+.approval-effect {
+  margin: 14px 0 0;
+}
+.approval-scope p {
+  align-items: flex-start;
+  gap: 11px;
+}
+.approval-scope svg {
+  width: 16px;
+  height: 16px;
+  stroke-width: 1.65;
+  margin-top: 2px;
+}
+.approval-scope p + p {
+  border-top: var(--border-width) solid var(--color-line);
+}
+.approval-command {
+  align-items: flex-start;
+  padding: 14px 13px;
+}
+.approval-command svg {
+  margin-top: 1px;
+}
+/* The visibility gate needs the whole pre in view, even on a short screen. */
+.approval-command pre {
+  max-height: min(240px, 40dvh);
+  font-variant-ligatures: none;
+}
+.approval-command pre span {
+  color: var(--color-syntax-property);
+  font-weight: var(--font-weight-medium);
+}
+.approval-dialog .modal-answers {
+  flex: none;
+  align-items: center;
+  flex-wrap: wrap;
+  padding: var(--_pad);
+}
+.approval-dialog .button {
+  font-weight: 450;
+}
+.approval-dialog .primary {
+  font-weight: 550;
+}
+@media (max-width: 430px) {
+  .approval-dialog {
+    --_pad: 15px;
+  }
+  .approval-dialog .modal-title {
+    gap: 8px;
+  }
+  .approval-dialog small {
+    width: 100%;
+    margin-block: -7px 5px;
+  }
+}
+@media (max-height: 460px) {
+  .approval-dialog .modal-title,
+  .approval-dialog .modal-answers {
+    padding-block: 9px;
+  }
+  .approval-content {
+    padding-top: 10px;
+  }
+  .approval-command pre {
+    max-height: min(30dvh, max(20px, 68dvh - 120px));
+  }
+}

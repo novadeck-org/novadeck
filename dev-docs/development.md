@@ -442,7 +442,9 @@ Agents:
   and `hand_lead` (confirming sets the asker's lead in the demo workspace); "Ask for something
   newer" raises the placeholder for an action a newer Novadeck's runner asks about (only Not now,
   which puts it aside); "Withdraw approvals" takes them back.
-  "Ask to use the computer" asks at once for the selected agent. "Ask without a reason"
+  "Ask to run a command" queues a command for the selected agent. Its dialog shows the folder,
+  command and character and line counts. "Ask to use a linked computer" names studio in the
+  dialog and says where to stop access. "Ask to use the computer" asks at once for the selected agent. "Ask without a reason"
   leaves out its words. "Computer request in Inbox" shows the same request in the sheet
   alone. Allow shows the agent with Stop, as "Computer in use" does. "Computer in use with
   stop key" adds the shortcut beside Stop. "Computer in use,
