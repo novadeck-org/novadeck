@@ -27,6 +27,9 @@ type Result = Pick<Answer, "picture"> & { diagnostics?: Measurement[] } & (
     | { ok: false; reason: string }
   )
 
+// A portal can take nearly 2 ms per shifted character.
+const typingMs = (action: ComputerAction) => (action.action === "type" ? 2 * action.text.length : 0)
+
 // Leave time for the final picture and for the relay to deliver it within openCallMs.
 export const perform = async (
   { actions, screenshotLongest }: z.infer<typeof request>,
@@ -40,6 +43,7 @@ export const perform = async (
   }
   const measurements = () => (diagnostics.length ? { diagnostics } : {})
   let waits = actions.reduce((sum, a) => sum + (a.action === "wait" ? a.ms : 0), 0)
+  let typing = actions.reduce((sum, a) => sum + typingMs(a), 0)
   let count = 0
   let failure: string | undefined
   for (const action of actions) {
@@ -54,14 +58,16 @@ export const perform = async (
     }
     // A screenshot always comes last. Positions use only a picture the caller has seen.
     if (action.action !== "screenshot") {
-      // Reserve later waits when pacing input. The desktop also stops the hold
-      // at this deadline, so leave room for delivery even if the waits won't
-      // all fit. A portal can take nearly 2 ms per shifted character.
+      // Only typing reserves delivery time for later text. The desktop also
+      // stops the hold at this deadline, so protect the current action's
+      // delivery floor even when the remaining work won't all fit.
       let deadline = end
       if (action.action === "wait") waits -= action.ms
       else {
-        const floor = 5_000 + (action.action === "type" ? 2 * action.text.length : 0)
-        deadline = Math.max(end - waits, Math.min(end, now + floor))
+        const delivery = typingMs(action)
+        typing -= delivery
+        const reserve = waits + (action.action === "type" ? typing : 0)
+        deadline = Math.max(end - reserve, Math.min(end, now + 5_000 + delivery))
       }
       // eslint-disable-next-line no-await-in-loop -- One action at a time, stopping at the first failure.
       const result = await run.act({ action, deadline, screenshotLongest })

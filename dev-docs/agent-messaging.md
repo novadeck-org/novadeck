@@ -3907,19 +3907,35 @@ allows 18 seconds for actions and four more for the picture, leaving the relay t
 answer within `openCallMs` (24 seconds).
 
 The pointer glides to its target, pauses before a click and stays still between
-repeated clicks. A drag follows the same path with the button down. X11 and Windows
+repeated clicks. A drag follows the same path with the button down. It pauses
+briefly after the grab because the path itself starts slowly. X11 and Windows
 report the current pointer position. On Wayland the helper starts at its last known
 position, going straight to the first target when it has none. Scrolling proceeds
 one notch at a time. Typing validates the whole text before the
 first stroke and releases every key before pausing. Windows sends both UTF-16
 units of a surrogate pair together.
 
-The runner reserves time for later waits, leaving room for input delivery even
-when those waits won't all fit. The app tells the helper how much time remains
-until the action deadline. The helper schedules pauses within one eighth of
-the time left after setting aside two seconds. Time spent delivering events
-counts toward that schedule, so long actions speed up and late ones skip the
-pauses. Stop interrupts a glide or typing and releases held input.
+The runner reserves time for later waits. When pacing a typing action it also
+reserves 2 ms per UTF-16 unit of later text in the batch. The current action
+keeps room for delivery even when those reservations won't all fit.
+The app tells the helper how much time remains
+until the action deadline. The helper sets aside two seconds and normally
+uses up to one eighth of the rest for pacing. For typing, the runner allows
+at least five seconds plus 2 ms per UTF-16 unit for delivery, up to the batch
+deadline. That allowance can overlap later waits. For short inputs the helper
+caps the usual budget at 54 ms between presses plus 8 ms for the final key.
+It can spend more when there is time to spare. It takes the largest of that
+budget, one third of the time above the delivery allowance and the time left
+after setting aside twice the allowance.
+
+With enough time, the helper types ordinary prose at about seven keys per
+second. The interval between presses shortens gradually through a word and
+grows at word and sentence breaks. The same text and time budget give the
+same schedule. Each key is due for release two thirds through the interval,
+with any extra pause for punctuation after release. The last stroke ends at key-up.
+Time spent delivering events counts toward the schedule, so long actions
+speed up and late ones skip the pauses. Stop interrupts a glide or typing,
+even during a key hold, and releases held input.
 
 ### When murmur titles a terminal
 
