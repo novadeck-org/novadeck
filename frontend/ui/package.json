@@ -15,7 +15,7 @@
     "./app/selectors": "./src/app/selectors.ts",
     "./app/WorkspaceProvider": "./src/app/WorkspaceProvider.tsx",
     "./app/WorkspaceTerminal": "./src/app/WorkspaceTerminal.tsx",
-    "./computer-use": "./src/shell/ComputerUse.tsx",
+    "./entries/computer-use": "./src/entries/computer-use.ts",
     "./entries/start": "./src/entries/start.tsx",
     "./layouts/canvas/Canvas": "./src/layouts/canvas/Canvas.tsx",
     "./layouts/grid/Grid": "./src/layouts/grid/Grid.tsx",
