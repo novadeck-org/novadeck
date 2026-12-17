@@ -174,6 +174,12 @@ again without it. These tests skip anywhere else. Its traces upload as
 | Antigravity | an archive, by its address and SHA-512 (Linux, macOS, Windows; x86-64, and arm64 on macOS) | 1.5.30  |
 | opencode    | npm, `opencode-ai`                                                                         | 1.19.6  |
 | pi          | npm, `@earendil-works/pi-coding-agent`                                                     | 1.10.0  |
+| Grok Build  | `fromEnv` `NOVADECK_E2E_CURSOR_BIN` (folder holding `agent`); no public archive pin yet   | 2.0.21  |
+
+Grok Build's pin uses `fromEnv` instead of npm or an archive: `install.ts` copies `agent`
+from the folder named by `NOVADECK_E2E_CURSOR_BIN` into `<cache>/cursor-<version>/bin`.
+Local and CI runs that include `cursor` must set that env (or restore a cache that already
+holds the binary) until a public release archive can replace the pin.
 
 `install.ts` installs each harness into `<cache>/<harness>-<version>`, staging it first
 in a folder with a random name so an interrupted install never counts as done, and
