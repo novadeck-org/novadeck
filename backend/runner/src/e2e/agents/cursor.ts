@@ -16,25 +16,44 @@ const mcpPath = (sandbox: { readonly root: string }) =>
   join(sandbox.root, "data", "shell", "mcp")
 
 /**
- * `agent plugin install` may rewrite ~/.grok/config.toml and drop [mcp_servers]. Re-add
- * after connect so CallMcpTool sees a user-scope stdio server (probed 2026-12-16, 2.0.21).
+ * `agent plugin install` may rewrite ~/.grok/config.toml and drop [mcp_servers] / empty
+ * [plugins].enabled. Re-seed after connect (probed 2026-12-16/17, 2.0.21).
+ *
+ * Note: under fake-model managed-local (`private-inference-eligible`), agent-host loads
+ * novadeck but leaves `dynamicTools: []`, so GetMcpTools/CallMcpTool still see no servers
+ * (daemon log). Real Cursor/xAI model routes are the swarm path; e2e cannot clear `shell`
+ * until that catalog fills.
  */
 const ensureMcpServer = async (sandbox: { readonly root: string; readonly home: string }) => {
   const mcp = mcpPath(sandbox)
   if (!existsSync(mcp)) return
   const configPath = join(sandbox.home, ".grok", "config.toml")
-  const current = await readFile(configPath, "utf8").catch(() => "")
-  if (current.includes("[mcp_servers.novadeck]")) return
-  await writeFile(
-    configPath,
-    `${current.trimEnd()}
+  let current = await readFile(configPath, "utf8").catch(() => "")
+  if (!current.includes("[mcp_servers.novadeck]")) {
+    current = `${current.trimEnd()}
 
 [mcp_servers.novadeck]
 command = "${mcp.replaceAll("\\", "/")}"
 enabled = true
 startup_timeout_sec = 60
-`,
-  )
+`
+  }
+  // Hooks and plugin MCP stay off until novadeck is listed in [plugins].enabled.
+  if (!/\[plugins\][\s\S]*?enabled\s*=\s*\[[^\]]*novadeck/.test(current)) {
+    if (/\[plugins\]/.test(current)) {
+      current = current.replace(
+        /\[plugins\][\s\S]*?(?=\n\[|$)/,
+        '[plugins]\nenabled = ["novadeck"]\n',
+      )
+    } else {
+      current = `${current.trimEnd()}
+
+[plugins]
+enabled = ["novadeck"]
+`
+    }
+  }
+  await writeFile(configPath, current.endsWith("\n") ? current : `${current}\n`)
 }
 
 const nested = (prompt: string): string => `agent -p '${prompt}'`
@@ -151,13 +170,14 @@ remember_tool_approvals = false
 [permission]
 allow = [
   "Bash(echo *)",
+  "Bash(agent *)",
   "Bash(agent -p:*)",
   "Bash(agent --single:*)",
   "Write(*)",
   "Edit(*)",
   "Read(*)",
-  "MCPTool(novadeck*)",
-  "MCPTool(*send*)",
+  # Grok matches MCPTool(server__tool); novadeck* alone does not (user-guide/22).
+  "MCPTool(novadeck__*)",
 ]
 
 [cli]
@@ -257,7 +277,7 @@ startup_timeout_sec = 60
     // + cli_chat_proxy, GetMcpTools catalog and host.mcp.listServers stay empty even with a
     // healthy plugin and user-scope [mcp_servers.novadeck] (probed 2026-12-16).
     shell:
-      "Shell and agent -p run; CallMcpTool/host.mcp see no servers in-session under the fake model (probed 2026-12-16, 2.0.21)",
+      "Shell and agent -p run; under fake-model managed-local (2.0.21) agent-host loads novadeck but dynamicTools stays [] so GetMcpTools/CallMcpTool see no servers (probed 2026-12-17). Real model routes are required for swarm MCP",
     background:
       "`spawn_subagent` and `run_terminal_command` with `block_until_ms: 0` exist (user-guide/16-subagents.md, 20-background-tasks.md); activity hooks for idle wake not probed in e2e yet",
     "background.command": "same",

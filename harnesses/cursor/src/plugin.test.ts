@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
 
-import { events, files } from "./plugin.js"
+import { connect, events, files } from "./plugin.js"
 
 describe("cursor plugin files", () => {
   it("registers Cursor hook keys mapped to Novadeck relay events", () => {
@@ -21,5 +21,19 @@ describe("cursor plugin files", () => {
         "$GROK_PLUGIN_ROOT/hooks/relay.sh SessionStart",
       )
     }
+  })
+
+  it("installs then enables the plugin on connect", () => {
+    const steps = connect({
+      plugin: "/plugin",
+      home: "/home",
+      env: {},
+      platform: process.platform,
+    })
+    expect(steps.map((step) => step.argv)).toEqual([
+      ["agent", "plugin", "uninstall", "novadeck"],
+      ["agent", "plugin", "install", "/plugin", "--trust"],
+      ["agent", "plugin", "enable", "novadeck"],
+    ])
   })
 })

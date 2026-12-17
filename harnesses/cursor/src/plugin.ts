@@ -43,6 +43,8 @@ export const connect: Harness["connect"] = ({ plugin: directory }) => [
   // `install` alone does not refresh files when the plugin is already present.
   { argv: ["agent", "plugin", "uninstall", manifest.name], optional: true },
   { argv: ["agent", "plugin", "install", directory, "--trust"] },
+  // Install --trust usually enables; pin it so hooks/MCP stay on after a prior disable.
+  { argv: ["agent", "plugin", "enable", manifest.name], optional: true },
 ]
 
 export const disconnect: Harness["disconnect"] = [
