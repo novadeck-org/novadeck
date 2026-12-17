@@ -31,6 +31,7 @@ import {
   Accessibility,
   ALargeSmall,
   BellRing,
+  ChevronRight,
   CircleCheck,
   CircleHelp,
   Coffee,
@@ -81,13 +82,13 @@ import { themes, type ThemeEntry, type ThemeId } from "../theme/themes"
 import { agentsExplanation, type AgentSwitch } from "./agent-switches"
 import { AgentModePicker } from "./AgentModePicker"
 import { AgentSwitches } from "./AgentSwitches"
-import { BrowsersList, ThisBrowser, useThisBrowser } from "./Browsers"
+import { BrowsersList, DirectSignIn, ThisBrowser, useThisBrowser } from "./Browsers"
 import { builtInFont, fontChoices, isBundled } from "./font-choices"
 import { forgesExplanation, type ForgeRow } from "./forge-rows"
 import { ForgeRows } from "./ForgeRows"
 import { MachineAgentSwitches, machineAgentsNote, type MachineAgents } from "./MachineAgents"
 import { MachineIcons } from "./MachineRoster"
-import { LinkedMachines, MachineLinking, ReloadToFollow } from "./MachinesPage"
+import { LinkedMachines, ReloadToFollow } from "./MachinesPage"
 import { murmurDescription } from "./murmur-addon"
 import { MurmurAddon, type MurmurAddonValue } from "./MurmurAddon"
 import { matchRows, rowsOf, type PreferenceRow } from "./preferences-search"
@@ -432,27 +433,48 @@ const Section = ({
   )
 }
 
-// Preferences > Machines' first section, on a desktop app: letting other devices reach this
-// computer. Absent until read, and wherever the app can't set it (a browser, a server's page).
-const ThisComputerSection = ({
+// Keep the direct settings mounted so a Preferences search can still find and reveal them.
+const DirectAccess = ({
   listener,
+  machines,
 }: {
-  readonly listener: MachineListener
+  readonly listener: MachineListener | undefined
+  readonly machines: Machines | undefined
 }): React.JSX.Element | null => {
   const view = useListener(listener)
-  if (!view?.settable) return null
+  const doors = useSyncExternalStore(
+    machines?.browsers?.doors.subscribe ?? noStore.subscribe,
+    machines?.browsers?.doors.getSnapshot ?? noStore.getSnapshot,
+  )
+  const setup = listener && view?.settable
+  const signIn = doors && Object.values(doors).some((door) => "url" in door)
+  if (!setup && !signIn) return null
   return (
-    <Section
-      title="This computer"
-      description="Reach your Novadeck here from a phone, a browser or another computer."
-    >
-      {/* The fields start from what is kept, again whenever it changes (in another window too). */}
-      <ThisComputer
-        key={`${view.state} ${view.settings?.url ?? ""} ${view.settings?.port ?? ""}`}
-        listener={listener}
-        view={view}
-      />
-    </Section>
+    <details className="machine-advanced group">
+      <summary className="flex cursor-pointer list-none items-center gap-2 px-0.5">
+        <ChevronRight className="settings-description group-open:rotate-90" size={16} aria-hidden />
+        <span className="flex flex-col gap-1">
+          <span className={sectionTitleClasses}>Advanced</span>
+          <span className="settings-description text-control group-open:hidden">
+            {setup && signIn
+              ? "Direct access and browser sign-in"
+              : setup
+                ? "Direct access"
+                : "Direct browser sign-in"}
+          </span>
+        </span>
+      </summary>
+      <div className={`${settingsStackClasses} mt-2.5`}>
+        {setup && (
+          <ThisComputer
+            key={`${view.state} ${view.settings?.url ?? ""} ${view.settings?.port ?? ""}`}
+            listener={listener}
+            view={view}
+          />
+        )}
+        {machines && signIn && <DirectSignIn machines={machines} />}
+      </div>
+    </details>
   )
 }
 
@@ -478,19 +500,26 @@ const noStore = { subscribe: () => () => {}, getSnapshot: () => null }
 // Preferences > Machines' tunnel: a phone reaching this computer from anywhere through a relay.
 // Absent until read, and wherever the runner has no tunnel or this app isn't its owner. The note
 // on the host shows where the app sets this computer's listener: a desktop app's own runner.
-const FromAnywhereSection = ({
+const ConnectDeviceSection = ({
+  portalContainer,
   tunnel,
   listener,
 }: {
   readonly tunnel: MachineTunnel
+  readonly portalContainer: RefObject<HTMLElement | null>
   readonly listener: MachineListener | undefined
 }): React.JSX.Element | null => {
   const view = useTunnel(tunnel)
   const listening = useListener(listener)
   if (view === null || view === "none") return null
   return (
-    <Section title="From anywhere">
-      <Tunnel tunnel={tunnel} view={view} host={listening?.settable === true} />
+    <Section title="Connect a device">
+      <Tunnel
+        portalContainer={portalContainer}
+        tunnel={tunnel}
+        view={view}
+        host={listening?.settable === true}
+      />
     </Section>
   )
 }
@@ -518,10 +547,7 @@ const BrowserSections = ({
           <ThisBrowser browser={own.browser} word={own.word} />
         </Section>
       )}
-      <Section
-        title="Browsers"
-        description="Use your Novadeck from a browser on any computer. It comes in through this computer or one of your servers, and shows every machine linked to it."
-      >
+      <Section title="Signed-in devices">
         <BrowsersList machines={machines} phoneOrigin={phoneOrigin} />
       </Section>
     </>
@@ -929,6 +955,8 @@ export const Preferences = ({
     changeTab(target.page, false)
     requestAnimationFrame(() => {
       const { row } = target
+      const advanced = row.closest<HTMLDetailsElement>("details.machine-advanced")
+      if (advanced) advanced.open = true
       row.scrollIntoView?.({ block: "center" })
       // A row with no control, as a shortcut's, leaves focus on its page.
       const control = rowControl(row) ?? row.closest<HTMLElement>('[role="tabpanel"], [data-page]')
@@ -1136,7 +1164,7 @@ export const Preferences = ({
       onPage: false,
       label: "Machines",
       description:
-        "For work across computers, such as a server. Link another computer's Novadeck in Preferences → Machines, and after a restart the desktop app shows its projects and terminals beside yours.",
+        "Link a server in Preferences → Machines to see its projects and terminals alongside yours. Reload the window after turning this on.",
       checked: value.machines === true,
       onToggle: (on: boolean) => onChange({ ...value, machines: on }),
       disabled: !machineLinks,
@@ -2052,23 +2080,12 @@ export const Preferences = ({
                     </Section>
                   )}
                   {machineLinks.tunnel && (
-                    <FromAnywhereSection
+                    <ConnectDeviceSection
+                      portalContainer={dialog}
                       tunnel={machineLinks.tunnel}
                       listener={machineLinks.listener}
                     />
                   )}
-                  {machineLinks.listener && (
-                    <ThisComputerSection listener={machineLinks.listener} />
-                  )}
-                  {machines?.browsers && (
-                    <BrowserSections machines={machines} tunnel={machineLinks.tunnel} />
-                  )}
-                  <Section
-                    title="Link a machine"
-                    description="One runner others can reach makes an invite; the other joins with it. This app then shows the projects and terminals of every machine this computer links to."
-                  >
-                    <MachineLinking links={machineLinks} {...(machines && { machines })} />
-                  </Section>
                   <Section title="Linked machines">
                     <LinkedMachines
                       links={machineLinks}
@@ -2076,6 +2093,10 @@ export const Preferences = ({
                       {...(serverUpdates && { servers: serverUpdates })}
                     />
                   </Section>
+                  {machines?.browsers && (
+                    <BrowserSections machines={machines} tunnel={machineLinks.tunnel} />
+                  )}
+                  <DirectAccess machines={machines} listener={machineLinks.listener} />
                 </Page>
               </MachineIcons>
             )}

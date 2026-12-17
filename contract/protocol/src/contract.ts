@@ -1282,6 +1282,11 @@ export const contract = {
   // (architecture/tunnel-design.md). The owner's alone: FORBIDDEN to a device, a linked runner
   // or an invite.
   tunnel: {
+    // A pairing dialog holds relay access until it closes or its owner session ends.
+    pairing: procedure
+      .meta({ since: 60, scope: "owner" })
+      .input(z.strictObject({ active: z.boolean() }))
+      .output(z.void()),
     // What the person set: the relay, on or off, and whether a secret is kept.
     get: procedure.meta({ since: 46, scope: "owner" }).input(z.void()).output(tunnelSettings),
     // Changes what the person sets; turning it on the first time makes its host keys. A relay

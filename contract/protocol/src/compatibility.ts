@@ -162,7 +162,8 @@ export const compatibility: Compatibility = {
   // 58: agents ask to use the computer, behind a local Experimental switch.
   // 59: optional action, screenshot and pointer measurements on host.computerReply;
   // computer actions can limit the longest side of the returned screenshot.
-  revision: 59,
+  // 60: owner sessions hold automatic relay access while pairing a device.
+  revision: 60,
   oldestClient: 11,
   oldestRunner: 12,
 }

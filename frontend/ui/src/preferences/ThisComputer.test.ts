@@ -57,18 +57,27 @@ const type = (label: string, value: string): void =>
     Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, value)
     input.dispatchEvent(new Event("input", { bubbles: true }))
   })
-const toggle = (): HTMLElement => document.querySelector<HTMLElement>('[role="switch"]')!
+const button = (label: string): HTMLButtonElement =>
+  [...document.querySelectorAll("button")].find((b) => b.textContent === label)!
+const setup = (): void => act(() => button("Set up").click())
+const save = (): void =>
+  act(() => {
+    document
+      .querySelector("form")!
+      .dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }))
+  })
 
 describe("This computer", () => {
   it("turns on at the address given, on the port shown, and says where others open it", async () => {
     const { listener, calls } = fakeListener(off)
     show(listener, off)
-    expect(text()).toContain("Let other devices reach this computer")
-    expect(text()).toContain("once you quit, they can't until you open it again")
+    expect(text()).toContain("Direct access to this computer")
+    expect(field("Address others open")).toBeNull()
+    setup()
     expect(field("Port on this computer").value).toBe("8787")
     expect(text()).toContain("tailscale serve --bg 8787")
     type("Address others open", "https://laptop.tailnet.ts.net")
-    act(() => toggle().click())
+    save()
     await eventually(() =>
       expect(calls).toEqual([{ url: "https://laptop.tailnet.ts.net", port: 8787 }]),
     )
@@ -77,8 +86,9 @@ describe("This computer", () => {
   it("asks for the address first, and calls nothing without one", () => {
     const { listener, calls } = fakeListener(off)
     show(listener, off)
-    act(() => toggle().click())
-    expect(text()).toContain("Give the address others open first.")
+    setup()
+    save()
+    expect(text()).toContain("Enter the address first.")
     expect(calls).toEqual([])
   })
 
@@ -87,8 +97,9 @@ describe("This computer", () => {
       "Plain http reaches this computer only. For other devices, put https in front: Tailscale or a proxy."
     const { listener } = fakeListener(off, refused)
     show(listener, off)
+    setup()
     type("Address others open", "http://192.168.1.20:8787")
-    act(() => toggle().click())
+    save()
     await eventually(() => expect(text()).toContain(refused))
   })
 
@@ -101,9 +112,9 @@ describe("This computer", () => {
     }
     const { listener, calls } = fakeListener(failed)
     show(listener, failed)
-    expect(toggle().getAttribute("aria-checked")).toBe("true")
+    act(() => button("Manage").click())
     expect(text()).toContain("Port 8787 is taken by something else here. Pick another port.")
-    act(() => toggle().click())
+    act(() => button("Turn off").click())
     await eventually(() => expect(calls).toEqual([null]))
   })
 
@@ -114,12 +125,13 @@ describe("This computer", () => {
       state: "on",
     }
     show(fakeListener(on).listener, on)
-    expect(text()).toContain("On. Others open https://laptop.tailnet.ts.net/")
-    const save = () =>
+    expect(text()).toContain("Available at https://laptop.tailnet.ts.net/")
+    act(() => button("Manage").click())
+    const saveButton = () =>
       [...document.querySelectorAll("button")].find((b) => b.textContent === "Save")
-    expect(save()).toBeUndefined()
+    expect(saveButton()).toBeUndefined()
     type("Port on this computer", "8788")
-    expect(save()).toBeDefined()
+    expect(saveButton()).toBeDefined()
     expect(text()).toContain("tailscale serve --bg 8788")
   })
 })
@@ -131,7 +143,7 @@ describe("the listener's words", () => {
     expect(portOf("70000")).toBeNull()
     expect(portOf("87.5")).toBeNull()
     expect(settingsOf("https://a.example", "x")).toEqual({
-      missing: "The port is a number from 1 to 65535.",
+      missing: "Enter a port from 1 to 65535.",
     })
   })
 

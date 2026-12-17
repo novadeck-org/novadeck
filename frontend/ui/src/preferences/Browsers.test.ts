@@ -2,11 +2,11 @@ import type { Machine, Machines } from "@novadeck/core/machines"
 import type { Browsers, Door, SignedInBrowser } from "@novadeck/core/page"
 import { createStore } from "@novadeck/core/store"
 import { render, type Rendered } from "@novadeck/test-kit/render"
-import { act, createElement } from "react"
+import { act, createElement, Fragment } from "react"
 import { afterEach, vi } from "vitest"
 
 import { context, describe, eventually, expect, it } from "../test"
-import { BrowsersList, ThisBrowser } from "./Browsers"
+import { BrowsersList, DirectSignIn, ThisBrowser } from "./Browsers"
 
 // Preferences > Machines > Browsers: signing in a browser through a machine's door, and every
 // browser signed in, through the seam alone.
@@ -90,7 +90,16 @@ const show = (
   phoneOrigin: string | null = null,
 ): void => {
   const machines: Machines = { here: laptop.id, list: createStore(followed), browsers }
-  mounted.push(render(createElement(BrowsersList, { machines, phoneOrigin })))
+  mounted.push(
+    render(
+      createElement(
+        Fragment,
+        null,
+        createElement(DirectSignIn, { machines }),
+        createElement(BrowsersList, { machines, phoneOrigin }),
+      ),
+    ),
+  )
 }
 
 const text = (): string => document.body.textContent ?? ""
@@ -98,6 +107,15 @@ const button = (name: string): HTMLButtonElement | undefined =>
   [...document.querySelectorAll("button")].find(
     (each) => each.textContent === name || each.getAttribute("aria-label") === name,
   )
+
+const answerSignOut = async (label = "Sign out"): Promise<void> => {
+  await eventually(() => expect(document.querySelector('[role="alertdialog"]')).not.toBeNull())
+  act(() =>
+    [...document.querySelectorAll<HTMLButtonElement>('[role="alertdialog"] button')]
+      .find((item) => item.textContent === label)!
+      .click(),
+  )
+}
 
 const throughVps: Record<string, Door> = {
   [laptop.id]: { reason: "desktop" },
@@ -109,7 +127,7 @@ describe("Browsers", () => {
     const { browsers, calls } = fakeBrowsers([], throughVps)
     show([laptop, vps], browsers)
     expect(document.querySelector('[role="combobox"]')).toBeNull()
-    act(() => button("Sign in a browser")!.click())
+    act(() => button("Get code")!.click())
     await eventually(() =>
       expect(document.querySelector("a")?.getAttribute("href")).toBe(
         `https://${vps.id}.example/#sign-in=K7QM-2D9X-PR4T-HV8N`,
@@ -118,15 +136,33 @@ describe("Browsers", () => {
     expect(
       document.querySelector<HTMLInputElement>('input[aria-label="Sign-in code"]')!.value,
     ).toBe("K7QM-2D9X-PR4T-HV8N")
-    expect(text()).toContain("Works once, until")
+    expect(text()).toContain("Valid once until")
     act(() => button("New code")!.click())
     await eventually(() => expect(calls).toEqual([`link ${vps.id}`, `link ${vps.id}`]))
+  })
+
+  it("opens a direct code in a dismissible dialog and keeps it out of the device list", async () => {
+    const { browsers } = fakeBrowsers([], throughVps)
+    const machines: Machines = { here: laptop.id, list: createStore([laptop, vps]), browsers }
+    mounted.push(render(createElement(BrowsersList, { machines })))
+    expect(button("Get code")).toBeUndefined()
+    mounted.push(render(createElement(DirectSignIn, { machines })))
+    expect(document.querySelector('[role="dialog"]')).toBeNull()
+    act(() => button("Get code")!.click())
+    await eventually(() => expect(document.querySelector('[role="dialog"]')).not.toBeNull())
+    expect(document.querySelector('[role="dialog"]')!.textContent).toContain(
+      "Keep this code private.",
+    )
+    act(() => button("Close sign-in code")!.click())
+    await eventually(() =>
+      expect(document.querySelector('[role="dialog"]')?.hasAttribute("inert") ?? true).toBe(true),
+    )
   })
 
   it("shows the link as text in a browser signed in already, so opening it spends nothing", async () => {
     const { browsers } = fakeBrowsers([here], throughVps)
     show([laptop, vps], browsers)
-    act(() => button("Sign in a browser")!.click())
+    act(() => button("Get code")!.click())
     await eventually(() => expect(text()).toContain(`${vps.id}.example/#sign-in=`))
     expect(document.querySelector("a")).toBeNull()
   })
@@ -142,14 +178,14 @@ describe("Browsers", () => {
 
   context("with no door open", () => {
     it("says why, and makes no link", () => {
-      const { browsers } = fakeBrowsers([], {
+      const { browsers, calls } = fakeBrowsers([], {
         [laptop.id]: { reason: "desktop" },
         [vps.id]: { reason: "no-address" },
       })
       show([laptop, vps], browsers)
-      expect(text()).toContain("vps has no public address. Set NOVADECK_PUBLIC_URL there.")
-      expect(text()).not.toContain("laptop")
-      expect(button("Sign in a browser")!.disabled).toBe(true)
+      expect(button("Get code")).toBeUndefined()
+      expect(text()).not.toContain("Direct browser sign-in")
+      expect(calls).toEqual([])
     })
   })
 
@@ -164,8 +200,18 @@ describe("Browsers", () => {
     expect(text()).toContain("Chrome on Linux · This browser")
     expect(button("Sign out Chrome on Linux")).toBeUndefined()
     act(() => button("Sign out Firefox on Android")!.click())
+    await answerSignOut()
     await eventually(() => expect(text()).not.toContain("Firefox on Android"))
     expect(calls).toEqual([`sign out ${phone.id}`])
+  })
+
+  it("keeps the session when sign-out is canceled", async () => {
+    const { browsers, calls } = fakeBrowsers([phone], throughVps)
+    show([laptop, vps], browsers)
+    act(() => button("Sign out Firefox on Android")!.click())
+    await answerSignOut("Cancel")
+    expect(calls).toEqual([])
+    expect(button("Sign out Firefox on Android")).toBeDefined()
   })
 
   it("names the desktop app's own computer as such while it follows no other", () => {
@@ -194,7 +240,7 @@ describe("Browsers", () => {
     show([laptop, vps], browsers, tunnel)
     const row = (id: string): string =>
       document.querySelector(`[data-browser="${id}"]`)?.textContent ?? ""
-    expect(row("t".repeat(22))).toContain("paired with laptop over the relay")
+    expect(row("t".repeat(22))).not.toContain("through")
     expect(row(phone.id)).toContain("through vps")
     expect(row(phone.id)).not.toContain("over the relay")
   })
@@ -225,10 +271,10 @@ describe("Browsers", () => {
 
   it("says so while it's still asking which browsers are signed in, or there are none", () => {
     show([], fakeBrowsers(null, throughVps).browsers)
-    expect(text()).toContain("Asking which browsers are signed in.")
+    expect(text()).toContain("Checking signed-in devices…")
     mounted.splice(0).forEach((page) => page.unmount())
     show([], fakeBrowsers([], throughVps).browsers)
-    expect(text()).toContain("No browser is signed in yet.")
+    expect(text()).toContain("No devices signed in.")
   })
 })
 
@@ -243,6 +289,7 @@ describe("This browser", () => {
     showThis(signOut)
     expect(text()).toContain("Signed in through vps.")
     act(() => button("Sign out Chrome on Linux")!.click())
+    await answerSignOut()
     await eventually(() => expect(signOut).toHaveBeenCalled())
   })
 
@@ -251,9 +298,10 @@ describe("This browser", () => {
       throw new Error("Novadeck can't reach the runner.")
     })
     act(() => button("Sign out Chrome on Linux")!.click())
+    await answerSignOut()
     await eventually(() =>
       expect(text()).toContain(
-        "Couldn't sign out: vps didn't answer, so this browser is still signed in. Novadeck can't reach the runner. Try again.",
+        "Still signed in through vps. Novadeck can't reach the runner. Try again.",
       ),
     )
   })

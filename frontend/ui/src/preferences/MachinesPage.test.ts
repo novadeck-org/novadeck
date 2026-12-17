@@ -37,10 +37,6 @@ const fakeLinks = (overrides: Partial<MachineLinks> = {}) => {
   const calls: string[] = []
   const links: MachineLinks = {
     list,
-    invite: async () => {
-      calls.push("invite")
-      return { code: "wss://laptop.example/api/link#ndi_abc", runnerName: "laptop", expiresAt: 1 }
-    },
     join: async (code) => {
       calls.push(`join ${code}`)
       list.update(() => [vps])
@@ -83,6 +79,10 @@ const on: PreferencesValue = { ...readPreferences(), machines: true }
 const button = (name: string): HTMLButtonElement | undefined =>
   [...document.querySelectorAll("button")].find(
     (each) => each.textContent === name || each.getAttribute("aria-label") === name,
+  )
+const confirm = () =>
+  [...document.querySelectorAll<HTMLButtonElement>('[role="alertdialog"] button')].find(
+    (each) => each.textContent === "Link" || each.textContent?.startsWith("Remove"),
   )
 const type = (input: HTMLInputElement, text: string): void =>
   act(() => {
@@ -187,7 +187,7 @@ describe("the Machines page", () => {
     expect(selected()).toBe("Appearance")
     expect(document.querySelector('[role="tabpanel"][aria-labelledby$="machines"]')).toBeNull()
     expect(document.getElementById(`machine-${vps.id}`)).toBeNull()
-    expect(document.body.textContent).not.toContain("Invite another runner")
+    expect(document.querySelector('input[aria-label="Invite code"]')).toBeNull()
   })
 
   it("shows only while Experimental and its switch are on", async () => {
@@ -197,33 +197,64 @@ describe("the Machines page", () => {
     expect(tabs()).toContain("Machines")
   })
 
-  it("makes an invite to copy, and joins with a pasted one, listing the machine", async () => {
+  it("offers only a pasted invite and lists the machine after joining", async () => {
     const { links, calls } = fakeLinks()
     await show({ value: on, experimental, machineLinks: links })
-    expect(document.body.textContent).toContain("No machine is linked yet.")
-    act(() => button("Make invite")?.click())
-    await eventually(() =>
-      expect(document.body.textContent).toContain("wss://laptop.example/api/link#ndi_abc"),
-    )
+    const section = document.querySelector(
+      'section[aria-labelledby="preferences-linked-machines"]',
+    )!
+    expect(section.querySelector("form")?.textContent).toContain("Link a remote runner")
+    expect(section.querySelectorAll(".settings-card")).toHaveLength(1)
+    expect(section.textContent).not.toContain("No machine is linked yet.")
+    expect(button("Make invite")).toBeUndefined()
+    expect(document.body.textContent).toContain("novadeck-server invite")
     const field = document.querySelector<HTMLInputElement>('input[aria-label="Invite code"]')!
     type(field, "wss://vps.example/api/link#ndi_xyz")
     act(() => button("Join")?.click())
     await eventually(() => expect(document.body.textContent).toContain("Linked to vps."))
-    expect(calls).toEqual(["invite", "join wss://vps.example/api/link#ndi_xyz"])
-    expect(document.getElementById(`machine-${vps.id}`)?.textContent).toBe("vps")
+    expect(calls).toEqual(["join wss://vps.example/api/link#ndi_xyz"])
+    expect(section.querySelectorAll(".settings-card")).toHaveLength(2)
+    expect(section.querySelector(`[id="machine-${vps.id}"]`)?.textContent).toBe("vps")
     expect(document.getElementById(`machine-${vps.id}-description`)?.textContent).toContain(
       "Connected",
     )
   })
 
-  it("says why an invite or a join failed, in the runner's words", async () => {
+  it("shows server setup commands without changing linked machines", async () => {
+    const { links, calls } = fakeLinks()
+    await show({ value: on, experimental, machineLinks: links })
+    act(() => button("Set up a server")?.click())
+    await eventually(() =>
+      expect(
+        document.querySelector('[role="dialog"][aria-label="Set up a remote runner"]'),
+      ).not.toBeNull(),
+    )
+    const setup = document.querySelector('[role="dialog"][aria-label="Set up a remote runner"]')!
+    expect(setup.textContent).toContain("Linux server")
+    expect(setup.textContent).toContain("HTTPS address")
+    expect(setup.querySelector('[aria-label="Server install command"]')?.textContent).toBe(
+      "curl -fsSL https://github.com/novadeck-org/novadeck/releases/latest/download/install-server.sh | sh",
+    )
+    expect(setup.querySelector('[aria-label="Server invite command"]')?.textContent).toBe(
+      "novadeck-server invite",
+    )
+    expect(calls).toEqual([])
+    act(() => button("Back to Linked machines")?.click())
+    await eventually(() =>
+      expect(
+        document.querySelector(
+          '[role="dialog"][aria-label="Set up a remote runner"]:not([aria-hidden="true"])',
+        ),
+      ).toBeNull(),
+    )
+    expect(button("Join")).toBeDefined()
+  })
+
+  it("says why a join failed, in the runner's words", async () => {
     const { links } = fakeLinks({
-      invite: () => Promise.reject(new Error("set NOVADECK_PUBLIC_URL.")),
       join: () => Promise.reject(new Error("That invite was refused.")),
     })
     await show({ value: on, experimental, machineLinks: links })
-    act(() => button("Make invite")?.click())
-    await eventually(() => expect(document.body.textContent).toContain("set NOVADECK_PUBLIC_URL."))
     type(document.querySelector<HTMLInputElement>('input[aria-label="Invite code"]')!, "x")
     act(() => button("Join")?.click())
     await eventually(() => expect(document.body.textContent).toContain("That invite was refused."))
@@ -234,13 +265,9 @@ describe("the Machines page", () => {
     list.update(() => [{ ...vps, state: "unreachable", waiting: 3 }])
     await show({ value: on, experimental, machineLinks: links })
     const description = () => document.getElementById(`machine-${vps.id}-description`)?.textContent
-    expect(description()).toBe(
-      "Can't be reached · 3 messages waiting · Dialled at wss://vps.example/api/link",
-    )
+    expect(description()).toBe("Can't be reached · 3 messages waiting · wss://vps.example/api/link")
     act(() => list.update(() => [{ ...vps, waiting: 0 }]))
-    await eventually(() =>
-      expect(description()).toBe("Connected · Dialled at wss://vps.example/api/link"),
-    )
+    await eventually(() => expect(description()).toBe("Connected · wss://vps.example/api/link"))
   })
 
   it("renames and removes a linked machine", async () => {
@@ -251,14 +278,17 @@ describe("the Machines page", () => {
       "Refused: link it again",
     )
     act(() => button("Rename vps")?.click())
-    type(document.querySelector<HTMLInputElement>('input[aria-label="New word for vps"]')!, "box")
+    type(document.querySelector<HTMLInputElement>('input[aria-label="New name for vps"]')!, "box")
     act(() => button("Save")?.click())
     await eventually(() => expect(calls).toContain(`rename ${vps.id} box`))
     act(() => button("Remove vps")?.click())
     await eventually(() => expect(document.body.textContent).toContain("Remove vps?"))
     expect(calls).not.toContain(`remove ${vps.id}`)
-    act(() => document.querySelector<HTMLButtonElement>('[role="alertdialog"] .primary')?.click())
-    await eventually(() => expect(document.body.textContent).toContain("No machine is linked yet."))
+    act(() => confirm()!.click())
+    await eventually(() => expect(document.getElementById(`machine-${vps.id}`)).toBeNull())
+    const section = document.getElementById("machines-join")!.closest("section")!
+    expect(section.querySelectorAll(".settings-card")).toHaveLength(1)
+    expect(button("Join")).toBeDefined()
     expect(calls).toContain(`remove ${vps.id}`)
   })
 
@@ -280,15 +310,9 @@ describe("the Machines page", () => {
     }
     await show({ value: on, experimental, machineLinks: links, machines })
     const description = () => document.getElementById(`machine-${vps.id}-description`)?.textContent
-    expect(description()).toBe(
-      "Connected · It signed this app out · Dialled at wss://vps.example/api/link",
-    )
+    expect(description()).toBe("Connected · App signed out · wss://vps.example/api/link")
     act(() => button("Sign in to vps again")?.click())
-    await eventually(() =>
-      expect(description()).toBe(
-        "Connected · This app is connected to it · Dialled at wss://vps.example/api/link",
-      ),
-    )
+    await eventually(() => expect(description()).toBe("Connected · wss://vps.example/api/link"))
     expect(asked).toEqual([vps.id])
     expect(button("Sign in to vps again")).toBeUndefined()
   })
@@ -306,7 +330,7 @@ describe("the Machines page", () => {
     await show({ value: on, experimental, machineLinks: links, machines })
     act(() => button("Sign in to vps again")?.click())
     await eventually(() =>
-      expect(document.body.textContent).toContain("vps didn't let this app in. Try again later."),
+      expect(document.body.textContent).toContain("vps refused sign-in. Try again later."),
     )
   })
 })
@@ -352,15 +376,16 @@ describe("the Machines page, where this app follows the machines", () => {
     const { links, calls: own } = fakeLinks()
     const { machines, calls } = following()
     await show({ value: on, experimental, machineLinks: links, machines })
-    expect(document.getElementById("machines-join")?.textContent).toBe("Add a machine")
+    expect(button("Make invite")).toBeUndefined()
+    expect(document.getElementById("machines-join")?.textContent).toBe("Link a remote runner")
     type(
       document.querySelector<HTMLInputElement>('input[aria-label="Invite code"]')!,
       "wss://nas#x",
     )
-    act(() => button("Add")?.click())
+    act(() => button("Join")?.click())
     await eventually(() =>
       expect(document.body.textContent).toContain(
-        "Linked to nas. Couldn't link nas to vps. vps was busy. Try Finish on its row later.",
+        "Linked to nas. Couldn't link nas to vps. vps was busy. Choose Finish to try again.",
       ),
     )
     expect(calls).toEqual(["add wss://nas#x"])
@@ -375,13 +400,15 @@ describe("the Machines page, where this app follows the machines", () => {
     unlinked.update(() => ({ [vps.id]: [nas.id], [nas.id]: [vps.id] }))
     await show({ value: on, experimental, machineLinks: links, machines })
     const description = () => document.getElementById(`machine-${vps.id}-description`)?.textContent
+    const section = document.getElementById("machines-join")!.closest("section")!
+    expect(section.querySelectorAll(".settings-card")).toHaveLength(2)
     expect(description()).toContain("Not linked to nas")
     act(() => button("Finish linking vps")?.click())
     await eventually(() => expect(description()).not.toContain("Not linked"))
     expect(calls).toEqual([`finish ${vps.id}`])
     expect(button("Finish linking vps")).toBeUndefined()
     act(() => button("Rename vps")?.click())
-    type(document.querySelector<HTMLInputElement>('input[aria-label="New word for vps"]')!, "box")
+    type(document.querySelector<HTMLInputElement>('input[aria-label="New name for vps"]')!, "box")
     act(() => button("Save")?.click())
     await eventually(() => expect(calls).toContain(`rename ${vps.id} box`))
     expect(own).toEqual([])
@@ -409,11 +436,11 @@ describe("the Machines page, where this app follows the machines", () => {
     const { links, list, calls } = fakeLinks()
     list.update(() => [vps])
     await show({ value: on, experimental, machineLinks: links })
-    expect(document.getElementById("machines-join")?.textContent).toBe("Join a runner")
+    expect(document.getElementById("machines-join")?.textContent).toBe("Link a remote runner")
     expect(button("Add")).toBeUndefined()
     expect(button("Finish linking vps")).toBeUndefined()
     act(() => button("Rename vps")?.click())
-    type(document.querySelector<HTMLInputElement>('input[aria-label="New word for vps"]')!, "box")
+    type(document.querySelector<HTMLInputElement>('input[aria-label="New name for vps"]')!, "box")
     act(() => button("Save")?.click())
     await eventually(() => expect(calls).toEqual([`rename ${vps.id} box`]))
   })
@@ -547,7 +574,6 @@ describe("one list of linked machines", () => {
     phones: 2,
   }
   const dialog = () => document.querySelector('[role="alertdialog"]')
-  const confirm = () => dialog()?.querySelector<HTMLButtonElement>(".primary")
   const click = (label: string) => act(() => button(label)!.click())
   const paste = () => {
     type(document.querySelector<HTMLInputElement>('input[aria-label="Invite code"]')!, "code")
@@ -563,7 +589,7 @@ describe("one list of linked machines", () => {
     expect(document.getElementById(`machine-${home.id}-description`)?.textContent).toBe(
       "Connected · Through server",
     )
-    expect(document.body.textContent).not.toContain("Your phones can't reach")
+    expect(document.body.textContent).not.toContain("Your paired devices can't reach")
     act(() =>
       pool.update(() => ({
         ...view,
@@ -576,11 +602,11 @@ describe("one list of linked machines", () => {
       "Connected · Through server",
     )
     expect(document.body.textContent).toContain(
-      "Your phones can't reach home-pc until you update Novadeck there",
+      "Your paired devices can't reach home-pc until you update Novadeck there",
     )
     click("Rename home-pc")
     type(
-      document.querySelector<HTMLInputElement>('input[aria-label="New word for home-pc"]')!,
+      document.querySelector<HTMLInputElement>('input[aria-label="New name for home-pc"]')!,
       "office",
     )
     click("Save")
@@ -616,7 +642,7 @@ describe("one list of linked machines", () => {
     const row = () => document.getElementById(`machine-${vps.id}`)!.parentElement!
     expect(row().textContent).toContain("once Novadeck is open on home-pc")
     act(() => list.update(() => [{ ...vps, pool: "pending" }]))
-    expect(row().textContent).toContain("Your phones don't reach vps yet.")
+    expect(row().textContent).toContain("Your paired devices don't reach vps yet.")
     act(() => list.update(() => [{ ...vps, pool: "outdated", blocking: laptop }]))
     expect(row().textContent).toContain("update Novadeck here")
     act(() => list.update(() => [{ ...vps, pool: "sharing-settings", blocking: laptop }]))
@@ -633,15 +659,15 @@ describe("one list of linked machines", () => {
       ["outdated", "update Novadeck there"],
       ["insecure-link", "using an https address"],
       ["slot-full", "no room"],
-      ["merge-required", "shares phones"],
+      ["merge-required", "shares paired devices"],
       ["update-relay", "Novadeck's relay needs an update"],
-      ["link-again", "Link vps again to reach it from your phones."],
+      ["link-again", "Link vps again to reach it from your paired devices."],
       ["sharing-settings", "Update Novadeck here and on vps."],
       ["machines-off", "Turn on Machines in Preferences → Experimental on vps"],
-      ["member-limit", "Remove a machine to make room. Novadeck will try again automatically."],
+      ["member-limit", "Remove a machine to make room. Novadeck tries again automatically."],
       [
         "admission-full",
-        "Too many machines are joining at once. Novadeck will try again automatically.",
+        "Too many machines are joining at once. Novadeck tries again automatically.",
       ],
       ["conflict", "can't reach vps"],
     ] as const) {
@@ -673,7 +699,7 @@ describe("one list of linked machines", () => {
       await eventually(() =>
         expect(dialog()?.textContent).toContain(here ? "Link laptop to vps?" : "Link vps?"),
       )
-      expect(dialog()?.textContent).toContain("2 phones will pair again")
+      expect(dialog()?.textContent).toContain("2 devices paired with")
       expect(dialog()?.textContent).toContain(vps.id.slice(0, 8))
       expect(linkPlan).toHaveBeenCalledWith(vps.id)
       expect(confirmLink).not.toHaveBeenCalled()
@@ -708,8 +734,8 @@ describe("one list of linked machines", () => {
     await show({ value: on, experimental, machineLinks: links })
     click("Confirm linking laptop")
     await eventually(() => expect(dialog()?.textContent).toContain("Link vps to laptop?"))
-    expect(dialog()?.textContent).toContain("Phones then reach all four.")
-    expect(dialog()?.textContent).toContain("The phones paired with vps sign out")
+    expect(dialog()?.textContent).toContain("Paired devices then reach all four.")
+    expect(dialog()?.textContent).toContain("devices paired with vps sign out")
     expect(dialog()?.querySelectorAll(".lucide-server")).toHaveLength(2)
     expect(dialog()?.querySelectorAll(".lucide-laptop")).toHaveLength(2)
     expect(dialog()?.querySelectorAll(".lucide-monitor")).toHaveLength(1)
@@ -741,7 +767,7 @@ describe("one list of linked machines", () => {
     }
     await show({ value: on, experimental, machineLinks: links, machines })
     type(document.querySelector<HTMLInputElement>('input[aria-label="Invite code"]')!, "code")
-    click("Add")
+    click("Join")
     expect(add).toHaveBeenCalledWith("code", expect.any(Function))
     expect(calls).toEqual([])
     const other = { ...pending, peer: home.id, joining: home.id, tx: "other" }
@@ -896,7 +922,7 @@ describe("one list of linked machines", () => {
     await show({ value: on, experimental, machineLinks: links })
     click("Remove home-pc")
     await eventually(() =>
-      expect(dialog()?.textContent).toContain("unlinks it from every machine, vps too"),
+      expect(dialog()?.textContent).toContain("unlinks home-pc from every machine, including vps"),
     )
     expect(removePlan).toHaveBeenCalledWith(home.id)
     expect(follow).toHaveBeenCalledTimes(2)
@@ -922,7 +948,7 @@ describe("one list of linked machines", () => {
     expect(dialog()?.textContent).toContain(
       "home-pc is linked only to vps. Removing vps leaves the two of them linked to each other",
     )
-    expect(dialog()?.textContent).toContain("3 phones will pair again with laptop")
+    expect(dialog()?.textContent).toContain("Pair 3 devices again with laptop")
     expect(dialog()?.querySelectorAll("ul")).toHaveLength(2)
     expect(removePool).not.toHaveBeenCalled()
     await act(async () => {
@@ -938,7 +964,7 @@ describe("one list of linked machines", () => {
     await show({ value: on, experimental, machineLinks: links })
     click("Remove vps")
     expect(dialog()?.textContent).toContain(
-      "it unlinks from every machine and your phones stop reaching it.",
+      "it unlinks from every machine and your paired devices stop reaching it.",
     )
     await act(async () => {
       confirm()!.click()

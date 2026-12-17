@@ -29,6 +29,8 @@ export type ConfirmDialogProps<Subject> = {
   readonly alternative?: { readonly label: string; readonly onSelect: () => void }
   // Whether confirming is not yet possible; the button is disabled, cancelling stays.
   readonly confirmDisabled?: boolean
+  // Use a link for cancellation and ghost buttons for the other answers.
+  readonly quietActions?: boolean
   readonly cancelLabel: string
   readonly onConfirm?: (() => void) | undefined
   // Also on Escape and a click outside.
@@ -58,6 +60,7 @@ export const ConfirmDialog = <Subject,>({
   confirmLabel,
   alternative,
   confirmDisabled = false,
+  quietActions = false,
   cancelLabel,
   onConfirm,
   onCancel,
@@ -127,7 +130,7 @@ export const ConfirmDialog = <Subject,>({
         <button
           ref={cancel}
           type="button"
-          className={`button${alternative ? " mr-auto" : ""}`}
+          className={`button${quietActions ? " link" : ""}${alternative ? " mr-auto" : ""}`}
           onClick={onCancel}
         >
           {cancelLabel}
@@ -135,7 +138,7 @@ export const ConfirmDialog = <Subject,>({
         {alternative && (
           <button
             type="button"
-            className="button"
+            className={quietActions ? "button ghost" : "button"}
             disabled={!armed}
             onClick={() => {
               confirmed.current = true
@@ -149,7 +152,7 @@ export const ConfirmDialog = <Subject,>({
           <button
             ref={confirm}
             type="button"
-            className="button primary"
+            className={quietActions ? "button ghost font-medium" : "button primary"}
             disabled={confirmDisabled || !armed}
             onClick={() => {
               confirmed.current = true

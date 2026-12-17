@@ -31,6 +31,8 @@ export const settingsStackClasses = "settings-stack m-0 flex flex-col gap-2 p-0"
 export const settingRowClasses =
   "settings-row flex min-h-13 items-center justify-between gap-6 px-4 py-3 text-body"
 
+export const machineActionClasses = "button ghost min-h-8 shrink-0 px-2.5 text-control"
+
 // The terminal text sizes Preferences offers, in CSS pixels, one step apart.
 export const fontSizeRange = { min: 10, max: 32, fallback: 13 } as const
 

@@ -1,5 +1,5 @@
 {
-  "revision": 59,
+  "revision": 60,
   "oldestClient": 11,
   "oldestRunner": 12,
   "errors": {
@@ -9807,6 +9807,17 @@
         "required": ["settable","settings","state"],
         "additionalProperties": false
       }
+    },
+    "tunnel.pairing": {
+      "since": 60,
+      "scope": "owner",
+      "input": {
+        "type": "object",
+        "properties": {"active":{"type":"boolean"}},
+        "required": ["active"],
+        "additionalProperties": false
+      },
+      "output": {"x-optional":true}
     },
     "tunnel.get": {
       "since": 46,

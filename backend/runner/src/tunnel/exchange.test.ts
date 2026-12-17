@@ -261,6 +261,33 @@ const ready = (net: ReturnType<typeof network>) =>
   net.nodes.every((node) => [...node.sessions.keys()].every((id) => node.exchange.ready(id)))
 
 describe("confirmed pool exchange", () => {
+  it("classifies a shared enable as automatic while keeping local manual intent", async ({
+    resources,
+  }) => {
+    const net = network(resources)
+    const [a, b] = net.nodes
+    a!.store.tunnel.set({ enabled: false }, undefined, { now: 20, relayChanged: false })
+    b!.store.tunnel.set({ enabled: false }, undefined, { now: 20, relayChanged: false })
+    net.sync()
+    await net.drain()
+    a!.store.tunnel.manage(true)
+    a!.store.tunnel.set({ enabled: true }, undefined, { now: 30, relayChanged: false })
+    net.sync()
+    await net.drain()
+    expect(b!.store.tunnel.get()?.enabled).toBe(true)
+    expect(b!.store.tunnel.automatic()).toBe(true)
+    b!.store.tunnel.control()
+    a!.store.tunnel.set({ enabled: false }, undefined, { now: 40, relayChanged: false })
+    net.sync()
+    await net.drain()
+    a!.store.tunnel.set({ enabled: true }, undefined, { now: 50, relayChanged: false })
+    net.sync()
+    await net.drain()
+    expect(b!.store.tunnel.get()?.enabled).toBe(true)
+    expect(b!.store.tunnel.manual()).toBe(true)
+    expect(b!.store.tunnel.automatic()).toBe(false)
+  })
+
   it("keeps recovery at 52 without announcing or inferring surrender", async ({ resources }) => {
     const net = network(resources)
     net.sync()

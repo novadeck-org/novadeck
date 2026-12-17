@@ -88,16 +88,10 @@ describe("the runner's linked machines", () => {
     expect(watched.returned()).toBe(1)
   })
 
-  it("gives an invite as one line, and joins with that line", async () => {
+  it("joins with a pasted invite, ignoring surrounding whitespace", async () => {
     const { machines } = calls()
     const { links } = createRunnerMachineLinks(machines)
-    const made = await links.invite()
-    expect(made).toEqual({
-      code: "wss://laptop.example/api/link#ndi_abc_def",
-      runnerName: "laptop",
-      expiresAt: 600_000,
-    })
-    expect(await links.join(` ${made.code} `)).toEqual(vps)
+    expect(await links.join(" wss://laptop.example/api/link#ndi_abc_def ")).toEqual(vps)
     expect(machines.join).toHaveBeenCalledWith("wss://laptop.example/api/link", "ndi_abc_def")
   })
 
@@ -563,6 +557,42 @@ describe("pool plans and confirmations", () => {
 })
 
 describe("the runner's tunnel", () => {
+  it("releases a pairing only after its start finishes", async () => {
+    const { tunnel } = tunnelCalls()
+    let release!: () => void
+    const started = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    const pairing = vi.fn<(active: boolean) => Promise<void>>(async (active: boolean) => {
+      if (active) await started
+    })
+    const view = runnerTunnel(
+      { ...tunnel, pairing },
+      (work) => work,
+      true,
+      undefined,
+      (path) => path === "tunnel.pairing",
+    )
+    const first = view.pairing(true)
+    const close = view.pairing(false)
+    await vi.waitFor(() => expect(pairing.mock.calls).toEqual([[true]]))
+    release()
+    await Promise.all([first, close])
+    expect(pairing.mock.calls).toEqual([[true], [false]])
+    expect(view.view.getSnapshot()).toMatchObject({ enabled: true })
+  })
+
+  it("never changes an older runner's manual switch on behalf of a dialog", async () => {
+    const { tunnel } = tunnelCalls()
+    const view = runnerTunnel(tunnel, (work) => work, true)
+    await view.pairing(true)
+    await view.pairing(false)
+    tunnel.status.mockResolvedValueOnce({ ...status, enabled: false })
+    await expect(view.pairing(true)).rejects.toThrow("Update Novadeck")
+    await view.pairing(false)
+    expect(tunnel.set).not.toHaveBeenCalled()
+  })
+
   it("joins what the person set with how it stands, and says what a runner at 46 can't", () => {
     expect(tunnelViewOf(settings, status)).toEqual({
       enabled: true,

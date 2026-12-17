@@ -862,6 +862,12 @@ export const createRouter = (options: {
     },
     // The tunnel (revision 46). The owner's alone (permits.ts, by scope).
     tunnel: {
+      pairing: api.tunnel.pairing.handler(({ input, context }) => {
+        if (options.closing()) throw new DomainError("CLOSING")
+        if (!tunnel.pairing)
+          throw new DomainError("CONFLICT", "This runner has no automatic pairing.")
+        tunnel.pairing(context.session, input.active)
+      }),
       get: api.tunnel.get.handler(() => tunnel.settings()),
       set: api.tunnel.set.handler(({ input }) => {
         if (options.closing()) throw new DomainError("CLOSING")

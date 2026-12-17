@@ -42,7 +42,7 @@ const Ways = ({ command }: { readonly command: string | null }): React.JSX.Eleme
         <span className="flex min-w-0 flex-col">
           <span className="text-body font-medium">Make one in Novadeck</span>
           <span className="modal-description text-control">
-            Where you're signed in: Preferences &gt; Machines &gt; Sign in a browser.
+            In Preferences &gt; Machines &gt; Advanced &gt; Direct browser sign-in, choose Get code.
           </span>
         </span>
       </li>

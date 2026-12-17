@@ -33,7 +33,7 @@ describe("the debug panel's Machines group", () => {
   it("reaches host capacity, new-address limits, and both relay update states", () => {
     const links = createDemoMachineLinks()
     const group = machinesGroups({ machineLinks: links }).find(
-      (candidate) => candidate.title === "From anywhere",
+      (candidate) => candidate.title === "Connect a device",
     )!
     const run = (label: string) =>
       void group.actions.find((action) => action.label === label)!.run({} as DemoActionContext)

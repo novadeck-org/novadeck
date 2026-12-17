@@ -244,6 +244,24 @@ describe("runner pool admission behind Machines Experimental", () => {
     expect((await joining.client.machines.list())[0]?.pool).not.toBe("update-relay")
   })
 
+  it("keeps unused linked runners disconnected after pairing is canceled", async ({
+    resources,
+  }) => {
+    const a = await peer(resources, "pairing owner")
+    const b = await peer(resources, "idle peer")
+    await linked(a, b)
+    await Promise.all([a, b].map((own) => view(own, (snapshot) => snapshot.members.length === 2)))
+    await a.client.tunnel.pairing({ active: true })
+    await expect.poll(async () => (await a.client.tunnel.status()).connected).toBe(true)
+    await a.client.tunnel.pairing({ active: false })
+    await expect
+      .poll(async () =>
+        [await a.client.tunnel.status(), await b.client.tunnel.status()].map((s) => s.connected),
+      )
+      .toEqual([false, false])
+    expect(b.relay.controls).toHaveLength(0)
+  })
+
   it("joins two configured zero-phone runners by default after their verified machine link", async ({
     resources,
   }) => {

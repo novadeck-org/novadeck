@@ -1287,7 +1287,7 @@ absent for one before 49, and as last told while its link is down.
 ### Tunnel
 
 A phone reaches this computer from anywhere through a blind relay, end to end encrypted
-(`architecture/tunnel-design.md`). The calls are `tunnel.*` (revisions 46 and 47), scoped to the owner:
+(`architecture/tunnel-design.md`). The calls are `tunnel.*` (from revision 46), scoped to the owner:
 a device is FORBIDDEN, and a linked runner or an invite may not call them. A runner with no
 tunnel answers each with CONFLICT ("This runner has no tunnel."), so a UI offers the tunnel only
 to a runner at 46 whose `tunnel.get` answers.
@@ -1305,6 +1305,16 @@ to a runner at 46 whose `tunnel.get` answers.
   - `rebind: true` is "Use this relay for this computer": it takes an owner-mode relay that
     serves one computer at a time over from the one it serves.
   - It answers the settings as they then are.
+- `tunnel.pairing({active:true})` (revision 60) starts relay access for pairing. Wait for
+  admission before requesting an invite. Each owner connection holds one request until
+  it disconnects or calls `tunnel.pairing({active:false})` on close, completion or expiry.
+  - A relay first enabled this way stops when no pairing requests or paired devices remain,
+    including after a runner restart. Direct browser sessions do not keep the relay open.
+    An explicit `tunnel on` or `tunnel off` restores manual control.
+  - A standalone runner disables the relay when idle. A linked runner closes its own
+    connection and invalidates pending invites while leaving the shared enabled flag
+    intact for other members. When a shared enable first reaches an unconfigured runner,
+    it waits for a pairing request or a replicated device key before connecting.
 - `tunnel.invite` makes a pairing link, `{ url, expiresAt }`: one use, ten minutes, this slot
   and relay. Only the newest is good: a new one ends the one before it, spent or not, so a link
   someone else saw stops working once the person makes another. Losing admission invalidates it.
@@ -1314,7 +1324,7 @@ to a runner at 46 whose `tunnel.get` answers.
   confirmed it can issue a code. Otherwise it is null. Earlier
   callers get `CONFLICT` with the same guidance. The last successful handshake
   determines the caller revision. A failed handshake keeps the previous one.
-- `tunnel.forget` is "Forget every phone". It makes new host keys, and so a new slot. Every
+- `tunnel.forget` is "Forget paired devices". It makes new host keys, and so a new slot. Every
   phone of the old slot is signed out and its connections end, and unspent links stop working.
   It answers `{ phones }`, how many were signed out. From revision 55 the
   reply adds `shared: true` when the operation covered multiple machines.

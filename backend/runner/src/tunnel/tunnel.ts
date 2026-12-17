@@ -165,7 +165,7 @@ const hourMs = 60 * 60_000
 // A slot the relay's operator turned away (`DENY_SLOTS`, contract 1, §1.12): `403 denied` on any
 // request, `4003 denied` on a socket. Another relay, or Forget's new slot, is the way on.
 const deniedWords =
-  "The relay's operator turned this computer away. Retrying in an hour; another relay, or Forget every phone for a new address, works now."
+  "The relay's operator turned this computer away. Retrying in an hour; another relay, or Forget paired devices for a new address, works now."
 // The longest problem `tunnel.status` says, in characters.
 const maxProblem = 512
 // Pairing codes good at once: a new one ends the one before it, unspent or not, so a link someone
@@ -397,6 +397,9 @@ export class Tunnel {
   // The channel library, once loaded: null where this build has none.
   private library: Link | null | undefined
   // Told on each change of what `status` says, gathered for `watchMs` (`watch`).
+  private readonly pairings = new Set<Session>()
+  private automaticEdit = false
+  private idleCheck: NodeJS.Timeout | undefined
   private readonly watchers = new Set<() => void>()
   private telling: NodeJS.Timeout | undefined
 
@@ -473,6 +476,7 @@ export class Tunnel {
   }
 
   refreshPins(device?: string): void {
+    this.checkIdle()
     if (!this.fenced) this.host?.refreshPins(device)
     this.changed()
   }
@@ -590,7 +594,8 @@ export class Tunnel {
       // every bound channel, with pairing codes and unsent pin views already fenced.
       if (why === "moved") this.fence()
       this.host?.closeDevice(device, why === "replaced" ? 4008 : 4002, why)
-      // One fewer phone.
+      // Wait until replacement devices and shared transactions have committed.
+      this.checkIdle()
       this.changed()
     })
     // Loaded at once, so whether this build can open the tunnel is known with it off.
@@ -626,12 +631,16 @@ export class Tunnel {
    */
   set(change: TunnelChange): TunnelSettings {
     if (this.fenced) throw changed()
+    const wasAutomatic = this.options.records.automatic()
     const was = this.options.records.get()
     // A committed adopter may still be waiting for the admitted slot seed.
     // A settings edit must never allocate a competing local slot meanwhile.
     if (!was && this.pool?.canHost() === false) throw changed()
     if (change.rebind === true && !(change.enabled ?? was?.enabled ?? false))
-      throw new DomainError("CONFLICT", 'Turn on "Reach this computer from anywhere" first.')
+      throw new DomainError(
+        "CONFLICT",
+        "Start pairing in Preferences > Machines or run novadeck-server tunnel on first.",
+      )
     const relayAfter = change.relay === undefined ? was?.relay : change.relay
     if (change.rebind === true && this.layoutOf(relayAfter ?? this.defaultRelay) === "wildcard")
       throw new DomainError(
@@ -676,6 +685,7 @@ export class Tunnel {
       change.enabled === true ? { at: this.now(), runner: this.options.runnerId } : undefined,
       { now: this.now(), relayChanged },
     )
+    if (change.enabled !== undefined && !this.automaticEdit) this.options.records.control()
     const after = records.get()!
     this.pool?.edited(before, relayChanged)
     // Turned on: the folder check, read afresh, so an install whose files have changed is said
@@ -683,15 +693,101 @@ export class Tunnel {
     if (after.enabled && !before.enabled) void this.checkPage({ fresh: true })
     if (!after.enabled) this.damaged = undefined
     if (!after.enabled) this.stop("off")
-    else if (relayChanged || !before.enabled || change.rebind === true) this.restart()
+    else if (
+      relayChanged ||
+      !before.enabled ||
+      change.rebind === true ||
+      (change.enabled === true && wasAutomatic && !this.automaticEdit && !this.control)
+    )
+      this.restart()
     // A new secret readmits beside the current connection, which stays until it is admitted.
     else if (change.secret !== undefined && change.secret !== before.secret) void this.admit()
     this.changed()
     return this.settings()
   }
 
+  /** A session owns at most one pairing dialog. Closing it releases only its own hold. */
+  pairing(session: Session, active: boolean): void {
+    if (active) {
+      if (session.closed) throw new DomainError("FORBIDDEN", "The pairing session ended.")
+      if (this.fenced) throw changed()
+      const held = this.pairings.has(session)
+      const automatic = this.options.records.automatic()
+      const manual = this.options.records.manual()
+      this.pairings.add(session)
+      try {
+        if (!this.options.records.get()?.enabled) {
+          this.options.records.manage(true)
+          this.automaticEdit = true
+          try {
+            this.set({ enabled: true })
+          } finally {
+            this.automaticEdit = false
+          }
+        } else if (automatic && !this.control && this.retry === undefined) this.restart()
+      } catch (error) {
+        if (!held) this.pairings.delete(session)
+        try {
+          if (manual) this.options.records.control()
+          else this.options.records.manage(automatic)
+        } catch (err) {
+          this.log.warn("tunnel.pairing", "Could not restore pairing ownership.", { err })
+        }
+        throw error
+      }
+    } else {
+      this.pairings.delete(session)
+      this.checkIdle()
+    }
+  }
+
+  /** Release a pairing dialog whose window or connection went away. */
+  release(session: Session): void {
+    if (this.pairings.delete(session)) this.checkIdle()
+  }
+
+  private checkIdle(): void {
+    if (this.closed || this.idleCheck !== undefined) return
+    this.idleCheck = setTimeout(() => {
+      this.idleCheck = undefined
+      if (!this.options.records.automatic()) return
+      if (this.automaticallyIdle()) {
+        // Enabled is shared by a pool. An idle member stops its transport without
+        // switching off another member's pairing dialog. A standalone runner can turn off.
+        if (this.options.records.get()?.enabled && !this.pool?.multiple?.()) {
+          this.automaticEdit = true
+          try {
+            this.set({ enabled: false })
+          } catch (err) {
+            this.log.warn("tunnel.idle", "Could not stop the unused relay connection.", { err })
+          } finally {
+            this.automaticEdit = false
+          }
+        } else this.stop("off")
+      } else if (
+        this.options.records.get()?.enabled &&
+        !this.control &&
+        this.retry === undefined &&
+        this.allowed()
+      )
+        this.restart()
+    }, 0)
+    this.idleCheck.unref()
+  }
+
+  private automaticallyIdle(): boolean {
+    return (
+      !!this.options.records.automatic() &&
+      this.pairings.size === 0 &&
+      !this.options.devices
+        .list()
+        .some((device) => this.options.devices.keyOf(device.id) !== undefined)
+    )
+  }
+
   /** Starts the tunnel where the person left it on. */
   start(): void {
+    this.checkIdle()
     // Off too, so the settings never say a secret is kept for a relay it isn't.
     this.bindSecret()
     const record = this.options.records.get()
@@ -699,7 +795,7 @@ export class Tunnel {
       const wildcard = slotPlace(this.relayOf(record), this.slot(record), "wildcard")
       this.options.records.started(this.options.runnerId, wildcard?.origin)
     }
-    if (record?.enabled === true) {
+    if (record?.enabled === true && !this.automaticallyIdle()) {
       this.restart()
       // Not the folder check, which reads every file: a look at what is there (./signed.ts),
       // which sees an install an update left without a file, or with another in its place.
@@ -755,8 +851,11 @@ export class Tunnel {
 
   private async issue(check: () => void): Promise<TunnelInvite> {
     const record = this.options.records.get()
-    if (record?.enabled !== true)
-      throw new DomainError("CONFLICT", 'Turn on "Reach this computer from anywhere" first.')
+    if (record?.enabled !== true || this.automaticallyIdle())
+      throw new DomainError(
+        "CONFLICT",
+        "Start pairing in Preferences > Machines or run novadeck-server tunnel on first.",
+      )
     if (!this.allowed())
       throw new DomainError("CONFLICT", "Turn on Machines in Preferences > Experimental.")
     if (!this.admitted && this.binding === "other")
@@ -854,6 +953,7 @@ export class Tunnel {
     })
     if (records.get()!.enabled) this.restart()
     else this.stop("forgotten")
+    this.checkIdle()
     // A new slot, and no phones.
     this.changed()
     return phones
@@ -992,6 +1092,8 @@ export class Tunnel {
     this.closed = true
     this.stop("closing")
     this.undo()
+    clearTimeout(this.idleCheck)
+    this.pairings.clear()
     clearTimeout(this.telling)
     this.telling = undefined
     // Watchers hear it as it last stands, now, as no change is told after this.
@@ -1146,7 +1248,7 @@ export class Tunnel {
   private async connecting(): Promise<void> {
     const run = this.run
     const record = this.options.records.get()
-    if (this.closed || record?.enabled !== true) return
+    if (this.closed || record?.enabled !== true || this.automaticallyIdle()) return
     if (!this.allowed()) return this.later(pausedStateMs, () => void this.connect())
     if (slotPlace(this.relayOf(record), this.slot(record)) === undefined) {
       this.problem = trouble("bad-address")
@@ -1197,7 +1299,8 @@ export class Tunnel {
   private async admitting(clockRetried: boolean, secretIndex: number): Promise<void> {
     const run = this.run
     const record = this.options.records.get()
-    if (this.closed || record?.enabled !== true || !this.allowed()) return
+    if (this.closed || record?.enabled !== true || this.automaticallyIdle() || !this.allowed())
+      return
     const ticket = ++this.admission
     clearTimeout(this.retry)
     const current = () =>
