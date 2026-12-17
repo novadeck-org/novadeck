@@ -463,25 +463,14 @@ const answering = (request: Request, indices: readonly number[]): Request | unde
 }
 
 /**
- * The requests left once the person's prompt comes with no turn running. One that quotes
- * questions (`answers`) answers those parts of the detached requests, and leaves the rest;
- * any other is the person's next word, after which nothing detached is answered any more:
- * its harness drops such questions at its turn's end, so they all go.
+ * The requests left once the person's prompt comes with no turn running: all but the
+ * detached ones. The prompt is the person's next word, whether it answers some of them by
+ * quoting them or none: their harness dropped them at its turn's end and shows none of
+ * them in the turn the prompt starts, so none is answered any more. An agent that still
+ * needs an answer asks again, as Codex does when a later question replaces an earlier one.
  */
-const afterPrompt = (
-  pending: readonly Request[],
-  answers: readonly string[] | undefined,
-): readonly Request[] =>
-  pending.flatMap((request) => {
-    if (!request.detached) return [request]
-    if (!answers?.length) return []
-    const quoted = (request.parts ?? []).flatMap((part, index) =>
-      answers.some((answer) => cut(answer, agentLimits.name) === part) ? [index] : [],
-    )
-    if (quoted.length === 0) return [request]
-    const left = answering(request, quoted)
-    return left ? [left] : []
-  })
+const afterPrompt = (pending: readonly Request[]): readonly Request[] =>
+  pending.filter(({ detached }) => detached !== true)
 
 /**
  * The requests that wait on the person: all but those the harness's reviewer decides now,
@@ -989,11 +978,11 @@ export const apply = (
         ...activity,
         state: "working",
         // The person's prompt once no turn runs is their next word: what was asked without
-        // waiting goes with the turn it was asked in, as its harness drops it then, or is
-        // the answer itself.
+        // waiting goes with the turn it was asked in, as its harness drops it then, whether
+        // the prompt answers it or not.
         pending: outliving(
           event.cause === "prompt" && activity.state !== "working"
-            ? afterPrompt(activity.pending, event.answers)
+            ? afterPrompt(activity.pending)
             : activity.pending,
           activity.subagents,
         ),

@@ -509,7 +509,10 @@ describe("applying activity", () => {
     expect(apply(half, binding, answer(0))!.pending).toEqual([])
   })
 
-  it("settles only the parts a prompt after the turn quotes, leaving other detached requests", () => {
+  it("settles every detached request on the person's prompt after the turn, whatever it quotes", () => {
+    // Codex asked twice, the second replacing the first, then its turn ended; the person
+    // answers the second, and Codex shows neither in the turn that starts (seen 2026-12-17,
+    // 0.178.0).
     const ended = apply(
       apply(inParts(), binding, {
         ...request("q:other", null, 7),
@@ -521,39 +524,28 @@ describe("applying activity", () => {
       binding,
       fact({ type: "turn-ended", outcome: "completed", startedAt: 10 }),
     )!
-    const quoted = apply(
-      ended,
-      binding,
-      fact({ type: "turn-started", cause: "prompt", answers: ["Which color?"], startedAt: 11 }),
-    )!
-    expect(quoted.pending.map(({ requestId, answered }) => [requestId, answered])).toEqual([
-      ["q:parts", [0]],
-      ["q:other", undefined],
-    ])
-    const both = apply(
-      ended,
-      binding,
-      fact({
-        type: "turn-started",
-        cause: "prompt",
-        answers: ["Which color?", "Which label?"],
-        startedAt: 11,
-      }),
-    )!
-    expect(ids(both)).toEqual(["q:other"])
-    // One that answers some other question leaves them all, as an answer to one does the rest.
-    const other = apply(
-      ended,
-      binding,
-      fact({ type: "turn-started", cause: "prompt", answers: ["Unrelated?"], startedAt: 11 }),
-    )!
-    expect(ids(other)).toEqual(["q:parts", "q:other"])
+    expect(ids(ended)).toEqual(["q:parts", "q:other"])
     const next = apply(
       ended,
       binding,
       fact({ type: "turn-started", cause: "prompt", startedAt: 11 }),
     )!
     expect(ids(next)).toEqual([])
+    expect(summary(next).attention).toEqual({ pending: 0, kind: null })
+    // A message starting a turn isn't the person's word: the questions wait on them still.
+    const rung = apply(
+      ended,
+      binding,
+      fact({ type: "turn-started", cause: "doorbell", startedAt: 11 }),
+    )!
+    expect(ids(rung)).toEqual(["q:parts", "q:other"])
+    // Nor is the person's prompt while the turn runs, which its panel answers.
+    const running = apply(
+      inParts(),
+      binding,
+      fact({ type: "turn-started", cause: "prompt", startedAt: 11 }),
+    )!
+    expect(ids(running)).toEqual(["q:parts"])
   })
 
   it("puts the requests that hold the agent ahead of a detached one asked before them", () => {
@@ -2278,13 +2270,6 @@ describe("what a turn wrote and how it failed", () => {
       startedAt: 4,
     })
     expect(detached.pending[0]?.parts).toEqual(["x".repeat(agentLimits.name - 1)])
-    // The prompt quoting the whole text still settles the part it was cut from.
-    const quoted = apply(
-      stop(detached, 5),
-      binding,
-      fact({ type: "turn-started", cause: "prompt", answers: [long], startedAt: 6 }),
-    )!
-    expect(quoted.pending).toEqual([])
   })
 
   it("keeps the error and the limit of an end when the hook's Stop fills it in, the records told it first", () => {

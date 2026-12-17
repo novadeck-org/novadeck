@@ -117,19 +117,12 @@ describe("Codex's async question", () => {
     expect(settled[0]!.requestId).not.toBe(settled[1]!.requestId)
   })
 
-  it("names the questions a prompt quotes as Codex's answer once its turn ended", () => {
+  it("starts the person's turn on a prompt quoting a question, as Codex's answer once its turn ended", () => {
     const [plain] = hook("UserPromptSubmit", {
       prompt:
         "> Which color should the button be?\n\nPurple\n\n> What should its label say?\n\nLarge",
     })
-    expect(plain).toMatchObject({
-      type: "turn-started",
-      cause: "prompt",
-      answers: ["Which color should the button be?", "What should its label say?"],
-    })
-    // A quote with nothing after, or none set apart by a blank line, answers nothing.
-    for (const prompt of ["> Which color should the button be?", "> a quote\nright on"])
-      expect(hook("UserPromptSubmit", { prompt })[0]).not.toHaveProperty("answers")
+    expect(plain).toMatchObject({ type: "turn-started", cause: "prompt" })
   })
 
   it.each([

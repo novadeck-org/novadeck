@@ -15,7 +15,7 @@ import { promptStart } from "@novadeck/harness-core/prompts"
 import type { Report } from "@novadeck/harness-core/report"
 import { agentLimits } from "@novadeck/protocol"
 
-import { asyncReplies, asyncRequestId, asyncSubject, asyncTool, quoted } from "./async-question.js"
+import { asyncReplies, asyncRequestId, asyncSubject, asyncTool } from "./async-question.js"
 import { applied, patched } from "./patch.js"
 import { kindOf, subagentTool } from "./tools.js"
 
@@ -105,19 +105,9 @@ const decodeHook = ({ event, seq, instance, env, payload }: Report): readonly Ha
           })),
         ]
       }
-      const started = promptStart(
-        { ...base, ...(turn && { turn }) },
-        prompt,
-        hookPrompt.test(prompt),
-      )
       // Once its turn ended, Codex answers an async question with a prompt quoting it,
-      // which the person's own may do as well: the questions it quotes are answered.
-      const answers = quoted(prompt)
-      return [
-        started.type === "turn-started" && started.cause === "prompt" && answers.length > 0
-          ? { ...started, answers }
-          : started,
-      ]
+      // which, as any prompt of the person's then, settles every question it dropped.
+      return [promptStart({ ...base, ...(turn && { turn }) }, prompt, hookPrompt.test(prompt))]
     }
     case "Stop":
       // A subagent's stop ends its own work, not the turn.

@@ -23,15 +23,6 @@ export const asyncRequestId = (call: string): string => callId(null, asyncTool, 
 const asyncReply =
   /^\s*<send_user_message_question_reply>\s*(\[[\s\S]*\])\s*<\/send_user_message_question_reply>\s*$/
 
-/**
- * The questions a prompt answers by quoting them as Codex does once the turn that asked
- * ended: `> ` and the question on a line of its own, a blank line, then the answer.
- */
-export const quoted = (prompt: string): readonly string[] =>
-  [...prompt.replace(/\r\n?/g, "\n").matchAll(/(?:^|\n\n)> ([^\n]+)\n\n(?=\S)/g)].map(
-    ([, question]) => question!.trim(),
-  )
-
 type AsyncAnswer = {
   readonly call: string
   readonly part: number
