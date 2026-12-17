@@ -3922,8 +3922,9 @@ The app tells the helper how much time remains
 until the action deadline. The helper sets aside two seconds and normally
 uses up to one eighth of the rest for pacing. For typing, the runner allows
 at least five seconds plus 2 ms per UTF-16 unit for delivery, up to the batch
-deadline. That allowance can overlap later waits. Typing gets the larger of
-the usual budget and one third of the time above that allowance. The interval
+deadline. That allowance can overlap later waits. Typing gets the largest of
+the usual budget, one third of the time above that allowance and the time
+left after setting aside twice the allowance. The interval
 between presses shortens gradually through a word and grows at word and
 sentence breaks. The same text and time budget give the same schedule.
 Each key stays down for half the current interval, with any extra pause for

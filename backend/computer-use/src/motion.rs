@@ -216,11 +216,13 @@ impl Typing {
             last.interval = last.hold;
         }
         let planned = strokes.iter().map(|s| s.interval).sum();
-        // The runner's delivery floor (computer/actions.ts) can overlap later
-        // waits. Keep two thirds of the slack for later input, which can
-        // include a slow shifted burst even after a short sentence.
+        // The runner already reserves later waits and text delivery. Its
+        // delivery floor can overlap those reservations, so only spend
+        // extra time on pacing when two delivery allowances still fit.
         let floor = 5_000 + 2 * text.encode_utf16().count() as u64;
-        let budget = Pace::budget(remaining_ms).max(remaining_ms.saturating_sub(floor) / 3);
+        let budget = Pace::budget(remaining_ms)
+            .max(remaining_ms.saturating_sub(floor) / 3)
+            .max(remaining_ms.saturating_sub(2 * floor));
         Self {
             pace: Pace::with_budget(budget, planned),
             budget: Duration::from_millis(budget),
@@ -402,7 +404,7 @@ mod tests {
     }
 
     #[test]
-    fn a_sentence_before_a_wait_scales_intervals_and_holds_together() {
+    fn a_sentence_before_a_wait_keeps_its_intervals_and_final_hold() {
         let text = "Please check the letter, repeat it, and press Enter!";
         let mut typing = Typing::new(text, 18_000 - 900);
         assert_eq!(typing.strokes.len(), 52);
@@ -410,9 +412,10 @@ mod tests {
         let mut elapsed = Duration::ZERO;
         for ch in text.chars() {
             let hold = typing.hold_delay(elapsed);
-            assert!(hold >= Duration::from_millis(30));
+            assert!(hold >= Duration::from_millis(45));
             typing.pause();
             let next = typing.pace.duration(typing.pace.elapsed);
+            assert_eq!(next, Duration::from_millis(typing.pace.elapsed));
             if typing.strokes.len() == 0 {
                 assert_eq!(ch, '!');
                 assert!((elapsed + hold).abs_diff(next) <= Duration::from_nanos(1));
@@ -421,19 +424,16 @@ mod tests {
             }
             elapsed = next;
         }
-        assert_eq!(elapsed, typing.budget);
+        assert!(elapsed <= typing.budget);
     }
 
     #[test]
     fn a_short_action_leaves_time_for_a_slow_shifted_burst_and_wait() {
         let mut left = 18_000_u64;
-        for text in [
-            "Please check the letter, repeat it, and press Enter!",
-            &"A".repeat(8192),
-        ] {
-            let units = text.encode_utf16().count() as u64;
-            let remaining = left.saturating_sub(900).max(5_000 + 2 * units).min(left);
-            let mut typing = Typing::new(text, remaining);
+        // The runner reserves the burst and wait, so the first action
+        // gets its delivery floor. The burst gets the remaining batch.
+        for (text, limit) in [("A".repeat(52), 5104), ("A".repeat(8192), 18_000)] {
+            let mut typing = Typing::new(&text, left.min(limit));
             // Simulate 1.5 ms per shifted character, including a round
             // trip each way. A slow delivery can consume the whole pause.
             let mut elapsed = Duration::ZERO;
@@ -462,8 +462,9 @@ mod tests {
             let text = "A".repeat(length);
             let floor = 5_000 + 2 * length as u64;
             let mut left = 18_000_u64;
-            for _ in 0..count {
-                let remaining = left.saturating_sub(waits).max(floor).min(left);
+            for later in (0..count).rev() {
+                let reserved = waits + later * 2 * length as u64;
+                let remaining = left.saturating_sub(reserved).max(floor).min(left);
                 let typing = Typing::new(&text, remaining);
                 let planned = typing.strokes.map(|s| s.interval).sum();
                 let duration = typing.pace.duration(planned);
