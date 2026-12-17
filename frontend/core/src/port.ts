@@ -437,7 +437,7 @@ export type BackendFields = {
     readonly after: Store<number>
     readonly set: (minutes: number) => void
   }
-  // This computer's Experimental switch and the agent using it. Stop also revokes its permission.
+  // This computer's opt-in switch and the agent using it. Stop also revokes its permission.
   readonly computerUse?: {
     readonly enabled: Store<boolean>
     readonly set: (enabled: boolean) => void

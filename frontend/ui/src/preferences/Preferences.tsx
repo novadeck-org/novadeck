@@ -1008,14 +1008,14 @@ export const Preferences = ({
   const hasAgentExperiments = hasExperimental
   // The forges' rows say how the Worktrees panel reads pull requests, so they go with it.
   const showForges = forges !== undefined && worktrees?.enabled !== false
+  const runningSettings = hibernation !== undefined || awake || computerUse !== undefined
+  const agentsRunning = showAgentMode || runningSettings
   const hasAgentsTab =
     hasAgents ||
-    hibernation !== undefined ||
-    awake ||
+    agentsRunning ||
     worktrees !== undefined ||
     keepMain !== undefined ||
     showForges ||
-    showAgentMode ||
     hasAgentExperiments
   // Machines shows while its Experimental switch is on, where the backend's runner links.
   const hasMachines = hasExperimental && value.machines === true && machineLinks !== undefined
@@ -1103,19 +1103,6 @@ export const Preferences = ({
       disabled: !shippingGate,
     },
     {
-      id: "computer-use",
-      icon: MonitorCog,
-      page: "experimental",
-      onPage: false,
-      label: "Computer use",
-      description:
-        "Agents can ask to see your screen and use your mouse and keyboard. Each agent needs your OK for its session. Screenshots go to its model provider.",
-      checked: computerUse?.enabled ?? false,
-      onToggle: (enabled) => computerUse?.onChange(enabled),
-      disabled: !computerUse,
-      hidden: !computerUse,
-    },
-    {
       id: "tour-help",
       icon: CircleHelp,
       page: "about",
@@ -1179,8 +1166,6 @@ export const Preferences = ({
   const { soundChoice } = value
   // The shipping gate goes with the worktrees and pull requests it guards.
   const gitToggles = pageToggles("agents", ["shipping-gate"])
-  // Keep awake stands only where the app can keep the computer awake: a browser has no say in it.
-  const agentsRunning = hibernation !== undefined || showAgentMode || awake
   const agentsGit =
     worktrees !== undefined || keepMain !== undefined || showForges || gitToggles.length > 0
   const pageTitle = pageLabel(shown) ?? ""
@@ -1374,7 +1359,7 @@ export const Preferences = ({
                   {showAgentMode && (
                     <AgentModePicker mode={agentMode.mode} onChange={agentMode.onChange} />
                   )}
-                  {(hibernation || awake) && (
+                  {runningSettings && (
                     <div className={settingsStackClasses}>
                       {hibernation && (
                         // Always on: only the wait is a choice.
@@ -1414,6 +1399,23 @@ export const Preferences = ({
                             }
                             labelledBy="awake-label"
                             describedBy="awake-description"
+                          />
+                        </div>
+                      )}
+                      {computerUse && (
+                        <div className={`preference-row ${settingRowClasses}`}>
+                          <SettingText
+                            id="computer-use-label"
+                            icon={MonitorCog}
+                            label="Computer use"
+                            description="With your OK, an agent can see your screen and use your mouse and keyboard for the rest of its session. Screenshots go to its model provider. Press Stop to take back control."
+                            descriptionId="computer-use-description"
+                          />
+                          <Switch
+                            checked={computerUse.enabled}
+                            onChange={computerUse.onChange}
+                            labelledBy="computer-use-label"
+                            describedBy="computer-use-description"
                           />
                         </div>
                       )}

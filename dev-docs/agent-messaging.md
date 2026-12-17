@@ -3866,7 +3866,7 @@ nothing when exactly one page is on the bar. The rules:
 ### Computer use
 
 The desktop app offers `computer({ actions, screenshotLongest?, why? })` through the same relay as `look`
-when the person turns on Computer use in Experimental and the app follows `host.computer`.
+when the person turns on Computer use in Preferences > Agents > Running and the app follows `host.computer`.
 A standalone runner never offers it. Every call checks both conditions again because a
 harness can keep its list of tools. Claude Code, Codex, Antigravity, opencode and pi get
 the same MCP text and image blocks. The picture can include anything on the selected screen.

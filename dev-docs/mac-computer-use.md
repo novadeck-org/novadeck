@@ -26,8 +26,8 @@ copies of the app. A screenshot goes to the agent you approve.
    swift -e 'import CoreGraphics; print(CGPreflightPostEventAccess(), CGPreflightScreenCaptureAccess())'
    ```
 
-3. In Preferences → About, turn on Experimental builds. In Preferences → Experimental,
-   turn on Computer use. Ask a connected agent to take one screenshot with
+3. In Preferences → Agents → Running, turn on Computer use.
+   Ask a connected agent to take one screenshot with
    `computer`. Approve that session. In System Settings → Privacy & Security, grant
    Accessibility and Screen Recording **only to Novadeck Computer Use**. Stop if either
    prompt names Novadeck, a terminal or another app. Retry after each grant and relaunch
