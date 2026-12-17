@@ -1,6 +1,6 @@
 // Keep the same cascade and widget as the workspace, without starting its connection.
 import "@novadeck/ui/styles.css"
-import { ComputerUseWidget } from "@novadeck/ui/entries/computer-use"
+import { ComputerUseWidget } from "@novadeck/ui/app/ComputerUseWidget"
 import { createRoot } from "react-dom/client"
 
 import "./computer.css"
