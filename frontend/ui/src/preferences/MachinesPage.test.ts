@@ -699,7 +699,10 @@ describe("one list of linked machines", () => {
       await eventually(() =>
         expect(dialog()?.textContent).toContain(here ? "Link laptop to vps?" : "Link vps?"),
       )
-      expect(dialog()?.textContent).toContain("2 devices paired with")
+      expect(dialog()?.textContent).toContain(`The 2 devices paired with ${joining.name} sign out.`)
+      expect(dialog()?.textContent).toContain(
+        `To pair them again, get a new code on any of ${here ? "these" : "your"} machines.`,
+      )
       expect(dialog()?.textContent).toContain(vps.id.slice(0, 8))
       expect(linkPlan).toHaveBeenCalledWith(vps.id)
       expect(confirmLink).not.toHaveBeenCalled()

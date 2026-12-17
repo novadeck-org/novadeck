@@ -490,7 +490,7 @@ describe("closing terminals", () => {
       await expect
         .element(dialog.getByRole("heading", { name: "Close this terminal?" }))
         .toBeVisible()
-      await expect.element(dialog.getByText("zsh is still running in it.")).toBeVisible()
+      await expect.element(dialog.getByText("Closing this terminal stops zsh.")).toBeVisible()
       await expect.element(dialog.getByRole("button", { name: "Cancel" })).toHaveFocus()
 
       await dialog.getByRole("button", { name: "Cancel" }).click()

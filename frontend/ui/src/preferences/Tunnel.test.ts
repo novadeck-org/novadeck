@@ -279,9 +279,9 @@ describe("Connect a device: its words", () => {
 
   it("counts the phones a change signs out", () => {
     expect(relayChangeQuestion(1, "relay.example.com")).toBe(
-      "Switching to relay.example.com signs out 1 device. Pair it again afterwards.",
+      "1 device signs out once this computer connects to relay.example.com. Pair it again with a new code.",
     )
-    expect(relayChangeQuestion(3, "Novadeck's relay")).toContain("signs out 3 devices")
+    expect(relayChangeQuestion(3, "Novadeck's relay")).toContain("3 devices sign out")
     expect(forgetDescription(0)).toContain("No devices paired")
     expect(forgetDescription(1)).toContain("1 device")
     expect(forgetDescription(4)).toContain("4 devices")
@@ -534,7 +534,7 @@ describe("Connect a device", () => {
     show(tunnel)
     await select("Novadeck's relay")
     await eventually(() => expect(text()).toContain("Switch relays?"))
-    expect(text()).toContain("Switching to Novadeck's relay signs out 2 devices")
+    expect(text()).toContain("2 devices sign out once this computer connects to Novadeck's relay")
     press("Cancel")
     await eventually(() => expect(text()).not.toContain("Switch relays?"))
     expect(changes).toEqual([])

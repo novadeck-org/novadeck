@@ -1296,7 +1296,7 @@ describe("a terminal's taskbar", () => {
       await act(async () =>
         container.querySelector<HTMLElement>("[aria-label='Close First']")!.click(),
       )
-      expect(dialog()?.textContent).toContain("couldn't be saved, and closing it loses them")
+      expect(dialog()?.textContent).toContain("Closing this plan loses them")
       await answer("Copy my edits and close")
       expect(copied).toEqual([edited("first.md")])
       expect(onBar(workspace)).toEqual([])
@@ -1315,7 +1315,7 @@ describe("a terminal's taskbar", () => {
       await answer("Copy my edits and close")
       expect(writeText).toHaveBeenCalledOnce()
       expect(onBar(workspace)).toEqual(["first.md"])
-      expect(dialog()?.textContent).toContain("Your edits couldn't be copied")
+      expect(dialog()?.textContent).toContain("Novadeck couldn't copy your edits")
       // The dialog still cancels, though it was confirmed.
       await act(async () =>
         dialog()!.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })),
@@ -1333,7 +1333,7 @@ describe("a terminal's taskbar", () => {
       )
       await answer("Copy my edits and close")
       expect(onBar(workspace)).toEqual(["first.md"])
-      expect(dialog()?.textContent).toContain("Your edits couldn't be copied")
+      expect(dialog()?.textContent).toContain("Novadeck couldn't copy your edits")
     })
 
     // The plan's close asked for and confirmed, with a clipboard whose write waits to be
@@ -1367,7 +1367,7 @@ describe("a terminal's taskbar", () => {
       expect(onBar(workspace)).toEqual(["first.md"])
       await vi.waitFor(() => expect(dialog()).toBeNull())
       await close()
-      expect(dialog()?.textContent).toContain("couldn't be saved, and closing it loses them")
+      expect(dialog()?.textContent).toContain("Closing this plan loses them")
     })
 
     it("doesn't ask about a stuck plan that left the bar while it waited its turn", async () => {

@@ -151,7 +151,7 @@ export const ForgetPhones = ({
       <div className="flex flex-col gap-3">
         <p className="modal-description m-0 text-control leading-5">{forgetPoolDescription}</p>
         <p className="modal-description m-0 text-caption leading-5">
-          Machines you leave out lose their links to the others.
+          Leave out any machine you no longer trust. It gets unlinked from the rest.
         </p>
         <MachineRoster
           rows={rows.map((runner) => ({

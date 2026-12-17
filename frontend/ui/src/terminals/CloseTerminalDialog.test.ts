@@ -18,7 +18,7 @@ describe("what the close question says", () => {
   it("names a turn under way", () => {
     expect(
       closeDescription(terminal({ agent: { working: true }, restorable: true } as never), true),
-    ).toMatch(/working on a turn/)
+    ).toMatch(/Closing this terminal stops its turn/)
   })
 
   it("names the command run in the agent's shell mode, not a turn", () => {
@@ -29,7 +29,7 @@ describe("what the close question says", () => {
       } as never),
       true,
     )
-    expect(text).toMatch(/runs `sleep 15`.*stops the command/)
+    expect(text).toMatch(/running `sleep 15`.*stops the command/)
     expect(text).not.toMatch(/turn/)
   })
 
@@ -55,7 +55,7 @@ describe("what the close question says", () => {
 
   it("names the program of a plain terminal", () => {
     expect(closeDescription(terminal({ process: "vim", busy: true }), true)).toBe(
-      "vim is still running in it.",
+      "Closing this terminal stops vim.",
     )
   })
 
@@ -67,8 +67,8 @@ describe("what the close question says", () => {
       } as never),
       true,
     )
-    expect(text).toMatch(/waiting on a job/)
-    expect(text).toMatch(/doesn't start them again/)
+    expect(text).toMatch(/background work/)
+    expect(text).toMatch(/Restoring the terminal doesn’t restart/)
   })
 
   it("says nothing of a lead's team, which the dialog lists, and nothing of a lead with no reason of its own", () => {
@@ -78,6 +78,6 @@ describe("what the close question says", () => {
 
   it("says only a lead's own reasons", () => {
     const lead = terminal({ agent: { working: true }, restorable: true, handle: "moth" } as never)
-    expect(closeDescription(lead, true, true)).toMatch(/working on a turn/)
+    expect(closeDescription(lead, true, true)).toMatch(/Closing this terminal stops its turn/)
   })
 })

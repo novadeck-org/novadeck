@@ -529,13 +529,13 @@ export const machineCopies = ({ appId, exitApp, offered, log }: CopiesHost) => {
     alertNotStarted: async (image: string): Promise<void> => {
       await dialog.showMessageBox({
         type: "error",
-        message: "The installed Novadeck did not start.",
+        message: "The installed copy of Novadeck didn't start.",
         detail:
           process.platform === "darwin"
-            ? `Open it from your Applications folder. It is at ${image}.`
+            ? `Open it from your Applications folder. You'll find it at ${image}.`
             : process.platform === "win32"
-              ? `Open it from the Start menu. It is at ${image}.`
-              : `Start it from your applications menu or with the novadeck command. It is at ${image}.`,
+              ? `Open it from the Start menu. You'll find it at ${image}.`
+              : `Open it from your applications menu or run the novadeck command. You'll find it at ${image}.`,
       })
     },
   }

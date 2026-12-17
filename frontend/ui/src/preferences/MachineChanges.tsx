@@ -167,10 +167,13 @@ export const LinkConfirmation = ({
             . Paired devices then reach {reaches}.
           </p>
           <MachineRoster rows={rows} />
-          <p className={warning} data-tone="warning">
-            {phonesText(phones)} paired with {target} {phones === 1 ? "signs" : "sign"} out. Pair
-            each device again with a new code.
-          </p>
+          {phones > 0 && (
+            <p className={warning} data-tone="warning">
+              The {phones === 1 ? "device" : phonesText(phones)} paired with {target}{" "}
+              {phones === 1 ? "signs" : "sign"} out. To pair {phones === 1 ? "it" : "them"} again,
+              get a new code on any of {here ? "these" : "your"} machines.
+            </p>
+          )}
         </>
       )}
       {!other && !failure && (

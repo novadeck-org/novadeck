@@ -68,9 +68,9 @@ describe("the uninstall dialog of a copy the app removes", () => {
     await open(container)
     expect(dialog()?.textContent).toMatch(/Uninstall this app\?/)
     expect(dialog()?.textContent).toMatch(
-      /removed from this computer and disconnected from Claude Code and Codex\./,
+      /Removes Novadeck from this computer and disconnects it from Claude Code and Codex\./,
     )
-    expect(dialog()?.textContent).toMatch(/Running terminals will end/)
+    expect(dialog()?.textContent).toMatch(/Your running terminals close/)
     expect(dialog()?.textContent).toMatch(/\/home\/me\/\.config\/novadeck/)
     const keep = dialog()?.querySelector<HTMLInputElement>("input[type=checkbox]")
     expect(keep?.checked).toBe(true)
@@ -218,7 +218,7 @@ describe("the uninstall dialog of a copy the app removes", () => {
     })
     await eventually(() =>
       expect(dialog()?.querySelector("[role=alert]")?.textContent).toBe(
-        "Disk busy. Claude Code and Codex were disconnected; connect them again in Preferences if you keep Novadeck.",
+        "Disk busy. Claude Code and Codex were disconnected. Connect them again in Preferences if you keep Novadeck.",
       ),
     )
     // The agents are off now, but the retry still names them.
@@ -227,7 +227,7 @@ describe("the uninstall dialog of a copy the app removes", () => {
         uninstall: { plan: ready, connected: [], run, quit: () => {} },
       }),
     )
-    expect(dialog()?.textContent).toMatch(/disconnected from Claude Code and Codex\./)
+    expect(dialog()?.textContent).toMatch(/disconnects it from Claude Code and Codex\./)
     unmount()
   })
 })

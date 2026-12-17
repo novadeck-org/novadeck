@@ -232,7 +232,11 @@ describe("The Worktrees panel", () => {
 
       await expect.element(dialog()).toBeVisible()
       await expect
-        .element(dialog().getByText("Committed work stays on the branch agent/tests."))
+        .element(
+          dialog().getByText(
+            "Novadeck may delete agent/tests if it created the branch and its changes are already merged.",
+          ),
+        )
         .toBeVisible()
       await expect.element(dialog().getByText(/Ignored files, such as .env/)).toBeVisible()
       await dialog().getByRole("button", { name: "Keep it" }).click()

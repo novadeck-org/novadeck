@@ -157,7 +157,7 @@ export const leftText = (ms: number): string => {
 
 // A relay change asks first where it signs devices out.
 export const relayChangeQuestion = (phones: number, to: string): string =>
-  `Switching to ${to} signs out ${phonesText(phones)}. Pair ${phones === 1 ? "it" : "them"} again afterwards.`
+  `${phonesText(phones)} ${phones === 1 ? "signs" : "sign"} out once this computer connects to ${to}. Pair ${phones === 1 ? "it" : "them"} again with a new code.`
 
 export const forgotText = (phones: number, shared = false): string =>
   phones === 0

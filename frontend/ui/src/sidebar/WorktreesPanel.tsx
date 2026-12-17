@@ -349,10 +349,13 @@ const sweepBar = (safe: readonly WorktreeRow[]): React.JSX.Element => (
   </SubjectBar>
 )
 
-const sweepDescription = (safe: readonly WorktreeRow[]): string =>
-  safe.length === 1
-    ? "Its folder is removed. It landed or its pull request closed, and nothing in it lives only here. Its branch stays."
-    : "Their folders are removed. Each landed or its pull request closed, and nothing in it lives only here. Their branches stay."
+const sweepDescription = (safe: readonly WorktreeRow[]): string => {
+  const removed =
+    safe.length === 1
+      ? "The changes merged or the pull request closed. This removes the folder, including ignored files."
+      : "Each worktree has merged changes or a closed pull request. This removes the folders, including ignored files."
+  return `${removed} Novadeck may also delete merged branches it created.`
+}
 
 // A row by its name and branch, as a notice names it.
 const named = (row: WorktreeRow): string =>
@@ -371,13 +374,17 @@ type Asking = { readonly row: WorktreeRow; readonly holds: string }
 
 // What the dialog says is kept. A detached worktree has no branch to keep commits on.
 const keptNotes = ({ row }: Asking): readonly string[] => [
-  ...(row.work.branch === null ? [] : [`Committed work stays on the branch ${row.branch}.`]),
-  "Uncommitted work, and commits only a detached HEAD reaches, are kept on a ref under refs/novadeck/kept/ in the repository.",
-  "Ignored files, such as .env, are not kept.",
+  "Ignored files, such as .env, are lost.",
+  ...(row.work.branch === null
+    ? []
+    : [
+        `Novadeck may delete ${row.branch} if it created the branch and its changes are already merged.`,
+      ]),
+  "Novadeck saves uncommitted work under refs/novadeck/kept/. It also saves commits reachable only from a detached HEAD.",
 ]
 
 const closeDescription = ({ holds }: Asking): string =>
-  `It holds ${holds}. Closing removes its folder.`
+  `This worktree holds ${holds}. Closing it removes its folder.`
 
 const closeBody = (asking: Asking): React.JSX.Element => (
   <ul className="worktrees-kept text-control">
