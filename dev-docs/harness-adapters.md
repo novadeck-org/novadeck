@@ -765,6 +765,28 @@ Novadeck writes nothing to a harness's config. The `=` form matters: Claude Code
   merged: roots from a project's `.codex/config.toml`, from the person's own `-c`, or from a
   `CODEX_HOME` set only in their shell, not the app's. `codex agents` and `--remote` run
   unchanged.
+
+  From 0.178.0 a thread keeps its own permissions and folders, which a `resume`'s or a `fork`'s
+  roots would replace or have refused: a fork given any (`-c sandbox_workspace_write…`,
+  `--add-dir`) exits "Cannot verify custom rules or additional directories when forking a saved
+  thread.", and a resume that gives `--add-dir` beside roots or permissions of its own exits
+  "Cannot confirm --add-dir in the current workspace before resuming." So for a `resume` or a
+  `fork`, its subcommand as Codex reads one (the first word that is neither an option nor an
+  option's value, by `takesValue` in `options.ts`: `codex -C resume` is a fresh session; cmd's
+  shim reads back the words cmd split at `=`), the shim asks the real codex its version first (`codex --version`, `keepsFrom` in
+  `shim.ts`), and gives 0.178.0 or later no roots. There a resume has the roots and sandbox its
+  thread was saved with, a thread of 0.177.3 too, and a fork has its parent's sandbox and approval
+  policy but none of its writable roots: neither the worktrees folder and the person's own nor
+  `--add-dir`'s (probed 2026-12-17, 0.178.0 and 0.177.3, `e2e/probes/codex-resume-keeps.e2e.ts`,
+  `e2e/probes/codex-fork-roots.e2e.ts`). Novadeck's own resume puts the flags it gives back that
+  such a thread keeps (`threadKeeps` in `index.ts`: `--add-dir`, `--sandbox`, the full bypass, a
+  `-c` of a permission key) last, after its `-c tui.resume_cwd=session`, and for 0.178.0 or later
+  the shim leaves out every word between that mark and the session, the last word; an older Codex,
+  which forgets them, is still given them. It goes by the Codex the shell runs rather than the
+  version the session was bound with: a session saved on 0.177 and resumed after an update would
+  otherwise be given flags its Codex refuses. Once resumed so, its process tells none of them, and
+  its saved row drops them (`mergeLaunch`), so a later downgrade resumes it without them.
+
 - **Antigravity** leaves its own subcommands (`agy mcp`, `agy update`) unchanged on Linux and macOS. On
   Windows its cmd shim adds it with or without the cmd.exe pass-through's folder on PATH, and
   passes every command the flag. It gets the flag only where the folder sorts after the one it

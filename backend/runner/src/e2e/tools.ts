@@ -35,6 +35,8 @@ const lists: { readonly [agent in AgentName]: Classes } = {
       "Glob",
       "Grep",
       "ListAgents",
+      // 2.1.351's: how a background MCP task is going, from its id; it asks nothing.
+      "McpTaskCheck",
       "Monitor",
       "NotebookEdit",
       "Read",

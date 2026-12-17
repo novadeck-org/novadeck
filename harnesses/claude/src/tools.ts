@@ -87,6 +87,9 @@ const known = (name: string, fields: Fields | undefined): ToolRun | undefined =>
       return { kind: "agent", title: "Listed subagents", detail: "" }
     case "taskstop":
       return { kind: "run", title: "Stopped a task", detail: "" }
+    // From 2.1.351: how a background MCP task is going, whether it ended or its stop worked.
+    case "mcptaskcheck":
+      return { kind: "run", title: "Checked a task", detail: "" }
     case "schedulewakeup":
       return {
         kind: "run",

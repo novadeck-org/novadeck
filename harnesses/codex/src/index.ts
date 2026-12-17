@@ -6,7 +6,7 @@ import {
   chosenFlags,
   forgottenUnits,
   keptFlags,
-  resumeFlags,
+  resumeUnits,
   type KeptFlags,
 } from "@novadeck/harness-core/kept-flags"
 import { printRun, useField, type OwnedFlags } from "@novadeck/harness-core/launch-args"
@@ -20,10 +20,11 @@ import { dialogs } from "./dialogs.js"
 import { codexHome } from "./home.js"
 import { fallbacks, installer } from "./install.js"
 import { readModels, unlistedEfforts } from "./models.js"
+import { takesMany, takesValue } from "./options.js"
 import { connect, connected, disconnect, files, hook, hookDialect, installed } from "./plugin.js"
 import { followRollout, followSubagent, rolloutPlans } from "./rollout.js"
 import { conversational, shapes } from "./shapes.js"
-import { cmdShim, posixShim } from "./shim.js"
+import { cmdShim, posixShim, resumeMark } from "./shim.js"
 import { aside } from "./side.js"
 import { heldScreen } from "./startup.js"
 import { startedSession, title, titleWorking } from "./title.js"
@@ -91,29 +92,8 @@ const nonSession = {
   flags: ["-h", "--help", "-V", "--version"],
   // Its `exec` runs it on a prompt, but that is a command; its `-p` is `--profile`.
   print: [],
-  takesValue: [
-    "-c",
-    "--config",
-    "--enable",
-    "--disable",
-    "--remote",
-    "--remote-auth-token-env",
-    "-i",
-    "--image",
-    "-m",
-    "--model",
-    "--local-provider",
-    "-p",
-    "--profile",
-    "-s",
-    "--sandbox",
-    "-C",
-    "--cd",
-    "--add-dir",
-    "-a",
-    "--ask-for-approval",
-  ],
-  takesMany: ["-i", "--image"],
+  takesValue,
+  takesMany,
 }
 
 // What an agent's `open_agent` may not pass it in `args` (`LaunchProfile.owned`), as 0.177.4's
@@ -185,7 +165,8 @@ const kept: KeptFlags = {
   // An agent's own flags (`open_agent`'s `args`) that a bare `codex resume` forgets (probed
   // 2026-12-14, 0.177.4, e2e/probes/launch-args.e2e.ts): its folders, which its writable roots
   // lose, its profile, and its config overrides but those its listed keys and its shim set,
-  // given back as `--config` so `forgets` tells them from the listed keys' `-c`.
+  // given back as `--config` so `forgets` tells them from the listed keys' `-c`. From 0.178.0 the
+  // thread keeps its folders, and its shim leaves them out of the resume (`threadKeeps`).
   texts: { "--add-dir": "--add-dir", "-p": "--profile", "--profile": "--profile" },
   // Nor the commands' environment, which its POSIX shim sets for capture (`posixCapture`) and
   // sets again on every launch where the person's own config doesn't.
@@ -206,7 +187,10 @@ const kept: KeptFlags = {
   // given it stayed read-only (probed 2026-11-27, 0.172.0, launch-flags.e2e.ts reading the
   // rollout's `turn_context`). So the sandbox, however it was asked for, is given back; but
   // not `--full-auto`, which Codex refuses from 0.171.0 (a session saved with it would fail its
-  // resume), and whose workspace-write the roots give anyway.
+  // resume), and whose workspace-write the roots give anyway. All this to 0.177.x: from 0.178.0
+  // a thread keeps its permissions and folders itself, a resume's own replace them or are
+  // refused, and its shim leaves out those `threadKeeps` names (probed 2026-12-17, 0.178.0 and
+  // 0.177.3, e2e/probes/codex-resume-keeps.e2e.ts).
   forgets: [
     "--add-dir",
     "--profile",
@@ -229,6 +213,40 @@ const kept: KeptFlags = {
         : undefined,
 }
 
+// The config keys that choose a session's permissions, as Codex 0.178.0 reads a resume's own
+// (`ResumePermissions::from_overrides`, codex-rs/tui/src/resume_permissions.rs): a key or a
+// table of them.
+const permissionKeys = [
+  "sandbox_mode",
+  "sandbox_workspace_write",
+  "default_permissions",
+  "permissions",
+  "network",
+  "approval_policy",
+  "approvals_reviewer",
+]
+
+/**
+ * Whether a flag given back (`kept.forgets`) is one a thread keeps itself from Codex 0.178.0: its
+ * folders and its permissions ("Switching, resuming, or forking chats preserves each chat's
+ * permissions and workspace folders", its release notes). There a resume's own replace the
+ * thread's, and a resume that gives `--add-dir` with any of them, or with the shim's roots, is
+ * refused: "Cannot confirm --add-dir in the current workspace before resuming." (probed
+ * 2026-12-17, 0.178.0, e2e/probes/codex-fork-roots.e2e.ts). Its shim leaves them out for such a
+ * Codex, and the resume writes where its launch did, read-only and the full bypass kept, one saved
+ * by 0.177.3 too; an older one forgets them, and is given them as before (probed 2026-12-17,
+ * 0.178.0 and 0.177.3, e2e/probes/codex-resume-keeps.e2e.ts).
+ */
+export const threadKeeps = ([flag, value]: readonly string[]): boolean =>
+  flag === "--add-dir" ||
+  flag === "--sandbox" ||
+  flag === "--dangerously-bypass-approvals-and-sandbox" ||
+  ((flag === "-c" || flag === "--config") &&
+    permissionKeys.some((key) => {
+      const named = value?.split("=", 1)[0] ?? ""
+      return named === key || named.startsWith(`${key}.`)
+    }))
+
 const launch: LaunchProfile = {
   start: ["codex"],
   // It holds a command-line prompt behind its trust and startup screens.
@@ -237,21 +255,27 @@ const launch: LaunchProfile = {
   // sign (an id it never had exits with the shell prompt back instead), and binding clears
   // ready, so an id that is the claim counts as well.
   resumed: (claim, { sessionId, ready }) => (sessionId === claim || ready ? "worked" : "waiting"),
-  // `tui.resume_cwd=session` keeps the working-directory question from blocking the resume
-  // when the shell's folder is not the session's, as after a `cd` (probed 2026-11-07, 0.167.0,
-  // on Linux, macOS and Windows; `-C <dir>` does the same). It is one plain word, as `choose`'s
-  // `-c` values are, so every shell and the shims' `%*` and `"$@"` pass it whole. The session's
-  // folder, if deleted, still blocks: its availability check says so first.
-  resume: (session, choice = {}, carried = [], _transcript, args = []) => [
-    "codex",
-    "resume",
-    ...launch.choose(choice),
-    ...resumeFlags(carried, choice, kept, args),
-    ...args,
-    "-c",
-    "tui.resume_cwd=session",
-    session,
-  ],
+  // `tui.resume_cwd=session` (`resumeMark`) keeps the working-directory question from blocking
+  // the resume when the shell's folder is not the session's, as after a `cd` (probed 2026-11-07,
+  // 0.167.0, on Linux, macOS and Windows; `-C <dir>` does the same). It is one plain word, as
+  // `choose`'s `-c` values are, so every shell and the shims' `%*` and `"$@"` pass it whole. The
+  // session's folder, if deleted, still blocks: its availability check says so first.
+  // The flags given back that a thread of 0.178.0 or later keeps itself (`threadKeeps`) come
+  // last, after that word, where its shim leaves them out for such a Codex (`shim.ts`).
+  resume: (session, choice = {}, carried = [], _transcript, args = []) => {
+    const given = resumeUnits(carried, choice, kept, args)
+    return [
+      "codex",
+      "resume",
+      ...launch.choose(choice),
+      ...given.filter((unit) => !threadKeeps(unit)).flat(),
+      ...args,
+      "-c",
+      resumeMark,
+      ...given.filter(threadKeeps).flat(),
+      session,
+    ]
+  },
   kept: (argv) => keptFlags(argv, kept),
   forgets: (words) => forgottenUnits(words, kept),
   chosen: (words) => chosenFlags(words, kept),
