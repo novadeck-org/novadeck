@@ -186,7 +186,7 @@ export const PairDevice = ({
         )}
       </div>
       <details className={addonNoteClasses}>
-        <summary className="cursor-pointer hover:underline">How pairing works</summary>
+        <summary className="cursor-pointer">How pairing works</summary>
         <p className="mt-2">{promiseText(view.relay)}</p>
         <p>{tunnelPrivacyNote}</p>
         {host && <p>{tunnelHostNote}</p>}
