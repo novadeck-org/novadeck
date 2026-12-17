@@ -54,7 +54,10 @@ impl Pace {
     // Reserve two seconds for delivery and later actions. Recalculate for each
     // input so even a batch of twenty long actions gradually speeds up.
     pub fn new(remaining_ms: u64, planned_ms: u64) -> Self {
-        let budget = Self::budget(remaining_ms);
+        Self::with_budget(Self::budget(remaining_ms), planned_ms)
+    }
+
+    fn with_budget(budget: u64, planned_ms: u64) -> Self {
         Self {
             start: Instant::now(),
             scale: (budget as f64 / planned_ms.max(1) as f64).min(1.),
@@ -181,7 +184,7 @@ pub struct Typing {
 }
 
 impl Typing {
-    const HOLD: u64 = 8;
+    const HOLD: u64 = 20;
 
     pub fn new(text: &str, remaining_ms: u64) -> Self {
         let mut seed = 41_u32;
@@ -197,16 +200,16 @@ impl Typing {
                 54 + u64::from(seed >> 27) + extra
             })
             .collect();
+        // The runner's delivery floor (computer/actions.ts) can overlap
+        // later waits. Only expand the ordinary budget from time above it,
+        // leaving two thirds of that slack for the rest of the batch.
+        let floor = 5_000 + 2 * text.encode_utf16().count() as u64;
+        let budget = Pace::budget(remaining_ms).max(remaining_ms.saturating_sub(floor) / 3);
         gaps.pop();
-        // Bring the last press forward to fit its hold into the old schedule.
-        // A single character has no preceding interval to borrow from.
-        if let Some(last) = gaps.last_mut() {
-            *last -= Self::HOLD;
-        }
         let planned = gaps.iter().sum::<u64>() + Self::HOLD;
         Self {
-            pace: Pace::new(remaining_ms, planned),
-            budget: Duration::from_millis(Pace::budget(remaining_ms)),
+            pace: Pace::with_budget(budget, planned),
+            budget: Duration::from_millis(budget),
             gaps: gaps.into_iter(),
         }
     }
@@ -214,10 +217,8 @@ impl Typing {
     pub fn hold(&self) {
         // Measure from key-down, even if layout lookup or delivery ran late.
         // pause() still waits for the next press on the original clock.
-        let delay = self.hold_delay(self.pace.start.elapsed());
-        if !delay.is_zero() {
-            std::thread::sleep(delay);
-        }
+        let elapsed = self.pace.start.elapsed();
+        self.sleep_until(elapsed + self.hold_delay(elapsed));
     }
 
     fn hold_delay(&self, elapsed: Duration) -> Duration {
@@ -227,7 +228,20 @@ impl Typing {
 
     pub fn pause(&mut self) {
         if let Some(ms) = self.gaps.next() {
-            self.pace.wait(ms);
+            self.pace.elapsed += ms;
+            self.sleep_until(self.pace.duration(self.pace.elapsed));
+        }
+    }
+
+    // Stop can arrive while a modifier and a letter are down. Return to
+    // the adapter to release both, and skip the pause before the next key.
+    fn sleep_until(&self, target: Duration) {
+        while !crate::stopping() {
+            let left = target.saturating_sub(self.pace.start.elapsed());
+            if left.is_zero() {
+                break;
+            }
+            std::thread::sleep(left.min(Duration::from_millis(5)));
         }
     }
 }
@@ -369,13 +383,62 @@ mod tests {
     }
 
     #[test]
+    fn a_sentence_before_a_wait_keeps_its_intervals_and_final_hold() {
+        let text = "Please check the letter, repeat it, and press Enter!";
+        let typing = Typing::new(text, 18_000 - 900);
+        assert_eq!(typing.gaps.len(), 51);
+        let holds = typing.hold_delay(Duration::ZERO);
+        assert_eq!(holds, Duration::from_millis(20));
+        let mut elapsed = Duration::ZERO;
+        for &gap in typing.gaps.as_slice() {
+            assert_eq!(typing.hold_delay(elapsed), holds);
+            assert_eq!(typing.pace.duration(gap), Duration::from_millis(gap));
+            elapsed += Duration::from_millis(gap);
+        }
+        assert_eq!(typing.hold_delay(elapsed), holds);
+        assert!(elapsed + holds <= typing.budget);
+    }
+
+    #[test]
+    fn repeated_typing_shares_time_with_later_actions_and_waits() {
+        let text = "AAaa!?".repeat(12);
+        let mut left = 18_000 - 900;
+        // Nineteen type actions followed by the reserved wait.
+        for _ in 0..19 {
+            let typing = Typing::new(&text, left);
+            let planned = typing.gaps.sum::<u64>() + Typing::HOLD;
+            let duration = typing.pace.duration(planned);
+            assert!(duration <= typing.budget);
+            assert!(duration.as_millis() <= u128::from((left - 2_000) / 3));
+            left -= duration.as_millis() as u64;
+        }
+        assert!(left >= 2_000);
+    }
+
+    #[test]
+    fn the_delivery_floor_does_not_buy_longer_pauses_at_the_expense_of_waits() {
+        let text = "a".repeat(52);
+        let mut left = 18_000_u64;
+        for waits in (1..=5).rev() {
+            let remaining = left.saturating_sub(3_000 * waits).max(5_104).min(left);
+            let typing = Typing::new(&text, remaining);
+            assert_eq!(
+                typing.budget,
+                Duration::from_millis(Pace::budget(remaining))
+            );
+            left -= typing.budget.as_millis() as u64 + 3_000;
+        }
+        assert!(left > 0);
+    }
+
+    #[test]
     fn typing_holds_and_pauses_share_the_batch_budget() {
         let text = "aĄc!";
         let remaining = 2_080;
         let mut typing = Typing::new(text, remaining);
         let budget = Duration::from_millis(10);
         let hold = typing.hold_delay(Duration::ZERO);
-        assert!(hold > Duration::ZERO && hold < Duration::from_millis(8));
+        assert!(hold > Duration::ZERO && hold < Duration::from_millis(Typing::HOLD));
         // Simulate each deadline without depending on the OS sleep resolution.
         typing.pace.start -= Duration::from_secs(1);
         let mut elapsed = Duration::ZERO;
@@ -388,7 +451,7 @@ mod tests {
         assert_eq!(elapsed, budget);
         assert_eq!(typing.hold_delay(budget), Duration::ZERO);
         assert!(elapsed + Duration::from_millis(900) < Duration::from_millis(remaining));
-        for (remaining, ms) in [(18_000, 8), (2_040, 5), (2_000, 0)] {
+        for (remaining, ms) in [(18_000, 20), (2_040, 5), (2_000, 0), (0, 0)] {
             let single = Typing::new("a", remaining);
             assert_eq!(single.hold_delay(Duration::ZERO), Duration::from_millis(ms));
         }

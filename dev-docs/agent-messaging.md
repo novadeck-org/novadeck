@@ -3916,10 +3916,15 @@ units of a surrogate pair together.
 
 The runner reserves time for later waits, leaving room for input delivery even
 when those waits won't all fit. The app tells the helper how much time remains
-until the action deadline. The helper schedules pauses within one eighth of
-the time left after setting aside two seconds. Time spent delivering events
-counts toward that schedule, so long actions speed up and late ones skip the
-pauses. Stop interrupts a glide or typing and releases held input.
+until the action deadline. The helper sets aside two seconds and normally
+uses up to one eighth of the rest for pacing. For typing, the runner allows
+at least five seconds plus 2 ms per UTF-16 unit for delivery, up to the batch
+deadline. That allowance can overlap later waits. Typing uses the larger of
+the usual budget and one third of the time above that allowance. Each
+interval includes a key hold of up to 20 ms.
+Time spent delivering events counts toward the schedule, so long actions
+speed up and late ones skip the pauses. Stop interrupts a glide or typing,
+even during a key hold, and releases held input.
 
 ### When murmur titles a terminal
 
