@@ -10,6 +10,7 @@ type Host = Pick<Runner["host"], "computer" | "computerReply">
 type Options = {
   path: string
   shortcut: (stop: () => void) => { stopKey: string; unregister: () => void } | undefined
+  widget?: (stop: () => void, stopKey: string | undefined, signal: AbortSignal) => void
   args?: string[]
 }
 
@@ -27,7 +28,9 @@ class Hold {
     private readonly options: Options,
     private readonly stop: (reason: string, revoked?: boolean) => void,
   ) {
-    this.shortcut = options.shortcut(() => stop("Computer use stopped.", true))
+    const revoke = () => stop("Computer use stopped.", true)
+    this.shortcut = options.shortcut(revoke)
+    options.widget?.(revoke, this.stopKey, this.cancel.signal)
   }
 
   get stopKey() {

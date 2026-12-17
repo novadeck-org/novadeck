@@ -36,6 +36,16 @@ export default defineConfig(({ mode }) => ({
     outDir: page(mode).outDir,
     emptyOutDir: true,
     manifest: true,
+    ...(mode === "web"
+      ? {}
+      : {
+          rollupOptions: {
+            input: {
+              index: resolve(import.meta.dirname, "renderer/index.html"),
+              computer: resolve(import.meta.dirname, "renderer/computer.html"),
+            },
+          },
+        }),
     // Fonts always ship as files, which the Content Security Policy allows.
     assetsInlineLimit: fontsAsFiles,
   },

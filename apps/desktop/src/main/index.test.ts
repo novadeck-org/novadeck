@@ -8,6 +8,22 @@ const read = (path: string): Promise<string> => readFile(join(output, path), "ut
 
 describe("the compiled desktop app", () => {
   context("after the production build", () => {
+    it("ships a separate Stop page and preload with no workspace bridge", async () => {
+      const boot = await read("main/boot.js")
+      const preload = await read("preload/computer.cjs")
+      const html = await readFile(join(process.cwd(), "dist/computer.html"), "utf8")
+      expect(boot).toContain("novadeck-computer-overlay")
+      expect(boot).toContain('import("./index.js")')
+      expect(html).toMatch(/src="\.\/assets\/computer-[^"]+\.js"/)
+      expect(html).not.toContain("__NOVADECK_CONNECT_SOURCES__")
+      expect(preload).toContain('exposeInMainWorld("computerOverlay"')
+      expect(preload).toContain("computer:stop")
+      expect(preload).not.toContain("novadeck:runner-port")
+      expect(new Set(preload.match(/require\("[^"]+"\)/g))).toEqual(
+        new Set(['require("electron")']),
+      )
+    })
+
     it("keeps the application identity and starts the embedded HTTP server", async () => {
       const main = await read("main/index.js")
       const preload = await read("preload/index.cjs")
@@ -95,7 +111,7 @@ describe("the compiled desktop app", () => {
       // Only the app's own windows: a look's, out of sight, has no page to save.
       expect(main).toContain("saveWindows(appWindows())")
       expect(main).toMatch(
-        /appWindows = \(\) => BrowserWindow\.getAllWindows\(\)\.filter\(\(window\) => !looker\.is\(window\)\)/,
+        /appWindows = \(\) => BrowserWindow\.getAllWindows\(\)\.filter\(\(window\) => !looker\.is\(window\) && !isOverlay\(window\)\)/,
       )
       expect(main).toContain("() => saveWindows([window])")
       // The order itself is covered in ./quit.test.ts; this is that the app hands it its steps.

@@ -60,6 +60,7 @@ const setup = (mode: string) => {
   const requests = new PassThrough({ objectMode: true })
   const replies = new PassThrough({ objectMode: true })
   const unregister = vi.fn<() => void>()
+  const widget = vi.fn<(stop: () => void, key: string | undefined, signal: AbortSignal) => void>()
   let stopKey: () => void
   const running = control(
     {
@@ -71,6 +72,7 @@ const setup = (mode: string) => {
     {
       path: process.execPath,
       args: ["-e", script, mode],
+      widget,
       shortcut: (stop) => {
         stopKey = stop
         return { stopKey: "Ctrl+Shift+F12", unregister }
@@ -112,6 +114,7 @@ const setup = (mode: string) => {
     act,
     send,
     unregister,
+    widget,
     ready,
     controller,
     requests,
@@ -199,6 +202,32 @@ describe("desktop control", () => {
     const helper = await ready("hold")
     pressStop()
     expect(await next()).toMatchObject({ type: "stopped", revoked: true })
+    await expect(helper.exited).resolves.toBeUndefined()
+  })
+
+  it("binds the floating Stop to its own hold and interrupts an outstanding wait", async () => {
+    const { ready, widget, send, next } = setup("png")
+    await ready("hold")
+    const [oldStop, key, first] = widget.mock.calls[0]!
+    expect(key).toBe("Ctrl+Shift+F12")
+    send({ type: "stop", lease: "hold", keepHelper: true })
+    send({ type: "open", lease: "second" })
+    const helper = await ready("second")
+    expect(first.aborted).toBe(true)
+    const [stop, , active] = widget.mock.calls[1]!
+    oldStop()
+    expect(active.aborted).toBe(false)
+    send({
+      type: "act",
+      lease: "second",
+      requestId: "wait",
+      deadline: Date.now() + 5000,
+      action: { action: "wait", ms: 3000 },
+    })
+    await new Promise<void>((resolve) => setImmediate(resolve))
+    stop()
+    expect(active.aborted).toBe(true)
+    expect(await next()).toMatchObject({ type: "stopped", lease: "second", revoked: true })
     await expect(helper.exited).resolves.toBeUndefined()
   })
 

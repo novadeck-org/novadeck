@@ -8,6 +8,7 @@
   "type": "module",
   "exports": {
     "./app/App": "./src/app/App.tsx",
+    "./app/ComputerUseWidget": "./src/app/ComputerUseWidget.ts",
     "./app/controller/context": "./src/app/controller/context.ts",
     "./app/deferred-views": "./src/app/deferred-views.ts",
     "./app/NameOffer": "./src/app/NameOffer.tsx",
