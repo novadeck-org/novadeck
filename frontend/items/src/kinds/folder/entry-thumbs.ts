@@ -17,6 +17,7 @@ export type FolderEntryKind = FolderEntry["kind"]
 // function that gives back once its turn comes: the deadline doesn't run in between.
 export type EntryThumbFile = {
   readonly name: string
+  readonly linked?: boolean | undefined
   readonly size: number
   readonly read: (offset: number, signal: AbortSignal) => Promise<FilePart>
   readonly queued: () => () => void

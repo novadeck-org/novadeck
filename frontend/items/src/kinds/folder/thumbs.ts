@@ -149,6 +149,7 @@ export const loadThumb = async ({
   key,
   kind,
   name,
+  linked,
   size,
   read,
   signal,
@@ -158,6 +159,7 @@ export const loadThumb = async ({
   readonly key: string
   readonly kind: FolderEntryKind
   readonly name: string
+  readonly linked?: boolean | undefined
   readonly size: number
   readonly read: (offset: number, signal: AbortSignal) => Promise<FilePart>
   readonly signal: AbortSignal
@@ -217,7 +219,7 @@ export const loadThumb = async ({
   }
   try {
     const made = await Promise.race([
-      render({ name, size, read: reading, queued }, box, own.signal).catch(() => null),
+      render({ name, linked, size, read: reading, queued }, box, own.signal).catch(() => null),
       ended,
     ])
     if (made === "stopped" || signal.aborted) return undefined

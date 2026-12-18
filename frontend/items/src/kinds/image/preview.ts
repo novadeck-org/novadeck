@@ -23,10 +23,13 @@ export const pngSize = (data: DataView): { width: number; height: number } | und
   return { width: data.getUint32(16), height: data.getUint32(20) }
 }
 
+export const isJxr = (data: DataView): boolean =>
+  data.byteLength >= 4 && data.getUint32(0) === 0x4949bc01
+
 // JPEG XR stores offsets in a little-endian directory. Check what the decoder will
 // allocate from the WMPHOTO stream itself, including a separate alpha plane.
 export const jxrFits = (data: DataView): boolean => {
-  if (data.byteLength < 8 || data.getUint32(0) !== 0x4949bc01) return false
+  if (data.byteLength < 8 || !isJxr(data)) return false
   const directory = data.getUint32(4, true)
   if (directory + 2 > data.byteLength) return false
   const count = data.getUint16(directory, true)

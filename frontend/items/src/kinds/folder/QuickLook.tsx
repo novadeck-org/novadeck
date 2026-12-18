@@ -33,6 +33,7 @@ const useLook = (
       key,
       kind,
       name: entry.name,
+      linked: entry.linked,
       size: entry.size,
       read: (offset) => reader(path, entry.stamp, offset),
       signal: stop.signal,
@@ -41,7 +42,7 @@ const useLook = (
       if (thumb && !stop.signal.aborted) setMade({ key, thumb })
     })
     return () => stop.abort()
-  }, [kind, key, reader, path, entry.name, entry.size, entry.stamp])
+  }, [kind, key, reader, path, entry.name, entry.linked, entry.size, entry.stamp])
   const thumb = kind ? (keptThumb(key) ?? (made?.key === key ? made.thumb : undefined)) : undefined
   const url = thumb?.url
   // Shown, a picture isn't revoked when the cache lets go of it.

@@ -1,5 +1,5 @@
 import { loadParts } from "../../parts/load"
-import { imageStill, maxStillBytes } from "../image/preview"
+import { imageStill, isJxr, maxStillBytes, pngSize } from "../image/preview"
 import { registerEntryThumb, type EntryThumbRenderer } from "./entry-thumbs"
 import { videoFrameBytes } from "./model"
 
@@ -128,11 +128,18 @@ const decodes = async (blob: Blob): Promise<boolean> => {
 registerEntryThumb("image", async (file, _box, signal) => {
   // An empty file is one an agent has only begun: its stamp changes as it is written.
   const mime = imageMimes[extensionOf(file.name)] ?? "application/octet-stream"
-  const reduce = mime === "image/jxr" || (mime === "image/png" && file.size > imageBytes)
-  if (file.size === 0 || file.size > (reduce ? maxStillBytes : imageBytes)) return null
+  const parts = file.linked || mime === "image/jxr" || mime === "image/png"
+  if (file.size === 0 || file.size > (parts ? maxStillBytes : imageBytes)) return null
   const blob = await wholeFile(file, mime, signal)
   if (!blob || signal.aborted) return null
-  if (reduce) return imageStill(blob, signal)
+  // The runner lists an internal link by its target's kind. Its own extension can
+  // be missing or misleading, so choose the decoder from the target's bytes.
+  if (file.linked) {
+    const header = new DataView(await blob.slice(0, 24).arrayBuffer())
+    if (isJxr(header)) return imageStill(blob.slice(0, blob.size, "image/jxr"), signal)
+    if (file.size > imageBytes)
+      return pngSize(header) ? imageStill(blob.slice(0, blob.size, "image/png"), signal) : null
+  } else if (mime === "image/jxr" || file.size > imageBytes) return imageStill(blob, signal)
   return (await decodes(blob)) ? { blob } : null
 })
 
