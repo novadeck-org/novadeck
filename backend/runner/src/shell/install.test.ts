@@ -11,7 +11,7 @@ import {
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 
-import { buildFor } from "@novadeck/harness-nova/pin"
+import { buildFor, pinnedPi } from "@novadeck/harness-nova/pin"
 import { vi } from "vitest"
 
 import { agyPreToolUse, setAgyPreToolUse } from "../shipping/hooks.js"
@@ -153,7 +153,7 @@ describe("Nova's launcher", () => {
     const build = buildFor("linux", process.arch === "arm64" ? "arm64" : "x64")
     if (!build) throw new Error("no Linux build")
     expect(launcher?.content).toContain(
-      `novadeck_program='${join("/data", "nova", `1.8.0-${build.sha256.slice(0, 12)}`, "pi", "pi")}'`,
+      `novadeck_program='${join("/data", "nova", `${pinnedPi.version}-${build.sha256.slice(0, 12)}`, "pi", "pi")}'`,
     )
     expect(launcher?.content).toContain(`'${paths.relay}' fetch nova`)
     expect(launcher?.content).toContain(`-e '${join(paths.plugins.pi, "novadeck.mjs")}'`)
