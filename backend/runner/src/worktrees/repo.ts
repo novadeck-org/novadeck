@@ -423,15 +423,17 @@ type Change = State & { readonly path: string }
  * The files the commits a `rev-list` selects changed, a commit at a time. A merge commit's are those
  * it has otherwise than git merges its parents: what was fixed, dropped or settled in it by hand.
  */
-const changesBy = async (
+const changesBy = (
   folder: string,
+  env: NodeJS.ProcessEnv,
   ...revisions: string[]
 ): Promise<readonly Change[] | undefined> =>
-  changesOf(folder, ["--diff-merges=remerge", ...revisions])
+  changesOf(folder, ["--diff-merges=remerge", ...revisions], env)
 
 const changesOf = async (
   folder: string,
   options: readonly string[],
+  env?: NodeJS.ProcessEnv,
 ): Promise<readonly Change[] | undefined> => {
   const log = await git(
     folder,
@@ -445,7 +447,7 @@ const changesOf = async (
       ...options,
       "--",
     ],
-    listing,
+    env ? { ...listing, env } : listing,
   )
   return log.ok ? changesIn(log.out) : undefined
 }
@@ -468,12 +470,12 @@ const changesIn = (out: string): Change[] => {
   return found
 }
 
-/** The files the commits a `rev-list` selects changed, as `changesBy` tells them. */
+/** The files the commits a `rev-list` selects changed, a merge commit's left out. */
 export const touchedBy = async (
   folder: string,
   ...revisions: string[]
 ): Promise<ReadonlySet<string> | undefined> => {
-  const changes = await changesBy(folder, ...revisions)
+  const changes = await changesOf(folder, ["--no-merges", ...revisions])
   return changes && new Set(changes.map(({ path }) => path))
 }
 
@@ -489,7 +491,7 @@ export const differingIn = async (
 }
 
 /** How many of a branch's commits, and of the holder's since the two parted, `tookIn` looks at. */
-const tookInTries = { commits: 200, states: 32 }
+const tookInTries = { commits: 200, states: 200 }
 
 /** What `tookIn` last told, by the commit asked about and the holder's name: it takes many git runs. */
 const told = new Map<string, { readonly holder: string; readonly taken: boolean }>()
@@ -507,40 +509,66 @@ export const tookIn = async (folder: string, ref: string, holder: Main): Promise
   const key = `${commit} ${holder.name}`
   const before = told.get(key)
   if (before?.holder === holder.commit) return before.taken
-  // Once taken in it stays so as the holder goes on, unless the holder reverted it.
-  const still = before?.taken === true && (await isWithin(folder, before.holder, holder.commit))
-  const taken = await withPrivateObjects(folder, (env) =>
-    still ? mergedInto(folder, commit, holder, env) : takenIn(folder, commit, holder, env),
-  )
+  const taken = await withTrialMerges(folder, (env) => takenIn(folder, commit, holder, env))
   if (taken === undefined) return false
   if (told.size >= toldKept) told.delete(told.keys().next().value!)
   told.set(key, { holder: holder.commit, taken })
   return taken
 }
 
-/** Runs `work` with what its merges write kept out of the repository, and thrown away after. */
-const withPrivateObjects = async <T>(
+/**
+ * Runs `work` with an environment for merges made only to look: what they write is kept out of the
+ * repository and thrown away after, and files merge by their lines alone.
+ */
+const withTrialMerges = async <T>(
   folder: string,
   work: (env: NodeJS.ProcessEnv) => Promise<T>,
 ): Promise<T | undefined> => {
   const objects = await mkdtemp(join(tmpdir(), "novadeck-merges-")).catch(() => undefined)
   if (objects === undefined) return undefined
   try {
-    const env = await privateObjects(folder, objects)
-    return env && (await work(env))
+    const own = await privateObjects(folder, objects)
+    const plain = own && (await withoutDrivers(folder))
+    return plain && (await work({ ...own, ...plain }))
   } finally {
     await rm(objects, { recursive: true, force: true, maxRetries: 5 }).catch(() => undefined)
   }
 }
 
-const isWithin = async (folder: string, a: string, b: string): Promise<boolean> =>
-  (await git(folder, ["merge-base", "--is-ancestor", a, b], small)).ok
+/**
+ * The settings that make every merge driver of the repository's say "conflict" where both sides
+ * changed a file. One that keeps a side (`merge=ours`) or both (`merge=union`) calls it clean, and
+ * the branch's change reads as one main has. Undefined where git couldn't say which there are.
+ */
+const withoutDrivers = async (folder: string): Promise<NodeJS.ProcessEnv | undefined> => {
+  const listed = await git(
+    folder,
+    ["config", "--name-only", "-z", "--get-regexp", "^merge\\..*\\.driver$"],
+    small,
+  )
+  // It exits 1 where there are none.
+  if (!listed.ok && !(listed.kind === "exit" && listed.status === 1)) return undefined
+  const drivers = listed.ok ? listed.out.split("\0").filter((name) => name !== "") : []
+  const settings = [
+    ["merge.default", "text"],
+    ["merge.renormalize", "false"],
+    ...[...new Set(["merge.union.driver", ...drivers])].map((name) => [name, "exit 1"]),
+  ]
+  return Object.fromEntries([
+    ["GIT_CONFIG_COUNT", String(settings.length)],
+    ...settings.flatMap(([key, value], at) => [
+      [`GIT_CONFIG_KEY_${at}`, key],
+      [`GIT_CONFIG_VALUE_${at}`, value],
+    ]),
+  ]) as NodeJS.ProcessEnv
+}
 
 /**
  * `tookIn`, worked out; undefined where git couldn't say. The holder has every file the branch
  * touched as the branch left it, or it took the branch in (`tookInAt`) as it is now. Where it changed
  * the same lines again, so that a merge can't tell, it is asked as it was at each of its commits
- * since the branch's last change: one from before can't have taken that change in.
+ * since the branch's last change, the latest first: one from before can't have taken that change in,
+ * nor says one anything where an older state of the branch landed after it (`landedOlder`).
  */
 const takenIn = async (
   folder: string,
@@ -556,7 +584,7 @@ const takenIn = async (
   if (ahead === "0") return true
   // Git can't tell what was done by hand in a merge of three or more.
   if ((await count("--min-parents=3")) !== "0") return undefined
-  const changes = await changesBy(folder, beyond)
+  const changes = await changesBy(folder, env, beyond)
   if (changes === undefined) return undefined
   if (!(await mergedInto(folder, ref, holder, env))) return false
   const files = new Set(changes.map(({ path }) => path))
@@ -569,7 +597,6 @@ const takenIn = async (
   const theirs = await changesOf(folder, [
     "--first-parent",
     "--diff-merges=first-parent",
-    "--reverse",
     `${ref}..${holder.commit}`,
   ])
   if (theirs === undefined) return undefined
@@ -577,9 +604,16 @@ const takenIn = async (
     theirs.flatMap((each) => (each.at > last && files.has(each.path) ? [[each.commit, each]] : [])),
   )
   for (const state of [...states.values()].slice(0, tookInTries.states)) {
-    // eslint-disable-next-line no-await-in-loop -- The oldest first: most often it landed soon.
+    // eslint-disable-next-line no-await-in-loop -- The latest first, until one can tell.
     const then = await tookInAt(folder, ref, state, changes, env)
-    if (then === undefined || then === true) return then
+    if (then !== "conflict") return then
+    const own = theirs.filter(({ commit }) => commit === state.commit)
+    // Only a commit that changed the branch's files alone can be the branch landing.
+    if (!own.every(({ path }) => files.has(path))) continue
+    // eslint-disable-next-line no-await-in-loop -- As above.
+    const older = await landedOlder(folder, ref, state, changes, env)
+    if (older === undefined) return undefined
+    if (older) return false
   }
   return false
 }
@@ -615,6 +649,28 @@ const tookInAt = async (
     if (merge.state === "conflict") conflict = true
   }
   return conflict ? "conflict" : true
+}
+
+/**
+ * Whether the holder's commit `state` is the branch landing as it was at an earlier commit of its
+ * own: what the branch took back after that came to the holder with it.
+ */
+const landedOlder = async (
+  folder: string,
+  ref: string,
+  state: State,
+  changes: readonly Change[],
+  env: NodeJS.ProcessEnv,
+): Promise<boolean | undefined> => {
+  const commits = [...new Set(changes.map(({ commit }) => commit))].filter((each) => each !== ref)
+  if (commits.length > tookInTries.commits) return undefined
+  for (const commit of commits) {
+    // eslint-disable-next-line no-await-in-loop -- One merge at a time, until one is it.
+    const merge = await mergeTrees(folder, `${state.commit}^1`, commit, env)
+    if (merge.state === "unknown") return undefined
+    if (merge.state === "clean" && merge.tree === state.tree) return true
+  }
+  return false
 }
 
 /** Whether one of `holders` took all of `ref` in (`tookIn`). */

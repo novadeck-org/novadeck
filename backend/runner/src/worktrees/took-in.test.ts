@@ -197,6 +197,43 @@ describe("a branch main didn't take all of", () => {
     expect(await repo.taken()).toBe(false)
   })
 
+  it("is one whose older state landed after it took a part back", async ({ repo }) => {
+    repo.put("n.txt", "n\n")
+    repo.squash()
+    repo.put("a.txt", lines({ 3: "x" }))
+    const pushed = repo.git("rev-parse", "HEAD")
+    repo.put("a.txt", lines())
+    repo.onMain(() => repo.put("a.txt", lines({ 20: "main's" })))
+    // So far main has all of it, and is asked again once it has more.
+    expect(await repo.taken()).toBe(true)
+    repo.onMain(() => {
+      repo.git("merge", "--quiet", "--squash", pushed)
+      repo.git("commit", "--quiet", "-m", "squash")
+    })
+    expect(await repo.taken()).toBe(false)
+    repo.onMain(() => repo.put("a.txt", lines({ 3: "later", 20: "main's" })))
+    expect(await repo.taken()).toBe(false)
+  })
+
+  it("is one whose change a merge driver of the repository's throws away", async ({ repo }) => {
+    repo.git("config", "merge.ours.driver", "true")
+    repo.onMain(() => {
+      repo.put(".gitattributes", "a.txt merge=ours\nlog.txt merge=union\n")
+      repo.put("log.txt", "log\nold\n")
+    })
+    repo.git("merge", "--quiet", "--ff-only", "main")
+    repo.put("log.txt", "log\nmine\nold\n")
+    repo.squash()
+    expect(await repo.taken()).toBe(true)
+    repo.onMain(() => repo.put("log.txt", "log\ntheirs\nmine\nold\n"))
+    repo.put("log.txt", "log\nold\n")
+    expect(await repo.taken()).toBe(false)
+    repo.git("reset", "--quiet", "--hard", "HEAD~1")
+    repo.put("a.txt", lines({ 3: "new" }))
+    repo.onMain(() => repo.put("a.txt", lines({ 20: "main's" })))
+    expect(await repo.taken()).toBe(false)
+  })
+
   it("is one whose work main reverted", async ({ repo }) => {
     repo.put("n.txt", "n\n")
     repo.squash()
