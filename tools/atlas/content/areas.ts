@@ -114,8 +114,7 @@ export const notes: Record<string, Note> = {
     entries: [{ file: `${runner}/computer/computer.ts`, text: "export class Computer" }],
   },
   "backend/runner/command-line": {
-    purpose:
-      "The `novadeck` command a person types in a shell here: the socket the running runner answers it on, and what invite and join do.",
+    purpose: "The `novadeck` command: invite and join.",
     entries: [
       { file: `${runner}/command-line/listen.ts`, text: "export const listenForCommands" },
       { file: `${runner}/command-line/commands.ts`, text: "export const runCommand" },
