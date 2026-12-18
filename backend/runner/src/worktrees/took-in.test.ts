@@ -92,7 +92,10 @@ describe("a branch main took in", () => {
     repo.squash()
     expect(await repo.taken()).toBe(true)
     repo.onMain(() => repo.put("a.txt", lines({ 3: "later", 9: "y" })))
+    const objects = repo.git("count-objects")
     expect(await repo.taken()).toBe(true)
+    // What it merges to tell is never left in the repository.
+    expect(repo.git("count-objects")).toBe(objects)
   })
 
   it("is one that undid work of its own before it landed", async ({ repo }) => {
