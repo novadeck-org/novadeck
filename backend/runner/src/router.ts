@@ -137,6 +137,8 @@ const noWorks = {
   preview: () => Promise.resolve({ main: null, works: [], renames: [] }),
   fetch: () => Promise.resolve(),
   origins: () => [],
+  leaving: () => Promise.resolve([]),
+  answerLeaving: () => {},
 }
 
 // What the Files panel's checkout state is without a worktrees service: nothing to say or move.
@@ -649,6 +651,10 @@ export const createRouter = (options: {
       ),
       fetch: api.works.fetch.handler(({ input }) => works.fetch(input.projectId)),
       origins: api.works.origins.handler(({ input }) => works.origins(input.projectId)),
+      leaving: api.works.leaving.handler(({ input }) => works.leaving(input.terminalIds)),
+      answerLeaving: api.works.answerLeaving.handler(({ input }) =>
+        works.answerLeaving(input.answers),
+      ),
     },
     companions: {
       list: api.companions.list.handler(({ input }) => {

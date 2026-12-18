@@ -111,6 +111,7 @@ const candidate = (item: unknown): Candidate | undefined => {
   }
   const draft = state === "open" && (mr["draft"] === true || mr["work_in_progress"] === true)
   const target = mr["target_branch"]
+  const head = mr["sha"]
   return {
     pull: {
       number: iid,
@@ -118,6 +119,7 @@ const candidate = (item: unknown): Candidate | undefined => {
       title,
       state: draft ? "draft" : state,
       ...(typeof target === "string" && target !== "" && { base: target }),
+      ...(state === "merged" && typeof head === "string" && { head }),
     },
     at: time(mr["merged_at"]) || time(mr["closed_at"]) || time(mr["updated_at"]),
   }

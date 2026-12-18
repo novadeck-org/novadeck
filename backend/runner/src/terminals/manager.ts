@@ -1381,7 +1381,7 @@ export class Terminals {
       const saved = this.saves.saved(input.terminalId)
       if (saved)
         this.history.closingSaved(saved, closedBy, this.sleepers.resting(input.terminalId)?.agent)
-      this.forget(input.terminalId)
+      this.forget(input.terminalId, { closes: saved !== undefined })
       if (!saved) throw new DomainError("TERMINAL_NOT_FOUND")
       this.streams.removed(saved)
       this.streams.end(input.terminalId)
@@ -1468,8 +1468,8 @@ export class Terminals {
     }
   }
 
-  /** Forgets what restores the terminal, and unless told not to, the sessions it claimed. */
-  private forget(terminalId: string, { claims = true } = {}): void {
+  /** Forgets what restores it, and the sessions it claimed; one closed before `closes` no more. */
+  private forget(terminalId: string, { claims = true, closes = true } = {}): void {
     // Its items go first, so watchers hear of each before its record cascades them away.
     this.companion.closed(terminalId)
     this.messaging.unregister(terminalId, true)
@@ -1483,7 +1483,7 @@ export class Terminals {
       this.claims.release(terminalId)
       // Its row, if History kept one, no longer reads as held by it.
       this.history.released(terminalId)
-      this.options.worktrees?.service.ownerClosed()
+      if (closes) this.options.worktrees?.service.ownerClosed(terminalId)
     }
     this.calls.forgetOpener(terminalId)
     // Forgotten while the runner stops too, as a close then still stands.

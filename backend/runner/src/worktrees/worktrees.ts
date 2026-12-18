@@ -2,6 +2,8 @@ import { existsSync } from "node:fs"
 import { mkdir, readdir, realpath, rmdir } from "node:fs/promises"
 import { basename, dirname, join, resolve, sep } from "node:path"
 
+import type { WorkAnswer } from "@novadeck/protocol"
+
 import { currentBranch, keysOfBranch, readKeys, writeKeys } from "../checkouts/home.js"
 import { behindMain, mainBranch } from "../checkouts/repository.js"
 import { logs } from "../log.js"
@@ -30,6 +32,7 @@ import {
   setUpstream,
   standingOf,
   startOf,
+  type Standing,
   validBranch,
 } from "./repo.js"
 import { worktreesRoot } from "./root.js"
@@ -50,10 +53,14 @@ export type WorktreesHost = {
   readonly owner?: (terminalId: string) => OwnerState
   /** Why a worktree must stay now (an agent works in it), read afresh by cleanup before a removal. */
   readonly busy?: CleanupHost["busy"]
-  /** Who is in a worktree, for cleanup while its owner is open (`CleanupHost.occupied`). */
+  /** Which worktrees someone is in, for cleanup (`CleanupHost.occupied`). */
   readonly occupied?: CleanupHost["occupied"]
   /** Whether a worktree's branch has a pull request known to be open (`CleanupHost.openPull`). */
   readonly openPull?: CleanupHost["openPull"]
+  /** Whether nothing in a worktree lives only there, for cleanup (`CleanupHost.safe`). */
+  readonly safe?: CleanupHost["safe"]
+  /** Looks a branch's pull request up now (`CleanupHost.lookUp`). */
+  readonly lookUp?: CleanupHost["lookUp"]
   /** Cleanup's own timing and fetcher, which tests replace. */
   readonly cleanup?: Pick<CleanupHost, "sweepMs" | "fetcher">
   /** The repositories of every open project, which are fetched and followed (`CleanupHost.followed`). */
@@ -70,6 +77,30 @@ export type WorktreesHost = {
   readonly freshMainMs?: number
   /** The most ignored files a new worktree gets (see `includeLimit`), which tests lower. */
   readonly includeLimit?: Limit
+}
+
+/**
+ * Whether the worktree has commits main (or its home) lacks; `unasked`, also ones that only took a
+ * part of the landed work back, which merge as if nothing were new.
+ */
+const lacksInMain = async (path: string, standing: Standing, unasked: boolean): Promise<boolean> =>
+  !standing.inMain ||
+  (unasked && standing.ahead !== 0 && !(await tookInByAny(path, "HEAD", standing.holders)))
+
+/** What a worktree holds, as the person reads it after "holds"; undefined for nothing. */
+const holdingOf = ({ dirty, ahead, home }: Standing, unmerged: boolean): string | undefined => {
+  const lacking = home ?? "the main branch"
+  const parts = [
+    ...(dirty > 0 ? [`${dirty} uncommitted or untracked path${dirty === 1 ? "" : "s"}`] : []),
+    ...(unmerged
+      ? [
+          ahead === null
+            ? `commits ${lacking} may not have`
+            : `${ahead} commit${ahead === 1 ? "" : "s"} ${lacking} doesn't have`,
+        ]
+      : []),
+  ]
+  return parts.length > 0 ? parts.join(" and ") : undefined
 }
 
 type Failure = { readonly ok: false; readonly reason: string }
@@ -240,6 +271,8 @@ export class Worktrees {
       ...(host.busy && { busy: host.busy }),
       ...(host.occupied && { occupied: host.occupied }),
       ...(host.openPull && { openPull: host.openPull }),
+      ...(host.safe && { safe: host.safe }),
+      ...(host.lookUp && { lookUp: host.lookUp }),
       ...(host.now && { now: host.now }),
       ...(host.hooksFolder !== undefined && { hooksFolder: host.hooksFolder }),
       ...(host.repositories && { repositories: host.repositories }),
@@ -347,9 +380,24 @@ export class Worktrees {
     return this.cleanup.stop()
   }
 
-  /** A terminal was closed: its merged worktrees are looked at now. */
-  ownerClosed(): void {
-    this.cleanup.closed()
+  /** A terminal was closed: its worktrees are looked at now. */
+  ownerClosed(terminalId: string): void {
+    this.cleanup.closed(terminalId)
+  }
+
+  /** What becomes of these worktrees as their terminals close: see `Cleanup.answered`. */
+  answerLeaving(answers: readonly WorkAnswer[]): void {
+    this.cleanup.answered(answers)
+  }
+
+  /**
+   * What the worktree at `path` holds that the main branch lacks, as the person reads it; undefined
+   * where it holds nothing, so cleanup removes it once its owner closes, whatever else is known of it.
+   */
+  async holds(path: string): Promise<string | undefined> {
+    const standing = await standingOf(path)
+    if (!standing.readable) return "work Novadeck couldn't read"
+    return holdingOf(standing, await lacksInMain(path, standing, true))
   }
 
   /** Terminals left History for good: see `Cleanup.pruned`. */
@@ -1016,26 +1064,9 @@ export class Worktrees {
     // A safe one's commits are merged or kept on its remote: main lacking them asks nothing.
     // What it holds uncommitted still does, as it may have changed since it was read safe.
     // Unasked, also commits that only took a part of the landed work back, which main hasn't got.
-    const unmerged =
-      !safe &&
-      (!standing.inMain ||
-        (unasked &&
-          standing.ahead !== 0 &&
-          !(await tookInByAny(row.path, "HEAD", standing.holders))))
-    if ((dirty || unmerged) && !force) {
-      const parts = [
-        ...(dirty
-          ? [`${standing.dirty} uncommitted or untracked path${standing.dirty === 1 ? "" : "s"}`]
-          : []),
-        ...(unmerged
-          ? [
-              standing.ahead === null
-                ? `commits ${standing.home ?? "the main branch"} may not have`
-                : `${standing.ahead} commit${standing.ahead === 1 ? "" : "s"} ${standing.home ?? "the main branch"} doesn't have`,
-            ]
-          : []),
-      ]
-      const holds = parts.join(" and ")
+    const unmerged = !safe && (await lacksInMain(row.path, standing, unasked))
+    const holds = holdingOf(standing, unmerged)
+    if (holds !== undefined && !force)
       return {
         ok: false,
         holds,
@@ -1044,7 +1075,6 @@ export class Worktrees {
           "close_worktree with force: uncommitted files are kept on a ref (ignored files, such " +
           "as .env or data, are not), and a branch with commits stays.",
       }
-    }
     // What holds the work for good: a local main ahead of origin's may yet be reset.
     const lasting = standing.holders.filter(
       ({ name, commit }) =>

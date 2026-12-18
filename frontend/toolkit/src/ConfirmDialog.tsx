@@ -26,7 +26,11 @@ export type ConfirmDialogProps<Subject> = {
   readonly confirmLabel?: string | undefined
   // A third answer, between cancelling and confirming: a narrower way to go ahead. With
   // it, cancelling moves to the start of the row.
-  readonly alternative?: { readonly label: string; readonly onSelect: () => void }
+  readonly alternative?: {
+    readonly label: string
+    readonly onSelect: () => void
+    readonly disabled?: boolean
+  }
   // Whether confirming is not yet possible; the button is disabled, cancelling stays.
   readonly confirmDisabled?: boolean
   // Use a link for cancellation and ghost buttons for the other answers.
@@ -139,7 +143,7 @@ export const ConfirmDialog = <Subject,>({
           <button
             type="button"
             className={quietActions ? "button ghost" : "button"}
-            disabled={!armed}
+            disabled={alternative.disabled === true || !armed}
             onClick={() => {
               confirmed.current = true
               alternative.onSelect()

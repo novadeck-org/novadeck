@@ -1709,7 +1709,12 @@ instead, by session and terminal, so a report every few seconds re-renders only 
 shows it, never the roster. The frame labels an exited, killed, or failed terminal.
 Closing a terminal a program runs in asks first:
 the `close` command records the pending close in the UI store, and the dialog in
-`terminals/CloseTerminalDialog.tsx` answers with `confirmClose` or `cancelClose`. Moving a terminal to another
+`terminals/CloseTerminalDialog.tsx` answers with `confirmClose` or `cancelClose`. So does closing one whose
+worktrees hold work that lives only there: `close` asks the backend (`works.leaving`) for at most 3 s, and
+the dialog lists them, to stay or be trashed too; without any, it closes unasked. Where the backend
+can't tell in time the dialog says so, and a question already up can't be confirmed until it has told.
+Questions come one at a time, and what a close loses is read again once the backend has told.
+Deleting a session lists its worktrees the same way. Moving a terminal to another
 session is the same shape: the `moveTerminal` command asks a teammate first (`moveAsk`, answered in
 `terminals/MoveTeammateDialog.tsx` with `confirmMove` or `cancelMove`), the backend reports a
 `terminal/move` that the reducer applies, and a toast (`moved`) offers Undo and Go there. A backend may also

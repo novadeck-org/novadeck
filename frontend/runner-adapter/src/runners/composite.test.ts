@@ -573,6 +573,9 @@ const recording = (
       close: noted("works.close", Promise.resolve({} as never)),
       fetch: noted("works.fetch", Promise.resolve()),
       origins: noted("works.origins", Promise.resolve([])),
+      // Each runner knows its own terminal alone.
+      leaving: async () => [{ root, terminalId: who, branch: "b", holds: "1 commit" }],
+      answerLeaving: noted("works.answerLeaving", Promise.resolve()),
       preview: noted("works.preview", Promise.resolve({} as never)),
     },
   })
@@ -641,13 +644,15 @@ describe("calls over two runners", () => {
     await backend.works!.close("/b")
     await backend.works!.fetch!("web")
     await backend.works!.origins!("web")
+    await backend.works!.leaving!("web", ["t"])
+    await backend.works!.answerLeaving!("web", [], false)
     await backend.works!.preview("web", "a.ts")
     holds(key)
     restart(key)
     seen(key)
     // Every call reached vps alone, but the own runner's Inbox order, which it keeps empty.
     expect(log.filter((line) => !line.startsWith("vps "))).toEqual(["here inbox.arrange"])
-    expect(log.filter((line) => line.startsWith("vps "))).toHaveLength(36)
+    expect(log.filter((line) => line.startsWith("vps "))).toHaveLength(37)
   })
 
   it("leaves out a call some runner lacks, as a backend without it does", () => {

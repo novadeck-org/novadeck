@@ -37,6 +37,8 @@ export const createRunnerWorks = (
   track: <T>(work: Promise<T>) => Promise<T> = (work) => work,
   // Whether the runner tells which origins fail to fetch (`works.origins`, revision 19).
   tellsOrigins: () => boolean = () => true,
+  // Whether it tells which worktrees a closing terminal leaves (`works.leaving`, revision 63).
+  tellsLeaving: () => boolean = () => true,
 ): RunnerWorks => {
   const state = createStore<WorksState>({ works: [], synced: false, reported: false })
   // The worktrees made since the backend started, counted by project for as long as it lives:
@@ -189,6 +191,15 @@ export const createRunnerWorks = (
     // An older runner can't tell: it reads as none failing.
     origins: (projectId) =>
       tellsOrigins() ? track(calls.origins(projectId)) : Promise.resolve([]),
+    // An older runner can't: the terminal closes unasked, and what isn't safe to remove stays.
+    leaving: (_projectId, terminalIds) =>
+      tellsLeaving() ? track(calls.leaving(terminalIds)) : Promise.resolve([]),
+    answerLeaving: (_projectId, left, trash) =>
+      tellsLeaving()
+        ? track(
+            calls.answerLeaving(left.map(({ root, terminalId }) => ({ root, terminalId, trash }))),
+          )
+        : Promise.resolve(),
   }
   const readOnce = (): void => {
     followMade()

@@ -573,6 +573,17 @@ export function compositeBackend(
       origins: (projectId) =>
         owner(projectId).runner.backend.works?.origins?.(projectId) ?? Promise.resolve([]),
     }),
+    // Only the project's runner has its terminals, so no other machine holds a close up.
+    ...(ownWorks.leaving && {
+      leaving: (projectId, terminalIds) =>
+        owner(projectId).runner.backend.works?.leaving?.(projectId, terminalIds) ??
+        Promise.resolve([]),
+    }),
+    ...(ownWorks.answerLeaving && {
+      answerLeaving: (projectId, left, trash) =>
+        owner(projectId).runner.backend.works?.answerLeaving?.(projectId, left, trash) ??
+        Promise.resolve(),
+    }),
     preview: (projectId, path) =>
       (owner(projectId).runner.backend.works ?? ownWorks).preview(projectId, path),
   }

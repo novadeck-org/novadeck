@@ -127,6 +127,7 @@ const createServices = (
     conversations: backend.conversations,
     companions: backend.companions,
     history: backend.history,
+    works: backend.works,
     windows: backend.projectWindows,
     syncProject: backend.syncProject,
     itemStore,

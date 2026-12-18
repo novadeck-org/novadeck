@@ -1,3 +1,4 @@
+import { existsSync } from "node:fs"
 import { basename, dirname, join } from "node:path"
 import { setTimeout as sleep } from "node:timers/promises"
 
@@ -10,6 +11,8 @@ import {
   type PullRequest,
   type Work,
   type WorkChange,
+  type WorkAnswer,
+  type WorkLeft,
   type WorkMade,
   type WorkPreview,
   type WorkPreviewWork,
@@ -108,6 +111,14 @@ export type WorksOptions = {
    * lives elsewhere too (see `safeOf`), so what main lacks is no reason to ask first.
    */
   readonly remove: (root: string, force: boolean, safe?: boolean) => Promise<Removal>
+  /** What the person said of worktrees whose terminals they close (`Worktrees.answerLeaving`). */
+  readonly answerLeaving?: (answers: readonly WorkAnswer[]) => void
+  /** Looks these branches' pull requests up now, waiting a moment at most (`Forges.lookNow`). */
+  readonly lookUp?: (
+    asked: readonly { readonly commonDir: string; readonly branch: string }[],
+  ) => Promise<void>
+  /** What the worktree holds that main lacks, in words; undefined for nothing (`Worktrees.holds`). */
+  readonly holds?: (root: string) => Promise<string | undefined>
   /** Fetches the origins of these repositories (git common dirs) now; resolves once each has ended. */
   readonly fetch?: (commonDirs: readonly string[]) => Promise<void>
   /**
@@ -163,6 +174,8 @@ export type WorksOptions = {
  */
 type Read = {
   readonly key: string
+  /** The commit HEAD is at. */
+  readonly head: string
   readonly commit: string
   readonly tree: string
   readonly branch: string | null
@@ -280,6 +293,20 @@ type RootState = {
   /** How many reads in a row told nothing while none had come before: a watch waits on so few. */
   misses?: number
 }
+
+/** A worktree nothing has read yet. */
+const unreadRoot = (): RootState => ({
+  remembered: undefined,
+  read: undefined,
+  stamps: new Map(),
+  nextAt: 0,
+})
+
+/** What a worktree that isn't safe to close was read as. */
+type Standing = { readonly read: Read; readonly pullRequest: FoundPullRequest | undefined }
+
+const isOpen = (pull: FoundPullRequest | undefined): boolean =>
+  pull?.state === "open" || pull?.state === "draft"
 
 // The reads a checkout with none yet gets before a watch says synced without it: one that git
 // fails on every time comes later, if ever, and holds no watch up past this.
@@ -640,7 +667,7 @@ export class Works {
         "Its agent is working in that worktree. Wait for its turn to end.",
       )
     // Not what was told a moment ago: read again, as a worktree safe then may not be now.
-    const safe = force ? false : await this.safeNow(work)
+    const safe = force ? false : await this.safeAt(work.root)
     const closed = await this.options.remove(root, force, safe)
     if (!closed.ok) {
       if (closed.holds !== undefined && !force) return { closed: false, holds: closed.holds }
@@ -659,21 +686,93 @@ export class Works {
 
   /**
    * Whether the work is safe to close as it stands now, from fresh reads of its checkout. Not behind
-   * a pass under way, which may take seconds: reads of one checkout wait for each other anyway.
+   * a pass under way, which may take seconds: reads of one checkout wait for each other anyway. False
+   * for one that isn't tracked, or couldn't be read. What the panel's Trash N picks, and what cleanup
+   * removes once its owner closes.
    */
-  private safeNow(work: Work): Promise<boolean> {
-    return (async () => {
-      const row = this.options.tracked().find((each) => each.root === work.root)
-      const state = this.roots.get(work.root)
-      if (!row || !state) return false
-      const read = await this.read(work.root, state, row.base, true)
-      if (read === null || read === "keep") return false
-      const found =
-        row.commonDir !== undefined && read.branch !== null
-          ? this.validPullRequest(this.options.pullRequest?.(row.commonDir, read.branch))
-          : undefined
-      return safeOf({ ...read, pullRequest: found }) === true
-    })().catch(() => false)
+  async safeAt(root: string): Promise<boolean> {
+    const row = this.options.tracked().find((each) => each.root === root)
+    return row !== undefined && (await this.standingNow(row)) === "safe"
+  }
+
+  /** What the worktree is now for closing it: safe, or read and not, or undefined where it wasn't. */
+  private async standingNow(row: Tracked): Promise<"safe" | Standing | undefined> {
+    try {
+      const state = this.roots.get(row.root) ?? unreadRoot()
+      const read = await this.read(row.root, state, row.base, true)
+      if (read === null || read === "keep") return undefined
+      const found = this.pullRequestOf(row.commonDir, read.branch)
+      if (safeOf({ ...read, pullRequest: found }) === true) return "safe"
+      return { read, pullRequest: found }
+    } catch (error) {
+      log.warn("works.standing-failed", "Reading a worktree before a close failed", { err: error })
+      return undefined
+    }
+  }
+
+  /**
+   * The worktrees of these terminals that would stay once they close, with what each holds: those
+   * neither safe to close (`safeAt`) nor empty, which cleanup would remove. Read afresh, for the
+   * person to say what becomes of them before the terminals close.
+   */
+  async leaving(terminalIds: readonly string[]): Promise<WorkLeft[]> {
+    const ids = new Set(terminalIds)
+    const rows = this.options
+      .tracked()
+      .flatMap((row) =>
+        row.terminalId !== null && ids.has(row.terminalId) && existsSync(row.root)
+          ? [{ ...row, terminalId: row.terminalId }]
+          : [],
+      )
+      .slice(0, workLimits.left)
+    if (rows.length === 0) return []
+    const asked = await Promise.all(
+      rows.map(async ({ root, commonDir: repository }) => {
+        const branch = await branchOf(root).catch(() => null)
+        return repository !== undefined && branch !== null
+          ? [{ commonDir: repository, branch }]
+          : []
+      }),
+    )
+    await this.options.lookUp?.(asked.flat())
+    const left = await Promise.all(
+      rows.map(async (row): Promise<WorkLeft | undefined> => {
+        const standing = await this.standingNow(row)
+        if (standing === "safe") return undefined
+        const pull = standing?.pullRequest
+        const held = await this.options.holds?.(row.root)
+        const holds = [
+          ...(held === undefined ? [] : [held]),
+          ...(isOpen(pull) ? [`an open pull request (#${pull!.number})`] : []),
+        ].join(" and ")
+        if (holds === "") return undefined
+        const branch = standing?.read.branch ?? (await branchOf(row.root).catch(() => null))
+        const title =
+          branch === null ? undefined : shownTitle((await keysOfBranch(row.root, branch)).title)
+        return {
+          root: row.root,
+          terminalId: row.terminalId,
+          branch,
+          ...(title !== undefined && { title }),
+          holds,
+        }
+      }),
+    )
+    return left.filter((each) => each !== undefined)
+  }
+
+  /** What the person said of the worktrees `leaving` named: each goes with its terminal, or stays. */
+  answerLeaving(answers: readonly WorkAnswer[]): void {
+    this.options.answerLeaving?.(answers)
+  }
+
+  private pullRequestOf(
+    repository: string | undefined,
+    branch: string | null,
+  ): FoundPullRequest | undefined {
+    return repository === undefined || branch === null
+      ? undefined
+      : this.options.pullRequest?.(repository, branch)
   }
 
   /**
@@ -999,6 +1098,7 @@ export class Works {
     // Differs from nothing: merged, squashed in or just made.
     const quiet = async (merged: boolean): Promise<Read> => ({
       key,
+      head: snapshot.head,
       commit,
       tree: snapshot.tree,
       branch,
@@ -1087,6 +1187,7 @@ export class Works {
     }
     return {
       key,
+      head: snapshot.head,
       commit,
       tree: snapshot.tree,
       branch,
@@ -1193,11 +1294,9 @@ export class Works {
       )
       const listed = listFiles(read.changed, read.unread, conflicting, details)
       const folder = folders.get(root)
-      const request =
-        repository !== undefined && read.branch !== null
-          ? this.validPullRequest(this.options.pullRequest?.(repository, read.branch))
-          : undefined
-      const safe = safeOf({ ...read, pullRequest: request })
+      const pull = this.pullRequestOf(repository, read.branch)
+      const request = this.validPullRequest(pull)
+      const safe = safeOf({ ...read, pullRequest: request && pull })
       const title = titles.get(root)
       found.set(root, {
         root,

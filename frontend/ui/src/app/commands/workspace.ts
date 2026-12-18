@@ -12,12 +12,14 @@ import type {
   PreferencesValue,
   Project,
   SidebarPanel,
+  TerminalMetadata,
   ViewMode,
   Workspace,
   WorkspaceProject,
   WorkspaceSession,
   WorkspaceTarget,
 } from "@novadeck/core/types"
+import type { Leaves, WorkLeft } from "@novadeck/core/works"
 
 import {
   moveProject as arrangeMove,
@@ -101,7 +103,10 @@ export type WorkspaceCommands = ShellCommands &
     // Moves a session of the open project to this place in its list.
     readonly moveSession: (id: string, index: number) => void
     // Deletes a session of the open project and closes its terminals; the last one stays.
-    readonly removeSession: (id: string) => void
+    // The worktrees it would leave, as the person was told, go too with `trash`, and stay without.
+    readonly removeSession: (id: string, left?: readonly WorkLeft[], trash?: boolean) => void
+    // The worktrees deleting the session would leave; undefined where the backend never removes any.
+    readonly sessionLeaves: (id: string) => Promise<Exclude<Leaves, "checking">> | undefined
     // What another client removed. Where it was the session or project on screen, the person
     // moves on as their own removal would take them, and is told what went and where they are.
     readonly removedElsewhere: (actions: readonly RemovedElsewhere[]) => void
@@ -187,11 +192,11 @@ export type WorkspaceCommands = ShellCommands &
     // Closes the terminal, or asks first while closing would lose something: a program
     // running in it, or, where the backend keeps History, an agent mid-turn, one waiting on
     // background work, or one that couldn't be restored. A terminal that leads anyone always
-    // asks.
+    // asks, and so does one whose worktrees hold work that lives only there.
     readonly close: (terminalId: string) => void
     // Answers the pending close confirmation: closes the terminal alone, or, with "team", also
-    // everyone it leads, at any depth.
-    readonly confirmClose: (scope?: "terminal" | "team") => void
+    // everyone it leads, at any depth; with `trash`, the worktrees they would leave go too.
+    readonly confirmClose: (scope?: "terminal" | "team", trash?: boolean) => void
     readonly cancelClose: () => void
     // Answers the crash-loop dialog: start the terminals over, or leave it until the
     // next crash loop.
@@ -224,6 +229,9 @@ const holding = (
         return { project, session }
   return undefined
 }
+
+// How long a close waits to be told what worktrees it leaves before it goes ahead.
+const leavingWaitMs = 3000
 
 export const createWorkspaceCommands = (ctx: CommandContext): WorkspaceCommands => {
   const { workspace, ui, chat, navigation, newTerminal, pickDirectory, crashLoop, effects } = ctx
@@ -293,14 +301,14 @@ export const createWorkspaceCommands = (ctx: CommandContext): WorkspaceCommands 
     )
   }
 
-  const closeNow = (terminalId: string): void => {
+  // In the session on screen, unless it is told another.
+  const closeNow = (terminalId: string, target = currentTarget(workspace.getSnapshot())): void => {
     const snapshot = workspace.getSnapshot()
     const { selected } = currentState(snapshot)
     const view = viewShown(snapshot)
     const active = rename.activeRename()
     if (active?.id === terminalId) rename.finishRename(active, false)
     // Closing a window closes what it shows; a terminal takes what its bar holds with it.
-    const target = currentTarget(snapshot)
     const window = currentState(snapshot).roster.windows.find((each) => each.id === terminalId)
     navigateWorkspace(
       [
@@ -312,6 +320,81 @@ export const createWorkspaceCommands = (ctx: CommandContext): WorkspaceCommands 
       true,
     )
     if (selected === terminalId && view !== "canvas") pulse()
+  }
+
+  // The closes waiting for the backend to tell what they leave, each with its own mark: one closed
+  // again meanwhile, or asked about, is no longer the one waiting.
+  const asking = new Map<string, object>()
+  // The worktrees the terminals would leave as they close, or "unknown" where the backend can't tell
+  // soon enough. Undefined where it never removes any.
+  const leavingOf = (
+    projectId: string,
+    terminalIds: readonly string[],
+  ): Promise<Exclude<Leaves, "checking">> | undefined => {
+    const told = ctx.works?.leaving?.(projectId, terminalIds)
+    if (!told) return undefined
+    return new Promise((resolve) => {
+      const giveUp = effects.after(leavingWaitMs, () => resolve("unknown"))
+      told
+        .catch((error: unknown) => {
+          console.error("Novadeck could not tell what closing a terminal leaves:", error)
+          return "unknown" as const
+        })
+        .then((left) => {
+          giveUp()
+          resolve(left)
+        })
+        .catch(() => {})
+    })
+  }
+  // Tells the backend what the person said of the worktrees they were shown, before the terminals
+  // close. Those left are told too: what could go by itself by then stays, as the person was told.
+  const answer = (projectId: string, left: readonly WorkLeft[], trash: boolean): void => {
+    if (left.length === 0) return
+    ctx.works?.answerLeaving?.(projectId, left, trash).catch((error: unknown) => {
+      console.error("Novadeck could not say what becomes of a closed terminal's worktrees:", error)
+    })
+  }
+  // Whether closing the terminal would lose something of its own, or it leads a team.
+  const losesOf = (snapshot: Workspace, terminal: TerminalMetadata): boolean =>
+    closeReasons(terminal, history !== undefined, descendantsOf(snapshot, terminal.id).length > 0)
+      .length > 0
+  // Resolves once no close's question is up.
+  const closeAnswered = (): Promise<void> =>
+    new Promise((resolve) => {
+      const stop = ui.subscribe(() => {
+        if (ui.getSnapshot().closing) return
+        stop()
+        resolve()
+      })
+    })
+  // Goes on with a close that asked nothing at first, now that what it leaves is known.
+  const closeTold = async (
+    terminalId: string,
+    context: string,
+    target: ReturnType<typeof currentTarget>,
+    left: Exclude<Leaves, "checking">,
+    mark: object,
+  ): Promise<void> => {
+    if (asking.get(terminalId) !== mark) return
+    const snapshot = workspace.getSnapshot()
+    const here = currentContext(snapshot) === context
+    const terminal = snapshot.projects
+      .find(({ id }) => id === target.projectId)
+      ?.history.find(({ id }) => id === target.workspaceSessionId)
+      ?.state.roster.terminals.find(({ id }) => id === terminalId)
+    // It may have begun something meanwhile.
+    const asks = left.length > 0 || (terminal !== undefined && losesOf(snapshot, terminal))
+    if (terminal && asks && here && ui.getSnapshot().closing) {
+      // One question at a time: another terminal's is up.
+      await closeAnswered()
+      return closeTold(terminalId, context, target, left, mark)
+    }
+    asking.delete(terminalId)
+    if (!terminal) return
+    if (!asks) return closeNow(terminalId, target)
+    // Asked only in the session it was closed in; elsewhere by now, the terminal stays.
+    if (here) ui.update((state) => ({ ...state, closing: { context, id: terminalId, left } }))
   }
 
   const switchHere = (next: Project): void => {
@@ -513,9 +596,19 @@ export const createWorkspaceCommands = (ctx: CommandContext): WorkspaceCommands 
         index,
       })
     },
-    removeSession: (id) => {
+    sessionLeaves: (id) => {
+      const project = activeProject(workspace.getSnapshot())!
+      const session = project.history.find((each) => each.id === id)
+      if (!session) return undefined
+      return leavingOf(
+        project.id,
+        session.state.roster.terminals.map((terminal) => terminal.id),
+      )
+    },
+    removeSession: (id, left = [], trash = false) => {
       const project = activeProject(workspace.getSnapshot())!
       if (project.history.length < 2) return
+      answer(project.id, left, trash)
       navigateWorkspace([
         {
           type: "session/remove",
@@ -907,28 +1000,49 @@ export const createWorkspaceCommands = (ctx: CommandContext): WorkspaceCommands 
       // Closing ends the shell, so ask first while it would lose something (see
       // `closeReasons`); the confirmation dialog renders from this and answers with
       // confirmClose or cancelClose.
-      if (
-        closing &&
-        closeReasons(closing, history !== undefined, descendantsOf(snapshot, terminalId).length > 0)
-          .length > 0
+      if (!closing) return closeNow(terminalId)
+      const context = currentContext(snapshot)
+      const target = currentTarget(snapshot)
+      const asks = losesOf(snapshot, closing)
+      if (!asks && asking.has(terminalId)) return
+      const leaving = leavingOf(target.projectId, [
+        terminalId,
+        ...descendantsOf(snapshot, terminalId),
+      ])
+      if (!asks) {
+        if (!leaving) return closeNow(terminalId)
+        const mark = {}
+        asking.set(terminalId, mark)
+        return void leaving.then((left) => closeTold(terminalId, context, target, left, mark))
+      }
+      // Asked at once, and confirmed only once what closing leaves is known.
+      asking.delete(terminalId)
+      const question = { context, id: terminalId, ...(leaving && { left: "checking" as const }) }
+      ui.update((state) => ({ ...state, closing: question }))
+      void leaving?.then((left) =>
+        ui.update((state) =>
+          state.closing === question ? { ...state, closing: { ...question, left } } : state,
+        ),
       )
-        return void ui.update((state) => ({
-          ...state,
-          closing: { context: currentContext(snapshot), id: terminalId },
-        }))
-      closeNow(terminalId)
     },
-    confirmClose: (scope = "terminal") => {
+    confirmClose: (scope = "terminal", trash = false) => {
       const pending = ui.getSnapshot().closing
-      if (!pending) return
+      if (!pending || pending.left === "checking") return
       ui.update((state) => ({ ...state, closing: null }))
       // Only in the session it was asked in; a session change drops it.
       const snapshot = workspace.getSnapshot()
       if (pending.context !== currentContext(snapshot)) return
+      const team = scope === "team" ? descendantsOf(snapshot, pending.id) : []
+      const closes = new Set([pending.id, ...team])
+      if (pending.left !== undefined && pending.left !== "unknown")
+        answer(
+          currentTarget(snapshot).projectId,
+          pending.left.filter((each) => closes.has(each.terminalId)),
+          trash,
+        )
       // Its team goes first, those furthest down before the lead above them, so each is
       // closed while the one that leads it is still there.
-      if (scope === "team")
-        for (const id of descendantsOf(snapshot, pending.id).toReversed()) closeNow(id)
+      for (const id of team.toReversed()) closeNow(id)
       closeNow(pending.id)
     },
     cancelClose: () => ui.update((state) => (state.closing ? { ...state, closing: null } : state)),

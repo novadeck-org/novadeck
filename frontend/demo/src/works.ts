@@ -647,6 +647,9 @@ export const closeRefusal =
 // What the debug panel changes. A terminal without a work gets a worktree at its first change,
 // at the root `Placed` names; one that has works changes its first.
 export type DemoWorksControl = {
+  // A terminal of the person's closed: its worktrees that are safe, hold nothing, or were said to go
+  // with it (`answerLeaving`) are gone, and the others stay with an owner in History.
+  readonly closed: (terminalId: string) => void
   readonly gain: (at: Placed, lines?: number) => void
   // The terminal's worktree on `branch`, just made (the tour's teammates open theirs so): it differs
   // from nothing; none is made where the terminal has one.
@@ -804,6 +807,30 @@ export const createDemoWorks = (
   }
   const find = (root: string): Work | undefined =>
     state.getSnapshot().works.find((work) => work.root === root)
+  // What a worktree holds, as the person reads it; nothing for one closing takes nothing from.
+  const holdsOf = (work: Work): string => {
+    const commits = unmerged.get(work.root) ?? 0
+    const loose = Math.max(work.files.length, work.uncommitted ?? 0)
+    return [
+      ...(loose > 0
+        ? [`${loose} uncommitted file${loose === 1 ? "" : "s"}${work.truncated ? " or more" : ""}`]
+        : []),
+      ...(commits > 0
+        ? [`${commits} commit${commits === 1 ? "" : "s"} the main branch doesn't have`]
+        : []),
+      ...(work.pullRequest?.state === "open" || work.pullRequest?.state === "draft"
+        ? [`an open pull request (#${work.pullRequest.number})`]
+        : []),
+    ].join(" and ")
+  }
+  const leftBy = (terminalId: string): readonly Work[] =>
+    state
+      .getSnapshot()
+      .works.filter(
+        (work) => work.terminalId === terminalId && work.safe !== true && holdsOf(work) !== "",
+      )
+  // The worktrees the person said go with their terminal.
+  const wanted = new Set<string>()
   const ownedBy = (terminalId: string): Work | undefined =>
     state.getSnapshot().works.find((work) => work.terminalId === terminalId)
   // A worktree just made: it differs from nothing. It counts as made.
@@ -896,6 +923,29 @@ export const createDemoWorks = (
     origins: async (projectId) => {
       const failed = failing.get(projectId)
       return failed ? [failed] : []
+    },
+    leaving: async (_projectId, terminalIds) =>
+      terminalIds.flatMap((terminalId) =>
+        leftBy(terminalId).map((work) => ({
+          root: work.root,
+          terminalId,
+          branch: work.branch,
+          ...(work.title !== undefined && { title: work.title }),
+          holds: holdsOf(work),
+        })),
+      ),
+    answerLeaving: async (_projectId, left, trash) => {
+      for (const { root } of left)
+        if (trash) wanted.add(root)
+        else wanted.delete(root)
+    },
+    closed: (terminalId) => {
+      const stay = new Set(leftBy(terminalId).map((work) => work.root))
+      for (const { root, terminalId: owner } of state.getSnapshot().works) {
+        if (owner !== terminalId || (stay.has(root) && !wanted.delete(root))) continue
+        unmerged.delete(root)
+        state.update((current) => drop(current, root))
+      }
     },
     preview: async (projectId, path): Promise<WorkPreview> =>
       preview
@@ -1255,8 +1305,19 @@ export const withWorks = (
     ...backend,
     works,
     commit: (workspace, actions) => {
+      const before = latest
       latest = workspace
       backend.commit(workspace, actions)
+      for (const action of actions) {
+        if (action.type === "terminal/close") works.closed(action.terminalId)
+        // Its terminals close with it.
+        if (action.type === "session/remove")
+          for (const { id } of before?.projects
+            .find((project) => project.id === action.projectId)
+            ?.history.find((session) => session.id === action.workspaceSessionId)?.state.roster
+            .terminals ?? [])
+            works.closed(id)
+      }
     },
   }
 }

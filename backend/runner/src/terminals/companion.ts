@@ -55,8 +55,6 @@ export type Whereabouts = Omit<Checkout, "root"> & {
   readonly folders: readonly string[]
   /** The folders of its agent's latest tool calls (`Work.places`), the latest first. */
   readonly recent: readonly string[]
-  /** When its agent last began or ended a turn. */
-  readonly activeAt: number | null
   /** Whether a background shell its agent started still runs. */
   readonly shells: boolean
 }
@@ -318,7 +316,6 @@ export class Companion {
           working,
           folders,
           recent: agent ? (work?.places ?? []) : [],
-          activeAt: agent ? (work?.activeAt ?? null) : null,
           shells,
         }
       }),

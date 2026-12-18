@@ -2066,7 +2066,8 @@ A work also carries `uncommitted` (paths changed and not committed: staged, unst
 ignored, plus untracked files the snapshot leaves out for their size or as secrets), `unpushed` (HEAD's
 commits no remote-tracking branch holds, `git rev-list --count HEAD --not --remotes`) and `safe`: closing
 it leaves nothing that lives only there, which is `(merged && uncommitted === 0)` or `(pull request closed &&
-uncommitted === 0 && unpushed === 0)`, never while its pull request is open or a draft. A merged work
+uncommitted === 0 && unpushed === 0)`, or nothing uncommitted on the very commit the forge merged, never
+while its pull request is open or a draft. A merged work
 ignores `unpushed`, as a squash merge often deletes its remote branch. Each is absent where it couldn't be
 read. Its `pullRequest` (from the forges) carries `ci` for an open one: `failing`,
 `running`, `passed` or `none` (none ran), absent where the forge couldn't say or the pull request is
@@ -2088,6 +2089,17 @@ failure first: each by its folder's name, git's reason for the last failure and 
 (`MainFetcher`'s `failingSince`, the first failure since the last success). It reads only what the
 fetches left, with no git run, so the footer asks it every 20 s. A repository with no `origin` remote
 has nothing to fetch and is never named.
+`works.leaving({ terminalIds })` (revision 63; a UI asks `supports("works.leaving")` first) names the
+worktrees of these terminals that would stay for what they hold if they closed now, read afresh, their
+pull requests too (waiting 1.5 s at most for the forge): `{ root, terminalId, branch,
+title?, holds }`, `holds` in words ("2 uncommitted or untracked paths and an open pull request (#12)").
+The others go by themselves once their terminal closes, but one with submodules, or one someone is still
+in ten minutes later. `works.answerLeaving({ answers })`, each `{ root, terminalId, trash }`,
+tells what the person said of the ones named, before their terminals close: cleanup closes one to `trash`
+as `works.close` with `force` once its terminal has closed, and leaves any other, though it could go by
+then. An answer counts for that terminal's close alone, takes the place of an earlier one, is forgotten
+after a minute, and counts for nothing where another terminal has the worktree by then. With an older runner the UI closes without asking of
+worktrees, and what isn't safe to remove stays.
 
 The runner keeps who owns each git worktree its agents work in in a `worktrees` table (schema 14):
 the worktree's real path (the key), its repository's git common dir, branch, the commit it started

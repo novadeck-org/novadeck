@@ -19,6 +19,7 @@ import {
   type WorkspaceStore,
 } from "@novadeck/core/store"
 import type { PreferencesValue, Workspace, WorkspaceState } from "@novadeck/core/types"
+import type { Leaves } from "@novadeck/core/works"
 import type { FoldedTeams } from "@novadeck/toolkit/team-fold"
 
 import { writePreferences } from "../preferences/preferences-storage"
@@ -68,8 +69,13 @@ export type UiState = {
   // The agents the Files panel keeps lit while it shows, by handle: what the file preview
   // emphasizes. Never persisted.
   readonly filesLit: ReadonlySet<string>
-  // A close waiting for the person to confirm it, since a program runs in the terminal.
-  readonly closing: { readonly context: string; readonly id: string } | null
+  // A close waiting for the person to confirm it, since a program runs in the terminal, or it
+  // leaves worktrees that hold work (`left`; absent where the backend never removes any).
+  readonly closing: {
+    readonly context: string
+    readonly id: string
+    readonly left?: Leaves
+  } | null
   // A terminal on its way to another session while the person picks where (`move-state.ts`).
   readonly moving: MovePick | null
   // A teammate's move waiting for the person to say whether it goes alone or with its team.
