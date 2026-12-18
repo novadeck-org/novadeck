@@ -125,8 +125,8 @@ only where the transcript key comes from and the desktop's watch on its main pro
   pipe with a random name. Whoever can use it is the person's own account, so no token is
   asked for. It sends one line, `{ "command": 1, "args": [...] }`, and gets `{ "out": "<line>" }`
   for each line to print, then `{ "exit": <code> }`. `novadeck` is on `PATH` in Novadeck's
-  terminals (`shell/command-shim.ts`); on Linux the installer's `~/.local/bin/novadeck` works in
-  any other.
+  terminals (`shell/command-shim.ts`); on Linux the `~/.local/bin/novadeck` that install.sh and the
+  app's own install write works in any other.
 - **Transcript key.** Saved transcripts are sealed with a 32-byte key kept as base64 in
   `transcript.key` beside the database, or in the file `NOVADECK_TRANSCRIPT_KEY_FILE` names
   (standard or URL-safe, padded or not).

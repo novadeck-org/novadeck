@@ -16,7 +16,9 @@ use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 use crate::{complain, endpoint};
 
 const NOT_RUNNING: &str = "Novadeck isn't running. Open it and try again.";
-const UNREACHED: &str = "Novadeck can't be reached. Restart it and try again.";
+// A crash leaves the file behind, so this is said both of one that ended and one that runs.
+const UNREACHED: &str =
+    "Novadeck can't be reached. Open it, or restart it if it's open, and try again.";
 const STOPPED: &str = "Novadeck stopped before it finished. Open it and try again.";
 
 /// What the runner said: a line to print, or the exit code.
