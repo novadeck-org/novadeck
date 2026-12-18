@@ -28,12 +28,7 @@ const runner: BackendSelection = {
     return connectRunnerBackend(signal, progress, {
       transport: desktopTransport,
       theme: pageTheme,
-      // Other machines are followed from the start where the Experimental `machines` switch is
-      // on: Experimental builds, and this device's switch. The workspace turns it on or off later.
-      machines: desktopMachines(async () => {
-        if (readPreferences().machines !== true) return false
-        return (await desktopApp()?.updateChannel?.()) === "experimental"
-      }),
+      machines: desktopMachines(async () => readPreferences().machines === true),
     })
   },
 }

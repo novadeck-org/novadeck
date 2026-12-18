@@ -215,10 +215,7 @@ export const WorkspaceProvider = ({
     return arrange ? keepProjectArrangement(services.ui, arrange, arranged) : undefined
   }, [services])
   useEffect(() => watchCrashLoop(services.backend.crashLoop?.crashes, services.ui), [services])
-  useEffect(
-    () => watchFollowing(services.backend.machines, services.backend.updates, services.ui),
-    [services],
-  )
+  useEffect(() => watchFollowing(services.backend.machines, services.ui), [services])
   useEffect(() => watchUpdates(services.backend.updates, services.ui), [services])
   useEffect(
     () =>

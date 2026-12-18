@@ -16,8 +16,8 @@ import { hasCode, type Runner } from "@novadeck/runner-client"
 // terminal, "<name> signed in through <machine>", and reading it marks it read on its machine for
 // every frontend (`devices.readSignIns`). One read here stays as history while this frontend runs;
 // one read before, or elsewhere, isn't shown, so the runner's last sixteen don't crowd the agents'
-// history out. A page isn't told of its own sign-in. Only while following is on (the Experimental
-// `machines` switch). A note names the device as it is called now, from the browsers listed
+// history out. A page isn't told of its own sign-in. Only while following is on (the
+// Machines switch). A note names the device as it is called now, from the browsers listed
 // (read only while an unread note shows), and as it was at sign-in once it is gone. Only a
 // machine's owner marks its notes read there (revision 48): this frontend where it isn't (a page,
 // another machine's) keeps its reads to itself, while it runs.

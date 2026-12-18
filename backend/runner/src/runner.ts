@@ -122,7 +122,7 @@ export type RunnerOptions = {
     readonly relay?: string
     readonly link?: string
     readonly web?: string
-    /** Pool admission follows Machines Experimental unless explicitly disabled. */
+    /** Pool admission follows the Machines switch unless explicitly disabled. */
     readonly adoption?: boolean
   }
   /**
@@ -277,7 +277,7 @@ export type Runner = {
    */
   allows(origin: string): boolean
   /**
-   * Whether the person's Experimental Machines switch is on here, read now: the runner's own
+   * Whether the person's Machines switch is on here, read now: the runner's own
    * page is served, and a phone or browser signs in, only while it is.
    */
   machines(): boolean
@@ -1117,7 +1117,7 @@ export const serveWired = (options: RunnerOptions, parts: ReturnType<typeof wire
   // that runs before the app's connection asks is counted; any other from the first to ask.
   if (options.host || options.working || options.agentsFound || options.agentRan) host.follow()
   // Signing in a phone or browser, and the runner's own page, wait for the person's
-  // Experimental Machines switch, a preference every frontend of theirs carries here (the UI's
+  // Machines switch, a preference every frontend of theirs carries here (the UI's
   // `machines`), read at each call.
   const machinesOn = (): boolean => store.settings.preferences().values.machines === "true"
   const identity = runnerIdentity(store.settings.runnerId(), options.name)

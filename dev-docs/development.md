@@ -224,6 +224,9 @@ Normal development and packaged builds keep their runner behavior.
 
 ### Debug panel
 
+Turn on **Use Machines** in Preferences > Machines to try pairing and linked machines on any
+update channel. The switch starts off and follows the person across machines.
+
 The **Connect a device** group exercises pairing in Preferences > Machines. Choose **Show QR code
 and link** and then **Tunnel: a phone pairs** to see the relay menu beside the count. Signing out
 the last paired device hides the menu. The group also covers a connected relay, an older relay,
@@ -776,7 +779,7 @@ App:
   characters, and won't send until it isn't. Pausing messages between agents leaves
   your replies going through. "Usage limit, reset passed" adds the limit Novadeck can't resume, with its
   window reset, offering Continue now. "Browser signed in" adds the note a runner
-  tells of a browser that signed in through it (Experimental Machines): an update of no terminal,
+  tells of a browser that signed in through it: an update of no terminal,
   so no handle and no Show terminal, read once opened. "Command hiding lines" adds a permission whose command
   buries a line under blank lines and spaces; its box counts the lines and marks what draws
   as nothing. "Long command" adds a permission for a 12-line script, every line in a box that
@@ -1095,9 +1098,8 @@ App:
   "fish (not installed)" and says new terminals start the system shell. Specs use
   `onlySystemShell` of `support/backend.ts`.
 - **Machines:** the App section's group for the machines a project's terminals run on
-  (`frontend/core/src/machines.ts`), each by its runner's id, which no runner offers yet, so the
-  demo lists none until it runs one of these. What it shows needs Experimental and its Machines
-  switch on (Preferences > Experimental); off, the app shows one machine's worth whatever is
+  (`frontend/core/src/machines.ts`), each by its runner's id. The demo lists none until it
+  runs one of these. With Machines off, the app shows only this machine whatever is
   listed. "One other machine" and "Two other machines" list laptop (this computer) with vps (and
   gpu-box): "+ Terminal" gets a ⌄ beside it, whose menu opens a terminal on laptop or on one of
   them, the shortcut's keys on the row it opens on (the selected terminal's machine). A terminal
@@ -1573,7 +1575,7 @@ so links work with the packaged `file://` UI and static hosting. For example:
 The path selects a project, workspace session, and view. Query parameters select
 the terminal, sidebar panel, and dialog (`dialog=search` or `dialog=preferences`);
 Preferences also takes `section=` a page's id (`agents`, `appearance`, `terminal`,
-`notifications`, `addons`, `shortcuts`, `about`, `experimental`); the former `general` opens
+`notifications`, `addons`, `machines`, `shortcuts`, `about`, `experimental`); the former `general` opens
 Notifications, and an unknown name, or a page the backend has none of, opens Appearance. With no
 `section=`, it opens Agents where the backend has that page, else Appearance. Back and Forward restore navigation
 without discarding terminal drafts or output. Sidebar visibility, search text,

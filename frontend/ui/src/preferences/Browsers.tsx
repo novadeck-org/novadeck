@@ -11,7 +11,7 @@ import { seenText, untilText } from "./browser-words"
 import { compactCardClasses, compactRowClasses, RowTile } from "./CompactRows"
 import { machineActionClasses, settingsCardClasses, settingsStackClasses } from "./settings"
 
-// Preferences > Machines > Browsers (Experimental `machines`): signing in a browser through a
+// Preferences > Machines > Browsers: signing in a browser through a
 // machine's door, and every browser signed in, one list across machines, each with Rename and
 // Sign out (architecture/multi-runner-3b-ui.md). Inside a browser, "This browser" stands above it.
 // It reads and calls only the seam's `browsers`: `list`, `doors`, `signInLink(machine)`,

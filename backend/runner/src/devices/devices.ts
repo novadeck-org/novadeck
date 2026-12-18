@@ -48,7 +48,7 @@ export const mintForbidden = "Only the owner's connection can add a device."
 
 /** What `devices.invite` and a sign-in are told while the Machines switch is off here. */
 export const machinesOff =
-  "Signing in a phone or browser is Experimental: turn on Machines in Preferences > Experimental."
+  "Machines is off. Turn it on in Preferences > Machines to sign in a phone or browser."
 
 export type DevicesOptions = {
   readonly pool?: DevicePoolOptions
@@ -60,7 +60,7 @@ export type DevicesOptions = {
    */
   readonly publicUrl?: string | (() => string | undefined) | undefined
   /**
-   * Whether the person's Experimental Machines switch is on here, read at each call: off, no
+   * Whether the person's Machines switch is on here, read at each call: off, no
    * sign-in link is made or traded. Off by default.
    */
   readonly machines?: () => boolean

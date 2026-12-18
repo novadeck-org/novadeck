@@ -408,9 +408,7 @@ export const runLinkCommand = async (
           writer: "sign-in command",
           at: Date.now(),
         })
-        out(
-          "Machines is on now; it shows in Preferences > Experimental on your other machines too.",
-        )
+        out("Machines is on now. You can turn it off in Preferences > Machines.")
       }
       const link = await client.devices.invite()
       out(

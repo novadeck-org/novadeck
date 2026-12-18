@@ -18,7 +18,7 @@ import {
 } from "./listener-words"
 import { machineActionClasses, settingsCardClasses } from "./settings"
 
-// Preferences > Machines > This computer (Experimental `machines`): letting phones, browsers and
+// Preferences > Machines > Advanced > Direct access: letting phones, browsers and
 // other machines reach this computer's Novadeck, at an address the person gives
 // (architecture/runner-service.md, "Step 2"). Only a desktop app sets it, on its own computer
 // (`view.settable`); elsewhere the section doesn't show.

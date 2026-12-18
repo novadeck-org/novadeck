@@ -855,8 +855,7 @@ export const Preferences = ({
   logs?: () => void
   // Removing the desktop app; absent where the backend offers none, as for a portable copy.
   uninstall?: UninstallValue
-  // The runners the backend's runner is linked to, which the Machines page manages while its
-  // Experimental switch is on; absent where the backend links none.
+  // The Machines page is available wherever the runner can link machines.
   machineLinks?: MachineLinks
   // Updating Novadeck servers: this app's own runner where it's one, and the linked ones; absent
   // where the backend can't.
@@ -1045,20 +1044,18 @@ export const Preferences = ({
     keepMain !== undefined ||
     showForges ||
     hasAgentExperiments
-  // Machines shows while its Experimental switch is on, where the backend's runner links.
-  const hasMachines = hasExperimental && value.machines === true && machineLinks !== undefined
   const hidden = (id: PreferencesTab): boolean =>
     (id === "agents" && !hasAgentsTab) ||
     (id === "addons" && !hasAddons) ||
     (id === "about" && !hasAbout) ||
     (id === "experimental" && !hasExperimental) ||
-    (id === "machines" && !hasMachines)
+    (id === "machines" && !machineLinks)
   // Where no page is named, Agents opens where there is one, else Appearance.
   const shown =
     tab === null ? (hasAgentsTab ? "agents" : fallbackTab) : hidden(tab) ? fallbackTab : tab
   // Whether a page's controls are on screen to open: its tab's, or every page in the one scroll.
   const onPage = (page: PreferencesTab): boolean => flowing || shown === page
-  const visiblePool = open && hasMachines && onPage("machines") ? machineLinks.pool : undefined
+  const visiblePool = open && value.machines && onPage("machines") ? machineLinks?.pool : undefined
   useEffect(() => visiblePool?.follow?.(), [visiblePool])
   // The menu marks the page being read as the one scroll moves, and the address follows it.
   const markedRef = useRef(shown)
@@ -1156,20 +1153,6 @@ export const Preferences = ({
       disabled: !murmurSwitch,
       // Only where the backend has Murmur and a runner with its switch (revision 20).
       hidden: !murmurSwitch,
-    },
-    {
-      id: "machines",
-      icon: Network,
-      page: "machines",
-      onPage: false,
-      label: "Machines",
-      description:
-        "Link a server in Preferences → Machines to see its projects and terminals alongside yours. Reload the window after turning this on.",
-      checked: value.machines === true,
-      onToggle: (on: boolean) => onChange({ ...value, machines: on }),
-      disabled: !machineLinks,
-      // Only where the backend's runner links (revision 35).
-      hidden: !machineLinks,
     },
   ]
   const toggles = experimentalToggles.filter((toggle) => !toggle.hidden)
@@ -2070,35 +2053,54 @@ export const Preferences = ({
                 )}
               </Page>
             )}
-            {hasMachines && machineLinks && (
-              <MachineIcons links={machineLinks} servers={serverUpdates}>
-                <Page id="machines" flowing={flowing} hidden={hidden("machines")}>
-                  {serverUpdates && <ThisServerSection updates={serverUpdates} />}
-                  {machines?.follow === undefined && (
-                    <Section title="This window">
-                      <ReloadToFollow reload={reload} />
+            {machineLinks && (
+              <Page id="machines" flowing={flowing}>
+                <div className={settingsCardClasses}>
+                  <div className={`preference-row ${settingRowClasses}`}>
+                    <SettingText
+                      id="machines-label"
+                      icon={Network}
+                      label="Use Machines"
+                      description="Link computers to see their projects and terminals together. Pair a phone or browser to work from there."
+                      descriptionId="machines-description"
+                    />
+                    <Switch
+                      checked={value.machines === true}
+                      onChange={(enabled) => onChange({ ...value, machines: enabled })}
+                      labelledBy="machines-label"
+                      describedBy="machines-description"
+                    />
+                  </div>
+                </div>
+                {value.machines && (
+                  <MachineIcons links={machineLinks} servers={serverUpdates}>
+                    {serverUpdates && <ThisServerSection updates={serverUpdates} />}
+                    {machines?.follow === undefined && (
+                      <Section title="This window">
+                        <ReloadToFollow reload={reload} />
+                      </Section>
+                    )}
+                    {machineLinks.tunnel && (
+                      <ConnectDeviceSection
+                        portalContainer={dialog}
+                        tunnel={machineLinks.tunnel}
+                        listener={machineLinks.listener}
+                      />
+                    )}
+                    <Section title="Linked machines">
+                      <LinkedMachines
+                        links={machineLinks}
+                        {...(machines && { machines })}
+                        {...(serverUpdates && { servers: serverUpdates })}
+                      />
                     </Section>
-                  )}
-                  {machineLinks.tunnel && (
-                    <ConnectDeviceSection
-                      portalContainer={dialog}
-                      tunnel={machineLinks.tunnel}
-                      listener={machineLinks.listener}
-                    />
-                  )}
-                  <Section title="Linked machines">
-                    <LinkedMachines
-                      links={machineLinks}
-                      {...(machines && { machines })}
-                      {...(serverUpdates && { servers: serverUpdates })}
-                    />
-                  </Section>
-                  {machines?.browsers && (
-                    <BrowserSections machines={machines} tunnel={machineLinks.tunnel} />
-                  )}
-                  <DirectAccess machines={machines} listener={machineLinks.listener} />
-                </Page>
-              </MachineIcons>
+                    {machines?.browsers && (
+                      <BrowserSections machines={machines} tunnel={machineLinks.tunnel} />
+                    )}
+                    <DirectAccess machines={machines} listener={machineLinks.listener} />
+                  </MachineIcons>
+                )}
+              </Page>
             )}
             <Page id="shortcuts" flowing={flowing} hidden={hidden("shortcuts")}>
               {shortcutGroups(currentPlatform()).map(({ title, description, items }) => (

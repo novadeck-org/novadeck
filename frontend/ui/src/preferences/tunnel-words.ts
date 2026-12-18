@@ -60,7 +60,7 @@ export const relayName = (view: Pick<TunnelView, "relay">): string =>
 const reasonText = (reason: TunnelReason, own: boolean, connected = false): string | null => {
   switch (reason) {
     case "machines-off":
-      return "Machines is off, so the tunnel is too. Turn it on in Experimental."
+      return "Machines is off, so the tunnel is too. Turn it on in Preferences → Machines."
     case "no-library":
       return noLibraryText
     case "bad-address":

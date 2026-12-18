@@ -22,8 +22,7 @@ import type { DemoActionContext, DemoActionGroup } from "./types"
 
 const vps = demoVpsMachine
 const gpuBox = demoGpuBox
-// Machines are Experimental: what the group shows needs Experimental and its Machines switch on.
-const shown = "With Experimental and Machines on, "
+const shown = "With Machines on, "
 
 // The panel's groups for other machines: those a terminal can run on, and the linked runners.
 export const machinesGroups = (
@@ -272,7 +271,7 @@ const serverGroups = (
   ]
 }
 
-// Where the hints point: the tunnel's section, behind Experimental Machines.
+// Where the hints point: the tunnel's section.
 const anywhere = "Preferences > Machines > Connect a device"
 const ownRelay = "https://relay.example.com"
 
@@ -430,7 +429,7 @@ const tunnelGroups = (
 }
 
 // The panel's Linked machines group: the runners this one is linked to, as Preferences >
-// Machines lists them once Experimental and its Machines switch are on.
+// Machines lists them with Machines on.
 const linkedMachinesGroups = (
   backend: Partial<Pick<Backend, "machines" | "machineLinks">>,
 ): readonly DemoActionGroup[] => {
@@ -447,7 +446,7 @@ const linkedMachinesGroups = (
       actions: [
         {
           label: "vps linked",
-          hint: 'Preferences > Machines (Experimental, Machines on) lists vps: "Connected · wss://vps.example/api/link"',
+          hint: 'Preferences > Machines (Machines on) lists vps: "Connected · wss://vps.example/api/link"',
           run: () => links.set([demoVps]),
         },
         {
@@ -607,7 +606,7 @@ const linkedMachinesGroups = (
   ]
 }
 
-// The panel's Machines group: the machines this frontend follows, which no runner offers yet, by
+// The panel's Machines group: the machines this frontend follows, by
 // their runners' ids. Listing more than this one gives "+ Terminal" its menu of them; a terminal
 // opened from it, or one the panel moves there, carries a server in its icon's corner and says so
 // in its header; a machine's kept projects list greyed in the switcher while it can't be reached.

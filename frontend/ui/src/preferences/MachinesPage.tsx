@@ -24,7 +24,7 @@ import { ServerSetup } from "./ServerSetup"
 import { ServerUpdateRow } from "./ServerUpdate"
 import { machineActionClasses, settingsCardClasses, settingsStackClasses } from "./settings"
 
-// Preferences > Machines (Experimental): linking this computer's runner to Novadeck runners on
+// Preferences > Machines: linking this computer's runner to Novadeck runners on
 // other machines. Paste an invite from the other runner to join it.
 // The list says how each link stands, and, where this app follows the machines, how this app
 // reaches each: one that signed this app out offers to sign in again. Where it follows them, a

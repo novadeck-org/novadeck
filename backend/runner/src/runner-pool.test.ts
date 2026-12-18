@@ -189,7 +189,7 @@ const phone = async (own: Peer, resources: Resources) => {
   return { id, connect }
 }
 
-describe("runner pool admission behind Machines Experimental", () => {
+describe("runner pool admission with the Machines switch", () => {
   it("authenticates a phone's existing key on two tabs through the same v1 control", async ({
     resources,
   }) => {

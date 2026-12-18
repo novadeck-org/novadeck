@@ -131,12 +131,12 @@ only where the transcript key comes from and the desktop's watch on its main pro
   (`/run/secrets/transcript.key`). A lost key loses the saved transcripts, nothing else.
   The desktop app keeps its key behind the system's keychain instead.
 - **Its own page.** `pnpm build:server` builds the runner and the web page it serves at `/`
-  (Experimental, 3b.1), into the runner's `dist/web`; `NOVADECK_WEB` names another folder.
+  into the runner's `dist/web`; `NOVADECK_WEB` names another folder.
   Beside that folder go `build.manifest` and `build.statement`, which say what a phone may load
   of the page over the tunnel, and in it `index.tunnel.html`, the index's tunnel form, which
   the page's own address never serves. `NOVADECK_WEB_BUILD` names a build made already (CI's
   Web Build), which is taken as it is in place of building one. The
-  page is served only while the person's Experimental Machines switch is on there (the
+  page is served only while the person's Machines switch is on there (the
   `machines` person preference, read at each request; the runner's `sign-in` command turns it
   on), and is 404 otherwise, as it is with no build. The page is the web app built with
   `VITE_NOVADECK_SERVED=true`, whose policy reaches only `connect-src 'self' wss:` (build-kit's
@@ -753,8 +753,8 @@ architecture/multi-runner-frontend.md, "Step 3b"; `devices/sign-in.ts`):
   own page and every page a device not revoked is bound to, asked at each upgrade.
   `devices.me()` answers the calling session's own device (null for the owner's), so a page
   signed in by a cookie it can't read knows which listed device is itself.
-- **Behind Experimental.** Making a link, and trading one, are refused unless the person's
-  Experimental Machines switch is on here: the UI's `machines` person preference, which every
+- **Machines switch.** Making a link, and trading one, are refused unless the person's
+  Machines switch is on here: the UI's `machines` person preference, which every
   frontend carries to the runners it follows, read as `"true"`. The runner's command `sign-in`
   turns it on (stamped now, as a change in a window is) and says so: asking for a link on one's
   own server is opting in, so a server no desktop follows works too. Turned off, devices signed in
@@ -806,7 +806,7 @@ tell each other their agents and projects, and carry their agents' messages (ste
   running here, as the owner, and prints an invite code, one line holding the URL and the
   invite (`<url>#<invite>`, `inviteCode`); with `join <code>` it links that runner to the one
   that made the code. With `sign-in` it prints a sign-in link for a phone or browser (see
-  [Signing in a phone or browser](#signing-in-a-phone-or-browser)). The desktop app's Preferences > Machines (Experimental) takes the same code.
+  [Signing in a phone or browser](#signing-in-a-phone-or-browser)). The desktop app's Preferences > Machines takes the same code.
 - **Joining.** `machines.join({ url, invite })` on the other runner dials `url` with the
   invite as the handshake's token and calls `link.pair` with its identity. The listener mints
   it a link credential, `ndl_<id>_<secret>` (a device's in shape, hashed under its own
@@ -835,7 +835,7 @@ tell each other their agents and projects, and carry their agents' messages (ste
   without both pairing and current connection evidence. Revisions 50 and 51
   read the request and answer `outdated`. From 52 both greetings must also
   pass on this connection before a pool exchange. New adoption follows the
-  Experimental Machines switch. A runner started with `tunnel.adoption: false`
+  Machines switch. A runner started with `tunnel.adoption: false`
   accepts no new members. A configured tunnel needs relay protocol `v1` to
   host phones or admit a machine. If the relay lacks it, the linked machine
   reports `update-relay`. Existing pools still exchange decisions, revocations
@@ -996,8 +996,7 @@ each read by its reader's clock.
   runs an agent or was opened to, in any project, as `agents` describes it, with whether a
   message reaches it, `takes`) and projects (`id`, `name`, `word`; `home`, `generation`,
   `held`, `resting` say only this runner's own until hosting), then `synced`, then each change,
-  read again each second (as `link.follow` is: fine while `machines` is Experimental, to be
-  told by events before it is stable). A handle another terminal held before carries `reused`
+  read again each second as `link.follow` is. A handle another terminal held before carries `reused`
   (when it was given, when the earlier one closed, its title), which the reuse guard reads.
   The other runner keeps the last roster (`links.roster`, schema 27), so
   addresses still resolve while it can't be reached. `machine.projects` names a machine's
@@ -1151,7 +1150,7 @@ quits. The runner writes its shell integration to a `shell` folder beside
 
 A desktop app's runner listens for other devices only once the person lets them reach this
 computer (revision 42; architecture/runner-service.md, "Step 2"; `listening/listening.ts`):
-Preferences > Machines > This computer, behind Experimental Machines. The window keeps its port;
+Preferences > Machines > Advanced > Direct access. The window keeps its port;
 the listener is for phones, browsers and other machines.
 
 - **Setting it.** `listener.set({ settings })`, the owner's alone (the app's port; FORBIDDEN to

@@ -574,7 +574,7 @@ as its bare handle does.
 - **Threads** keep both terminals' projects (`first_project`, `second_project`), one project
   twice within one. Removing either project removes the thread and its messages.
 
-**On linked runners** (Experimental, `machines`; architecture/multi-runner.md, step 2), the
+**On linked runners** (architecture/multi-runner.md, step 2), the
 same address reaches a terminal of another runner's project: `moth@api` finds `api` among this
 runner's projects and those the linked runners' rosters name, one project once by its id, a
 word two share going to this runner's own. Each runner is the only authority over its own

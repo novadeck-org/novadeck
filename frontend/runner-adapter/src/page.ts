@@ -21,8 +21,8 @@ import { reloadOnNewVersion } from "./server-updates"
 // page store the sign-in views read, and how the backend follows the other machines from it,
 // each dialled by the page itself with a ticket its own runner asks that machine for.
 
-// A runner serves its page only while the person's Machines switch, an Experimental one, is on:
-// the page is Experimental's, and has no updates of its own (a reload loads the runner's).
+// Served pages keep the runner's Experimental controls available, including Shipping gate.
+// The page has no updater of its own. Reloading gets the runner's version.
 export const servedUpdates: NonNullable<Backend["updates"]> = {
   onOffer: () => () => {},
   openPage: () => {},

@@ -180,7 +180,7 @@ type Trouble = { readonly reason: Issue; readonly words: string }
 
 // The words of each kind, where nothing more particular is said.
 const troubleWords: Readonly<Record<Issue, string>> = {
-  "machines-off": "Turn on Machines in Preferences > Experimental.",
+  "machines-off": "Machines is off. Turn it on in Preferences > Machines.",
   "no-library": "This build of Novadeck can't reach a relay.",
   "bad-address": "The relay's address isn't one Novadeck can use.",
   unreachable: "Novadeck can't reach the relay.",
@@ -856,8 +856,7 @@ export class Tunnel {
         "CONFLICT",
         "Start pairing in Preferences > Machines or run novadeck-server tunnel on first.",
       )
-    if (!this.allowed())
-      throw new DomainError("CONFLICT", "Turn on Machines in Preferences > Experimental.")
+    if (!this.allowed()) throw new DomainError("CONFLICT", troubleWords["machines-off"])
     if (!this.admitted && this.binding === "other")
       throw new DomainError("CONFLICT", "This relay serves another computer.")
     if (!this.admitted)

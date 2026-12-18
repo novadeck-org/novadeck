@@ -15,7 +15,7 @@ import type { AwayRow } from "../projects/WorkspaceSwitcher"
 import { useUiState, useWorkspaceServices, useWorkspaceState } from "./controller/context"
 import { machinesShownIn } from "./ui-store"
 
-// No machines, for a backend that lists none, as every runner yet.
+// No machines, for a backend that lists none.
 const none = createStore<readonly Machine[]>([])
 
 // Whether the person sees machines (machinesShownIn).

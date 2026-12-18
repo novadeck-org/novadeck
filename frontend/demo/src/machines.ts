@@ -238,7 +238,7 @@ export const createDemoMachines = (): DemoMachines => {
 export const isDemoMachines = (machines: Machines | undefined): machines is DemoMachines =>
   machines !== undefined && "set" in machines
 
-// The demo's linked machines (Preferences > Machines, Experimental): none until the debug panel
+// The demo's linked machines (Preferences > Machines): none until the debug panel
 // links some. A join links "vps" whatever the code, and is refused
 // while vps is linked, as the runner refuses a machine linked already. This computer's listener
 // is off until turned on; the debug panel sets how it stands, and makes the next turn-on fail.
