@@ -826,6 +826,10 @@ const assemble = (store: WorkspaceStore, options: RunnerOptions, started: Starte
       }
     },
     snapshots,
+    onClosed: (listener) =>
+      worktrees.onChanged((change) => {
+        if (change.type === "removed") listener(change.root)
+      }),
     held: () => secrets(agents.environment()),
     ...(memory !== undefined && { memory }),
   })

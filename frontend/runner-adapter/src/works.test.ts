@@ -91,13 +91,15 @@ const restarting = () => {
 }
 
 describe("Works, as the runner reports them", () => {
-  it("shows the works once the first sequence is synced", async () => {
-    const { stream, ids } = followed()
+  it("shows each work as it comes, and says they are all there once the sequence is synced", async () => {
+    const { works, stream, ids } = followed()
     stream.push({ type: "reset" })
     stream.push({ type: "changed", work: work(1) })
-    expect(ids()).toEqual([])
-    stream.push({ type: "synced" })
     await vi.waitFor(() => expect(ids()).toEqual([root(1)]))
+    expect(works.state.getSnapshot()).toMatchObject({ synced: false, reported: false })
+    stream.push({ type: "synced" })
+    await vi.waitFor(() => expect(works.state.getSnapshot().reported).toBe(true))
+    expect(ids()).toEqual([root(1)])
   })
 
   it("keeps works by root: one with no owner, and two of one owner", async () => {
@@ -128,10 +130,10 @@ describe("Works, as the runner reports them", () => {
     )
     stream.push({ type: "removed", root: root(2), projectId: "p" })
     await vi.waitFor(() => expect(ids()).toEqual([root(1)]))
-    // After a reconnection: work 1 is no more, work 4 is new; until `synced` nothing changes.
+    // After a reconnection: work 1 is no more, work 4 is new; until `synced` work 1 may yet come.
     stream.push({ type: "reset" })
     stream.push({ type: "changed", work: work(4) })
-    expect(ids()).toEqual([root(1)])
+    await vi.waitFor(() => expect(ids()).toEqual([root(1), root(4)]))
     stream.push({ type: "synced" })
     await vi.waitFor(() => expect(ids()).toEqual([root(4)]))
   })
@@ -354,8 +356,8 @@ describe("reading the works once, as the backend starts", () => {
     expect(watches()).toBe(2)
     streams[1].push({ type: "reset" })
     streams[1].push({ type: "changed", work: work(2) })
-    await new Promise((resolve) => setTimeout(resolve, worksBatchMs + 20))
-    expect(state().works).toEqual([work(1)])
+    // The new one shows as it comes; the old one stays until the runner has told them all.
+    await vi.waitFor(() => expect(state().works).toEqual([work(1), work(2)]))
     streams[1].push({ type: "synced" })
     await vi.waitFor(() => expect(streams[1].returned()).toBe(1))
     expect(state()).toEqual({ works: [work(2)], synced: false, reported: true })
