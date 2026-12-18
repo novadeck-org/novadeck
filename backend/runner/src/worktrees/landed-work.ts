@@ -3,7 +3,7 @@ import type { Target } from "../checkouts/home.js"
 import { mergeBase, type Main } from "../checkouts/repository.js"
 import { landedByReflog } from "../works/landed.js"
 import { mergedWork } from "../works/merged.js"
-import { differIn, tookIn, touchedBy } from "./repo.js"
+import { differingIn, tookIn, touchedBy } from "./repo.js"
 
 const small = { cap: 64 * 1024 }
 
@@ -31,7 +31,8 @@ const changesOf = async (
   const beyond = await count(path, start, `^${head}`)
   if (beyond === undefined) return undefined
   const from = beyond === 0 ? start : await mergeBase(path, holder.commit, head)
-  return from === undefined ? undefined : differIn(path, from, head, files)
+  const differing = from === undefined ? undefined : await differingIn(path, from, head, files)
+  return differing && differing.size > 0
 }
 
 /**

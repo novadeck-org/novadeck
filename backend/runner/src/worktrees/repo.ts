@@ -433,107 +433,244 @@ export const touchedBy = async (
 const namesIn = (out: string): ReadonlySet<string> =>
   new Set(out.split("\0").flatMap((name) => name.replace(/^\n+/, "") || []))
 
-/** Whether two commits differ in one of `files`; undefined where git couldn't say. */
-export const differIn = async (
+/** Which of `files` two commits differ in; undefined where git couldn't say. */
+export const differingIn = async (
   folder: string,
   a: string,
   b: string,
   files: ReadonlySet<string>,
-): Promise<boolean | undefined> => {
+): Promise<ReadonlySet<string> | undefined> => {
   const diff = await git(folder, ["diff", "--name-only", "--no-renames", "-z", a, b, "--"], listing)
-  return diff.ok ? [...namesIn(diff.out)].some((name) => files.has(name)) : undefined
+  return diff.ok ? new Set([...namesIn(diff.out)].filter((name) => files.has(name))) : undefined
 }
 
-/** How many of a branch's commits, and of the holder's own, `tookIn` merges before it gives up. */
+/** How many of a branch's commits, and of the holder's since the two parted, `tookIn` looks at. */
 const tookInTries = { commits: 200, states: 32 }
+
+/** What `tookIn` last told, by the commit asked about and the holder's name: it takes many git runs. */
+const told = new Map<string, { readonly holder: string; readonly taken: boolean }>()
+const toldKept = 512
 
 /**
  * Whether the holder took all of `ref` in, its last commit too, so nothing is lost with it. That
  * merging `ref` changes nothing (`heldByMain`) doesn't say so: where a branch went on after its merge
- * to take a part of the work back, the part reads as never made. So what `ref` changed since each of
- * its commits, and not only since the two parted, is merged into the holder, and must change nothing
- * there: since the commit that made the part, `ref` took it out, and the holder still has it. Where
- * the holder changed the same lines again a merge conflicts, and the holder as it was before that is
- * asked, back to where it first had the whole. False where git couldn't say: before git 2.40, only
- * a branch whose files the holder has as they are, or each commit by its patch, is taken in.
+ * to take a part of the work back, the part reads as never made, though the holder still has it.
+ * False where git couldn't say, and before git 2.40 for what `takenIn` has to merge to tell.
  */
 export const tookIn = async (folder: string, ref: string, holder: Main): Promise<boolean> => {
+  const commit = await commitAt(folder, ref)
+  if (commit === undefined) return false
+  const key = `${commit} ${holder.name}`
+  const before = told.get(key)
+  if (before?.holder === holder.commit) return before.taken
+  // Once taken in it stays so as the holder goes on, unless the holder reverted it.
+  const taken =
+    before?.taken === true && (await isWithin(folder, before.holder, holder.commit))
+      ? await mergedInto(folder, commit, holder)
+      : await takenIn(folder, commit, holder)
+  if (taken === undefined) return false
+  if (told.size >= toldKept) told.delete(told.keys().next().value!)
+  told.set(key, { holder: holder.commit, taken })
+  return taken
+}
+
+const isWithin = async (folder: string, a: string, b: string): Promise<boolean> =>
+  (await git(folder, ["merge-base", "--is-ancestor", a, b], small)).ok
+
+/**
+ * `tookIn`, worked out; undefined where git couldn't say. In turn, the cheap answers first:
+ * - the holder has every file the branch touched as the branch left it, or each commit by its patch;
+ * - what the branch changed since each of its commits, merged into the holder, changes nothing there.
+ *   Where it does, the branch took back something the holder still has;
+ * - where the holder changed the same lines again, so that a merge conflicts, the same is asked of
+ *   the holder as it was when the branch landed (`landedWhole`).
+ */
+const takenIn = async (folder: string, ref: string, holder: Main): Promise<boolean | undefined> => {
   const beyond = `${holder.commit}..${ref}`
-  const list = await git(folder, ["rev-list", beyond], listing)
-  if (!list.ok) return false
-  const commits = list.out.split("\n").filter((each) => each !== "")
-  if (commits.length === 0) return true
+  const list = await git(folder, ["rev-list", "--count", beyond], small)
+  if (!list.ok) return undefined
+  if (list.out.trim() === "0") return true
   const files = await touchedBy(folder, beyond)
-  if (files === undefined) return false
-  // The holder has every file it touched as it left them.
-  if ((await differIn(folder, holder.commit, ref, files)) === false) return true
+  if (files === undefined) return undefined
+  const differing = await differingIn(folder, holder.commit, ref, files)
+  if (differing === undefined) return undefined
+  if (differing.size === 0) return true
   if (!(await mergedInto(folder, ref, holder))) return false
   const count = async (...revisions: string[]): Promise<string | undefined> =>
     line(await git(folder, ["rev-list", "--count", ...revisions], small))
-  // Each commit is there by its patch (a rebase merge). A merge commit has none to find.
+  // A merge commit has no patch to find.
   if (
     (await count("--merges", beyond)) === "0" &&
     (await count("--cherry-pick", "--right-only", `${holder.commit}...${ref}`)) === "0"
   )
     return true
-  const parted = await mergeBase(folder, holder.commit, ref)
-  if (parted === undefined || commits.length > tookInTries.commits) return false
-  const states = await statesOf(folder, holder, parted, files)
-  /** The latest state what `ref` changed since `base` merges into cleanly, if it changes nothing there. */
-  const settled = async (base: string, upTo: number): Promise<number | undefined> => {
-    for (let at = 0; at <= upTo && at < states.length; at += 1) {
-      const state = states[at]!
-      // eslint-disable-next-line no-await-in-loop -- The latest first, most often the only one.
-      const merge = await mergeTrees(folder, state.commit, ref, undefined, base)
-      if (merge.state === "unknown") return undefined
-      if (merge.state === "clean") return merge.tree === state.tree ? at : undefined
-    }
-    return undefined
-  }
-  const landed = await settled(parted, states.length)
-  if (landed === undefined) return false
-  // The last commit changed nothing since itself.
-  for (const commit of commits.slice(1))
-    // eslint-disable-next-line no-await-in-loop -- One merge at a time, until one says no.
-    if ((await settled(commit, landed)) === undefined) return false
-  return true
+  const whole = await mergeTrees(folder, holder.commit, ref)
+  const now = await leftIn(folder, ref, holder, beyond, differing)
+  if (now === "unknown") return undefined
+  if (now === "something") return false
+  if (now === "nothing" && whole.state === "clean") return true
+  return landedWhole(folder, ref, holder, files)
 }
 
-/** The holder as it is, then as each commit that changed one of `files` since `parted` left it, the latest first. */
-const statesOf = async (
+/**
+ * Whether the holder, as it was at `state`, still had `something` the branch took back: what `ref`
+ * changed since each of its commits that touched one of `files` is merged in. `conflict` where a
+ * merge can't tell, as the holder changed the same lines.
+ */
+const leftIn = async (
   folder: string,
-  holder: Main,
-  parted: string,
+  ref: string,
+  state: { readonly commit: string; readonly tree: string },
+  beyond: string,
   files: ReadonlySet<string>,
-): Promise<readonly { readonly commit: string; readonly tree: string }[]> => {
+): Promise<"something" | "nothing" | "conflict" | "unknown"> => {
+  const changes = await changesBy(folder, beyond)
+  if (changes === undefined) return "unknown"
+  // Between two commits that touched none of them, the same would be merged again.
+  const commits = [
+    ...new Set(changes.flatMap(({ commit, path }) => (files.has(path) ? [commit] : []))),
+  ].filter((commit) => commit !== ref)
+  if (commits.length > tookInTries.commits) return "unknown"
+  let conflict = false
+  for (const commit of commits) {
+    // eslint-disable-next-line no-await-in-loop -- One merge at a time, until one says no.
+    const merge = await mergeTrees(folder, state.commit, ref, undefined, commit)
+    if (merge.state === "unknown") return "unknown"
+    if (merge.state === "clean" && merge.tree !== state.tree) return "something"
+    conflict ||= merge.state === "conflict"
+  }
+  return conflict ? "conflict" : "nothing"
+}
+
+/**
+ * Whether the branch landed whole in a commit of the holder's: the holder then had every file the
+ * branch touched as the branch left it, or that commit is the branch squashed, and the branch had
+ * taken nothing back that the holder still had.
+ */
+const landedWhole = async (
+  folder: string,
+  ref: string,
+  holder: Main,
+  files: ReadonlySet<string>,
+): Promise<boolean | undefined> => {
+  const beyond = `${holder.commit}..${ref}`
+  const mine = await changesBy(folder, beyond)
+  const first = line(
+    await git(folder, ["rev-list", "--max-parents=1", "--reverse", beyond], listing),
+  )
+  const from = first && (await mergeBase(folder, holder.commit, first.split("\n")[0]!))
+  const log =
+    from &&
+    (await git(
+      folder,
+      [
+        "log",
+        "--no-show-signature",
+        "--first-parent",
+        "--diff-merges=first-parent",
+        "--no-renames",
+        "--raw",
+        "--no-abbrev",
+        "-z",
+        "--format=%x01%H",
+        `${from}..${holder.commit}`,
+      ],
+      listing,
+    ))
+  if (mine === undefined || !log || !log.ok) return undefined
+  const theirs = changesIn(log.out)
+  // What each file was at one of the branch's commits, but not as the branch left it.
+  const passed = new Set<string>()
+  const last = new Map<string, string>()
+  for (const { path, object } of mine) {
+    if (!last.has(path)) last.set(path, object)
+    else if (object !== last.get(path)) passed.add(`${path}\0${object}`)
+  }
+  const landings = [
+    ...new Set(theirs.flatMap(({ commit, path }) => (files.has(path) ? [commit] : []))),
+  ].slice(0, tookInTries.states)
+  for (const commit of landings) {
+    // A part of the branch that landed by itself, which the branch has changed since: what landed
+    // before it is no word on the whole.
+    const own = theirs.filter((each) => each.commit === commit)
+    // eslint-disable-next-line no-await-in-loop -- The latest first, until one is the landing.
+    const differing = await differingIn(folder, commit, ref, files)
+    if (differing === undefined) return undefined
+    if (differing.size === 0) return true
+    // eslint-disable-next-line no-await-in-loop -- As above.
+    const tree = line(await git(folder, ["rev-parse", `${commit}^{tree}`], small))
+    if (tree === undefined) return undefined
+    // eslint-disable-next-line no-await-in-loop -- As above.
+    const merge = await mergeTrees(folder, `${commit}^1`, ref)
+    if (merge.state === "unknown") return undefined
+    if (merge.state === "clean" && merge.tree === tree) {
+      // eslint-disable-next-line no-await-in-loop -- As above.
+      const left = await leftIn(folder, ref, { commit, tree }, beyond, differing)
+      return left === "unknown" ? undefined : left === "nothing"
+    }
+    if (own.some(({ path, object }) => passed.has(`${path}\0${object}`))) return false
+    // eslint-disable-next-line no-await-in-loop -- As above.
+    if (await patchOf(folder, commit, ref, holder)) return false
+  }
+  return false
+}
+
+/** Whether a commit of the holder's is one of the branch's by its patch. */
+const patchOf = async (
+  folder: string,
+  commit: string,
+  ref: string,
+  holder: Main,
+): Promise<boolean> => {
+  const marked = await git(
+    folder,
+    ["rev-list", "--cherry-mark", "--left-only", "--no-merges", `${holder.commit}...${ref}`],
+    listing,
+  )
+  return !marked.ok || marked.out.split("\n").includes(`=${commit}`)
+}
+
+/** A file as a commit left it; `object` is all zeros where the commit deleted it. */
+type Change = { readonly commit: string; readonly path: string; readonly object: string }
+
+/** The files the commits a range selects changed, newest first, a merge commit's left out. */
+const changesBy = async (folder: string, range: string): Promise<readonly Change[] | undefined> => {
   const log = await git(
     folder,
     [
       "log",
       "--no-show-signature",
-      "--first-parent",
-      "--diff-merges=first-parent",
+      "--no-merges",
+      "--topo-order",
       "--no-renames",
-      "--name-only",
+      "--raw",
+      "--no-abbrev",
       "-z",
-      "--format=%x01%H %T",
-      `${parted}..${holder.commit}`,
+      "--format=%x01%H",
+      range,
     ],
     listing,
   )
-  const states: { commit: string; tree: string }[] = [holder]
-  let current: { commit: string; tree: string } | undefined
-  for (const token of log.ok ? log.out.split("\0").map((each) => each.replace(/^\n+/, "")) : []) {
-    if (token.startsWith("\x01")) {
-      const [commit = "", tree = ""] = token.slice(1).split(" ")
-      current = { commit, tree }
-    } else if (current && files.has(token)) {
-      if (current.commit !== holder.commit) states.push(current)
-      current = undefined
-      if (states.length >= tookInTries.states) break
+  return log.ok ? changesIn(log.out) : undefined
+}
+
+/** `git log --raw --no-abbrev -z --format=%x01%H`: each commit, then `:modes objects status` and a path per file. */
+const changesIn = (out: string): Change[] => {
+  const found: Change[] = []
+  let commit = ""
+  let object: string | undefined
+  for (const raw of out.split("\0")) {
+    const token = raw.replace(/^\n+/, "")
+    if (token.startsWith("\x01")) commit = token.slice(1).trim()
+    else if (object !== undefined) {
+      found.push({ commit, path: raw, object })
+      object = undefined
+    } else if (token.startsWith(":")) {
+      const [, mode = "", , next = ""] = token.split(" ")
+      object = `${mode} ${next}`
     }
   }
-  return states
+  return found
 }
 
 /** Whether one of `holders` took all of `ref` in (`tookIn`). */
