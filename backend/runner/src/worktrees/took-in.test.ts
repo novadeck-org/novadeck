@@ -21,6 +21,10 @@ type Repo = {
   /** Lands the branch on main as one commit, or as each of its own. */
   readonly squash: () => void
   readonly rebase: () => void
+  /** Merges main into the branch, with more done by hand in the merge commit. */
+  readonly mergeMain: (byHand: () => void) => void
+  /** Writes a file, committing nothing. */
+  readonly write: (file: string, text: string) => void
   /** Whether main took all of the branch in. */
   readonly taken: () => Promise<boolean>
 }
@@ -30,9 +34,12 @@ const it = base.extend<{ repo: Repo }>({
   repo: async ({ resources }, use) => {
     const root = realpathSync.native(mkdtempSync(join(tmpdir(), "novadeck-took-in-")))
     resources.defer(() => rmSync(root, { recursive: true, force: true, maxRetries: 5 }))
+    // A minute between any two commits, as a landing is told by when it was made.
+    let seconds = 1_790_000_000
     const git = (...args: string[]) =>
       execFileSync("git", ["-c", "user.name=T", "-c", "user.email=t@example.com", ...args], {
         cwd: root,
+        env: { ...process.env, GIT_COMMITTER_DATE: `${(seconds += 60)} +0000` },
         encoding: "utf8",
         stdio: ["ignore", "pipe", "pipe"],
       }).trim()
@@ -64,6 +71,13 @@ const it = base.extend<{ repo: Repo }>({
           git("commit", "--quiet", "-m", "squash")
         }),
       rebase: () => onMain(() => void git("cherry-pick", "main..work")),
+      mergeMain: (byHand) => {
+        git("merge", "--quiet", "--no-commit", "--no-ff", "main")
+        byHand()
+        git("add", "-A")
+        git("commit", "--quiet", "-m", "merge main")
+      },
+      write: (file, text) => writeFileSync(join(root, file), text),
       taken: async () =>
         tookIn(root, "refs/heads/work", (await branchAt(root, "refs/heads/main"))!),
     })
@@ -135,6 +149,48 @@ describe("a branch main didn't take all of", () => {
     repo.squash()
     expect(await repo.taken()).toBe(true)
     repo.put("a.txt", lines({ 2: "x" }))
+    expect(await repo.taken()).toBe(false)
+  })
+
+  it("is one that took back what it did by hand in a merge of main", async ({ repo }) => {
+    repo.put("n.txt", "n\n")
+    repo.onMain(() => repo.put("o.txt", "o\n"))
+    repo.mergeMain(() => repo.write("b.txt", "b\n"))
+    repo.squash()
+    expect(await repo.taken()).toBe(true)
+    repo.drop("b.txt")
+    expect(await repo.taken()).toBe(false)
+  })
+
+  it("is one that dropped main's own file in a merge of main", async ({ repo }) => {
+    repo.put("n.txt", "n\n")
+    repo.onMain(() => repo.put("o.txt", "o\n"))
+    repo.squash()
+    repo.mergeMain(() => void repo.git("rm", "--quiet", "-f", "o.txt"))
+    expect(await repo.taken()).toBe(false)
+  })
+
+  it("is one that took back a change of spaces alone", async ({ repo }) => {
+    repo.put("a.txt", lines({ 5: "    line 5" }))
+    repo.put("n.txt", "n\n")
+    repo.onMain(() => repo.put("o.txt", "o\n"))
+    repo.rebase()
+    expect(await repo.taken()).toBe(true)
+    repo.put("a.txt", lines())
+    expect(await repo.taken()).toBe(false)
+  })
+
+  it("is one that took back its second landing, where the first has all that is left", async ({
+    repo,
+  }) => {
+    repo.put("n.txt", "n\n")
+    repo.squash()
+    repo.onMain(() => repo.put("a.txt", lines({ 6: "main's" })))
+    repo.put("a.txt", lines({ 3: "x" }))
+    repo.squash()
+    repo.onMain(() => repo.put("a.txt", lines({ 3: "later", 6: "main's" })))
+    expect(await repo.taken()).toBe(true)
+    repo.put("a.txt", lines())
     expect(await repo.taken()).toBe(false)
   })
 

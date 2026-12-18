@@ -14,8 +14,12 @@ import type { Presence } from "./occupied.js"
 import { removeFolder } from "./repo.js"
 import { Worktrees } from "./worktrees.js"
 
+// A minute between any two commits: a landing is told by when it was made.
+let seconds = 1_790_000_000
+
 const git = (cwd: string, ...args: string[]) =>
   execFileSync("git", ["-c", "user.name=T", "-c", "user.email=t@example.com", ...args], {
+    env: { ...process.env, GIT_COMMITTER_DATE: `${(seconds += 60)} +0000` },
     cwd,
     encoding: "utf8",
   }).trim()

@@ -1201,10 +1201,10 @@ with every safety check again at that time:
     it, main took all of it in (origin's, where there is one) and no other branch has it as its home.
     Taking it in is stricter than merged (`tookIn`): a branch that went on after its merge to take a
     part of the work back merges as if nothing were new, so merged alone would lose that commit. Main
-    has every file the branch touched as the branch left it, or each commit by its patch, or what the
-    branch changed since each of its commits, merged into main, changes nothing there, or, where main
-    changed the same lines again, changed nothing in main as the branch's landing left it (git 2.40 on;
-    an older git leaves such a worktree to the person).
+    has every file the branch touched as the branch left it, or merging in what the branch changed
+    since each of its commits changes nothing there. Where main changed the same lines again, the same
+    is asked of main as it was at each of its commits since the branch's last change, never an earlier
+    one. It needs git 2.40; an older git leaves such a worktree to the person.
 
     Once the owner has closed into History, or is gone from both live terminals and History, or the
     worktree has no owner, it is removed with the same checks as a close without `force`, at once: it
