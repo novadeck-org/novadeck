@@ -470,12 +470,16 @@ export type Merge =
   // This git can't merge without a checkout (before 2.38), or it failed: nothing is known.
   | { readonly state: "unknown" }
 
-/** Merges `theirs` into `ours` in memory (`merge-tree`): clean, or the files that conflict. */
+/**
+ * Merges `theirs` into `ours` in memory (`merge-tree`): clean, or the files that conflict. What each
+ * changed is told from `base` where given (git 2.40 on), else from where the two parted.
+ */
 export const mergeTrees = async (
   root: string,
   ours: string,
   theirs: string,
   env?: NodeJS.ProcessEnv,
+  base?: string,
 ): Promise<Merge> => {
   const run = await git(
     root,
@@ -485,6 +489,7 @@ export const mergeTrees = async (
       "--name-only",
       "--no-messages",
       "--allow-unrelated-histories",
+      ...(base === undefined ? [] : [`--merge-base=${base}`]),
       "-z",
       ours,
       theirs,
@@ -520,49 +525,13 @@ export const landedIn = async (
   env?: NodeJS.ProcessEnv,
   tries = landingTries,
 ): Promise<string | undefined> => {
-  for (const { commit, tree } of await landingsOf(root, main, ref, env, tries)) {
-    // eslint-disable-next-line no-await-in-loop -- Oldest first, one at a time: the first is most often the one.
-    const merge = await mergeTrees(root, commit, ref, env)
-    if (merge.state === "unknown") return undefined
-    if (merge.state === "clean" && merge.tree === tree) return commit
-  }
-  return undefined
-}
-
-/**
- * The commit on main's first-parent line that is `ref` squashed: merging `ref` into the commit before
- * it gives its very tree. Stricter than `landedIn`, which also finds a commit that holds more than
- * `ref` does, as where a later commit of `ref` took a part of the landed work back: main hasn't got
- * that commit. Undefined where there is none, or git failed.
- */
-export const squashedIn = async (
-  root: string,
-  main: Main,
-  ref: string,
-): Promise<string | undefined> => {
-  for (const { commit, tree } of await landingsOf(root, main, ref)) {
-    // eslint-disable-next-line no-await-in-loop -- As in `landedIn`.
-    const merge = await mergeTrees(root, `${commit}^1`, ref)
-    if (merge.state === "clean" && merge.tree === tree) return commit
-  }
-  return undefined
-}
-
-/** The first `tries` commits `ref`'s work may have landed in main by (see `landedIn`); none where git failed. */
-const landingsOf = async (
-  root: string,
-  main: Main,
-  ref: string,
-  env?: NodeJS.ProcessEnv,
-  tries = landingTries,
-): Promise<readonly { readonly commit: string; readonly tree: string }[]> => {
   const base = await mergeBase(root, main.commit, ref, env)
-  if (base === undefined) return []
+  if (base === undefined) return undefined
   const options = env ? { ...listing, env } : listing
   const diff = await git(root, ["diff", "--name-only", "--no-renames", "-z", base, ref], options)
-  if (!diff.ok) return []
+  if (!diff.ok) return undefined
   const paths = new Set(diff.out.split("\0").filter((path) => path !== ""))
-  if (paths.size === 0) return []
+  if (paths.size === 0) return undefined
   const log = await git(
     root,
     [
@@ -581,7 +550,15 @@ const landingsOf = async (
     ],
     options,
   )
-  return log.ok ? landingCandidates(log.out, paths).slice(0, tries) : []
+  if (!log.ok) return undefined
+  const candidates = landingCandidates(log.out, paths).slice(0, tries)
+  for (const { commit, tree } of candidates) {
+    // eslint-disable-next-line no-await-in-loop -- Oldest first, one at a time: the first is most often the one.
+    const merge = await mergeTrees(root, commit, ref, env)
+    if (merge.state === "unknown") return undefined
+    if (merge.state === "clean" && merge.tree === tree) return commit
+  }
+  return undefined
 }
 
 /**

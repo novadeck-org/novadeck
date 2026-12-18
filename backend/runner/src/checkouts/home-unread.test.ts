@@ -36,4 +36,6 @@ it("names no main that keeps work for good where git can't say whether origin ha
   const target = await targetOf(root, null)
   expect(target?.holders.map((each) => each.name)).toEqual(["main"])
   expect(target?.trunk).toBeUndefined()
+  // It may be ahead of origin's: no branch goes on its word.
+  expect(target?.local?.name).toBe("main")
 })

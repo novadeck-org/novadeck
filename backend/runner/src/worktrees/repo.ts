@@ -12,7 +12,6 @@ import {
   mergeBase,
   mergeTrees,
   type Main,
-  squashedIn,
 } from "../checkouts/repository.js"
 
 // Git, run for the worktrees agents open, take and close.
@@ -408,38 +407,133 @@ const heldByAny = async (
   return false
 }
 
+/** The files the commits a `rev-list` selects changed, a merge commit's only where it is neither parent's. */
+export const touchedBy = async (
+  folder: string,
+  ...revisions: string[]
+): Promise<ReadonlySet<string> | undefined> => {
+  const log = await git(
+    folder,
+    [
+      "log",
+      "--no-show-signature",
+      "--diff-merges=combined",
+      "--no-renames",
+      "--name-only",
+      "-z",
+      "--format=",
+      ...revisions,
+      "--",
+    ],
+    listing,
+  )
+  return log.ok ? namesIn(log.out) : undefined
+}
+
+const namesIn = (out: string): ReadonlySet<string> =>
+  new Set(out.split("\0").flatMap((name) => name.replace(/^\n+/, "") || []))
+
+/** Whether two commits differ in one of `files`; undefined where git couldn't say. */
+export const differIn = async (
+  folder: string,
+  a: string,
+  b: string,
+  files: ReadonlySet<string>,
+): Promise<boolean | undefined> => {
+  const diff = await git(folder, ["diff", "--name-only", "--no-renames", "-z", a, b, "--"], listing)
+  return diff.ok ? [...namesIn(diff.out)].some((name) => files.has(name)) : undefined
+}
+
+/** How many of a branch's commits, and of the holder's own, `tookIn` merges before it gives up. */
+const tookInTries = { commits: 200, states: 32 }
+
 /**
- * Whether the holder took all of `ref` in, its last commit too, so nothing is lost with it. By
- * content `heldByMain` can't tell a branch whose work landed from one that went on to take a part of
- * it back: merging either changes nothing, as the part taken back reads as never made. So also every
- * commit of it is in the holder, by hash or by its patch (a rebase merge), or the whole of it is one
- * commit there (a squash merge). False where git couldn't say.
+ * Whether the holder took all of `ref` in, its last commit too, so nothing is lost with it. That
+ * merging `ref` changes nothing (`heldByMain`) doesn't say so: where a branch went on after its merge
+ * to take a part of the work back, the part reads as never made. So what `ref` changed since each of
+ * its commits, and not only since the two parted, is merged into the holder, and must change nothing
+ * there: since the commit that made the part, `ref` took it out, and the holder still has it. Where
+ * the holder changed the same lines again a merge conflicts, and the holder as it was before that is
+ * asked, back to where it first had the whole. False where git couldn't say: before git 2.40, only
+ * a branch whose files the holder has as they are, or each commit by its patch, is taken in.
  */
 export const tookIn = async (folder: string, ref: string, holder: Main): Promise<boolean> => {
+  const beyond = `${holder.commit}..${ref}`
+  const list = await git(folder, ["rev-list", beyond], listing)
+  if (!list.ok) return false
+  const commits = list.out.split("\n").filter((each) => each !== "")
+  if (commits.length === 0) return true
+  const files = await touchedBy(folder, beyond)
+  if (files === undefined) return false
+  // The holder has every file it touched as it left them.
+  if ((await differIn(folder, holder.commit, ref, files)) === false) return true
+  if (!(await mergedInto(folder, ref, holder))) return false
   const count = async (...revisions: string[]): Promise<string | undefined> =>
     line(await git(folder, ["rev-list", "--count", ...revisions], small))
-  const beyond = `${holder.commit}..${ref}`
-  if ((await count(beyond)) === "0") return true
-  if (!(await mergedInto(folder, ref, holder))) return false
-  // A merge commit has no patch to find, and may hold changes of its own.
+  // Each commit is there by its patch (a rebase merge). A merge commit has none to find.
   if (
     (await count("--merges", beyond)) === "0" &&
     (await count("--cherry-pick", "--right-only", `${holder.commit}...${ref}`)) === "0"
   )
     return true
-  const squash = await squashedIn(folder, holder, ref)
-  if (squash === undefined) return false
-  // A commit of `ref` the holder has by itself came in by a rebase merge, not by this squash: the
-  // part of it taken back since would look like a change of the holder's own.
-  const alone = await git(
+  const parted = await mergeBase(folder, holder.commit, ref)
+  if (parted === undefined || commits.length > tookInTries.commits) return false
+  const states = await statesOf(folder, holder, parted, files)
+  /** The latest state what `ref` changed since `base` merges into cleanly, if it changes nothing there. */
+  const settled = async (base: string, upTo: number): Promise<number | undefined> => {
+    for (let at = 0; at <= upTo && at < states.length; at += 1) {
+      const state = states[at]!
+      // eslint-disable-next-line no-await-in-loop -- The latest first, most often the only one.
+      const merge = await mergeTrees(folder, state.commit, ref, undefined, base)
+      if (merge.state === "unknown") return undefined
+      if (merge.state === "clean") return merge.tree === state.tree ? at : undefined
+    }
+    return undefined
+  }
+  const landed = await settled(parted, states.length)
+  if (landed === undefined) return false
+  // The last commit changed nothing since itself.
+  for (const commit of commits.slice(1))
+    // eslint-disable-next-line no-await-in-loop -- One merge at a time, until one says no.
+    if ((await settled(commit, landed)) === undefined) return false
+  return true
+}
+
+/** The holder as it is, then as each commit that changed one of `files` since `parted` left it, the latest first. */
+const statesOf = async (
+  folder: string,
+  holder: Main,
+  parted: string,
+  files: ReadonlySet<string>,
+): Promise<readonly { readonly commit: string; readonly tree: string }[]> => {
+  const log = await git(
     folder,
-    ["rev-list", "--cherry-mark", "--left-only", "--no-merges", `${holder.commit}...${ref}`],
+    [
+      "log",
+      "--no-show-signature",
+      "--first-parent",
+      "--diff-merges=first-parent",
+      "--no-renames",
+      "--name-only",
+      "-z",
+      "--format=%x01%H %T",
+      `${parted}..${holder.commit}`,
+    ],
     listing,
   )
-  return (
-    alone.ok &&
-    alone.out.split("\n").every((each) => !each.startsWith("=") || each.slice(1) === squash)
-  )
+  const states: { commit: string; tree: string }[] = [holder]
+  let current: { commit: string; tree: string } | undefined
+  for (const token of log.ok ? log.out.split("\0").map((each) => each.replace(/^\n+/, "")) : []) {
+    if (token.startsWith("\x01")) {
+      const [commit = "", tree = ""] = token.slice(1).split(" ")
+      current = { commit, tree }
+    } else if (current && files.has(token)) {
+      if (current.commit !== holder.commit) states.push(current)
+      current = undefined
+      if (states.length >= tookInTries.states) break
+    }
+  }
+  return states
 }
 
 /** Whether one of `holders` took all of `ref` in (`tookIn`). */

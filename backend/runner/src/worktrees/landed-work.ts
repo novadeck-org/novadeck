@@ -3,16 +3,9 @@ import type { Target } from "../checkouts/home.js"
 import { mergeBase, type Main } from "../checkouts/repository.js"
 import { landedByReflog } from "../works/landed.js"
 import { mergedWork } from "../works/merged.js"
-import { tookIn } from "./repo.js"
+import { differIn, tookIn, touchedBy } from "./repo.js"
 
 const small = { cap: 64 * 1024 }
-
-/** Whether two commits' files differ; undefined where git couldn't say. */
-const differ = async (path: string, a: string, b: string): Promise<boolean | undefined> => {
-  const run = await git(path, ["diff", "--quiet", "--no-ext-diff", a, b, "--"], small)
-  if (run.ok) return false
-  return run.kind === "exit" && run.status === 1 ? true : undefined
-}
 
 /** How many commits a `rev-list` selects; undefined where git couldn't say. */
 const count = async (path: string, ...revisions: string[]): Promise<number | undefined> => {
@@ -21,20 +14,24 @@ const count = async (path: string, ...revisions: string[]): Promise<number | und
   return Number.isInteger(found) ? found : undefined
 }
 
-/** Whether `head` changes a file of its own: against where it left `holder`, and since `start`. */
+/**
+ * Whether the commits of its own (`own`, a `rev-list`'s selection) still change a file: one they
+ * touched is not at `head` as it was at the start.
+ */
 const changesOf = async (
   path: string,
   holder: Main,
   head: string,
   start: string,
+  own: readonly string[],
 ): Promise<boolean | undefined> => {
-  const left = await mergeBase(path, holder.commit, head)
-  if (left === undefined) return undefined
-  const changed = await differ(path, left, head)
-  if (changed !== true) return changed
+  const files = await touchedBy(path, ...own)
+  if (files === undefined) return undefined
   // After a rebase the start is no longer behind it, and says nothing of what is its own.
   const beyond = await count(path, start, `^${head}`)
-  return beyond === 0 ? differ(path, start, head) : beyond === undefined ? undefined : true
+  if (beyond === undefined) return undefined
+  const from = beyond === 0 ? start : await mergeBase(path, holder.commit, head)
+  return from === undefined ? undefined : differIn(path, from, head, files)
 }
 
 /**
@@ -67,13 +64,8 @@ export const landedWork = async (
   const names = holders.map(({ name }) => name)
   if (await landedByReflog(path, commonDir, names, branch, head, start)) return true
   // Commits no holder reaches: what it took in from its home is not its own.
-  const own = await count(
-    path,
-    "--no-merges",
-    head,
-    `^${start}`,
-    ...holders.map(({ commit }) => `^${commit}`),
-  )
+  const mine = ["--no-merges", head, `^${start}`, ...holders.map(({ commit }) => `^${commit}`)]
+  const own = await count(path, ...mine)
   let unknown = own === undefined
   for (const holder of holders) {
     // eslint-disable-next-line no-await-in-loop -- Few holders, the first that has it.
@@ -86,7 +78,7 @@ export const landedWork = async (
     if (ahead === undefined) unknown = true
     if (ahead === undefined || own === undefined || own === 0) continue
     // eslint-disable-next-line no-await-in-loop -- As above.
-    const changes = await changesOf(path, holder, head, start)
+    const changes = await changesOf(path, holder, head, start, mine)
     if (changes === undefined) unknown = true
     // eslint-disable-next-line no-await-in-loop -- As above.
     if (changes === true && (await tookIn(path, head, holder))) return true

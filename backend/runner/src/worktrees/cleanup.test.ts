@@ -578,6 +578,50 @@ describe("cleaning up while the owner is open", () => {
     }
   })
 
+  it("starts the wait again after the computer slept while a removal waited its turn", async ({
+    fx: f,
+  }) => {
+    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] })
+    try {
+      const path = await f.work("dozed")
+      squashIntoMain(f, "dozed")
+      f.worktrees.start()
+      await f.worktrees.tidy()
+      const pass = async (minutes: number) => {
+        for (let passed = 0; passed < minutes; passed += 1) {
+          f.clock.t += minute
+          vi.advanceTimersByTime(minute)
+        }
+        await f.worktrees.tidy()
+      }
+      await pass(29)
+      const closeAt = f.worktrees.closeAt.bind(f.worktrees)
+      vi.spyOn(f.worktrees, "closeAt").mockImplementationOnce((...args) => {
+        f.clock.t += 8 * 60 * minute
+        return closeAt(...args)
+      })
+      await pass(1)
+      expect(existsSync(path)).toBe(true)
+      await pass(28)
+      expect(existsSync(path)).toBe(true)
+      await pass(3)
+      expect(existsSync(path)).toBe(false)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it("removes one that landed and then caught up with main", async ({ fx: f }) => {
+    const path = await f.work("caught")
+    squashIntoMain(f, "caught")
+    await f.work("other")
+    squashIntoMain(f, "other")
+    git(path, "merge", "--quiet", "--no-edit", "main")
+    await leftAlone(f, 30 * minute)
+    expect(existsSync(path)).toBe(false)
+    expect(branchesOf(f)).toEqual(["main"])
+  })
+
   it("keeps the branch while only the local main has the work, and deletes it once origin's does", async ({
     fx: f,
   }) => {

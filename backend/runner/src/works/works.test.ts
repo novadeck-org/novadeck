@@ -1559,6 +1559,28 @@ describe.skipIf(!hasGit)("the works of tracked worktrees", () => {
     ).not.toContain("old")
   })
 
+  it("remembers what was read of a work whose main can't be read for a while", async ({
+    fixture,
+    resources,
+  }) => {
+    const work = fixture.worktree("work")
+    work.write("b.txt", "changed\n")
+    const { works } = open(() => [{ terminalId: terminal(1), root: work.root }])
+    resources.defer(() => works.close())
+    const seen = following(works, (end) => resources.defer(end))
+    const last = () => seen.findLast((each) => each.type === "changed")
+    await vi.waitFor(() => expect(seen.at(-1)?.type).toBe("synced"), { timeout: told })
+    await works.look(work.root)
+    await vi.waitFor(() => expect(last()).toMatchObject({ work: { unreadAdded: 0 } }), {
+      timeout: told,
+    })
+    fixture.main.git("branch", "-m", "main", "away")
+    await vi.waitFor(() => expect(seen.at(-1)?.type).toBe("removed"), { timeout: told })
+    fixture.main.git("branch", "-m", "away", "main")
+    await vi.waitFor(() => expect(seen.at(-1)?.type).toBe("changed"), { timeout: told })
+    expect(last()).toMatchObject({ work: { root: work.root, unreadAdded: 0 } })
+  })
+
   it("closes a worktree for the person without waiting for the pass under way", async ({
     fixture,
     resources,

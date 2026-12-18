@@ -292,7 +292,9 @@ export const targetOf = async (
     main && other && !(await contained(folder, other.commit, main.commit)) ? other : undefined
   const ahead =
     local && remote && !(await contained(folder, local.commit, remote.commit)) ? local : undefined
-  const sides = { ...(trunk && { trunk }), ...(ahead && { local: ahead }) }
+  // Where origin may have one that couldn't be read, the local one may be ahead of it.
+  const fleeting = unsure ? local : ahead
+  const sides = { ...(trunk && { trunk }), ...(fleeting && { local: fleeting }) }
   const holders = home ? [...home.holders] : []
   for (const each of [main, more])
     if (each && !holders.some(({ name, commit }) => name === each.name && commit === each.commit))

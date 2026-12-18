@@ -356,7 +356,7 @@ export class Works {
               this.roots.set(root, { remembered, read: undefined, stamps: new Map(), nextAt: 0 })
             this.saved = this.serialized()
           })
-    this.unhear = options.onClosed?.((root) => this.drop(root))
+    this.unhear = options.onClosed?.((root) => this.forget(root))
     // A rebuilt object folder keeps the trees the works were last read as.
     options.snapshots.keep((root) => {
       const watermark = this.roots.get(root)?.remembered?.watermark
@@ -646,7 +646,7 @@ export class Works {
       if (closed.holds !== undefined && !force) return { closed: false, holds: closed.holds }
       throw new DomainError("CONFLICT", closed.reason)
     }
-    this.drop(root)
+    this.forget(root)
     // The conflicts others had with it follow: the close doesn't wait for them.
     void this.exclusive(() => this.pass(new Set())).catch(() => {})
     return {
@@ -1300,11 +1300,18 @@ export class Works {
     return result
   }
 
-  /** A worktree was closed: its work goes at once, whatever pass is under way. */
-  private drop(root: string): void {
-    // One opened at its path again starts afresh, also while a pass that read this one goes on.
+  /**
+   * A worktree was closed: its work goes at once, whatever pass is under way, with what was
+   * remembered of it, so one opened at its path again starts afresh.
+   */
+  private forget(root: string): void {
     this.roots.delete(root)
     this.options.snapshots.forget(root)
+    this.drop(root)
+  }
+
+  /** Takes a work off the list. One still tracked keeps its memory: git may just not have said. */
+  private drop(root: string): void {
     const old = this.published.get(root)
     if (!old) return
     this.published.delete(root)

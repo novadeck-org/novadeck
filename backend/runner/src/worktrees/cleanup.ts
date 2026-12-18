@@ -342,9 +342,10 @@ export class Cleanup {
       this.noticeSleep()
       return this.sleeps === sleeps ? undefined : "The computer slept."
     })
-    // Refused, it waits its time again rather than being asked every minute.
+    // Refused, it waits its time again rather than being asked every minute; from now, as the
+    // computer may have slept since this look began.
     if (closed.ok) this.quiet.delete(row.path)
-    else this.quiet.set(row.path, { key, since: now })
+    else this.quiet.set(row.path, { key, since: this.now })
     this.report(
       row,
       closed,
