@@ -2999,11 +2999,13 @@ one from an earlier runner.
     disk now and again each time it changes, until the item is deleted; an unknown item
     is `NOT_FOUND`. It is `ready`, with a `stamp` that changes with it, or `unavailable`
     with a reason and the file's size where known: `missing`, `unreadable`, `not-a-file`,
-    `too-large` (an image over 8 MiB, a video over 512 MiB, a PDF over 128 MiB, a 3D model over 256 MiB), `binary` (a NUL byte in its first 8 KiB), `secret`
+    `too-large` (PNG over 128 MiB, JPEG XR over 32 MiB, other images over 8 MiB, a video over 512 MiB, a PDF over 128 MiB, a 3D model over 256 MiB), `binary` (a NUL byte in its first 8 KiB), `secret`
     (a file that may hold secrets, unless `reveal` is the path the item points at: the
     person's yes is to a file, so an item re-pointed to another reads `secret` again and, pointed
     back, revealed again), or `gone` (a plan no longer there).
-    An image is a data URL; a page its address, which the desktop app loads live, with
+    JPEG XR and PNGs over 8 MiB use `image-parts` with `mime` and `size`, read through
+    `companions.part` against the content stamp. Other images use an inline data URL.
+    A page gives its address, which the desktop app loads live, with
     `shown`, its item's version, which each show raises and which loads it afresh, and the
     `scroll` that show gave, a CSS selector to bring into view once it has loaded. A video is
     its `mime` and `size`, with `shown` and the `at` its latest show gave; a PDF its `size`.
@@ -3038,7 +3040,7 @@ one from an earlier runner.
     `size`, `modifiedAt`, `children` (what a folder holds), `secret`, `link` (a link out of the
     top: never entered or read) and `stamp`. It is read again, a few changes together, as the
     folder changes. `companions.part` takes a `path` for such an item, a file of the folder from its
-    top, read as its kind is (an image only to 2 MiB; a 3D model whole, as its grid draws a still
+    top, read as its kind is (PNG and JPEG XR up to 32 MiB, other images up to 2 MiB, a 3D model whole, as its grid draws a still
     of it alone) against the stamp its entry gave. A
     text
     file is the lines around those pointed at, read to the last of them and up to 4 MiB

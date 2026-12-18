@@ -106,6 +106,7 @@ export {
   modelFormats,
   modelRefusal,
   folderLimits,
+  imageLimits,
   folderEntry,
   type FolderEntry,
   folderMatch,

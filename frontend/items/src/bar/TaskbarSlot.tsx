@@ -1,10 +1,11 @@
-import type { ItemId } from "@novadeck/core/items"
+import type { ItemId, OpenInFileManager } from "@novadeck/core/items"
 import type { BarKey } from "@novadeck/core/items/companion-bar"
 import { ContextMenu, type ContextMenuItem } from "@novadeck/toolkit/ContextMenu"
 import { HoverCard } from "@novadeck/toolkit/HoverCard"
 import type { LucideIcon } from "lucide-react"
 import type { ReactNode, Ref } from "react"
 
+import { itemPathMenu } from "../path-menu"
 import { stackIcon, stackNames, type Look } from "../registry"
 import { isNew, pick, type BarMember, type BarSlot } from "./bar"
 import { Peek, type Indicator, type PeekEntry } from "./Peek"
@@ -37,6 +38,7 @@ export type SlotActions = {
   // What's open in the pane, the top last, shown or waiting while it's hidden.
   readonly stacked: readonly BarKey[]
   readonly draw: BarDrawing
+  readonly fileManager: OpenInFileManager | undefined
   // The name of the terminal something placed here came from, while it's open.
   readonly originOf: (member: BarMember) => string | undefined
   // Opens it in the pane, or hides the pane when it's what the pane shows.
@@ -85,6 +87,7 @@ const memberMenu = (member: BarMember, actions: SlotActions): ContextMenuItem[] 
   const origin = placed ? actions.originOf(member) : undefined
   return [
     { value: `open-${member.key}`, label: "Open", onSelect: () => actions.open(member.key) },
+    ...itemPathMenu(member.kind === "item" ? member.item : undefined, actions.fileManager),
     // Something placed here goes back to its terminal while that's open.
     ...(placed && origin
       ? [

@@ -723,7 +723,7 @@ export const devServerArtifacts: readonly SampleArtifact[] = [
   unavailable(
     "dev-recording",
     { kind: "image", name: "screen-recording.png", detail: "3840 × 2160 PNG" },
-    cannot("too-large", 14_680_064),
+    cannot("too-large", 140 * 1024 * 1024),
   ),
   unavailable("dev-archive", { name: "studio.zip" }, cannot("binary", 2_310_144)),
   unavailable(

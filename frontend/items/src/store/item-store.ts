@@ -140,6 +140,7 @@ export type ItemStore = {
   readonly sessionItems: (target: WorkspaceTarget) => readonly Item[]
   // Takes a picture of a live page for it to rest as: the backend's, where it has one.
   readonly picture?: Companions["picture"]
+  readonly fileManager?: Companions["fileManager"]
   // Makes a live page's view a phone's, or not: the backend's, where it has one.
   readonly phone?: Companions["phone"]
   // Zooms a live page's view by a factor of the app's own zoom: the backend's, where it has one.
@@ -761,7 +762,7 @@ export const createItemStore = ({
       for (const id of session.followed.keys()) unfollow(session, id)
     }
   }
-  const { picture, phone, zoom, part, folders, wroteTo, repoint: pointed } = companions
+  const { fileManager, picture, phone, zoom, part, folders, wroteTo, repoint: pointed } = companions
   const sessionItems: ItemStore["sessionItems"] = (target) =>
     workspace
       .getSnapshot()
@@ -798,6 +799,7 @@ export const createItemStore = ({
     changeRange,
     changeRead,
     connect,
+    ...(fileManager && { fileManager }),
     ...(picture && { picture }),
     ...(phone && { phone }),
     ...(zoom && { zoom }),

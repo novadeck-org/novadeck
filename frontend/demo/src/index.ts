@@ -531,7 +531,7 @@ const withStorefrontArtifacts = (backend: Backend): Backend => {
   })
   return {
     ...backend,
-    companions: showcase,
+    companions: { ...showcase, fileManager: () => async () => true },
     commit: (workspace, actions) => {
       latest = workspace
       backend.commit(workspace, actions)

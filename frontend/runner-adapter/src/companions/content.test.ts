@@ -269,6 +269,18 @@ describe("a folder's path field", () => {
   })
 })
 
+describe("the desktop file manager", () => {
+  it("only handles paths on this computer, even when a linked runner shares the desktop", () => {
+    const runner = {} as Parameters<typeof createRunnerCompanions>[0]
+    const openInFileManager = async () => true
+    const here = createRunnerCompanions(runner, { openInFileManager })
+    const away = createRunnerCompanions(runner, { openInFileManager, servedOn: () => "server" })
+    expect(here.fileManager?.(target)).toBe(openInFileManager)
+    expect(away.fileManager?.(target)).toBeUndefined()
+    expect(createRunnerCompanions(runner).fileManager?.(target)).toBeUndefined()
+  })
+})
+
 describe("a picture of a live page", () => {
   // Never asked here: only the picture is.
   const runner = {} as Parameters<typeof createRunnerCompanions>[0]
@@ -311,6 +323,20 @@ describe("the runner's companion content", () => {
     expect(app.asked).toEqual([{ itemId: "hero", reveal: "/p/hero.png" }])
     expect(app.seen).toEqual([
       { state: "ready", stamp: "1", content: { kind: "image", src: "data:image/png;base64," } },
+    ])
+  })
+
+  it("keeps the stamp for an image the viewer reads in parts", async () => {
+    const app = following()
+    app.follow()
+    app.push({
+      state: "ready",
+      stamp: "tile",
+      content: { kind: "image-parts", mime: "image/jxr", size: 2020 },
+    })
+    await settle()
+    expect(app.seen).toEqual([
+      { state: "ready", stamp: "tile", content: { kind: "image", mime: "image/jxr", size: 2020 } },
     ])
   })
 

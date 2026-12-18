@@ -55,6 +55,8 @@ describe("The Files tree", () => {
         "zeta.ts",
       ])
       expect(tree[1]!.children.map((node) => node.path)).toEqual(["src/a.ts", "src/b.ts"])
+      expect(tree[1]!.listed).toBe(true)
+      expect(tree[1]!.children.map((node) => node.listed)).toEqual([false, true])
     })
 
     it("includes a file an agent added although no listing has it", () => {

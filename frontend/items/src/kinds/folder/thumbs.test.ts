@@ -151,6 +151,12 @@ describe("an image's picture in a folder's grid", () => {
     expect(await draw("png:ok", 4).made).toEqual({ url: "blob:2", duration: undefined })
   })
 
+  it("does not fetch an oversized PNG for an automatic thumbnail", async () => {
+    const { made, reads } = draw("png:huge", 32 * 1024 * 1024 + 1)
+    expect(await made).toBeUndefined()
+    expect(reads()).toBe(0)
+  })
+
   it("is the icon for a file only begun, which is read not at all", async () => {
     page(true)
     const { made, reads } = draw("png:empty", 0)

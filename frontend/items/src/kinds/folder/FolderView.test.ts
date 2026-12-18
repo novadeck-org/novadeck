@@ -1,4 +1,10 @@
-import type { Companions, FolderEntry, ItemContent, ItemId } from "@novadeck/core/items"
+import type {
+  Companions,
+  FolderEntry,
+  ItemContent,
+  ItemId,
+  OpenInFileManager,
+} from "@novadeck/core/items"
 import { workspaceReducer } from "@novadeck/core/state"
 import { createWorkspaceStore } from "@novadeck/core/store"
 import { itemFixture, workspaceFixture } from "@novadeck/core/testing"
@@ -57,11 +63,13 @@ const listing = (
 const shown = async ({
   listings = { "": listing(top) },
   part = null,
+  fileManager,
   fromTerminal = "01",
   into,
 }: {
   listings?: Record<string, ItemContent>
   part?: Companions["part"] | null
+  fileManager?: Companions["fileManager"]
   fromTerminal?: string
   // The pane the folder is drawn in, as the terminal's pane reader is.
   into?: HTMLElement
@@ -79,6 +87,7 @@ const shown = async ({
   const closed: string[] = []
   const heard: string[] = []
   const companions: Companions = {
+    ...(fileManager && { fileManager }),
     follow: (_target, _id, { within }, on) => {
       const folder = within ?? ""
       followed.push(folder)
@@ -633,6 +642,34 @@ describe("a file's menu and quick look", () => {
   }
 
   context("its menu", () => {
+    it("reveals an image tile and opens folders from either layout without attaching anything", async () => {
+      const open = vi.fn<OpenInFileManager>(async () => true)
+      const app = await shown({
+        fileManager: () => open,
+        listings: {
+          ...inFolder,
+          "": listing([...top, entry("raw tile.jxr", { kind: "image" })]),
+        },
+      })
+      await menuOn(app.tile("raw tile.jxr"))
+      await choose("Open in")
+      await app.click(app.root.querySelector('button[aria-label="Show as a list"]')!)
+      await menuOn(app.tile("old-runs"))
+      await choose("Open in")
+      await app.open("old-runs")
+      await menuOn(app.tile("run-1.png"))
+      await choose("Open in")
+      await menuOn(app.root.querySelector(".folder-scroll")!)
+      await choose("Open in")
+      expect(open.mock.calls).toEqual([
+        ["/tmp/render/raw tile.jxr", "file"],
+        ["/tmp/render/old-runs", "folder"],
+        ["/tmp/render/old-runs/run-1.png", "file"],
+        ["/tmp/render/old-runs", "folder"],
+      ])
+      expect(app.attached).toEqual([])
+    })
+
     it("offers a picture Open, Quick look and Copy path, with the keys it answers to", async () => {
       const app = await shown({ listings: { "": listing(files) } })
       await menuOn(app.tile("shot.png"))
@@ -653,10 +690,17 @@ describe("a file's menu and quick look", () => {
       expect(itemTexts()).not.toContain("Open as textAlt+double-click")
     })
 
-    it("offers a folder Open and Copy path, and a secret or a link out only Copy path", async () => {
-      const app = await shown({ listings: { "": listing(files) } })
+    it("keeps secrets and links out copy-only even on the desktop", async () => {
+      const app = await shown({
+        listings: { "": listing(files) },
+        fileManager: () => async () => true,
+      })
       await menuOn(app.tile("mid"))
-      expect(itemTexts()).toEqual(["OpenDouble-click", "Copy path"])
+      expect(itemTexts()).toEqual([
+        "OpenDouble-click",
+        expect.stringMatching(/^Open in /),
+        "Copy path",
+      ])
       await menuOn(app.tile(".env"))
       expect(itemTexts()).toEqual(["Copy path"])
       await menuOn(app.tile("latest"))

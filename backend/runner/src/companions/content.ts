@@ -7,6 +7,7 @@ import { StringDecoder } from "node:string_decoder"
 import type { PlanSource } from "@novadeck/harness-core/events"
 import {
   companionLimits,
+  imageLimits,
   isDataPath,
   isHtmlPath,
   isMarkdownPath,
@@ -36,7 +37,7 @@ import { folderSecrets, linkHops, secret, secrets } from "./secrets.js"
 
 // What is shown as an image, by extension: what Chromium decodes itself, as the desktop app
 // and a browser both are, JPEG XL among them (probed in Electron 45.2.2, Chromium 156). HEIC,
-// TIFF and gzipped SVG aren't, so they stay files.
+// TIFF and gzipped SVG aren't, so they stay files. JPEG XR is decoded by the client.
 const images: { readonly [extension: string]: string } = {
   ".png": "image/png",
   ".apng": "image/apng",
@@ -50,6 +51,9 @@ const images: { readonly [extension: string]: string } = {
   ".webp": "image/webp",
   ".avif": "image/avif",
   ".jxl": "image/jxl",
+  ".jxr": "image/jxr",
+  ".wdp": "image/jxr",
+  ".hdp": "image/jxr",
   ".bmp": "image/bmp",
   ".ico": "image/x-icon",
   ".cur": "image/x-icon",
@@ -74,8 +78,19 @@ const recordings: { readonly [extension: string]: string } = {
   ".opus": "audio/ogg",
   ".flac": "audio/flac",
 }
-/** The largest image previewed; a larger one is listed without its picture. */
-export const maxImageBytes = 8 * 1024 * 1024
+/** The largest image sent inline; larger PNGs and JPEG XR are read in parts. */
+export const maxImageBytes = imageLimits.inline
+
+export const isJpegXr = (path: string): boolean =>
+  images[extname(path).toLowerCase()] === "image/jxr"
+
+/** The largest image previewed for its format. */
+export const imageLimitOf = (path: string): number =>
+  isJpegXr(path)
+    ? imageLimits.jxr
+    : extname(path).toLowerCase() === ".png"
+      ? imageLimits.png
+      : maxImageBytes
 // How much of a text file is read past the lines it shows, to count its lines; past it,
 // its line count is unknown.
 const textBudget = 4 * 1024 * 1024
@@ -120,6 +135,9 @@ const formatNames: { readonly [extension: string]: string } = {
   ".pjpeg": "JPEG",
   ".pjp": "JPEG",
   ".jxl": "JPEG XL",
+  ".jxr": "JPEG XR",
+  ".wdp": "JPEG XR",
+  ".hdp": "JPEG XR",
   ".gltf": "glTF",
   ".glb": "glTF",
 }
@@ -511,7 +529,8 @@ const pointedAt = (
 
 /**
  * An image or a text file, as it is now, symlinks resolved. One that may hold secrets is
- * `secret` unless `reveal`; an image past the preview limit is `too-large`; a text file
+ * `secret` unless `reveal`; an image past its format's preview limit is `too-large`;
+ * PNGs over the inline limit and JPEG XR return metadata for stamped parts. A text file
  * with a NUL byte near its start is `binary`. A text file is read up to a budget, then
  * shown around its lines; a data file (`isDataPath`), as a whole from its start, up to
  * its own budget.
@@ -540,7 +559,17 @@ export const loadFile = async (
     if ((item.secret || secret(path, env)) && !reveal) return unavailable("secret", stats.size)
     const stamp = stampOf(stats)
     if (item.kind === "image") {
-      if (stats.size > maxImageBytes) return unavailable("too-large", stats.size)
+      if (stats.size > imageLimitOf(path)) return unavailable("too-large", stats.size)
+      if (isJpegXr(path) || stats.size > maxImageBytes)
+        return {
+          state: "ready",
+          stamp,
+          content: {
+            kind: "image-parts",
+            mime: isJpegXr(path) ? "image/jxr" : "image/png",
+            size: stats.size,
+          },
+        }
       const { bytes, more } = await readUpTo(handle, maxImageBytes)
       if (more) return unavailable("too-large", stats.size)
       const mime = images[extname(path).toLowerCase()] ?? "application/octet-stream"
@@ -1151,6 +1180,7 @@ const partsFile = async (
 
 /** The kinds the client reads in parts, by the largest file each takes, in bytes. */
 export const partsOf: { readonly [kind in ItemRecord["kind"]]?: number } = {
+  image: imageLimits.png,
   video: videoLimits.bytes,
   audio: videoLimits.bytes,
   pdf: pdfLimits.bytes,

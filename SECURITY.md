@@ -41,6 +41,20 @@ reports retire the local store. A URL alone confers no authority. The app record
 loading that view. Interruption leaves the old store inaccessible and a warning
 to sign the phone out from a machine. See [the mobile app](apps/mobile/README.md).
 
+## Desktop File Manager
+
+The desktop page can open a folder or reveal a file through `openInFileManager`,
+on `novadeck:open-in-file-manager`. Main accepts requests only from the main frame
+of an app window showing its own UI, through the same `appWindow` check as other
+desktop actions. A path must be absolute, bounded and free of control characters,
+and cannot use a Windows device namespace. The kind must be `file` or `folder`.
+Main resolves symlinks and checks the current file type before acting. Files are
+revealed with Electron's `showItemInFolder`. Folders go to `openPath` with a
+trailing separator, so a path replaced by a file cannot open that file's application.
+On macOS, application and other package folders are revealed instead of opened
+through their default handler. No shell command is constructed. A failed operation
+shows a dialog in the requesting app window only.
+
 ## Desktop Appearance
 
 The desktop host takes one report from its page about how it looks, on the

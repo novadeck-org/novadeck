@@ -315,6 +315,7 @@ export const TerminalCompanion = ({
   const actions: Omit<SlotActions, "grab"> = {
     showing,
     stacked: bar.stack,
+    fileManager: itemStore.fileManager?.(target),
     draw: terminalDrawing({ itemStore, target, messagesHandle, links, plans, shells }),
     originOf,
     // Clicking what the pane is showing minimizes it, with the rest of its icon, as a

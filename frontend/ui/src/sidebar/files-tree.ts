@@ -30,6 +30,8 @@ export type FilesNode = {
   readonly path: string
   readonly name: string
   readonly folder: boolean
+  // The project lists this path. Otherwise it may only exist in an agent's worktree.
+  readonly listed: boolean
   // Itself ignored, or inside an ignored folder.
   readonly ignored: boolean
   // How an agent changed this file; folders have none.
@@ -127,6 +129,7 @@ export const buildTree = (
         path,
         name,
         folder,
+        listed,
         ignored: hidden,
         kind: change?.kind,
         touched: change?.touched ?? {},
@@ -143,6 +146,7 @@ export const buildTree = (
       path,
       name,
       folder,
+      listed,
       ignored: hidden,
       kind: undefined,
       touched: latestPerAgent(inside),

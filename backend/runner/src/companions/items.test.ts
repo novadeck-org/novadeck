@@ -509,7 +509,6 @@ describe("what an agent shows", () => {
     await expect(fixture.items.show(moth, { file: { path: "big.png" } })).resolves.toMatchObject({
       ok: true,
       kind: "image",
-      tooLarge: true,
     })
     await expect(
       fixture.items.show(moth, { page: { url: "http://localhost:5173/" }, title: "Preview" }),
@@ -1418,6 +1417,57 @@ describe("an item's content", () => {
     await expect(fixture.items.part({ itemId, stamp, offset: 0 })).resolves.toEqual({
       state: "changed",
     })
+  })
+
+  it("keeps JPEG XR and large PNG previews stamped while parts are read", async ({ fixture }) => {
+    const moth = fixture.terminal("moth")
+    for (const name of ["tile.jxr", "large.png"]) {
+      const path = join(fixture.directory, name)
+      const handle = openSync(path, "w")
+      ftruncateSync(handle, name.endsWith("png") ? 8 * 1024 * 1024 + 1 : 8)
+      closeSync(handle)
+      // eslint-disable-next-line no-await-in-loop -- Read each new item's metadata and bytes.
+      const shown = await fixture.items.show(moth, { file: { path: name } })
+      expect(shown).toMatchObject({ kind: "image" })
+      expect(shown).not.toHaveProperty("tooLarge")
+      const itemId = shown.ok ? shown.id : ""
+      // eslint-disable-next-line no-await-in-loop -- Parts need this item's stamp.
+      const content = await fixture.items.load(itemId, false)
+      expect(itemContent.safeParse(content).success).toBe(true)
+      expect(content).toMatchObject({ state: "ready", content: { kind: "image-parts" } })
+      const stamp = content.state === "ready" ? content.stamp : ""
+      // eslint-disable-next-line no-await-in-loop -- Parts need this item's stamp.
+      await expect(fixture.items.part({ itemId, stamp, offset: 0 })).resolves.toMatchObject({
+        state: "part",
+      })
+      appendFileSync(path, "new")
+      // eslint-disable-next-line no-await-in-loop -- A rewritten image must reject its old stamp.
+      await expect(fixture.items.part({ itemId, stamp, offset: 0 })).resolves.toEqual({
+        state: "changed",
+      })
+    }
+  })
+
+  it("updates a JPEG XR item from an earlier run to the image kind", async ({ fixture }) => {
+    const moth = fixture.terminal("moth")
+    const path = join(fixture.directory, "tile.jxr")
+    writeFileSync(path, "pixels")
+    const shown = await fixture.items.show(moth, { file: { path: "tile.jxr" } })
+    const itemId = shown.ok ? shown.id : ""
+    fixture.store.saveItem({ ...fixture.store.item(itemId)!, kind: "file" })
+    const again = new CompanionItems({
+      records: fixture.store,
+      terminal: () => moth,
+      project: () => fixture.directory,
+    })
+    try {
+      expect(fixture.store.item(itemId)).toMatchObject({ id: itemId, kind: "image" })
+      await expect(again.load(itemId, false)).resolves.toMatchObject({
+        content: { kind: "image-parts", mime: "image/jxr" },
+      })
+    } finally {
+      await again.shutdown()
+    }
   })
 
   it("names an image by its format, a JFIF file as JPEG", async ({ fixture }) => {
@@ -3066,7 +3116,9 @@ describe("a folder beside its terminal", () => {
     ).rejects.toMatchObject({ code: "NOT_FOUND" })
   })
 
-  it("reads an image only up to what a thumbnail takes", async ({ fixture }) => {
+  it("reads PNG and JPEG XR thumbnails past one part while other formats keep the existing limit", async ({
+    fixture,
+  }) => {
     const place = render(fixture.directory)
     writeFileSync(join(place, "big.png"), Buffer.alloc(2 * 1024 * 1024 + 1))
     const moth = fixture.terminal("moth")
@@ -3077,7 +3129,26 @@ describe("a folder beside its terminal", () => {
     )!.stamp
     await expect(
       fixture.items.part({ itemId, stamp, offset: 0, path: "big.png" }),
-    ).resolves.toEqual({ state: "unavailable", reason: "too-large" })
+    ).resolves.toMatchObject({ state: "part" })
+    for (const [name, size, allowed] of [
+      ["tile.jxr", 3 * 1024 * 1024, true],
+      ["big.gif", 3 * 1024 * 1024, false],
+      ["huge.png", 32 * 1024 * 1024 + 1, false],
+    ] as const) {
+      const path = join(place, name)
+      const handle = openSync(path, "w")
+      ftruncateSync(handle, size)
+      closeSync(handle)
+      // eslint-disable-next-line no-await-in-loop -- Refresh each new file's stamp.
+      const entry = listed(await fixture.items.load(itemId, false)).entries.find(
+        (each) => each.name === name,
+      )!
+      // eslint-disable-next-line no-await-in-loop -- Each file has an independent limit.
+      const result = await fixture.items.part({ itemId, stamp: entry.stamp, offset: 0, path: name })
+      expect(result).toMatchObject(
+        allowed ? { state: "part" } : { state: "unavailable", reason: "too-large" },
+      )
+    }
   })
 
   it("lists again as the folder changes, and tells the taskbar of files that came", async ({

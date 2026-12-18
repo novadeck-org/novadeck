@@ -7,6 +7,7 @@ import { afterEach, beforeEach, vi } from "vitest"
 
 import {
   apiUrlArgumentPrefix,
+  openInFileManagerChannel,
   feedbackAboutChannel,
   extraWindowArgumentPrefix,
   windowKeyArgumentPrefix,
@@ -335,6 +336,22 @@ describe("a pasted file's path", () => {
 
   it("is empty for anything Electron can't take as a file", () => {
     expect(electron.exposed.pathForFile?.({} as unknown as File)).toBe("")
+  })
+})
+
+describe("opening a location in the file manager", () => {
+  it("passes the path and kind and accepts only a boolean success", async () => {
+    electron.answer = true
+    expect(await electron.exposed.openInFileManager?.("/tmp/image.png", "file")).toBe(true)
+    expect(electron.messages).toEqual([[openInFileManagerChannel, "/tmp/image.png", "file"]])
+    electron.answer = "true"
+    expect(await electron.exposed.openInFileManager?.("/tmp/render", "folder")).toBe(false)
+  })
+
+  it("passes no malformed request to main", async () => {
+    expect(await electron.exposed.openInFileManager?.(42 as never, "file")).toBe(false)
+    expect(await electron.exposed.openInFileManager?.("/tmp/file", "page" as never)).toBe(false)
+    expect(electron.messages).toEqual([])
   })
 })
 

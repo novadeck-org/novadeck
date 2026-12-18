@@ -47,7 +47,7 @@ import {
 import { placesOf, rowHeight, scrollToLine, windowOf } from "./files-window"
 import { FilesStrip } from "./FilesStrip"
 import { RepoMark, SyncCard, SyncDot, cardLabel, type SyncCardKind } from "./FilesSync"
-import { NoteRow, TreeRow, type Pointed } from "./FilesTreeRows"
+import { NoteRow, TreeRow, type PathActions, type Pointed } from "./FilesTreeRows"
 import { panelLabels } from "./panel-labels"
 import { SidebarPanel } from "./SidebarPanel"
 import { useFilterMotion } from "./useFilterMotion"
@@ -133,6 +133,7 @@ const FilesPanelView = ({
   watch,
   onOpenFile,
   onOpenFolder,
+  pathActions,
   onLit,
   roster,
   squads,
@@ -158,6 +159,7 @@ const FilesPanelView = ({
   // Opens a folder of the project, by its path from the root, in the selected terminal's pane;
   // absent where the backend can't.
   onOpenFolder?: ((path: string) => Promise<void>) | undefined
+  pathActions?: PathActions | undefined
   // Told the agents the panel keeps lit while it shows, and none when it does not: what an open
   // file preview emphasizes.
   onLit?: ((lit: ReadonlySet<string>) => void) | undefined
@@ -623,6 +625,7 @@ const FilesPanelView = ({
   // The tree keyboard pattern; Space and a folder's Enter are the buttons' own click (which opens
   // a file), a file's Enter opens it.
   const onKeyDown = (event: React.KeyboardEvent): void => {
+    if ((event.target as HTMLElement).closest('[role="menu"]')) return
     onEscape(event)
     if (event.altKey || event.ctrlKey || event.metaKey) return
     const path = (event.target as HTMLElement).closest<HTMLElement>("[data-path]")?.dataset["path"]
@@ -842,6 +845,7 @@ const FilesPanelView = ({
                       shownTimes={shownTimes}
                       onActivate={activate}
                       onOpenFolder={onOpenFolder && openFolder}
+                      pathActions={pathActions}
                       onFocus={setStop}
                       onLight={setHovered}
                       sync={line.node.folder ? repoAt.get(line.node.path) : undefined}

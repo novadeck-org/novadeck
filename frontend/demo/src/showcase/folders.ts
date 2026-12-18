@@ -241,6 +241,8 @@ export type RenderMedia = {
   readonly modelSize: number
 }
 
+const tile = async () => (await import("./jxr")).tileBytes()
+
 // What an agent rendered: stills, a clip, a report, a 3D bracket, a log, a folder of its own, a
 // secret and a link out of the folder. `now` is when the demo started.
 export const renderFiles = (now: number, media: RenderMedia): DemoFile[] => [
@@ -248,6 +250,31 @@ export const renderFiles = (now: number, media: RenderMedia): DemoFile[] => [
   picture("checkout-mobile.svg", "#e4e9d6", "Checkout · mobile", 9 * 60_000, now),
   picture("order-summary.svg", "#f1e2d8", "Order summary", 2 * hour, now),
   picture("empty-cart.svg", "#e7e3ee", "Empty cart", 3 * hour, now),
+  {
+    name: "landscape.jxr",
+    kind: "image",
+    size: 1997,
+    modifiedAt: now - 4 * hour,
+    read: tile,
+    opens: () => ({
+      item: {
+        id: "folder-open-landscape",
+        kind: "image",
+        name: "landscape.jxr",
+        detail: "96 × 64 JPEG XR",
+        path: "~/render/landscape.jxr",
+        url: null,
+        lines: null,
+        secret: false,
+      },
+      content: {
+        state: "ready",
+        stamp: "1",
+        content: { kind: "image", mime: "image/jxr", size: 1997 },
+      },
+      file: { read: tile },
+    }),
+  },
   {
     name: "checkout-walkthrough.webm",
     kind: "video",

@@ -1,4 +1,4 @@
-import { Menu as ArkMenu } from "@ark-ui/react/menu"
+import { Menu as ArkMenu, useMenuContext } from "@ark-ui/react/menu"
 import { Portal } from "@ark-ui/react/portal"
 import { Check, ChevronRight } from "lucide-react"
 import {
@@ -325,6 +325,7 @@ const TriggeredMenu = ({
   // One id for the trigger, which a tooltip around it shares.
   const triggerId = useId()
   const clicked = opensOn === "click"
+  const parent = useMenuContext()
   const button = useRef<HTMLButtonElement | null>(null)
   // Where focus was when the menu was asked for. A context trigger often can't take
   // focus, so closing the menu would otherwise leave focus nowhere.
@@ -336,7 +337,12 @@ const TriggeredMenu = ({
   const [open, setOpen] = useState(false)
   // Once the menu has closed, focus goes back where it was and what was chosen runs. The
   // closing menu keeps focus for a frame or two before letting it go.
-  const closed = (): void => restore(opener, chosen, 3)
+  const change = (next: boolean): void => {
+    setOpen(next)
+    onOpenChange?.(next)
+    if (next && clicked) opener.current = button.current
+    if (!next) restore(opener, chosen, 3)
+  }
   return (
     <ArkMenu.Root
       open={open}
@@ -347,11 +353,11 @@ const TriggeredMenu = ({
         ...(clicked ? { placement, gutter: 6 } : {}),
       }}
       immediate
-      onOpenChange={({ open: next }) => {
-        setOpen(next)
-        onOpenChange?.(next)
-        if (next && clicked) opener.current = button.current
-        if (!next) closed()
+      onOpenChange={({ open: next }) => change(next)}
+      // Ark treats a menu inside another trigger (such as Grid's background) as a
+      // submenu. Escape there closes its parent, which isn't open. Close this one too.
+      onEscapeKeyDown={() => {
+        if (parent) change(false)
       }}
     >
       {clicked ? (
@@ -388,8 +394,7 @@ const TriggeredMenu = ({
         }}
         chooseNested={(run) => {
           chosen.current = run
-          setOpen(false)
-          closed()
+          change(false)
         }}
       />
     </ArkMenu.Root>

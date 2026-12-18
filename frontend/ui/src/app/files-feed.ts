@@ -73,20 +73,27 @@ export const previewFiles = (
   )
 }
 
-// Where to open a file of the project main lacks (an agent added it or renamed another to it):
-// its copy in the worktree of the work that wrote it last, as an absolute path.
+// A file or folder main lacks: the absolute path in the worktree that last wrote the
+// file, or last wrote a file under the folder.
 export const copyOf = (
   works: readonly Work[],
   projectId: string,
   path: string,
+  kind: "file" | "folder" = "file",
 ): string | undefined => {
   const copies = works.flatMap((work) =>
     work.projectId === projectId && work.folder !== undefined
-      ? work.files.flatMap((file) =>
-          file.status !== "deleted" && projectPath(work.folder!, file.path) === path
-            ? [{ at: file.changedAt, path: absolutePath(work.root, file.path) }]
-            : [],
-        )
+      ? work.files.flatMap((file) => {
+          if (file.status === "deleted") return []
+          const name = at(work, file.path)
+          if (name === undefined) return []
+          if (kind === "file" ? name !== path : !name.startsWith(`${path}/`)) return []
+          // Strip the same tail from the repository path, which can start elsewhere.
+          const full = absolutePath(work.root, file.path)
+          const end = full.length - (name.length - path.length)
+          if (end < work.root.length) return []
+          return [{ at: file.changedAt, path: full.slice(0, end) }]
+        })
       : [],
   )
   return copies.toSorted((a, b) => b.at - a.at)[0]?.path

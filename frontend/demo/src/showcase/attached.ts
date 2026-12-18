@@ -6,7 +6,8 @@ import { quarterlyReport, quarterlyReportSize } from "./pdf"
 
 // The runner's images (`images` in backend/runner/src/companions/content.ts), extension for
 // extension.
-const imageTypes = /\.(png|apng|jpg|jpeg|jpe|jfif|pjpeg|pjp|gif|webp|avif|jxl|bmp|ico|cur|svg)$/i
+const imageTypes =
+  /\.(png|apng|jpg|jpeg|jpe|jfif|pjpeg|pjp|gif|webp|avif|jxl|jxr|wdp|hdp|bmp|ico|cur|svg)$/i
 
 // The runner's secret-looking names that a demo project could hold; such a file is held,
 // so the pane asks before it shows it.

@@ -118,10 +118,18 @@ export const modelRefusal = z.enum([
   "unreadable",
 ])
 
+// Images read in parts stay bounded independently of their compressed representation.
+export const imageLimits = {
+  inline: 8 * 1024 * 1024,
+  png: 128 * 1024 * 1024,
+  jxr: 32 * 1024 * 1024,
+  thumbnail: 32 * 1024 * 1024,
+} as const
+
 /**
  * A folder the pane lists: at most `entries` of what it holds are listed (`truncated` says
- * when it holds more), each named in at most `name` UTF-16 code units; an image listed with a
- * thumbnail is read through `companions.part`, so it is at most `thumbnail` bytes.
+ * when it holds more), each named in at most `name` UTF-16 code units. A thumbnail is read
+ * through `companions.part`, with PNG and JPEG XR taking `imageLimits.thumbnail` bytes.
  */
 export const folderLimits = { entries: 2000, name: 1024, thumbnail: partBytes } as const
 
@@ -596,6 +604,11 @@ export const itemContent = z.discriminatedUnion("state", [
               z.strictObject({ name: z.string().max(companionLimits.path), reason: modelRefusal }),
             )
             .max(modelLimits.files),
+        }),
+        z.strictObject({
+          kind: z.literal("image-parts"),
+          mime: z.enum(["image/png", "image/jxr"]),
+          size: z.int().nonnegative().max(imageLimits.png),
         }),
       ],
       { since: 3, unknown: "placeholder" },

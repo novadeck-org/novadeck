@@ -543,11 +543,49 @@ describe("an image as it loads", () => {
     })
     const big = join(directory, "big.png")
     writeFileSync(big, Buffer.alloc(8 * 1024 * 1024 + 1))
-    await expect(loadFile({ ...file(big), kind: "image" }, false)).resolves.toEqual({
-      state: "unavailable",
-      reason: "too-large",
-      size: 8 * 1024 * 1024 + 1,
+    await expect(loadFile({ ...file(big), kind: "image" }, false)).resolves.toMatchObject({
+      state: "ready",
+      content: { kind: "image-parts", mime: "image/png", size: 8 * 1024 * 1024 + 1 },
     })
+  })
+
+  it("reads JPEG XR in parts under each of its extensions, even for small files", async ({
+    directory,
+  }) => {
+    for (const name of ["tile.jxr", "tile.WDP", "tile.hdp"]) {
+      const path = join(directory, name)
+      writeFileSync(path, png)
+      // eslint-disable-next-line no-await-in-loop -- The same checks for each extension.
+      await expect(pointAt(name, directory)).resolves.toMatchObject({ kind: "image" })
+      // eslint-disable-next-line no-await-in-loop -- The same checks for each extension.
+      await expect(loadFile({ ...file(path), kind: "image" }, false)).resolves.toMatchObject({
+        state: "ready",
+        content: { kind: "image-parts", mime: "image/jxr", size: png.length },
+      })
+      expect(formatOf(name)).toBe("JPEG XR")
+    }
+  })
+
+  it("keeps per-format limits and the secret gate for images read in parts", async ({
+    directory,
+  }) => {
+    for (const [name, size] of [
+      ["big.png", 128 * 1024 * 1024],
+      ["big.jxr", 32 * 1024 * 1024],
+      ["big.gif", 8 * 1024 * 1024],
+    ] as const) {
+      const path = join(directory, name)
+      sparse(path, size + 1)
+      // eslint-disable-next-line no-await-in-loop -- Each limit is checked independently.
+      await expect(loadFile({ ...file(path), kind: "image" }, false)).resolves.toMatchObject({
+        reason: "too-large",
+      })
+    }
+    const path = join(directory, "private.jxr")
+    writeFileSync(path, png)
+    const held = { ...file(path), kind: "image" as const, secret: true }
+    await expect(loadFile(held, false)).resolves.toMatchObject({ reason: "secret" })
+    await expect(loadFile(held, true)).resolves.toMatchObject({ content: { kind: "image-parts" } })
   })
 
   it("is any format Chromium decodes, typed by its extension", async ({ directory }) => {

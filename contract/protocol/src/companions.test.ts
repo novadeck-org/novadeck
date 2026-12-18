@@ -227,3 +227,18 @@ describe("isDataPath", () => {
       expect(isDataPath(path)).toBe(false)
   })
 })
+
+describe("images loaded in stamped parts", () => {
+  it("accepts PNG and JPEG XR metadata without embedding bytes", () => {
+    const ready = (mime: string, size: number) => ({
+      state: "ready",
+      stamp: "file-version",
+      content: { kind: "image-parts", mime, size },
+    })
+    expect(itemContent.safeParse(ready("image/png", 128 * 1024 * 1024)).success).toBe(true)
+    expect(itemContent.safeParse(ready("image/jxr", 32 * 1024 * 1024)).success).toBe(true)
+    expect(itemContent.safeParse(ready("image/png", 128 * 1024 * 1024 + 1)).success).toBe(false)
+    expect(itemContent.safeParse(ready("image/gif", 1)).success).toBe(false)
+    expect(itemContent.safeParse(ready("image/png", -1)).success).toBe(false)
+  })
+})

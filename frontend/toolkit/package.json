@@ -42,6 +42,7 @@
     "./nova-logo.css": "./src/nova-logo.css",
     "./NovaLogo": "./src/NovaLogo.tsx",
     "./overlay.css": "./src/overlay.css",
+    "./path-menu": "./src/path-menu.tsx",
     "./phase-glyph.css": "./src/phase-glyph.css",
     "./PhaseGlyph": "./src/PhaseGlyph.tsx",
     "./Popover": "./src/Popover.tsx",

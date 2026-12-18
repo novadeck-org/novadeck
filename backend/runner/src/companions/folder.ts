@@ -4,6 +4,7 @@ import { basename, extname, isAbsolute, join, relative, sep } from "node:path"
 
 import {
   folderLimits,
+  imageLimits,
   modelLimits,
   pdfLimits,
   videoLimits,
@@ -19,6 +20,7 @@ import {
   isAudio,
   isCompiledObject,
   isImage,
+  isJpegXr,
   isModel,
   isPdf,
   isVideo,
@@ -444,9 +446,11 @@ export const readFolderPart = async (
   // for an .obj, its start.
   const listed = entryKindOf(basename(walked.path))
   const largest =
-    partLimits[
-      listed === "model" && (await isCompiledObject(walked.path)) === true ? "other" : listed
-    ]
+    extname(walked.path).toLowerCase() === ".png" || isJpegXr(walked.path)
+      ? imageLimits.thumbnail
+      : partLimits[
+          listed === "model" && (await isCompiledObject(walked.path)) === true ? "other" : listed
+        ]
   if (largest === undefined) throw new DomainError("NOT_FOUND", "That file isn't read in parts")
   // The file opened is the one found inside the top: a folder on the way swapped for a link
   // between finding it and opening it would open another.
