@@ -95,6 +95,26 @@ describe("Claude Code's shapes", () => {
     ])
   })
 
+  it("skip the refusal record and still read the tool result and the person's reply", () => {
+    const call = {
+      id: "toolu_1",
+      name: "Bash",
+      input: { command: "touch approved.txt" },
+      message: "The tool use was rejected.",
+    }
+    const declined = { type: "declined-call", sessionId: "s", call }
+    expect(keys(declined)).toEqual(["record:declined-call skipped"])
+    expect(transcripts.items(JSON.stringify(declined))).toEqual([])
+    const content = [
+      { type: "tool_result", tool_use_id: call.id, is_error: true, content: call.message },
+      { type: "text", text: "Use a different file name" },
+    ]
+    expect(keys({ type: "user", message: { role: "user", content } })).toEqual([
+      "block:user/tool_result read",
+      "block:user/text read",
+    ])
+  })
+
   it("skip how a session reaches the model, and where it came from, as captured", () => {
     const probe = loadProbe(import.meta.dirname, "route.probe.json") as {
       lines: { route: string[]; [kind: string]: string | string[] }
