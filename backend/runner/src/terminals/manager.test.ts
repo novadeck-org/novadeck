@@ -1446,6 +1446,24 @@ const isRunning = (id: number): boolean => {
 }
 
 describe("terminal closing", () => {
+  it("tells the worktrees of a close once, though a client that lost the answer closes again", async ({
+    terminals,
+  }) => {
+    const closed: string[] = []
+    const service = { ownedRows: () => [], ownerClosed: (id: string) => void closed.push(id) }
+    const worktrees = { service, enabled: () => false } as never
+    const manager = terminals.manager({ ...ptyOptions, worktrees })
+    const { id } = await manager.create(
+      { id: randomUUID(), sessionId: "session", cwd, cols: 80, rows: 24 },
+      "owner",
+    )
+    await manager.close({ terminalId: id })
+    await expect(manager.close({ terminalId: id })).rejects.toMatchObject({
+      code: "TERMINAL_NOT_FOUND",
+    })
+    expect(closed).toEqual([id])
+  })
+
   it("forgets a closed terminal after its viewers read the exit, but retains unrequested exits", async ({
     terminals,
   }) => {

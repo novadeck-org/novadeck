@@ -1226,7 +1226,9 @@ with every safety check again at that time:
     with `force` once their terminal has closed, uncommitted files kept on refs. Unticked, cleanup
     leaves them, though one could go by then (its pull request merged with the question up, or the forge
     told of it late). The answer is for that terminal's close alone, the last one counts, it is kept in
-    memory for a minute, and it counts for nothing where another terminal has the worktree by then. Deleting a session asks the
+    memory for a minute, and it counts for nothing where another terminal has the worktree by then. The
+    client tells it right before each try of the close, so one sent again after a lost link says it again,
+    and a close of a terminal already closed settles nothing anew. Deleting a session asks the
     same of all its terminals. One with submodules stays, unnamed: no close removes it. A terminal an agent closes asks nothing: what isn't safe stays.
 
     What a worktree holds is settled as its terminal closes. One that may go, but that someone is still
