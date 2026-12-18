@@ -1,3 +1,4 @@
+import type { Backend } from "@novadeck/core/port"
 import { deviceUrl } from "@novadeck/runner-client"
 
 import type { MachinesOptions } from "./index"
@@ -19,6 +20,14 @@ import { reloadOnNewVersion } from "./server-updates"
 // A browser's page served by a runner (architecture/multi-runner-frontend.md, "Step 3b"): the
 // page store the sign-in views read, and how the backend follows the other machines from it,
 // each dialled by the page itself with a ticket its own runner asks that machine for.
+
+// Served pages keep the runner's Experimental controls available, including Shipping gate.
+// The page has no updater of its own. Reloading gets the runner's version.
+export const servedUpdates: NonNullable<Backend["updates"]> = {
+  onOffer: () => () => {},
+  openPage: () => {},
+  channel: { get: async () => "experimental", set: () => {} },
+}
 
 export type PageStart = {
   readonly page: PageSession

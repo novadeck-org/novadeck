@@ -24,7 +24,7 @@ const owner = (): BackendSelection => ({
 // cache under `/app/`: it reaches its one computer through the relay's `/client.js`, and follows
 // and links no other machines.
 const tunnelled = (pages: typeof import("@novadeck/runner-adapter/page")): void => {
-  const { startTunnelPage } = pages
+  const { servedUpdates, startTunnelPage } = pages
   const { page, name } = startTunnelPage()
   const selection: BackendSelection = {
     connect: async (signal, progress) => {
@@ -32,6 +32,7 @@ const tunnelled = (pages: typeof import("@novadeck/runner-adapter/page")): void 
       return connectRunnerBackend(signal, progress, {
         connect: page.connect,
         theme: pageTheme,
+        updates: servedUpdates,
         oneComputer: true,
         phone: { name, signOut: page.signOut },
       })
@@ -49,7 +50,7 @@ const served = async (): Promise<void> => {
   // the machines from the start rather than stop and start again once it hears.
   const kept = readPreferences()
   if (!kept.machines) writePreferences({ ...kept, machines: true })
-  const { startPage } = pages
+  const { servedUpdates, startPage } = pages
   const { page, machines } = startPage()
   const selection: BackendSelection = {
     connect: async (signal, progress) => {
@@ -57,6 +58,7 @@ const served = async (): Promise<void> => {
       return connectRunnerBackend(signal, progress, {
         connect: page.connect,
         theme: pageTheme,
+        updates: servedUpdates,
         // The runner serves the page only while the Machines switch is on: it follows them.
         machines: machines(async () => true),
       })
