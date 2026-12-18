@@ -1,6 +1,7 @@
 import { holdLeft, holdStatus, type HeldStatus } from "@novadeck/core/agents/status-hold"
 import { createTelemetryStore, dropTerminal, setUsage } from "@novadeck/core/agents/telemetry"
 import { entryKey, withSnoozes, type Inbox } from "@novadeck/core/inbox"
+import type { OpenInFileManager } from "@novadeck/core/items"
 import type {
   Backend,
   BackendAction,
@@ -184,6 +185,7 @@ export type RunnerBackendOptions = {
   // A shell that exits sooner than this after starting counts as failing to start, in
   // milliseconds.
   readonly quickExitMs?: number
+  readonly openInFileManager?: OpenInFileManager
   readonly pickDirectory?: () => Promise<string | null>
   // Where the app's window follows the page's appearance.
   readonly showAppearance?: Backend["showAppearance"]
@@ -2638,6 +2640,7 @@ export const runnerSlice = (
     syncProject,
     start,
     companions: createRunnerCompanions(runner.companions, {
+      openInFileManager: options.openInFileManager,
       livePages: options.livePages === true,
       ...(options.elsewhere && { servedOn: options.elsewhere }),
       ...(options.pagePicture ? { picture: options.pagePicture } : {}),

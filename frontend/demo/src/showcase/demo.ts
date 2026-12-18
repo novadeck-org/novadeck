@@ -190,7 +190,8 @@ export const showcaseDemo = (
             ],
       )
     },
-    companions: showcase,
+    // The sample paths are fictional. Offer the desktop menus without reaching the computer.
+    companions: { ...showcase, fileManager: () => async () => true },
     messages: createDemoMessages([studioMessages(Date.now(), session)]),
     seed: {
       projects: [

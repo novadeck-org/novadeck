@@ -262,9 +262,13 @@ describe("the compiled desktop app", () => {
       expect(main).toContain("runSetup(")
       // Only a copy the installer did not make is portable, which the launch checks.
       expect(main).toContain("windowsInstalled")
-      // The setup is never opened through the shell, which would apply SmartScreen. Only the
-      // data folder is, for the person to look at.
-      expect(main).not.toMatch(/shell\.openPath\((?!app\.getPath\("userData"\))/u)
+      // Only the data folder and the checked file manager handler can use openPath.
+      // Account for every call so a setup passed to the shell would fail this check.
+      expect(main.match(/shell\.openPath\b/gu)).toHaveLength(2)
+      expect(main).toContain('shell.openPath(app.getPath("userData"))')
+      expect(main).toMatch(
+        /registerFileManagerIpc\(ipcMain, \{\s*window: appWindow,\s*open: \(path\) => shell\.openPath\(path\)/u,
+      )
       // The Windows copy, unlike Linux's, lets go of the lock inside startDetached.
       expect(main).toContain("startWindowsCopy")
       // Downloads go through Electron's network stack, which honours the system proxy.

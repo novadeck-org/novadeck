@@ -163,7 +163,9 @@ export const compatibility: Compatibility = {
   // 59: optional action, screenshot and pointer measurements on host.computerReply;
   // computer actions can limit the longest side of the returned screenshot.
   // 60: owner sessions hold automatic relay access while pairing a device.
-  revision: 60,
+  // 61: the desktop bridge can show a local item in the file manager.
+  // 62: JPEG XR and large PNG previews read their images in stamped parts.
+  revision: 62,
   oldestClient: 11,
   oldestRunner: 12,
 }

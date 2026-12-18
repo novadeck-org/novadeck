@@ -95,6 +95,8 @@ export type DesktopBridge = {
   signInMachine?(machine: string): Promise<boolean>
   /** Asks the person to choose a folder; resolves its absolute path, or null when cancelled. */
   pickDirectory(): Promise<string | null>
+  /** Selects a local file in its parent or opens a local folder, on the person's request. */
+  openInFileManager?(path: string, kind: "file" | "folder"): Promise<boolean>
   /**
    * Registers what the page finishes before its window closes or the app quits, such
    * as its last saves; the app goes on only after it resolves, or after a short wait,

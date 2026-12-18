@@ -1,6 +1,7 @@
-import type { FolderEntry } from "@novadeck/core/items"
+import type { FolderEntry, OpenInFileManager } from "@novadeck/core/items"
 import type { ContextMenuItem } from "@novadeck/toolkit/ContextMenu"
-import { CodeXml, Copy, Eye, FolderOpen, PanelRight } from "lucide-react"
+import { pathMenu } from "@novadeck/toolkit/path-menu"
+import { CodeXml, Eye, FolderOpen, PanelRight } from "lucide-react"
 
 import { previewFor } from "../file/previews"
 
@@ -24,17 +25,13 @@ export const entryMenu = (
     readonly open: () => void
     readonly openAsText: () => void
     readonly look: () => void
-    readonly copyPath: () => void
+    readonly path: string
+    readonly fileManager: OpenInFileManager | undefined
   },
 ): ContextMenuItem[] => {
-  const copy: ContextMenuItem = {
-    value: "copy-path",
-    label: "Copy path",
-    icon: <Copy {...iconProps} />,
-    separated: true,
-    onSelect: actions.copyPath,
-  }
-  if (entry.secret || entry.link) return [{ ...copy, separated: false }]
+  const kind = entry.kind === "folder" ? "folder" : "file"
+  if (entry.secret || entry.link) return pathMenu(actions.path, kind, undefined)
+  const paths = pathMenu(actions.path, kind, actions.fileManager, true)
   if (entry.kind === "folder")
     return [
       {
@@ -44,7 +41,7 @@ export const entryMenu = (
         detail: "Double-click",
         onSelect: actions.open,
       },
-      copy,
+      ...paths,
     ]
   return [
     {
@@ -72,6 +69,6 @@ export const entryMenu = (
       detail: "Space",
       onSelect: actions.look,
     },
-    copy,
+    ...paths,
   ]
 }

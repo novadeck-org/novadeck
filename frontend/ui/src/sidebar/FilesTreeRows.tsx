@@ -1,5 +1,5 @@
 import type { FileChange, RepoSync } from "@novadeck/core/files"
-import { ContextMenu } from "@novadeck/toolkit/ContextMenu"
+import { ContextMenu, type ContextMenuAction } from "@novadeck/toolkit/ContextMenu"
 import { HandleChip } from "@novadeck/toolkit/HandleChip"
 import {
   ArrowUpFromLine,
@@ -33,6 +33,7 @@ import {
   trailOpacity,
   type Chips as ChipSet,
   type FileIcon,
+  type FilesNode,
   type FilesNote,
   type FilesRow,
 } from "./files-tree"
@@ -188,6 +189,8 @@ const rowLabel = (row: FilesRow, everyone: readonly string[], sync: RepoSync | u
     .filter(Boolean)
     .join(", ")
 
+export type PathActions = (node: FilesNode) => readonly ContextMenuAction[]
+
 // One file or folder of the tree: its twisty, icon and name, the marks of the agents writing it,
 // and the chips of who worked it.
 export const TreeRow = ({
@@ -201,6 +204,7 @@ export const TreeRow = ({
   shownTimes,
   onActivate,
   onOpenFolder,
+  pathActions,
   onFocus,
   onLight,
   sync,
@@ -227,6 +231,7 @@ export const TreeRow = ({
   onActivate: (row: FilesRow) => void
   // Opens a folder row in the pane; absent where the backend can't.
   onOpenFolder: ((row: FilesRow) => void) | undefined
+  pathActions: PathActions | undefined
   onFocus: (path: string) => void
   onLight: (pointed: Pointed | undefined) => void
   // The git repository this folder is, with how it stands against its origin's main.
@@ -329,8 +334,7 @@ export const TreeRow = ({
       )}
     </div>
   )
-  // What the row's menu offers, the only way in for pointers and keyboards alike: the pane (a
-  // folder unfolds in the tree on a click), and its repository's card.
+  // A folder unfolds on click. Its menu also opens it in the pane or shows its repository card.
   const kind = sync ? cardKindOf(sync) : undefined
   const items = [
     ...(openable
@@ -376,6 +380,7 @@ export const TreeRow = ({
           },
         ]
       : []),
+    ...(pathActions?.(node) ?? []),
   ]
   return items.length > 0 ? (
     <ContextMenu label={`${node.name} actions`} trigger={line} items={items} />

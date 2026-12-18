@@ -512,10 +512,14 @@ with every safety check again at that time:
   item on the agent's own bar: any file the person can read, as a viewer would, or an
   http(s) page. Showing a file puts it on their screen and sends it nowhere, and the
   agent could read it anyway. `show` refuses only what can't be an item: a missing
-  path, a folder, a pipe or a device, and a page address that isn't http(s), carries a
+  path, a pipe or a device, and a page address that isn't http(s), carries a
   user name or password, or is too long. Binary files are accepted and load as
-  `binary`; an image over 8 MB is accepted and loads as too large to preview, which the
-  answer says. A video (`.mp4`, `.m4v`, `.webm`, `.mov`, kind `video`) or an audio recording
+  `binary`. Image previews accept PNG up to 128 MiB, JPEG XR (`.jxr`, `.wdp`, `.hdp`) up
+  to 32 MiB and other images up to 8 MiB. JPEG XR and PNG over 8 MiB use stamped parts.
+  The page decodes JPEG XR in a dedicated worker with [@discourse/jxr](https://www.npmjs.com/package/@discourse/jxr)
+  and displays the result as PNG. Before decoding, the page limits streamed PNGs to 128 × 2²⁰
+  pixels and JPEG XR to 32 × 2²⁰ pixels, with at most 32,768 pixels per side. Larger files
+  still have a tab and their original path. A video (`.mp4`, `.m4v`, `.webm`, `.mov`, kind `video`) or an audio recording
   (`.mp3`, `.m4a`, `.aac`, `.wav`, `.ogg`, `.oga`, `.opus`, `.flac`, kind `audio`, played as the
   whole pane with its name and a waveform, not a picture) is played with the pane's own controls: its content is its format and size, never its bytes, which the UI
   reads with `companions.part`, 2 MiB at a time while the file is as its stamp names it,
@@ -549,9 +553,9 @@ with every safety check again at that time:
   makes its taskbar icon new. Double-clicking a folder goes into it in the same tab, never above
   the one that was opened (the crumbs start there); double-clicking a file opens it as an item
   of its own kind on the terminal's bar (`companions.attach`), as if shown, so it goes to that
-  kind's group. An entry's menu (right-click, the menu key or Shift+F10) offers Open,
-  Open as text, Quick look and Copy path; a folder's has Open and Copy path, and a secret or a link
-  out only Copy path. Open as text, and Alt+double-click, open a file on its source (the file
+  kind's group. An entry's menu (right-click, the menu key or Shift+F10) offers Copy path.
+  An ordinary folder also offers Open, and a file offers Open, Quick look and, where available,
+  Open as text. Open as text and Alt+double-click open a file on its source (the file
   preview's "Show source" switch, kept per file as that switch keeps it): only a file whose type
   has a preview with a source, by its name (Markdown `.md` and `.markdown`, tables `.csv` and `.tsv`, and
   data `.json`, `.jsonl` and YAML), has it, and any other opens as usual. Space
@@ -566,7 +570,17 @@ with every safety check again at that time:
   typed there still uncovers the pane and goes to the terminal, Backspace and the arrows were never
   characters, and Escape hides the pane unless a look is up, which keeps all its keys (`data-pane-keys`
   in `homes/terminal/cover-keys.ts`; the folder's is `"space"`). Nothing in it is harness-specific.
-  "Show in Files" isn't offered, because Novadeck has no reveal-in-system action for a path yet.
+  On this computer the desktop app also offers **Open in Explorer** (Windows), **Open in Finder**
+  (macOS) or **Open in file manager** (Linux). It selects a file in its parent or opens the folder
+  itself. Right-click a grid or list entry, empty space in the folder for the current directory,
+  a file or folder's tab, lone title or single taskbar icon, or a row in the Files sidebar tree.
+  The tree uses the project copy when listed. For a path found only in worktrees, it uses the
+  worktree with the most recent change. **Copy path** is available even in a browser or on a
+  linked machine, where the local file manager isn't offered. A file needs no preview for either
+  action. Secrets and links out of the pane's folder keep only Copy path. Escape dismisses the
+  menu and leaves the pane open. In Grid, where the background has its own menu, the inner
+  trigger handles [Ark UI's menu Escape event](https://ark-ui.com/react/docs/components/menu)
+  so Escape reaches the visible menu.
   A file open on a bar's pane or in an undocked window (an image, video, recording,
   PDF or text file; not the project window's, which keeps its one file) that lies under the top of
   a folder item of the same session, on any bar or in a window (the one on the file's own holder if
@@ -585,7 +599,8 @@ with every safety check again at that time:
   selected and scrolled into view (a file in a window has no such tool, as a window can't bring
   another item forward). ← and → work with focus anywhere in the pane or window, the tool row
   included, and the pane takes focus back when the viewer that held it is drawn again for the
-  next file. None of it is specific to a harness. Thumbnails of images up to 2 MiB, and of videos up to 24 MiB (their first frame
+  next file. None of it is specific to a harness. Thumbnails of PNGs and JPEG XR up to 32 MiB,
+  other images up to 2 MiB and videos up to 24 MiB (their first frame
   and length, drawn by the page), are read through `companions.part` with the file's own stamp,
   lazily and nearest first; a PDF, a recording and a text file show their kind's icon. It is
   the same for Claude Code, Codex and Antigravity, as the runner reads the folder. Secrets

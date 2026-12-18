@@ -1,5 +1,5 @@
 import { shellCounts } from "@novadeck/core/agents/shells"
-import { kindRules } from "@novadeck/core/items"
+import { kindRules, type OpenInFileManager } from "@novadeck/core/items"
 import type { AgentShell, WorkspaceTarget } from "@novadeck/core/types"
 import { Shown, useShown } from "@novadeck/toolkit/shown"
 import { Tooltip } from "@novadeck/toolkit/Tooltip"
@@ -21,6 +21,7 @@ import {
   type TabNote,
 } from "../../pane-row"
 import { usePaneTurn } from "../../pane-turns"
+import { itemPathMenu, PathMenu } from "../../path-menu"
 import type { LookContext } from "../../registration"
 import { registrationOf, stackNames } from "../../registry"
 import type { ItemStore } from "../../store/item-store"
@@ -284,6 +285,7 @@ type TabRowMemory = {
 // sideways under the wheel too, keeping the shown tab, × and all, in view. The details of
 // each tab are its tooltip, and its description.
 const PaneTabs = ({
+  fileManager,
   tabs,
   shown,
   plans,
@@ -295,6 +297,7 @@ const PaneTabs = ({
 }: {
   tabs: readonly BarMember[]
   shown: string
+  fileManager: OpenInFileManager | undefined
   plans: LookContext["plans"]
   memory: TabRowMemory
   note: TabNote
@@ -373,11 +376,19 @@ const PaneTabs = ({
     memory.picked(tab.key, row.current?.contains(document.activeElement) ?? false)
     onPick(tab)
   }
+  const menuFor = (tab: BarMember) =>
+    itemPathMenu(tab.kind === "item" ? tab.item : undefined, fileManager)
   if (tabs.length === 1) {
     const only = tabs[0]!
     const { icon, name } = memberLook(only, { plans })
     return (
-      <PaneTitle icon={note.icon ?? icon} name={name} look={looks(only, note)} gone={note.gone} />
+      <PaneTitle
+        menu={menuFor(only)}
+        icon={note.icon ?? icon}
+        name={name}
+        look={looks(only, note)}
+        gone={note.gone}
+      />
     )
   }
   return (
@@ -422,42 +433,45 @@ const PaneTabs = ({
         const look = looks(tab, open ? note : noNote)
         const gone = open && note.gone
         return (
-          <span
-            key={tab.key}
-            className="pane-tab"
-            data-state={open ? "open" : isNew(tab) ? "new" : undefined}
-            data-mark={!moved ? undefined : open ? "picked" : tab.key === left ? "left" : undefined}
-            data-failed={look.failed || undefined}
-            data-gone={gone || undefined}
-            data-placed={look.origin !== undefined || undefined}
-          >
-            <Tooltip content={look.tip.join("\n")} disabled={look.tip.length === 0}>
-              <button
-                type="button"
-                role="tab"
-                className="pane-tab-open"
-                aria-selected={open}
-                aria-keyshortcuts="Delete"
-                aria-description={describeTab(look)}
-                tabIndex={open ? 0 : -1}
-                onClick={() => {
-                  if (!open) pick(tab)
-                }}
-              >
-                <TabFace icon={(open && note.icon) || icon} name={name} look={look} />
-              </button>
-            </Tooltip>
-            {/* The pointer's close; the keyboard's is Delete on the tab, so the list holds
-                only tabs. */}
+          <PathMenu key={tab.key} name={name} items={menuFor(tab)}>
             <span
-              className="icon-button pane-tab-close"
-              aria-hidden="true"
-              title={`Close ${name}`}
-              onClick={() => onClose(tab)}
+              className="pane-tab"
+              data-state={open ? "open" : isNew(tab) ? "new" : undefined}
+              data-mark={
+                !moved ? undefined : open ? "picked" : tab.key === left ? "left" : undefined
+              }
+              data-failed={look.failed || undefined}
+              data-gone={gone || undefined}
+              data-placed={look.origin !== undefined || undefined}
             >
-              <X size={12} strokeWidth={1.75} aria-hidden="true" />
+              <Tooltip content={look.tip.join("\n")} disabled={look.tip.length === 0}>
+                <button
+                  type="button"
+                  role="tab"
+                  className="pane-tab-open"
+                  aria-selected={open}
+                  aria-keyshortcuts="Delete"
+                  aria-description={describeTab(look)}
+                  tabIndex={open ? 0 : -1}
+                  onClick={() => {
+                    if (!open) pick(tab)
+                  }}
+                >
+                  <TabFace icon={(open && note.icon) || icon} name={name} look={look} />
+                </button>
+              </Tooltip>
+              {/* The pointer's close; the keyboard's is Delete on the tab, so the list holds
+                only tabs. */}
+              <span
+                className="icon-button pane-tab-close"
+                aria-hidden="true"
+                title={`Close ${name}`}
+                onClick={() => onClose(tab)}
+              >
+                <X size={12} strokeWidth={1.75} aria-hidden="true" />
+              </span>
             </span>
-          </span>
+          </PathMenu>
         )
       })}
     </div>
@@ -748,6 +762,7 @@ export const CompanionPane = ({
     <PaneChrome
       renderRow={(note) => (
         <PaneTabs
+          fileManager={itemStore.fileManager?.(target)}
           tabs={tabs.length > 0 ? tabs : [member]}
           shown={member.key}
           plans={plans}
@@ -801,6 +816,11 @@ export const CompanionPane = ({
         data-tour="side-pane"
         aria-label={messages ? "Messages" : `What ${agent} showed you`}
         onKeyDown={(event) => {
+          // A tab's menu lives in a portal. Escape there closes only the menu.
+          if (event.target instanceof Element && event.target.closest('[role="menu"]')) {
+            if (event.key === "Escape") event.stopPropagation()
+            return
+          }
           if (event.key === "Escape") {
             event.stopPropagation()
             onHide()

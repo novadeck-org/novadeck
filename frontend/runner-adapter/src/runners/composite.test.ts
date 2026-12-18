@@ -51,11 +51,13 @@ afterEach(() => {
 // each tells of its settings and the person's preferences as the test pushes them.
 const twoRunners = ({
   there = "web",
+  openInFileManager,
   follows = false,
   inboxOrder,
   asks,
 }: {
   there?: string
+  openInFileManager?: () => Promise<boolean>
   follows?: boolean
   inboxOrder?: readonly string[]
   // vps's agents' requests for a terminal.
@@ -78,13 +80,22 @@ const twoRunners = ({
     ...(inboxOrder && { inboxOrder }),
     ...(asks && { requests: asks }),
   })
+  const desktop = openInFileManager ? { openInFileManager } : {}
   const composite = compositeBackend([
     {
       id: "laptop",
       name: "this computer",
-      runner: runnerSlice(here.api, here.listing, here.options),
+      runner: runnerSlice(here.api, here.listing, { ...here.options, ...desktop }),
     },
-    { id: vps, name: "vps", runner: runnerSlice(away.api, away.listing, away.options) },
+    {
+      id: vps,
+      name: "vps",
+      runner: runnerSlice(away.api, away.listing, {
+        ...away.options,
+        ...desktop,
+        elsewhere: () => "vps",
+      }),
+    },
   ])
   const { backend } = composite
   let workspace = workspaceFromSeed(backend.seed, { view: "grid", windowedView: "grid", now: 1 })
@@ -130,6 +141,15 @@ describe("a page over two runners", () => {
     expect(app.backend.seed.projects.map((project) => project.id)).toEqual(["home", "web"])
     expect(terminals("home").map((terminal) => terminal.machine)).toEqual([undefined])
     expect(terminals("web").map((terminal) => terminal.machine)).toEqual([vps])
+    app.stop()
+  })
+
+  it("offers the desktop file manager only to this computer's projects", () => {
+    const openInFileManager = async () => true
+    const app = twoRunners({ openInFileManager })
+    const manager = app.backend.companions!.fileManager!
+    expect(manager(inProject("home", id(1)))).toBe(openInFileManager)
+    expect(manager(inProject("web", id(2)))).toBeUndefined()
     app.stop()
   })
 
