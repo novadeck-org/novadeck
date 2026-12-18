@@ -1054,7 +1054,7 @@ export class Worktrees {
     if (!removed.ok && existsSync(row.path) && !(await finishRemoval(home, row.path)))
       return refused(`git couldn't remove the worktree: ${said(removed)}.`)
     let branchDeleted = false
-    const holders = unasked ? lasting.filter((each) => each === standing.trunk) : lasting
+    const holders = unasked ? (standing.trunk ? [standing.trunk] : []) : lasting
     const tip = await branchTip(home, row.branch)
     if (
       row.branchMade &&

@@ -176,8 +176,8 @@ export const writeKeys = async (
  * close): home, home's remote-tracking branch and the repository's main, always, so work that
  * reached main another way (a stacked pull request retargeted to main) is home too. `home` is
  * home's name where the branch's key names one that is there; `base` the commit the branch's key
- * says it started from. `local` is the local main where origin has one too: work it alone holds
- * has landed, but a reset of it would lose that work, so no branch is deleted on its word.
+ * says it started from. `local` is the local main where it has commits origin's lacks: work it alone
+ * holds has landed, but a reset of it would lose that work, so no branch is deleted on its word.
  */
 export type Target = {
   readonly main: Main
@@ -226,6 +226,19 @@ const homeAt = async (
   return { measure, holders }
 }
 
+/** Pairs of commits of which the first was found in the second's history, which never changes. */
+const contains = new Set<string>()
+
+/** `within`, kept once it is so: asked on every read, of two commits that seldom move. */
+const contained = async (folder: string, a: string, b: string): Promise<boolean> => {
+  const key = `${a} ${b}`
+  if (a === b || contains.has(key)) return true
+  if (!(await within(folder, a, b))) return false
+  if (contains.size > 256) contains.clear()
+  contains.add(key)
+  return true
+}
+
 /**
  * Both sides of the repository's main: origin's and the local branch of the same name, where each
  * is there. A clone that never set `origin/HEAD` measures by its local main, which may lag far
@@ -246,8 +259,9 @@ const sidesOf = async (
 /**
  * What the checkout at `folder`, on `branch` (null when detached), is measured against: the
  * repository's main as ever where its branch has no home key, or home is gone; else home, with
- * main among the holders. Main's other side (`sidesOf`) is always a holder too. Undefined where
- * there is nothing to measure by (no main, no home).
+ * main among the holders. Main's other side (`sidesOf`) is a holder too where it has commits main
+ * lacks: one that is only behind holds nothing more. Undefined where there is nothing to measure by
+ * (no main, no home).
  */
 export const targetOf = async (
   folder: string,
@@ -259,12 +273,14 @@ export const targetOf = async (
   const home = keys.home === undefined ? undefined : await homeAt(folder, keys.home)
   const { local, remote } = main ? await sidesOf(folder, main) : {}
   const trunk = remote ?? local
-  const sides = {
-    ...(trunk && { trunk }),
-    ...(local && remote && { local }),
-  }
+  const other = main === remote ? local : remote
+  const more =
+    main && other && !(await contained(folder, other.commit, main.commit)) ? other : undefined
+  const ahead =
+    local && remote && !(await contained(folder, local.commit, remote.commit)) ? local : undefined
+  const sides = { ...(trunk && { trunk }), ...(ahead && { local: ahead }) }
   const holders = home ? [...home.holders] : []
-  for (const each of [main, remote, local])
+  for (const each of [main, more])
     if (each && !holders.some(({ name, commit }) => name === each.name && commit === each.commit))
       holders.push(each)
   if (!home) return main ? { main, holders, ...sides, ...base } : undefined
