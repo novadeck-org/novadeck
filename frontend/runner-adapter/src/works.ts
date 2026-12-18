@@ -37,7 +37,7 @@ export const createRunnerWorks = (
   track: <T>(work: Promise<T>) => Promise<T> = (work) => work,
   // Whether the runner tells which origins fail to fetch (`works.origins`, revision 19).
   tellsOrigins: () => boolean = () => true,
-  // Whether it tells which worktrees a closing terminal leaves (`works.leaving`, revision 61).
+  // Whether it tells which worktrees a closing terminal leaves (`works.leaving`, revision 63).
   tellsLeaving: () => boolean = () => true,
 ): RunnerWorks => {
   const state = createStore<WorksState>({ works: [], synced: false, reported: false })

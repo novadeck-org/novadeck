@@ -627,13 +627,16 @@ Agents:
   stays in view under a Loading chip, then the new one is drawn from where you were looking.
 - **Folder:** only in the `showcase` variant, on the selected terminal's bar. The dev server's
   terminal (`@fox`) already holds `render`, a folder an agent wrote into (`frontend/demo/src/showcase/folders.ts`:
-  SVG stills, a clip, a PDF, a log, a Markdown note (`notes.md`) and a JSON file (`results.json`), a
+  SVG stills, a JPEG XR tile (`landscape.jxr`), a clip, a PDF, a log, a Markdown note (`notes.md`) and a JSON file (`results.json`), a
   folder inside it, a secret file and folder and a link out), listed as thumbnails, newest first;
   double-clicking a file opens it in its kind's group, Alt+double-click (or "Open as text" in the
   entry's right-click menu) opens `notes.md` or `results.json` on its source with "Show source"
   pressed, Space is a quick look (a still larger, the clip's first frame and length, an icon card
   for the PDF, the log and the secret; ← → step, Enter opens, Space or Escape closes), "Copy path"
-  copies an entry's absolute path, and opening a folder from the Files panel (`agents` demo) lists a stand-in. A file opened from
+  copies an entry's path, and opening a folder from the Files panel (`agents` demo) lists a stand-in.
+  Right-click a file or folder in the grid or list, its tab, lone title or single taskbar icon
+  for the desktop's file manager action. The Files sidebar tree in the agents demo offers the same
+  action and Copy path. Both demos leave the sample paths on screen and open nothing on your computer. A file opened from
   it, while the folder is on the bar, has ‹ and › through the folder's files of its kind (a
   still: ← and → too; ‹ is off on the first still and › on the last, and the log, the only
   text file, has both off) and Show in render, which goes back to the folder with the file selected

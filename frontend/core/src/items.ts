@@ -163,8 +163,11 @@ export const shownItemWith = (
 
 // What an item holds as it loads, from the file or page it points at now.
 
-// An image, by a URL the page can load.
-export type ImageContent = { readonly kind: "image"; readonly src: string }
+// An image the page can load directly, or one read in stamped parts for a larger PNG
+// or a JPEG XR picture the page needs to decode first.
+export type ImageContent =
+  | { readonly kind: "image"; readonly src: string }
+  | { readonly kind: "image"; readonly mime: "image/png" | "image/jxr"; readonly size: number }
 
 // A video, played from its bytes, which `Companions.part` reads in parts while the file is
 // as `stamp` (its content's) names it: its format as a MIME type and its size in bytes.
@@ -542,7 +545,11 @@ export type WroteFolder = {
   readonly at: number
 }
 
+export type OpenInFileManager = (path: string, kind: "file" | "folder") => Promise<boolean>
+
 export type Companions = {
+  // Only for items on the desktop app's own computer. A linked machine's paths belong there.
+  readonly fileManager?: (target: WorkspaceTarget) => OpenInFileManager | undefined
   // Reports what the item holds now, then again whenever that changes, until stopped.
   // One that may hold secrets reports `secret` unless `reveal` is the path the item points at:
   // the person's yes is to a file, not to whatever the item is pointed at when it's heard. A

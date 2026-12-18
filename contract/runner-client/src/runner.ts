@@ -684,13 +684,13 @@ export type Runner = {
     origins(projectId: string): Promise<readonly OriginFailing[]>
     /**
      * The worktrees of these terminals that would stay if they closed now, with what each holds;
-     * the others go by themselves once their terminal closes (revision 61; ask
+     * the others go by themselves once their terminal closes (revision 63; ask
      * `supports("works.leaving")` first).
      */
     leaving(terminalIds: readonly string[]): Promise<readonly WorkLeft[]>
     /**
      * The person says these worktrees go too, whatever they hold, once the terminals that own them
-     * have closed; said before closing them (revision 61, with `works.leaving`).
+     * have closed; said before closing them (revision 63, with `works.leaving`).
      */
     trashOnClose(roots: readonly string[]): Promise<void>
   }

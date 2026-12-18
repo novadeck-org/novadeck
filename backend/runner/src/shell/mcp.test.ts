@@ -1198,7 +1198,18 @@ describe("Novadeck's MCP server in a Novadeck terminal", () => {
       inputSchema: { properties: { file: { description: string } } }
     }
     const { description } = show.inputSchema.properties.file
-    for (const format of ["PNG", "APNG", "JPEG", "JPEG XL", "GIF", "WebP", "AVIF", "BMP", "ICO"])
+    for (const format of [
+      "PNG",
+      "APNG",
+      "JPEG",
+      "JPEG XL",
+      "JPEG XR",
+      "GIF",
+      "WebP",
+      "AVIF",
+      "BMP",
+      "ICO",
+    ])
       expect(description).toContain(format)
   })
 

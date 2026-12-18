@@ -1,5 +1,5 @@
 {
-  "revision": 61,
+  "revision": 63,
   "oldestClient": 11,
   "oldestRunner": 12,
   "errors": {
@@ -5663,7 +5663,7 @@
       }
     },
     "works.leaving": {
-      "since": 61,
+      "since": 63,
       "input": {
         "type": "object",
         "properties": {
@@ -5690,7 +5690,7 @@
       }
     },
     "works.trashOnClose": {
-      "since": 61,
+      "since": 63,
       "input": {
         "type": "object",
         "properties": {
@@ -6526,6 +6526,16 @@
                       }
                     },
                     "required": ["kind","format","size","files","refused"],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "kind": {"type":"string","const":"image-parts"},
+                      "mime": {"type":"string","enum":["image/png","image/jxr"]},
+                      "size": {"type":"integer","minimum":0,"maximum":134217728}
+                    },
+                    "required": ["kind","mime","size"],
                     "additionalProperties": false
                   },
                   {

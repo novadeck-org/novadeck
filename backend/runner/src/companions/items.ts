@@ -55,7 +55,8 @@ import {
   loadPdf,
   loadPlan,
   loadPlayed,
-  maxImageBytes,
+  imageLimitOf,
+  isJpegXr,
   pageAt,
   modelStamp,
   partsOf,
@@ -424,6 +425,10 @@ export class CompanionItems {
       { ...(options.reads && { marks: options.reads.marks }) },
     )
     this.dropStaleShells()
+    // Existing JPEG XR items were generic files before the decoder was available.
+    for (const item of this.records.items())
+      if (item.kind === "file" && item.path !== null && isJpegXr(item.path))
+        this.records.saveItem({ ...item, kind: "image" })
   }
 
   /** The environment files are judged by (see `CompanionOptions.environment`). */
@@ -1520,7 +1525,7 @@ export class CompanionItems {
     return {
       ok: true,
       tooLarge:
-        (pointed.kind === "image" && pointed.size > maxImageBytes) ||
+        (pointed.kind === "image" && pointed.size > imageLimitOf(pointed.path)) ||
         ((pointed.kind === "video" || pointed.kind === "audio") &&
           pointed.size > videoLimits.bytes) ||
         (pointed.kind === "pdf" && pointed.size > pdfLimits.bytes) ||
@@ -1889,7 +1894,8 @@ export class CompanionItems {
       if (path !== undefined) this.pageRead(item, path)
       return part
     }
-    const largest = partsOf[item.kind]
+    const largest =
+      item.kind === "image" && item.path !== null ? imageLimitOf(item.path) : partsOf[item.kind]
     if (largest === undefined) throw new DomainError("NOT_FOUND", "That item isn't read in parts")
     const reveal = input.reveal !== undefined && input.reveal === item.path
     if (input.file !== undefined) {

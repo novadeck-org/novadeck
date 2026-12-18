@@ -832,14 +832,14 @@ export const contract = {
     // others go by themselves once their terminal closes: what is `safe` (works.ts), and what
     // holds nothing main lacks. For a client to ask the person before it closes the terminals.
     leaving: procedure
-      .meta({ since: 61 })
+      .meta({ since: 63 })
       .input(z.strictObject({ terminalIds: z.array(id).max(workLimits.left) }))
       .output(z.array(workLeft).max(workLimits.left)),
     // The person says these worktrees go too, once the terminals that own them have closed: said
     // before closing them, and forgotten after some minutes. Each is then closed as
     // `works.close` does with `force`. One whose terminal stays open stays.
     trashOnClose: procedure
-      .meta({ since: 61 })
+      .meta({ since: 63 })
       .input(z.strictObject({ roots: z.array(directory).max(workLimits.left) }))
       .output(z.void()),
   },

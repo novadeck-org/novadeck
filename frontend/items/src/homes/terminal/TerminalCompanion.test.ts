@@ -4,6 +4,7 @@ import {
   type Companions,
   type Item,
   type ItemContent,
+  type OpenInFileManager,
 } from "@novadeck/core/items"
 import { emptyBar, messagesKey, type BarKey } from "@novadeck/core/items/companion-bar"
 import {
@@ -848,6 +849,27 @@ describe("a terminal's taskbar", () => {
       [...container.querySelectorAll<HTMLButtonElement>(".pane-tabs [role='tab']")].find(
         (each) => each.textContent === name,
       )
+
+    it("reveals the file of the tab clicked without switching to it", async () => {
+      const open = vi.fn<OpenInFileManager>(async () => true)
+      const { container } = renderTerminal(opening(hero), undefined, {
+        ...emptyCompanions(),
+        fileManager: () => open,
+      })
+      await act(async () =>
+        tab(container, "about.png")!.dispatchEvent(
+          new MouseEvent("contextmenu", { bubbles: true, cancelable: true }),
+        ),
+      )
+      const action = document.querySelector<HTMLElement>(
+        '[role="menu"][data-state="open"] [data-value="file-manager"]',
+      )
+      await act(async () => action!.click())
+      await act(async () => {
+        await vi.waitFor(() => expect(open).toHaveBeenCalledWith("/p/about.png", "file"))
+      })
+      expect(tabs(container)).toEqual(["hero.png *", "about.png"])
+    })
 
     it("shows each of the stack as a tab, the one shown selected", () => {
       const { container } = renderTerminal(opening(hero))

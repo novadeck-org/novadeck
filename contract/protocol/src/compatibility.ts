@@ -163,9 +163,11 @@ export const compatibility: Compatibility = {
   // 59: optional action, screenshot and pointer measurements on host.computerReply;
   // computer actions can limit the longest side of the returned screenshot.
   // 60: owner sessions hold automatic relay access while pairing a device.
-  // 61: closing a terminal tells which of its worktrees would stay, for holding work that lives
+  // 61: the desktop bridge can show a local item in the file manager.
+  // 62: JPEG XR and large PNG previews read their images in stamped parts.
+  // 63: closing a terminal tells which of its worktrees would stay, for holding work that lives
   // only there (`works.leaving`), and may take them along (`works.trashOnClose`).
-  revision: 61,
+  revision: 63,
   oldestClient: 11,
   oldestRunner: 12,
 }

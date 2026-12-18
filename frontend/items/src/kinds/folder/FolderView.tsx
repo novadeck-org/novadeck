@@ -1,8 +1,9 @@
 import "../../folder.css"
 import type { FolderContent, FolderEntry, Item, UnavailableReason } from "@novadeck/core/items"
 import { ContextMenu, type ContextMenuItem } from "@novadeck/toolkit/ContextMenu"
+import { pathMenu } from "@novadeck/toolkit/path-menu"
 import { Tooltip } from "@novadeck/toolkit/Tooltip"
-import { ArrowUp, ArrowUpDown, Copy, FolderOpen, LayoutGrid, LayoutList, Lock } from "lucide-react"
+import { ArrowUp, ArrowUpDown, FolderOpen, LayoutGrid, LayoutList, Lock } from "lucide-react"
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react"
 
 import { useItemCommands } from "../../item-commands"
@@ -50,14 +51,6 @@ const troubleText = (reason: UnavailableReason, name: string): string => {
 
 // Whether the platform's shortcuts use Command, as a Mac's do.
 const mac = /Mac|iPhone|iPad/.test(navigator.platform)
-
-// Copies a path: the folder's own, or a file's of it. A page that may not write the clipboard
-// simply doesn't copy.
-const copyPath = (directory: string | undefined, file?: string): void => {
-  if (directory === undefined) return
-  const text = file === undefined ? directory : absoluteOf(directory, file)
-  navigator.clipboard?.writeText(text).catch(() => {})
-}
 
 const sortLabel = (sort: FolderSort): string => `Sorted by ${sortNames[sort]}`
 
@@ -232,6 +225,7 @@ export const FolderView = ({ item, itemStore, target }: ViewProps): React.JSX.El
   // What the menu offers: the entry it was asked on's, acting in the folder it was asked in (the
   // entry may have gone since, which a look ignores and an open reports); or, off every entry,
   // the folder's own path.
+  const fileManager = itemStore.fileManager?.(target)
   const menuItems = (asked: NonNullable<typeof menuFor>): ContextMenuItem[] =>
     entryMenu(asked.entry, {
       open: () => open(asked.entry, false, asked),
@@ -240,18 +234,15 @@ export const FolderView = ({ item, itemStore, target }: ViewProps): React.JSX.El
         if (asked.within === within && drawn.some((each) => each.name === asked.entry.name))
           lookAt(asked.entry)
       },
-      copyPath: () => copyPath(asked.path, asked.entry.name),
+      path: absoluteOf(asked.path, asked.entry.name),
+      fileManager,
     })
+  const directory = shown?.path ?? (within === "" ? item.path : undefined)
   const menu: ContextMenuItem[] = menuFor
     ? menuItems(menuFor)
-    : [
-        {
-          value: "copy-path",
-          label: "Copy path",
-          icon: <Copy size={14} strokeWidth={1.75} aria-hidden />,
-          onSelect: () => copyPath(shown?.path),
-        },
-      ]
+    : directory
+      ? pathMenu(directory, "folder", item.secret ? undefined : fileManager)
+      : []
 
   const closeField = (refocus: boolean): void => {
     setTyping(false)

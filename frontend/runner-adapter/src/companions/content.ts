@@ -3,6 +3,7 @@ import {
   type Item,
   PlanUnwritableError,
   type Companions,
+  type OpenInFileManager,
   type ItemContent,
   type PageTrouble,
   pageTroublesPerCall,
@@ -82,6 +83,8 @@ const contentOf = (
   const shown = content.content
   // Content of a kind a newer runner shows: said as such, never left loading.
   if (shown.kind === newer) return { state: "unavailable", reason: "newer", size: null }
+  if (shown.kind === "image-parts")
+    return { state: "ready", stamp, content: { ...shown, kind: "image" } }
   if (shown.kind === "page") {
     const { scroll, ...page } = shown
     // A page on another machine's own loopback is that machine's: it can't load here.
@@ -165,6 +168,7 @@ export const createRunnerCompanions = (
     | "repoint"
   >,
   {
+    openInFileManager,
     livePages = false,
     servedOn,
     picture,
@@ -172,6 +176,7 @@ export const createRunnerCompanions = (
     zoom,
     inOrder = (_target, operation) => operation(),
   }: {
+    readonly openInFileManager?: OpenInFileManager | undefined
     readonly livePages?: boolean
     // The word of the machine the runner is on, where that isn't this computer (`contentOf`).
     readonly servedOn?: () => string
@@ -183,6 +188,8 @@ export const createRunnerCompanions = (
     readonly inOrder?: <T>(target: WorkspaceTarget, operation: () => Promise<T>) => Promise<T>
   } = {},
 ): Companions => ({
+  // Every slice has this lookup so the composite routes it by project, even in a mixed workspace.
+  fileManager: () => (servedOn ? undefined : openInFileManager),
   ...(livePages && picture ? { picture } : {}),
   ...(livePages && phone ? { phone } : {}),
   ...(livePages && zoom ? { zoom } : {}),
