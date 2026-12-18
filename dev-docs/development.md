@@ -371,7 +371,8 @@ Terminals:
   "JIRA-123 ‹ branch"; Untitled worktree names the row by its branch; Untouched a day marks it z. Owner working in it and Owner
   done dim and restore the trash button (hover it for why). Worktrees not read yet empties the panel for 3 s,
   with no count and no empty state, as before the runner first reports the worktrees. Refuse the
-  next close shows the refusal above the list. Close every worktree closes the selected project's, leaving the list empty with
+  next close shows the refusal above the list. Slow next close holds the next one for 4 s, its row
+  dimmed and reading "Being trashed…". Close every worktree closes the selected project's, leaving the list empty with
   what appears there; other projects keep theirs. The demo starts with Agent worktrees on
   (Preferences > Agents); turned off, Worktrees hides until it is on again. New worktree adds another clean worktree to the selected
   terminal's, and the Worktrees toggle in the rail flares the History toggle's dot and ring for a
