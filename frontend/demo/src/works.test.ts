@@ -294,7 +294,7 @@ describe("the demo's works", () => {
     ])
     works.closed(at.terminalId)
     expect(works.state.getSnapshot().works).toHaveLength(1)
-    await works.trashOnClose!("p", [at.root])
+    await works.answerLeaving!("p", await works.leaving!("p", [at.terminalId]), true)
     works.closed(at.terminalId)
     expect(works.state.getSnapshot().works).toEqual([])
   })

@@ -2,6 +2,8 @@ import { existsSync } from "node:fs"
 import { mkdir, readdir, realpath, rmdir } from "node:fs/promises"
 import { basename, dirname, join, resolve, sep } from "node:path"
 
+import type { WorkAnswer } from "@novadeck/protocol"
+
 import { currentBranch, keysOfBranch, readKeys, writeKeys } from "../checkouts/home.js"
 import { behindMain, mainBranch } from "../checkouts/repository.js"
 import { logs } from "../log.js"
@@ -383,9 +385,9 @@ export class Worktrees {
     this.cleanup.closed(terminalId)
   }
 
-  /** These worktrees go once their terminals close, whatever they hold: see `Cleanup.trashOnClose`. */
-  trashOnClose(paths: readonly string[]): void {
-    this.cleanup.trashOnClose(paths)
+  /** What becomes of these worktrees as their terminals close: see `Cleanup.answered`. */
+  answerLeaving(answers: readonly WorkAnswer[]): void {
+    this.cleanup.answered(answers)
   }
 
   /**

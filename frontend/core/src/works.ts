@@ -172,9 +172,13 @@ export type Works = {
     projectId: string,
     terminalIds: readonly string[],
   ) => Promise<readonly WorkLeft[]>
-  // The person says these, as `leaving` told them, go too, whatever they hold, once their terminals
-  // have closed. Said before closing them.
-  readonly trashOnClose?: (projectId: string, roots: readonly string[]) => Promise<void>
+  // What the person said of worktrees `leaving` named, before closing their terminals: all go, whatever
+  // they hold, or all stay, whatever becomes of them meanwhile.
+  readonly answerLeaving?: (
+    projectId: string,
+    left: readonly WorkLeft[],
+    trash: boolean,
+  ) => Promise<void>
   // A file of the project, by its path from the project's folder, as it would be once the
   // project's works merge onto main, read now: main's copy and what each work carries onto it.
   // Rejects when the backend cannot say.

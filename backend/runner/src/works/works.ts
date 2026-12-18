@@ -11,6 +11,7 @@ import {
   type PullRequest,
   type Work,
   type WorkChange,
+  type WorkAnswer,
   type WorkLeft,
   type WorkMade,
   type WorkPreview,
@@ -110,8 +111,8 @@ export type WorksOptions = {
    * lives elsewhere too (see `safeOf`), so what main lacks is no reason to ask first.
    */
   readonly remove: (root: string, force: boolean, safe?: boolean) => Promise<Removal>
-  /** The person said these worktrees go once their terminals close (`Worktrees.trashOnClose`). */
-  readonly trashOnClose?: (roots: readonly string[]) => void
+  /** What the person said of worktrees whose terminals they close (`Worktrees.answerLeaving`). */
+  readonly answerLeaving?: (answers: readonly WorkAnswer[]) => void
   /** Looks these branches' pull requests up now, waiting a moment at most (`Forges.lookNow`). */
   readonly lookUp?: (
     asked: readonly { readonly commonDir: string; readonly branch: string }[],
@@ -760,9 +761,9 @@ export class Works {
     return left.filter((each) => each !== undefined)
   }
 
-  /** The person said these worktrees go too, whatever they hold, once their terminals close. */
-  trashOnClose(roots: readonly string[]): void {
-    this.options.trashOnClose?.(roots)
+  /** What the person said of the worktrees `leaving` named: each goes with its terminal, or stays. */
+  answerLeaving(answers: readonly WorkAnswer[]): void {
+    this.options.answerLeaving?.(answers)
   }
 
   private pullRequestOf(

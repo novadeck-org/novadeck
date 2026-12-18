@@ -10,7 +10,7 @@ import { RestrictToElement } from "@dnd-kit/dom/modifiers"
 import { DragDropProvider } from "@dnd-kit/react"
 import { isSortable, useSortable } from "@dnd-kit/react/sortable"
 import { nextShortAge, shortAge } from "@novadeck/core/agents/turn-age"
-import type { Leaves } from "@novadeck/core/works"
+import type { Leaves, WorkLeft } from "@novadeck/core/works"
 import { ConfirmDialog } from "@novadeck/toolkit/ConfirmDialog"
 import { afterDrop } from "@novadeck/toolkit/drag-settled"
 import { sidebarListClasses, SidebarItem } from "@novadeck/toolkit/SidebarItem"
@@ -68,8 +68,8 @@ type SessionsPanelProps = {
   // To this place in the list, as a drag drops it.
   onMove?: ((id: string, index: number) => void) | undefined
   // Deletes the session; never offered for the last one.
-  // `trash` names the worktrees that go with it.
-  onRemove?: ((id: string, trash?: readonly string[]) => void) | undefined
+  // `left` is the worktrees the person was told it leaves, which go with it where `trash` says so.
+  onRemove?: ((id: string, left?: readonly WorkLeft[], trash?: boolean) => void) | undefined
   // The worktrees deleting a session would leave, as they hold work living only there; undefined
   // where that can't be told.
   leavesOf?: ((id: string) => Promise<Leaves> | undefined) | undefined
@@ -611,11 +611,7 @@ export const SessionsPanel = ({
         confirmDisabled={leaves === "checking"}
         cancelLabel="Cancel"
         onConfirm={() => {
-          if (removing)
-            onRemove?.(
-              removing.id,
-              trash && typeof leaves !== "string" ? leaves.map(({ root }) => root) : [],
-            )
+          if (removing) onRemove?.(removing.id, typeof leaves === "string" ? [] : leaves, trash)
           setRemoving(null)
         }}
         onCancel={() => setRemoving(null)}

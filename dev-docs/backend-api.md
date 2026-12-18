@@ -2094,9 +2094,11 @@ worktrees of these terminals that would stay for what they hold if they closed n
 pull requests too (waiting 1.5 s at most for the forge): `{ root, terminalId, branch,
 title?, holds }`, `holds` in words ("2 uncommitted or untracked paths and an open pull request (#12)").
 The others go by themselves once their terminal closes, but one with submodules, or one someone is still
-in ten minutes later. `works.trashOnClose({ roots })` says the person
-wants these gone too: cleanup closes each as `works.close` with `force` once the terminal that owns it
-has closed. It counts for that terminal's close alone, and is forgotten after ten minutes. With an older runner the UI closes without asking of
+in ten minutes later. `works.answerLeaving({ answers })`, each `{ root, terminalId, trash }`,
+tells what the person said of the ones named, before their terminals close: cleanup closes one to `trash`
+as `works.close` with `force` once its terminal has closed, and leaves any other, though it could go by
+then. An answer counts for that terminal's close alone, takes the place of an earlier one, is forgotten
+after a minute, and counts for nothing where another terminal has the worktree by then. With an older runner the UI closes without asking of
 worktrees, and what isn't safe to remove stays.
 
 The runner keeps who owns each git worktree its agents work in in a `worktrees` table (schema 14):

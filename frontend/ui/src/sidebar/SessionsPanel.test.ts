@@ -176,7 +176,7 @@ describe("The Sessions panel's picks", () => {
 
 describe("Deleting a session", () => {
   it("names the worktrees it leaves, and trashes them where the person says so", async () => {
-    const onRemove = vi.fn<(id: string, trash?: readonly string[]) => void>()
+    const onRemove = vi.fn<(id: string, left?: readonly WorkLeft[], trash?: boolean) => void>()
     const left = { root: "/work/a", terminalId: "t", branch: "fix/a", holds: "1 commit" }
     let tell: (left: readonly WorkLeft[]) => void = () => {}
     const container = panel({
@@ -205,6 +205,6 @@ describe("Deleting a session", () => {
     expect(dialog().querySelector("[aria-label='fix/a']")).not.toBeNull()
     act(() => dialog().querySelector<HTMLInputElement>("input[type=checkbox]")!.click())
     act(() => confirm().click())
-    expect(onRemove).toHaveBeenCalledWith("a", ["/work/a"])
+    expect(onRemove).toHaveBeenCalledWith("a", [left], true)
   })
 })

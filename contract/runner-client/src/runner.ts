@@ -61,6 +61,7 @@ import {
   type MurmurSettings,
   type MurmurState,
   type OriginFailing,
+  type WorkAnswer,
   type WorkLeft,
   type PageLook,
   type PageLookAnswer,
@@ -689,10 +690,10 @@ export type Runner = {
      */
     leaving(terminalIds: readonly string[]): Promise<readonly WorkLeft[]>
     /**
-     * The person says these worktrees go too, whatever they hold, once the terminals that own them
-     * have closed; said before closing them (revision 63, with `works.leaving`).
+     * What the person said of the worktrees `leaving` named, as their terminals close: each goes,
+     * whatever it holds, or stays. Said before closing them (revision 63, with `works.leaving`).
      */
-    trashOnClose(roots: readonly string[]): Promise<void>
+    answerLeaving(answers: readonly WorkAnswer[]): Promise<void>
   }
   /**
    * What agents show and the person attaches beside terminals: items, each held by a
@@ -1495,7 +1496,8 @@ export const connectRunner = async (
       origins: (projectId) => call((client) => client.works.origins({ projectId })),
       leaving: (terminalIds) =>
         call((client) => client.works.leaving({ terminalIds: [...terminalIds] })),
-      trashOnClose: (roots) => call((client) => client.works.trashOnClose({ roots: [...roots] })),
+      answerLeaving: (answers) =>
+        call((client) => client.works.answerLeaving({ answers: [...answers] })),
     },
     companions: {
       list: (input) => call((client) => client.companions.list(input)),

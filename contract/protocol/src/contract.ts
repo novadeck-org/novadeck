@@ -143,6 +143,7 @@ import {
 } from "./tunnel.js"
 import {
   originFailing,
+  workAnswer,
   workLeft,
   workChange,
   workClosing,
@@ -835,12 +836,14 @@ export const contract = {
       .meta({ since: 63 })
       .input(z.strictObject({ terminalIds: z.array(id).max(workLimits.left) }))
       .output(z.array(workLeft).max(workLimits.left)),
-    // The person says these worktrees go too, once the terminals that own them have closed: said
-    // before closing them, and forgotten after some minutes. Each is then closed as
-    // `works.close` does with `force`. One whose terminal stays open stays.
-    trashOnClose: procedure
+    // What the person said of the worktrees `leaving` named, before they close the terminals: one
+    // to trash is closed as `works.close` does with `force` once its terminal has closed, and any
+    // other stays, whatever became of it since it was named. It holds for that terminal's close, if it
+    // comes within a minute, and takes the place of an earlier answer. One whose worktree
+    // belongs to another terminal by now counts for nothing.
+    answerLeaving: procedure
       .meta({ since: 63 })
-      .input(z.strictObject({ roots: z.array(directory).max(workLimits.left) }))
+      .input(z.strictObject({ answers: z.array(workAnswer).max(workLimits.left) }))
       .output(z.void()),
   },
   // What agents show and the person attaches beside terminals: items held by a terminal's

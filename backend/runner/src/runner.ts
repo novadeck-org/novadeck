@@ -831,7 +831,7 @@ const assemble = (store: WorkspaceStore, options: RunnerOptions, started: Starte
     // The person is the actor: whoever owns the worktree, it closes on their say, in the
     // service's own queue, so it can't race an agent's take, give or close.
     remove: (root, force, safe) => worktrees.closeAt(root, force, workingIn, safe),
-    trashOnClose: (roots) => worktrees.trashOnClose(roots),
+    answerLeaving: (answers) => worktrees.answerLeaving(answers),
     // The person waits for the answer.
     lookUp: (asked) => forges.lookNow(asked, 1_500),
     holds: (root) => worktrees.holds(root),

@@ -5689,18 +5689,27 @@
         }
       }
     },
-    "works.trashOnClose": {
+    "works.answerLeaving": {
       "since": 63,
       "input": {
         "type": "object",
         "properties": {
-          "roots": {
+          "answers": {
             "maxItems": 256,
             "type": "array",
-            "items": {"type":"string","minLength":1,"maxLength":4096}
+            "items": {
+              "type": "object",
+              "properties": {
+                "root": {"type":"string","minLength":1,"maxLength":4096},
+                "terminalId": {"type":"string","format":"uuid"},
+                "trash": {"type":"boolean"}
+              },
+              "required": ["root","terminalId","trash"],
+              "additionalProperties": false
+            }
           }
         },
-        "required": ["roots"],
+        "required": ["answers"],
         "additionalProperties": false
       },
       "output": {"x-optional":true}

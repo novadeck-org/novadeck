@@ -347,7 +347,7 @@ export const scriptedRunner = ({
       fetch: api.works.fetch.handler(unplayed("works.fetch")),
       origins: api.works.origins.handler(unplayed("works.origins")),
       leaving: api.works.leaving.handler(unplayed("works.leaving")),
-      trashOnClose: api.works.trashOnClose.handler(unplayed("works.trashOnClose")),
+      answerLeaving: api.works.answerLeaving.handler(unplayed("works.answerLeaving")),
     },
     companions: {
       list: api.companions.list.handler(() => ({ items: [], windows: [] })),

@@ -127,6 +127,8 @@ export {
 } from "./history.js"
 export {
   type OriginFailing,
+  type WorkAnswer,
+  workAnswer,
   type WorkLeft,
   originFailing,
   workLeft,

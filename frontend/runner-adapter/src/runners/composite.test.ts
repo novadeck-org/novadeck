@@ -575,7 +575,7 @@ const recording = (
       origins: noted("works.origins", Promise.resolve([])),
       // Each runner knows its own terminal alone.
       leaving: async () => [{ root, terminalId: who, branch: "b", holds: "1 commit" }],
-      trashOnClose: noted("works.trashOnClose", Promise.resolve()),
+      answerLeaving: noted("works.answerLeaving", Promise.resolve()),
       preview: noted("works.preview", Promise.resolve({} as never)),
     },
   })
@@ -645,7 +645,7 @@ describe("calls over two runners", () => {
     await backend.works!.fetch!("web")
     await backend.works!.origins!("web")
     await backend.works!.leaving!("web", ["t"])
-    await backend.works!.trashOnClose!("web", ["/b"])
+    await backend.works!.answerLeaving!("web", [], false)
     await backend.works!.preview("web", "a.ts")
     holds(key)
     restart(key)

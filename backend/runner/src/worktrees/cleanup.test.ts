@@ -333,7 +333,7 @@ describe("while the owner is open", () => {
     const wanted = await f.work("wanted")
     squashIntoMain(f, "landed")
     f.safe.add(safe)
-    f.worktrees.trashOnClose([wanted])
+    f.worktrees.answerLeaving([{ root: wanted, terminalId: "t1", trash: true }])
     for (let days = 0; days < 3; days += 1) {
       // eslint-disable-next-line no-await-in-loop -- One look after another.
       await f.worktrees.tidy()
@@ -383,7 +383,7 @@ describe("once the owner closed", () => {
     const other = await f.work("other")
     writeFileSync(join(wanted, "loose.txt"), "x\n")
     f.pulls.add("wanted")
-    f.worktrees.trashOnClose([wanted])
+    f.worktrees.answerLeaving([{ root: wanted, terminalId: "t1", trash: true }])
     await closed(f)
     expect(existsSync(wanted)).toBe(false)
     expect(existsSync(other)).toBe(true)
@@ -394,7 +394,7 @@ describe("once the owner closed", () => {
 
   it("forgets the person's word when the terminal doesn't close for a while", async ({ fx: f }) => {
     const path = await f.work("wanted")
-    f.worktrees.trashOnClose([path])
+    f.worktrees.answerLeaving([{ root: path, terminalId: "t1", trash: true }])
     f.clock.t += 11 * minute
     await closed(f)
     expect(existsSync(path)).toBe(true)
@@ -403,7 +403,7 @@ describe("once the owner closed", () => {
   it("counts the person's word for that terminal's close alone", async ({ fx: f }) => {
     const path = await f.work("ticked")
     writeFileSync(join(path, "loose.txt"), "x\n")
-    f.worktrees.trashOnClose([path])
+    f.worktrees.answerLeaving([{ root: path, terminalId: "t1", trash: true }])
     // Someone else is in it, so it can't go yet; meanwhile the terminal comes back as another.
     f.presence.add(path)
     await closed(f)
@@ -417,13 +417,61 @@ describe("once the owner closed", () => {
     expect(existsSync(join(path, "loose.txt"))).toBe(true)
   })
 
+  it("keeps one the person left, though it could go by the time the terminal closes", async ({
+    fx: f,
+  }) => {
+    const path = await f.work("left")
+    f.worktrees.answerLeaving([{ root: path, terminalId: "t1", trash: false }])
+    // Its pull request turns out merged, and main takes it in, with the question up or just after.
+    f.safe.add(path)
+    squashIntoMain(f, "left")
+    await closed(f)
+    await f.worktrees.tidy()
+    expect(existsSync(path)).toBe(true)
+  })
+
+  it("never removes one that held work at the close, though it lands while someone is in it", async ({
+    fx: f,
+  }) => {
+    const path = await f.work("occupied")
+    f.presence.add(path)
+    await closed(f)
+    squashIntoMain(f, "occupied")
+    f.safe.add(path)
+    f.presence.delete(path)
+    f.clock.t += 2 * minute
+    await f.worktrees.tidy()
+    expect(existsSync(path)).toBe(true)
+  })
+
+  it("takes the person's last answer where an earlier close didn't go through", async ({
+    fx: f,
+  }) => {
+    const path = await f.work("again")
+    writeFileSync(join(path, "loose.txt"), "x\n")
+    f.worktrees.answerLeaving([{ root: path, terminalId: "t1", trash: true }])
+    f.worktrees.answerLeaving([{ root: path, terminalId: "t1", trash: false }])
+    await closed(f)
+    expect(existsSync(join(path, "loose.txt"))).toBe(true)
+  })
+
+  it("counts no answer for a worktree another terminal has by then", async ({ fx: f }) => {
+    const path = await f.work("given")
+    writeFileSync(join(path, "loose.txt"), "x\n")
+    f.owners.set("t2", "open")
+    await f.worktrees.ownerRestored("t1", "t2")
+    f.worktrees.answerLeaving([{ root: path, terminalId: "t1", trash: true }])
+    await closed(f, "t2")
+    expect(existsSync(join(path, "loose.txt"))).toBe(true)
+  })
+
   it("removes one said to go even where it was found holding work a moment ago", async ({
     fx: f,
   }) => {
     const path = await f.work("later")
     await closed(f)
     expect(existsSync(path)).toBe(true)
-    f.worktrees.trashOnClose([path])
+    f.worktrees.answerLeaving([{ root: path, terminalId: "t1", trash: true }])
     await f.worktrees.tidy()
     expect(existsSync(path)).toBe(false)
   })

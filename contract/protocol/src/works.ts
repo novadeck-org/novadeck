@@ -17,7 +17,7 @@ export const workLimits = {
   title: 80,
   // The repositories `works.origins` names at most.
   origins: 32,
-  // The terminals `works.leaving` asks of at most, and the worktrees it and `works.trashOnClose` name.
+  // The terminals `works.leaving` asks of at most, and the worktrees it and `works.answerLeaving` name.
   left: 256,
 } as const
 
@@ -219,6 +219,9 @@ export const workLeft = z.strictObject({
   holds: z.string().min(1).max(512),
 })
 
+// What the person said of a worktree `works.leaving` named: whether it goes with its terminal.
+export const workAnswer = z.strictObject({ root: directory, terminalId: id, trash: z.boolean() })
+
 export type WorkFile = z.infer<typeof workFile>
 export type WorkConflict = z.infer<typeof workConflict>
 export type Work = z.infer<typeof work>
@@ -230,4 +233,5 @@ export type PreviewRename = z.infer<typeof previewRename>
 export type WorkPreviewWork = z.infer<typeof workPreviewWork>
 export type WorkPreview = z.infer<typeof workPreview>
 export type WorkLeft = z.infer<typeof workLeft>
+export type WorkAnswer = z.infer<typeof workAnswer>
 export type OriginFailing = z.infer<typeof originFailing>

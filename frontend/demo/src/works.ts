@@ -648,7 +648,7 @@ export const closeRefusal =
 // at the root `Placed` names; one that has works changes its first.
 export type DemoWorksControl = {
   // A terminal of the person's closed: its worktrees that are safe, hold nothing, or were said to go
-  // with it (`trashOnClose`) are gone, and the others stay with an owner in History.
+  // with it (`answerLeaving`) are gone, and the others stay with an owner in History.
   readonly closed: (terminalId: string) => void
   readonly gain: (at: Placed, lines?: number) => void
   // The terminal's worktree on `branch`, just made (the tour's teammates open theirs so): it differs
@@ -934,8 +934,10 @@ export const createDemoWorks = (
           holds: holdsOf(work),
         })),
       ),
-    trashOnClose: async (_projectId, roots) => {
-      for (const root of roots) wanted.add(root)
+    answerLeaving: async (_projectId, left, trash) => {
+      for (const { root } of left)
+        if (trash) wanted.add(root)
+        else wanted.delete(root)
     },
     closed: (terminalId) => {
       const stay = new Set(leftBy(terminalId).map((work) => work.root))
@@ -1303,10 +1305,19 @@ export const withWorks = (
     ...backend,
     works,
     commit: (workspace, actions) => {
+      const before = latest
       latest = workspace
       backend.commit(workspace, actions)
-      for (const action of actions)
+      for (const action of actions) {
         if (action.type === "terminal/close") works.closed(action.terminalId)
+        // Its terminals close with it.
+        if (action.type === "session/remove")
+          for (const { id } of before?.projects
+            .find((project) => project.id === action.projectId)
+            ?.history.find((session) => session.id === action.workspaceSessionId)?.state.roster
+            .terminals ?? [])
+            works.closed(id)
+      }
     },
   }
 }

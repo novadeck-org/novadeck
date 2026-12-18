@@ -316,8 +316,11 @@ export const recordingRunner = (runner: Runner, io: string[]): RunnerApi => {
       origins: (projectId) =>
         note(`origins of works ${projectId}`, () => runner.works.origins(projectId)),
       leaving: (terminalIds) => runner.works.leaving(terminalIds),
-      trashOnClose: (roots) =>
-        note(`trash on close ${roots.join(" ")}`, () => runner.works.trashOnClose(roots)),
+      answerLeaving: (answers) =>
+        note(
+          `answer leaving ${answers.map(({ root, trash }) => `${root} ${trash ? "goes" : "stays"}`).join(" ")}`,
+          () => runner.works.answerLeaving(answers),
+        ),
     },
     settings: {
       get: () => runner.settings.get(),

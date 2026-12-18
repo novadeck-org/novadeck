@@ -194,8 +194,12 @@ export const createRunnerWorks = (
     // An older runner can't: the terminal closes unasked, and what isn't safe to remove stays.
     leaving: (_projectId, terminalIds) =>
       tellsLeaving() ? track(calls.leaving(terminalIds)) : Promise.resolve([]),
-    trashOnClose: (_projectId, roots) =>
-      tellsLeaving() ? track(calls.trashOnClose(roots)) : Promise.resolve(),
+    answerLeaving: (_projectId, left, trash) =>
+      tellsLeaving()
+        ? track(
+            calls.answerLeaving(left.map(({ root, terminalId }) => ({ root, terminalId, trash }))),
+          )
+        : Promise.resolve(),
   }
   const readOnce = (): void => {
     followMade()

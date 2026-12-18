@@ -1,5 +1,7 @@
 import { existsSync } from "node:fs"
 
+import type { WorkAnswer } from "@novadeck/protocol"
+
 import { currentBranch } from "../checkouts/home.js"
 import { logs } from "../log.js"
 import { MainFetcher } from "./fetching.js"
@@ -54,14 +56,16 @@ export type CleanupHost = {
   readonly hooksFolder?: string
 }
 
-/**
- * How long a worktree is tried after its terminal closed, as someone may be in it at first, and how
- * long the person's word that one goes with its terminal stands.
- */
+/** How long a worktree is tried after its terminal closed, as someone may be in it at first. */
 const tryMs = 10 * 60 * 1000
+/** How long the person's answer stands for a close, which follows it at once or not at all. */
+const answerMs = 60 * 1000
 
 /** A worktree whose terminal just closed: whose it was, when, and whether the person said it goes. */
 type Due = { readonly terminalId: string; readonly at: number; readonly force: boolean }
+
+/** What the person said of a worktree for its terminal's close, and when. */
+type Answer = { readonly terminalId: string; readonly at: number; readonly trash: boolean }
 
 const inUse = "Someone is in it."
 
@@ -72,9 +76,9 @@ const staying = (reason: string): boolean =>
 /**
  * Removes a terminal's worktrees as it closes: one that holds nothing the main branch lacks, one that
  * is safe to close as the panel's Trash N has it, and one the person said goes too, whatever it
- * holds. It does so then and at no other time: any other worktree, and every one whose terminal is
- * open, stays until the person closes it, whatever lands later. It also has the repositories'
- * origins fetched every minute.
+ * holds. One the person was told of and left stays. What may go is settled then and at no other time:
+ * any other worktree, and every one whose terminal is open, stays until the person closes it,
+ * whatever lands later. It also has the repositories' origins fetched every minute.
  */
 export class Cleanup {
   private timer: ReturnType<typeof setInterval> | undefined
@@ -86,8 +90,8 @@ export class Cleanup {
   private readonly pruning = new Set<Promise<void>>()
   /** The worktrees whose terminals just closed, by path, until they went or were found to stay. */
   private readonly due = new Map<string, Due>()
-  /** The worktrees the person said go with their terminals, whose each was, and when. */
-  private readonly words = new Map<string, { readonly terminalId: string; readonly at: number }>()
+  /** What the person said of worktrees whose terminals are about to close, by path. */
+  private readonly answers = new Map<string, Answer>()
   private readonly fetcher: MainFetcher
 
   constructor(
@@ -181,25 +185,32 @@ export class Cleanup {
   /** A terminal closed: its worktrees are looked at now, without fetching. */
   closed(terminalId: string): void {
     for (const { path } of this.service.ownedRows(terminalId)) {
-      const word = this.words.get(path)
-      const force = word?.terminalId === terminalId && this.now - word.at <= tryMs
-      this.due.set(path, { terminalId, at: this.now, force })
+      const held = this.answers.get(path)
+      this.answers.delete(path)
+      const answer =
+        held?.terminalId === terminalId && this.now - held.at <= answerMs ? held : undefined
+      // The person was told it stays, so it does, though it could go by now.
+      if (answer?.trash === false) this.due.delete(path)
+      else this.due.set(path, { terminalId, at: this.now, force: answer !== undefined })
     }
     this.request(false)
   }
 
   /**
-   * The person said these worktrees go once the terminals that own them now close: what one holds is
-   * kept on refs, as for a close with `force`. It counts for that close alone.
+   * What the person said of these worktrees, closing the terminals that own them: one goes, what it
+   * holds kept on refs as for a close with `force`, or it stays. It counts for that close alone, and
+   * for nothing where another terminal has the worktree by now.
    */
-  trashOnClose(paths: readonly string[]): void {
-    for (const path of paths) {
-      const terminalId = this.service.at(path)?.terminalId
-      if (terminalId === undefined || terminalId === null) continue
-      this.words.set(path, { terminalId, at: this.now })
-      // It may have closed before this came.
-      if (this.host.owner(terminalId) !== "open")
-        this.due.set(path, { terminalId, at: this.now, force: true })
+  answered(answers: readonly WorkAnswer[]): void {
+    for (const { root: path, terminalId, trash } of answers) {
+      if (this.service.at(path)?.terminalId !== terminalId) continue
+      if (this.host.owner(terminalId) === "open") {
+        this.answers.set(path, { terminalId, at: this.now, trash })
+        continue
+      }
+      // It closed before this came.
+      if (trash) this.due.set(path, { terminalId, at: this.now, force: true })
+      else this.due.delete(path)
     }
     this.request(false)
   }
@@ -250,17 +261,22 @@ export class Cleanup {
   /**
    * Closes a worktree whose terminal closed, its branch going only where the main branch holds it:
    * unforced, unless the person said it goes. One with an open pull request stays, though main has
-   * its work, as Trash N leaves it.
+   * its work, as Trash N leaves it. What it holds is told before whether someone is in it, so that one
+   * holding work isn't tried again, and can't go for what lands after the close.
    */
-  private async close(row: WorktreeRecord, { terminalId, force }: Due): Promise<Closed> {
+  private async close(row: WorktreeRecord, due: Due): Promise<Closed> {
+    const { terminalId, force } = due
     try {
       if (!force) await this.host.lookUp?.(row, (await currentBranch(row.path)) ?? null)
       const safe = !force && ((await this.host.safe?.(row)) ?? false)
+      const holds = force || safe ? undefined : await this.service.holds(row.path)
+      if (holds !== undefined) return { ok: false, holds, reason: `It holds ${holds}.` }
       return await this.service.closeAt(
         row.path,
         force,
         // Read again in the queue: the terminal may have been restored or the worktree taken.
         async (now) => {
+          if (this.due.get(row.path) !== due) return "The person said it stays."
           if (now.terminalId !== null && now.terminalId !== terminalId) return "Its owner changed."
           if (this.host.owner(terminalId) === "open") return "Its owner is open."
           if (!force && this.host.openPull?.(now, (await currentBranch(now.path)) ?? null) === true)
@@ -296,7 +312,8 @@ export class Cleanup {
         )
         .catch(() => {})
     }
-    for (const [path, { at }] of this.words) if (this.now - at > tryMs) this.words.delete(path)
+    for (const [path, { at }] of this.answers)
+      if (this.now - at > answerMs) this.answers.delete(path)
     for (const [path, due] of this.due) {
       if (this.stopped) return
       const row = this.service.at(path)
@@ -316,7 +333,6 @@ export class Cleanup {
   /** Nothing more is tried for a worktree, unless its terminal closed again meanwhile. */
   private done(path: string, due: Due): void {
     if (this.due.get(path) === due) this.due.delete(path)
-    if (this.words.get(path)?.terminalId === due.terminalId) this.words.delete(path)
   }
 
   private report(row: WorktreeRecord, closed: Closed): void {

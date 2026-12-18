@@ -166,7 +166,7 @@ export const compatibility: Compatibility = {
   // 61: the desktop bridge can show a local item in the file manager.
   // 62: JPEG XR and large PNG previews read their images in stamped parts.
   // 63: closing a terminal tells which of its worktrees would stay, for holding work that lives
-  // only there (`works.leaving`), and may take them along (`works.trashOnClose`).
+  // only there (`works.leaving`), and takes what the person said of each (`works.answerLeaving`).
   revision: 63,
   oldestClient: 11,
   oldestRunner: 12,

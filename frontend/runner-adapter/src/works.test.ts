@@ -3,6 +3,7 @@ import type {
   OriginFailing,
   Work,
   WorkClosing,
+  WorkAnswer,
   WorkLeft,
   WorkMade,
   WorkPreview,
@@ -45,7 +46,7 @@ const followed = (
     fetch?: (projectId: string) => Promise<void>
     origins?: (projectId: string) => Promise<readonly OriginFailing[]>
     leaving?: (terminalIds: readonly string[]) => Promise<readonly WorkLeft[]>
-    trashOnClose?: (roots: readonly string[]) => Promise<void>
+    answerLeaving?: (answers: readonly WorkAnswer[]) => Promise<void>
   } = {},
   tellsOrigins = true,
   tellsLeaving = true,
@@ -68,7 +69,7 @@ const followed = (
       fetch: calls.fetch ?? (async () => {}),
       origins: calls.origins ?? (async () => []),
       leaving: calls.leaving ?? (async () => []),
-      trashOnClose: calls.trashOnClose ?? (async () => {}),
+      answerLeaving: calls.answerLeaving ?? (async () => {}),
     },
     undefined,
     () => tellsOrigins,
@@ -99,7 +100,7 @@ const restarting = () => {
     fetch: async () => {},
     origins: async () => [],
     leaving: async () => [],
-    trashOnClose: async () => {},
+    answerLeaving: async () => {},
   })
   const state = () => runner.works.state.getSnapshot()
   return { ...runner, streams, mades, state, watches: () => watches }
@@ -255,7 +256,7 @@ describe("Works, as the runner reports them", () => {
       fetch: async () => {},
       origins: async () => [],
       leaving: async () => [],
-      trashOnClose: async () => {},
+      answerLeaving: async () => {},
     })
     expect(watches).toBe(0)
   })
@@ -288,7 +289,7 @@ describe("Works, as the runner reports them", () => {
       fetch: async () => {},
       origins: async () => [],
       leaving: async () => [],
-      trashOnClose: async () => {},
+      answerLeaving: async () => {},
     })
     readOnce()
     stop()
@@ -312,18 +313,23 @@ describe("Works, as the runner reports them", () => {
 
   it("asks what closing terminals leaves, and an older runner nothing", async () => {
     const left = [{ root: root(1), terminalId: id(1), branch: "b", holds: "1 commit" }]
-    const trashed: (readonly string[])[] = []
+    const answered: WorkAnswer[] = []
     const calls = {
       leaving: async () => left,
-      trashOnClose: async (roots: readonly string[]) => void trashed.push(roots),
+      answerLeaving: async (answers: readonly WorkAnswer[]) => void answered.push(...answers),
     }
     const { works } = followed(calls)
     expect(await works.leaving!("p", [id(1)])).toEqual(left)
-    await works.trashOnClose!("p", [root(1)])
+    await works.answerLeaving!("p", left, true)
+    await works.answerLeaving!("p", left, false)
     const older = followed(calls, true, false).works
     expect(await older.leaving!("p", [id(1)])).toEqual([])
-    await older.trashOnClose!("p", [root(2)])
-    expect(trashed).toEqual([[root(1)]])
+    await older.answerLeaving!("p", left, true)
+    const one = { root: root(1), terminalId: id(1) }
+    expect(answered).toEqual([
+      { ...one, trash: true },
+      { ...one, trash: false },
+    ])
   })
 
   it("stops following when told to", async () => {
@@ -411,7 +417,7 @@ describe("reading the works once, as the backend starts", () => {
       fetch: async () => {},
       origins: async () => [],
       leaving: async () => [],
-      trashOnClose: async () => {},
+      answerLeaving: async () => {},
     })
     const state = () => runner.works.state.getSnapshot()
     return { ...runner, stream, state, watches: () => watches }
@@ -613,7 +619,7 @@ describe("Worktrees made, as the runner reports them", () => {
       fetch: async () => {},
       origins: async () => [],
       leaving: async () => [],
-      trashOnClose: async () => {},
+      answerLeaving: async () => {},
     })
     expect(mades).toBe(0)
     readOnce()

@@ -103,8 +103,8 @@ export type WorkspaceCommands = ShellCommands &
     // Moves a session of the open project to this place in its list.
     readonly moveSession: (id: string, index: number) => void
     // Deletes a session of the open project and closes its terminals; the last one stays.
-    // Deletes the session, its terminals closing; the worktrees at `trash` go too.
-    readonly removeSession: (id: string, trash?: readonly string[]) => void
+    // The worktrees it would leave, as the person was told, go too with `trash`, and stay without.
+    readonly removeSession: (id: string, left?: readonly WorkLeft[], trash?: boolean) => void
     // The worktrees deleting the session would leave; undefined where the backend never removes any.
     readonly sessionLeaves: (id: string) => Promise<Exclude<Leaves, "checking">> | undefined
     // What another client removed. Where it was the session or project on screen, the person
@@ -347,11 +347,12 @@ export const createWorkspaceCommands = (ctx: CommandContext): WorkspaceCommands 
         .catch(() => {})
     })
   }
-  // Has these worktrees go too once their terminals have closed.
-  const trashToo = (projectId: string, roots: readonly string[]): void => {
-    if (roots.length === 0) return
-    ctx.works?.trashOnClose?.(projectId, roots).catch((error: unknown) => {
-      console.error("Novadeck could not trash what a closed terminal left:", error)
+  // Tells the backend what the person said of the worktrees they were shown, before the terminals
+  // close. Those left are told too: what could go by itself by then stays, as the person was told.
+  const answer = (projectId: string, left: readonly WorkLeft[], trash: boolean): void => {
+    if (left.length === 0) return
+    ctx.works?.answerLeaving?.(projectId, left, trash).catch((error: unknown) => {
+      console.error("Novadeck could not say what becomes of a closed terminal's worktrees:", error)
     })
   }
   // Whether closing the terminal would lose something of its own, or it leads a team.
@@ -604,10 +605,10 @@ export const createWorkspaceCommands = (ctx: CommandContext): WorkspaceCommands 
         session.state.roster.terminals.map((terminal) => terminal.id),
       )
     },
-    removeSession: (id, trash = []) => {
+    removeSession: (id, left = [], trash = false) => {
       const project = activeProject(workspace.getSnapshot())!
       if (project.history.length < 2) return
-      trashToo(project.id, trash)
+      answer(project.id, left, trash)
       navigateWorkspace([
         {
           type: "session/remove",
@@ -1033,12 +1034,11 @@ export const createWorkspaceCommands = (ctx: CommandContext): WorkspaceCommands 
       if (pending.context !== currentContext(snapshot)) return
       const team = scope === "team" ? descendantsOf(snapshot, pending.id) : []
       const closes = new Set([pending.id, ...team])
-      if (trash && Array.isArray(pending.left))
-        trashToo(
+      if (pending.left !== undefined && pending.left !== "unknown")
+        answer(
           currentTarget(snapshot).projectId,
-          (pending.left as readonly WorkLeft[])
-            .filter((each) => closes.has(each.terminalId))
-            .map((each) => each.root),
+          pending.left.filter((each) => closes.has(each.terminalId)),
+          trash,
         )
       // Its team goes first, those furthest down before the lead above them, so each is
       // closed while the one that leads it is still there.

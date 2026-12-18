@@ -535,13 +535,13 @@ describe("workspace commands", () => {
       tells: (projectId: string, ids: readonly string[]) => Promise<readonly WorkLeft[]>,
       workspace = workspaceFixture(),
     ) => {
-      const trashed: (readonly string[])[] = []
+      const answered: [readonly string[], boolean][] = []
       const works = {
         leaving: vi.fn<typeof tells>(tells),
-        trashOnClose: async (_projectId: string, roots: readonly string[]) =>
-          void trashed.push(roots),
+        answerLeaving: async (_projectId: string, named: readonly WorkLeft[], trash: boolean) =>
+          void answered.push([named.map(({ root }) => root), trash]),
       }
-      return { ...openCommands({ workspace, history, works: works as never }), works, trashed }
+      return { ...openCommands({ workspace, history, works: works as never }), works, answered }
     }
     // Its agent begins a turn.
     const working = (app: ReturnType<typeof leaving>): void => {
@@ -564,7 +564,8 @@ describe("workspace commands", () => {
       expect(open(app)).toContain("01")
       app.commands.confirmClose()
       expect(open(app)).not.toContain("01")
-      expect(app.trashed).toEqual([])
+      // Told so, as it could go by itself by the time the terminal closes.
+      expect(app.answered).toEqual([[["/work/01"], false]])
     })
 
     it("has them trashed too where the person says so", async () => {
@@ -572,7 +573,7 @@ describe("workspace commands", () => {
       app.commands.close("01")
       await vi.waitFor(() => expect(app.ui.getSnapshot().closing).not.toBeNull())
       app.commands.confirmClose("terminal", true)
-      expect(app.trashed).toEqual([["/work/01"]])
+      expect(app.answered).toEqual([[["/work/01"], true]])
       expect(open(app)).not.toContain("01")
     })
 
@@ -593,7 +594,7 @@ describe("workspace commands", () => {
       await vi.waitFor(() => expect(failed.ui.getSnapshot().closing).toMatchObject(unknown))
       failed.commands.confirmClose("terminal", true)
       expect(open(failed)).not.toContain("01")
-      expect(failed.trashed).toEqual([])
+      expect(failed.answered).toEqual([])
       expect(error).toHaveBeenCalledTimes(1)
       error.mockRestore()
       vi.useFakeTimers()
@@ -615,7 +616,7 @@ describe("workspace commands", () => {
       await vi.waitFor(() => expect(app.ui.getSnapshot().closing?.left).toHaveLength(2))
       expect(app.works.leaving).toHaveBeenCalledWith("project", ["01", "02", "03", "04"])
       app.commands.confirmClose("terminal", true)
-      expect(app.trashed).toEqual([["/work/01"]])
+      expect(app.answered).toEqual([[["/work/01"], true]])
     })
 
     it("asks about one terminal at a time", async () => {
@@ -657,13 +658,13 @@ describe("workspace commands", () => {
       expect(open(app)).toContain("01")
     })
 
-    it("tells what deleting a session leaves, and trashes what the person says", async () => {
+    it("tells what deleting a session leaves, and what the person says of it", async () => {
       const app = leaving(async (_, ids) => ids.slice(0, 1).map(left))
       const session = app.workspace.getSnapshot().projects[0]!.history[0]!
       expect(await app.commands.sessionLeaves(session.id)).toEqual([left("01")])
       app.commands.startFresh()
-      app.commands.removeSession(session.id, ["/work/01"])
-      expect(app.trashed).toEqual([["/work/01"]])
+      app.commands.removeSession(session.id, [left("01")], true)
+      expect(app.answered).toEqual([[["/work/01"], true]])
     })
 
     it("doesn't bring back a question answered meanwhile", async () => {

@@ -1221,13 +1221,16 @@ with every safety check again at that time:
     **The person is asked first.** Closing a terminal in the app asks the runner which of its worktrees
     would stay for what they hold (`works.leaving`: not safe, and holding work or an open pull request)
     and, where any would, the close dialog names each with
-    what it holds and offers to trash them too, unticked. Ticked, `works.trashOnClose` has cleanup
-    remove them with `force` once their terminal has closed, uncommitted files kept on refs. The word is
-    for that terminal's close alone, and kept in memory for ten minutes. Deleting a session asks the
+    what it holds and offers to trash them too, unticked. Either way
+    `works.answerLeaving` tells the runner before the terminal closes. Ticked, cleanup removes them
+    with `force` once their terminal has closed, uncommitted files kept on refs. Unticked, cleanup
+    leaves them, though one could go by then (its pull request merged with the question up, or the forge
+    told of it late). The answer is for that terminal's close alone, the last one counts, it is kept in
+    memory for a minute, and it counts for nothing where another terminal has the worktree by then. Deleting a session asks the
     same of all its terminals. One with submodules stays, unnamed: no close removes it. A terminal an agent closes asks nothing: what isn't safe stays.
 
-    One that someone is still in as its terminal closes is tried again every minute, for ten minutes.
-    Any other that stays is never removed later by itself, though its work lands: while its owner is in
+    What a worktree holds is settled as its terminal closes. One that may go, but that someone is still
+    in, is tried again every minute, for ten minutes. Any other that stays is never removed later by itself, though its work lands: while its owner is in
     History it waits (a terminal restored from History finds it still there), and once the owner's
     History row is pruned (`ClosedTerminals.prune`, the only place that tells cleanup; a restore also
     deletes a row but does not) it is listed as "No owner" for the person to close. What is due is kept in

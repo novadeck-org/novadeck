@@ -579,9 +579,9 @@ export function compositeBackend(
         owner(projectId).runner.backend.works?.leaving?.(projectId, terminalIds) ??
         Promise.resolve([]),
     }),
-    ...(ownWorks.trashOnClose && {
-      trashOnClose: (projectId, roots) =>
-        owner(projectId).runner.backend.works?.trashOnClose?.(projectId, roots) ??
+    ...(ownWorks.answerLeaving && {
+      answerLeaving: (projectId, left, trash) =>
+        owner(projectId).runner.backend.works?.answerLeaving?.(projectId, left, trash) ??
         Promise.resolve(),
     }),
     preview: (projectId, path) =>

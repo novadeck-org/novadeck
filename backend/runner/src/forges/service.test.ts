@@ -181,6 +181,20 @@ describe("the forges service", () => {
     expect(fakes.github.lookups).toHaveLength(2)
   })
 
+  it("asks a forge once for closes that come together, and counts one failure", async () => {
+    const { forges, fakes, state } = setup({ enabled: ["github"], watching: false })
+    const asked = [{ commonDir: dirs.a, branch: "feature" }]
+    fakes.github.answer = () => ({ kind: "unknown", said: "down" }) as never
+    await Promise.all(Array.from({ length: 4 }, () => forges.lookNow(asked, 1000)))
+    expect(fakes.github.lookups).toHaveLength(1)
+    // Held back as after a first failure, not an hour.
+    fakes.github.answer = () => new Map([["feature", open]]) as never
+    state.now += 2 * every
+    await Promise.all(Array.from({ length: 4 }, () => forges.lookNow(asked, 1000)))
+    expect(fakes.github.lookups).toHaveLength(2)
+    expect(forges.pullRequest(dirs.a, "feature")).toEqual(open)
+  })
+
   it("waits for a forge no longer than it is told to", async () => {
     const { forges, fakes } = setup({ enabled: ["github"], watching: false })
     fakes.github.answer = () => new Promise(() => {}) as never
