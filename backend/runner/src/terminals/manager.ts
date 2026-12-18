@@ -56,7 +56,7 @@ import type { ClientWindows } from "./client-windows.js"
 import { type CloseAnswer } from "./closes.js"
 import { coalesced } from "./coalesce.js"
 import { expectedAgent } from "./commands.js"
-import { Companion, type Checkout } from "./companion.js"
+import { Companion, type Whereabouts } from "./companion.js"
 import { carriedBy } from "./context-notice.js"
 import { Controls } from "./controls.js"
 import { conversationDetail } from "./conversation.js"
@@ -1498,9 +1498,9 @@ export class Terminals {
     return this.companion.place(terminalId)
   }
 
-  /** The git checkout each open terminal works in now, for the Worktrees panel. */
-  checkouts(): Promise<Checkout[]> {
-    return this.companion.checkouts(this.list())
+  /** Where each open terminal and its agent are, for the Worktrees panel and cleanup (`checkoutsOf`). */
+  whereabouts(): Promise<Whereabouts[]> {
+    return this.companion.whereabouts(this.list())
   }
 
   /**

@@ -161,6 +161,41 @@ describe("what a checkout is measured against", () => {
     ])
   })
 
+  it("holds work by the local main too once it is ahead of origin's, which keeps it for good", async ({
+    resources,
+  }) => {
+    const { repo } = withOrigin(resources.defer.bind(resources))
+    const names = async () => {
+      const target = await targetOf(repo, "agent")
+      return [target?.holders.map((each) => each.name), target?.trunk?.name, target?.local?.name]
+    }
+    // Where both are the same, or the local one is behind, it holds nothing more.
+    expect(await names()).toEqual([["origin/main"], "origin/main", undefined])
+    commit(repo, "merged-here.txt")
+    expect(await names()).toEqual([["origin/main", "main"], "origin/main", "main"])
+  })
+
+  it("holds work by origin's main too in a clone that never set origin/HEAD", async ({
+    resources,
+  }) => {
+    const { repo } = withOrigin(resources.defer.bind(resources))
+    gitIn(repo, "remote", "set-head", "origin", "--delete")
+    commit(repo, "landed.txt")
+    gitIn(repo, "push", "--quiet", "origin", "main")
+    gitIn(repo, "reset", "--quiet", "--hard", "HEAD~1")
+    const target = await targetOf(repo, "agent")
+    expect(target?.main.name).toBe("main")
+    expect(target?.holders.map((each) => each.name)).toEqual(["main", "origin/main"])
+    expect(target?.trunk?.name).toBe("origin/main")
+  })
+
+  it("has the local main alone where there is no remote", async ({ root }) => {
+    const target = await targetOf(root, "agent")
+    expect(target?.holders.map((each) => each.name)).toEqual(["main"])
+    expect(target?.trunk?.name).toBe("main")
+    expect(target?.local).toBeUndefined()
+  })
+
   it("is nothing for a detached checkout of a repository with no main", async ({ root }) => {
     git(root, "branch", "-m", "main", "trunk")
     git(root, "checkout", "--quiet", "--detach")

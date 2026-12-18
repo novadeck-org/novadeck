@@ -718,6 +718,8 @@ export type DemoWorksControl = {
   readonly setWorking: (terminalId: string, working: boolean) => void
   // The next close is refused, as when git status couldn't be read.
   readonly refuseNextClose: () => void
+  // The next close takes `ms`, as a big worktree's does: its row shows that it is being trashed.
+  readonly slowNextClose: (ms: number) => void
   // For `ms`, the works are as before a runner first reports them: none, and not reported. Then
   // they come back as they were; called again meanwhile, from then on.
   readonly unreported: (ms: number) => void
@@ -787,6 +789,7 @@ export const createDemoWorks = (
   // How many extra worktrees the debug panel made, to name each one apart.
   let extras = 0
   let refuse = false
+  let slow = 0
   // The projects whose origin fails to fetch, by id.
   const failing = new Map<string, OriginFailing>()
   // The works `unreported` holds back, and when they come back.
@@ -954,6 +957,9 @@ export const createDemoWorks = (
       }
     },
     close: async (root, force = false) => {
+      const wait = slow
+      slow = 0
+      if (wait > 0) await new Promise((resolve) => setTimeout(resolve, wait))
       const work = find(root)
       if (!work) throw new Error("Novadeck no longer tracks that worktree.")
       if (work.working)
@@ -1131,6 +1137,9 @@ export const createDemoWorks = (
     },
     refuseNextClose: () => {
       refuse = true
+    },
+    slowNextClose: (ms) => {
+      slow = ms
     },
     unreported: (ms) => {
       const works = held?.works ?? state.getSnapshot().works

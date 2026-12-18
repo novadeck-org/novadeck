@@ -14,7 +14,7 @@ import { tmpdir } from "node:os"
 import { dirname, join } from "node:path"
 
 import type { PullRequest } from "@novadeck/forges"
-import type { Work, WorkMade } from "@novadeck/protocol"
+import type { Work, WorkChange, WorkMade } from "@novadeck/protocol"
 import { afterEach, beforeEach, vi } from "vitest"
 
 import { timing } from "../checkouts/git.js"
@@ -207,6 +207,10 @@ const open = (
     plain?: readonly { terminalId: string; root: string }[]
     show?: (terminalId: string, root: string) => Promise<string>
     onMade?: (listener: (made: WorkMade) => void) => () => void
+    onClosed?: (listener: (root: string) => void) => () => void
+    /** What each pass waits for before it reads. */
+    before?: () => Promise<void>
+    snapshots?: Snapshots
     projectFolder?: (projectId: string) => string | undefined
     held?: () => (path: string) => boolean
     /** Which untracked files the snapshots leave out as secrets. */
@@ -217,12 +221,15 @@ const open = (
   const removed: [string, boolean][] = []
   const works = new Works({
     tracked: () => where().map(tracked),
-    presences: async () => [
-      ...where().flatMap(({ terminalId, root, working }) =>
-        terminalId === null ? [] : [{ terminalId, root, working: working === true }],
-      ),
-      ...(options.plain ?? []).map((each) => ({ ...each, working: false })),
-    ],
+    presences: async () => {
+      await options.before?.()
+      return [
+        ...where().flatMap(({ terminalId, root, working }) =>
+          terminalId === null ? [] : [{ terminalId, root, working: working === true }],
+        ),
+        ...(options.plain ?? []).map((each) => ({ ...each, working: false })),
+      ]
+    },
     show:
       options.show ??
       (async (terminalId, root) => {
@@ -239,11 +246,13 @@ const open = (
     ...(options.fetch && { fetch: options.fetch }),
     ...(options.origin && { origin: options.origin }),
     ...(options.onMade && { onMade: options.onMade }),
+    ...(options.onClosed && { onClosed: options.onClosed }),
     ...(options.projectFolder && { projectFolder: options.projectFolder }),
     ...(options.held && { held: options.held }),
     everyMs: 20,
     firstMs: everything,
-    snapshots: snapshotsFor(options.memory, options.repackAfter, options.snapshotHeld),
+    snapshots:
+      options.snapshots ?? snapshotsFor(options.memory, options.repackAfter, options.snapshotHeld),
     ...(options.memory !== undefined && { memory: options.memory }),
   })
   return { works, shown, removed }
@@ -262,6 +271,35 @@ const current = async (works: Works): Promise<Map<string, Work>> => {
     stop.abort()
   }
   return found
+}
+
+// What a watch tells, gathered as it comes, until the test ends.
+const following = (works: Works, defer: (end: () => void) => void): WorkChange[] => {
+  const stop = new AbortController()
+  const seen: WorkChange[] = []
+  defer(() => stop.abort())
+  void (async () => {
+    for await (const change of works.watch("owner", stop.signal)) seen.push(change)
+  })()
+  return seen
+}
+
+// A door a test opens and shuts, for what waits at it.
+const door = () => {
+  let pass: () => void = () => {}
+  let shut: Promise<void> | undefined
+  return {
+    shut: () => {
+      shut = new Promise((resolve) => {
+        pass = resolve
+      })
+    },
+    open: () => {
+      shut = undefined
+      pass()
+    },
+    through: () => shut ?? Promise.resolve(),
+  }
 }
 
 describe("a work's title", () => {
@@ -1423,6 +1461,236 @@ describe.skipIf(!hasGit)("the works of tracked worktrees", () => {
     })
     stop.abort()
     expect(passes.slice(0, 5).filter((gits) => gits === 0)).toEqual([])
+  })
+
+  it("takes a closed worktree off the list at once, though a pass that began before is under way", async ({
+    fixture,
+    resources,
+  }) => {
+    const gone = fixture.worktree("gone")
+    const stay = fixture.worktree("stay")
+    const rows: Where[] = [gone, stay].map(({ root }) => ({ terminalId: terminal(1), root }))
+    const pass = door()
+    let waiting = 0
+    let closed: (root: string) => void = () => {}
+    const { works } = open(() => [...rows], {
+      onClosed: (listener) => {
+        closed = listener
+        return () => {}
+      },
+      before: async () => {
+        waiting += 1
+        await pass.through()
+        waiting -= 1
+      },
+    })
+    resources.defer(() => works.close())
+    resources.defer(() => pass.open())
+    const seen = following(works, (end) => resources.defer(end))
+    await vi.waitFor(() => expect(seen.at(-1)?.type).toBe("synced"), { timeout: told })
+    pass.shut()
+    await vi.waitFor(() => expect(waiting).toBe(1), { timeout: told })
+    // The pass under way has the worktree on its list; an agent closes it now.
+    rows.shift()
+    closed(gone.root)
+    const removal = { type: "removed", root: gone.root, projectId: project }
+    await vi.waitFor(() => expect(seen).toContainEqual(removal), { timeout: told })
+    pass.open()
+    stay.write("b.txt", "stay\n")
+    await vi.waitFor(() => expect(seen.at(-1)).toMatchObject({ work: { root: stay.root } }), {
+      timeout: told,
+    })
+    const after = seen.slice(seen.findIndex((each) => each.type === "removed") + 1)
+    expect(after.filter((each) => each.type === "changed" && each.work.root === gone.root)).toEqual(
+      [],
+    )
+  })
+
+  it("tells nothing of a closed worktree for one opened at its path before the pass ends", async ({
+    fixture,
+    resources,
+  }) => {
+    const old = fixture.worktree("old")
+    old.write("b.txt", "old\n")
+    const other = fixture.worktree("other")
+    const rows: Where[] = [old, other].map(({ root }) => ({ terminalId: terminal(1), root }))
+    const read = door()
+    let waiting = 0
+    let closed: (root: string) => void = () => {}
+    const snapshots = snapshotsFor()
+    const use = snapshots.use.bind(snapshots)
+    // The other one's read holds the pass, with the old one read already.
+    snapshots.use = async (root, run) => {
+      const found = await use(root, run)
+      if (root !== other.root) return found
+      waiting += 1
+      await read.through()
+      waiting -= 1
+      return found
+    }
+    const { works } = open(() => [...rows], {
+      snapshots,
+      onClosed: (listener) => {
+        closed = listener
+        return () => {}
+      },
+    })
+    resources.defer(() => works.close())
+    resources.defer(() => read.open())
+    const seen = following(works, (end) => resources.defer(end))
+    await vi.waitFor(() => expect(seen.at(-1)?.type).toBe("synced"), { timeout: told })
+    read.shut()
+    await vi.waitFor(() => expect(waiting).toBe(1), { timeout: told })
+    // Closed, and another opened at the same path, which differs by another file.
+    closed(old.root)
+    old.git("checkout", "--quiet", "-b", "fresh")
+    old.write("b.txt", "a\n")
+    old.write("new.txt", "new\n")
+    read.open()
+    await vi.waitFor(
+      () => expect(seen.at(-1)).toMatchObject({ work: { root: old.root, branch: "fresh" } }),
+      { timeout: told },
+    )
+    const after = seen.slice(seen.findIndex((each) => each.type === "removed") + 1)
+    expect(
+      after.flatMap((each) =>
+        each.type === "changed" && each.work.root === old.root ? [each.work.branch] : [],
+      ),
+    ).not.toContain("old")
+  })
+
+  it("remembers what was read of a work whose main can't be read for a while", async ({
+    fixture,
+    resources,
+  }) => {
+    const work = fixture.worktree("work")
+    work.write("b.txt", "changed\n")
+    const { works } = open(() => [{ terminalId: terminal(1), root: work.root }])
+    resources.defer(() => works.close())
+    const seen = following(works, (end) => resources.defer(end))
+    const last = () => seen.findLast((each) => each.type === "changed")
+    await vi.waitFor(() => expect(seen.at(-1)?.type).toBe("synced"), { timeout: told })
+    await works.look(work.root)
+    await vi.waitFor(() => expect(last()).toMatchObject({ work: { unreadAdded: 0 } }), {
+      timeout: told,
+    })
+    fixture.main.git("branch", "-m", "main", "away")
+    await vi.waitFor(() => expect(seen.at(-1)?.type).toBe("removed"), { timeout: told })
+    fixture.main.git("branch", "-m", "away", "main")
+    await vi.waitFor(() => expect(seen.at(-1)?.type).toBe("changed"), { timeout: told })
+    expect(last()).toMatchObject({ work: { root: work.root, unreadAdded: 0 } })
+  })
+
+  it("closes a worktree for the person without waiting for the pass under way", async ({
+    fixture,
+    resources,
+  }) => {
+    const gone = fixture.worktree("gone")
+    const rows: Where[] = [{ terminalId: terminal(1), root: gone.root }]
+    const pass = door()
+    let waiting = 0
+    const { works } = open(() => [...rows], {
+      before: async () => {
+        waiting += 1
+        await pass.through()
+        waiting -= 1
+      },
+      remove: async () => {
+        rows.pop()
+        return { ok: true, branchDeleted: true }
+      },
+    })
+    resources.defer(() => works.close())
+    resources.defer(() => pass.open())
+    const seen = following(works, (end) => resources.defer(end))
+    await vi.waitFor(() => expect(seen.at(-1)?.type).toBe("synced"), { timeout: told })
+    pass.shut()
+    await vi.waitFor(() => expect(waiting).toBe(1), { timeout: told })
+    expect(await works.closeWork(gone.root, false)).toEqual({ closed: true, branchDeleted: true })
+    await vi.waitFor(() => expect(seen.at(-1)?.type).toBe("removed"), { timeout: told })
+    expect(waiting).toBe(1)
+  })
+
+  it("tells a client that comes back what was closed meanwhile, before it reads anything", async ({
+    fixture,
+    resources,
+  }) => {
+    const gone = fixture.worktree("gone")
+    const rows: Where[] = [{ terminalId: terminal(1), root: gone.root }]
+    let closed: (root: string) => void = () => {}
+    const { works } = open(() => [...rows], {
+      onClosed: (listener) => {
+        closed = listener
+        return () => {}
+      },
+    })
+    resources.defer(() => works.close())
+    expect((await current(works)).has(gone.root)).toBe(true)
+    rows.pop()
+    closed(gone.root)
+    const seen = following(works, (end) => resources.defer(end))
+    await vi.waitFor(() => expect(seen.at(-1)?.type).toBe("synced"), { timeout: told })
+    expect(seen).toEqual([
+      { type: "removed", root: gone.root, projectId: project },
+      { type: "synced" },
+    ])
+  })
+
+  it("tells a work as it is read, not once the last worktree is", async ({
+    fixture,
+    resources,
+  }) => {
+    const all = Array.from({ length: 6 }, (_, at) => fixture.worktree(`w${at}`))
+    const first = all[0]!
+    const slow = all[5]!
+    const last = door()
+    const snapshots = snapshotsFor()
+    const use = snapshots.use.bind(snapshots)
+    // Once the first is read as edited, the last one's read waits.
+    let edited = false
+    snapshots.use = async (root, run) => {
+      if (root === slow.root) await last.through()
+      const wasEdited = edited
+      const found = await use(root, run)
+      if (root === first.root && wasEdited) last.shut()
+      edited &&= !(root === first.root && wasEdited)
+      return found
+    }
+    const { works } = open(() => all.map(({ root }) => ({ terminalId: terminal(1), root })), {
+      snapshots,
+    })
+    resources.defer(() => works.close())
+    resources.defer(() => last.open())
+    const seen = following(works, (end) => resources.defer(end))
+    await vi.waitFor(() => expect(seen.at(-1)?.type).toBe("synced"), { timeout: told })
+    first.write("b.txt", "edited\n")
+    edited = true
+    await vi.waitFor(
+      () => expect(seen.at(-1)).toMatchObject({ work: { root: first.root, added: 1 } }),
+      { timeout: told },
+    )
+  })
+
+  it("has no merged work in a worktree just made from a local main ahead of origin's, and has once it lands there", async ({
+    fixture,
+    resources,
+  }) => {
+    const { main } = fixture
+    main.git("update-ref", "refs/remotes/origin/main", "HEAD")
+    main.git("symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/main")
+    main.write("a.txt", ten + "local\n")
+    main.git("commit", "--quiet", "-am", "not pushed")
+    const start = main.git("rev-parse", "HEAD").trim()
+    const fresh = fixture.worktree("made")
+    const { works } = open(() => [{ terminalId: terminal(1), root: fresh.root, base: start }])
+    resources.defer(() => works.close())
+    expect((await current(works)).get(fresh.root)).toMatchObject({ merged: false, safe: false })
+    fresh.write("b.txt", "done\n")
+    fresh.git("commit", "--quiet", "-am", "work")
+    expect((await current(works)).get(fresh.root)).toMatchObject({ merged: false })
+    main.git("merge", "--quiet", "--squash", "made")
+    main.git("commit", "--quiet", "-m", "squash")
+    expect((await current(works)).get(fresh.root)).toMatchObject({ merged: true, safe: true })
   })
 
   it("remembers when it first saw a work and what was read, across runs", async ({

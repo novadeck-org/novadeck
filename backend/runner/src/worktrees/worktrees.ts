@@ -1,8 +1,8 @@
 import { existsSync } from "node:fs"
-import { mkdir, realpath } from "node:fs/promises"
-import { join, resolve, sep } from "node:path"
+import { mkdir, readdir, realpath, rmdir } from "node:fs/promises"
+import { basename, dirname, join, resolve, sep } from "node:path"
 
-import { currentBranch, keysOfBranch, writeKeys } from "../checkouts/home.js"
+import { currentBranch, keysOfBranch, readKeys, writeKeys } from "../checkouts/home.js"
 import { behindMain, mainBranch } from "../checkouts/repository.js"
 import { logs } from "../log.js"
 import { Cleanup, type CleanupHost, type OriginStatus, type OwnerState } from "./cleanup.js"
@@ -17,7 +17,7 @@ import {
   finishRemoval,
   forgetEntry,
   hasSubmodules,
-  heldByAny,
+  tookInByAny,
   headOf,
   homeOf,
   keepStrayHead,
@@ -50,6 +50,10 @@ export type WorktreesHost = {
   readonly owner?: (terminalId: string) => OwnerState
   /** Why a worktree must stay now (an agent works in it), read afresh by cleanup before a removal. */
   readonly busy?: CleanupHost["busy"]
+  /** Who is in a worktree, for cleanup while its owner is open (`CleanupHost.occupied`). */
+  readonly occupied?: CleanupHost["occupied"]
+  /** Whether a worktree's branch has a pull request known to be open (`CleanupHost.openPull`). */
+  readonly openPull?: CleanupHost["openPull"]
   /** Cleanup's own timing and fetcher, which tests replace. */
   readonly cleanup?: Pick<CleanupHost, "sweepMs" | "fetcher">
   /** The repositories of every open project, which are fetched and followed (`CleanupHost.followed`). */
@@ -189,6 +193,19 @@ const branchNamed = async (folder: string, from: string): Promise<string | undef
   return there ? name : undefined
 }
 
+/** A path as the file system spells it, where its last folders may be gone. */
+const spelledReal = async (path: string): Promise<string> => {
+  const real = await realpath(path).catch(() => undefined)
+  if (real !== undefined || dirname(path) === path) return real ?? path
+  return join(await spelledReal(dirname(path)), basename(path))
+}
+
+/** How many closed worktrees are remembered, for a close asked again. */
+const closedKept = 256
+
+/** A project's folder under the worktrees' root: its id, which is a UUID. */
+const projectFolder = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/
+
 /**
  * A worktree's home, the branch its work belongs on, where it is told or was set: its branch's
  * `novadeckHome` key, else the repository's main by its local name. See checkouts/home.ts.
@@ -206,6 +223,8 @@ export class Worktrees {
   private readonly cleanup: Cleanup
   private readonly madeListeners = new Set<(made: Made) => void>()
   private readonly changeListeners = new Set<(change: WorktreeChange) => void>()
+  /** The worktrees closed since the runner began, by path: each one's branch. */
+  private readonly closed = new Map<string, string>()
 
   /** The folder the worktrees live in. */
   get root(): string {
@@ -219,6 +238,8 @@ export class Worktrees {
     this.cleanup = new Cleanup(this, {
       owner: host.owner ?? ((id) => (host.exists(id) ? "open" : "gone")),
       ...(host.busy && { busy: host.busy }),
+      ...(host.occupied && { occupied: host.occupied }),
+      ...(host.openPull && { openPull: host.openPull }),
       ...(host.now && { now: host.now }),
       ...(host.hooksFolder !== undefined && { hooksFolder: host.hooksFolder }),
       ...(host.repositories && { repositories: host.repositories }),
@@ -269,7 +290,51 @@ export class Worktrees {
 
   /** Drops the row at `path`, and says so when there was one. */
   private forget(path: string): void {
-    if (this.records.removeWorktree(path)) this.changed({ type: "removed", root: path })
+    const row = this.records.worktree(path)
+    if (!this.records.removeWorktree(path)) return
+    if (row) {
+      this.closed.delete(path)
+      this.closed.set(path, row.branch)
+      if (this.closed.size > closedKept) this.closed.delete(this.closed.keys().next().value!)
+    }
+    this.changed({ type: "removed", root: path })
+  }
+
+  /**
+   * The worktree that was at (or around) `path` and is closed since, however that came: an agent's
+   * close that outlasted its answer, the person's, or cleanup's.
+   */
+  private async closedAt(cwd: string, path: string): Promise<Closed | undefined> {
+    const asked = await spelledReal(resolve(cwd, path))
+    for (const [root, branch] of this.closed)
+      if ((asked === root || asked.startsWith(root + sep)) && !existsSync(root))
+        return { ok: true, path: root, branch, branchDeleted: false, already: true }
+    return undefined
+  }
+
+  /**
+   * Removes the folder a closed worktree shared with its group, once nothing is left in it. Only
+   * one `open` makes, `<root>/<project>/<group>`: an adopted worktree's parent is someone else's.
+   */
+  private async clearGroup(path: string): Promise<void> {
+    const group = dirname(path)
+    const root = await realpath(this.root).catch(() => this.root)
+    if (dirname(dirname(group)) !== root || !projectFolder.test(basename(dirname(group)))) return
+    // It refuses a folder that holds anything.
+    await rmdir(group).catch(() => {})
+  }
+
+  /** Removes the empty group folders earlier closes left. */
+  private async clearGroups(): Promise<void> {
+    const projects = await readdir(this.root).catch((): string[] => [])
+    for (const project of projects.filter((name) => projectFolder.test(name))) {
+      const folder = join(this.root, project)
+      // eslint-disable-next-line no-await-in-loop -- One folder at a time.
+      const groups = await readdir(folder).catch((): string[] => [])
+      // As in `clearGroup`; a file is refused too.
+      // eslint-disable-next-line no-await-in-loop -- As above.
+      await Promise.all(groups.map((name) => rmdir(join(folder, name)).catch(() => {})))
+    }
   }
 
   /** Starts removing the worktrees nobody needs, and fetching their repositories' origins. */
@@ -851,7 +916,8 @@ export class Worktrees {
   }): Promise<Closed> {
     return this.serial(async () => {
       const owned = await this.ownedBy(input.terminalId, input.cwd, input.path)
-      return owned.ok ? this.removal(owned.row, input.force) : owned
+      if (!owned.ok) return (await this.closedAt(input.cwd, input.path)) ?? owned
+      return this.removal(owned.row, input.force)
     })
   }
 
@@ -867,12 +933,14 @@ export class Worktrees {
     guard?: (row: WorktreeRecord) => Promise<string | undefined>,
     /** Its work lives elsewhere too (merged, or its pull request closed): what main lacks is no reason to refuse. */
     safe = false,
+    /** Nobody asked for this close: its branch goes only where the repository's main holds it. */
+    unasked = false,
   ): Promise<Closed> {
     return this.serial(async () => {
       const row = this.records.worktree(path)
       if (!row) return { ok: true, path, branch: "", branchDeleted: false, already: true }
       const why = await guard?.(row)
-      return why === undefined ? this.removal(row, force, safe) : refused(why)
+      return why === undefined ? this.removal(row, force, safe, unasked) : refused(why)
     })
   }
 
@@ -890,10 +958,18 @@ export class Worktrees {
    * One with submodules, or with an untracked git repository of its own inside that holds work
    * (`nestedWork`), which no ref can keep, is never removed, forced or not. Run in the queue.
    */
-  private async removal(row: WorktreeRecord, force: boolean, safe = false): Promise<Closed> {
+  private async removal(
+    row: WorktreeRecord,
+    force: boolean,
+    safe = false,
+    unasked = false,
+  ): Promise<Closed> {
     const home = homeOf(row.commonDir)
-    const finish = (extra: { kept?: string; keptHead?: string; branchDeleted?: boolean } = {}) => {
+    const finish = async (
+      extra: { kept?: string; keptHead?: string; branchDeleted?: boolean } = {},
+    ) => {
       this.forget(row.path)
+      await this.clearGroup(row.path)
       return {
         ok: true,
         path: row.path,
@@ -939,7 +1015,13 @@ export class Worktrees {
     }
     // A safe one's commits are merged or kept on its remote: main lacking them asks nothing.
     // What it holds uncommitted still does, as it may have changed since it was read safe.
-    const unmerged = !standing.inMain && !safe
+    // Unasked, also commits that only took a part of the landed work back, which main hasn't got.
+    const unmerged =
+      !safe &&
+      (!standing.inMain ||
+        (unasked &&
+          standing.ahead !== 0 &&
+          !(await tookInByAny(row.path, "HEAD", standing.holders))))
     if ((dirty || unmerged) && !force) {
       const parts = [
         ...(dirty
@@ -963,7 +1045,14 @@ export class Worktrees {
           "as .env or data, are not), and a branch with commits stays.",
       }
     }
-    const stray = await keepStrayHead(row.path, row.branch, standing.holders)
+    // What holds the work for good: a local main ahead of origin's may yet be reset.
+    const lasting = standing.holders.filter(
+      ({ name, commit }) =>
+        standing.local === undefined ||
+        name !== standing.local.name ||
+        commit !== standing.local.commit,
+    )
+    const stray = await keepStrayHead(row.path, row.branch, lasting)
     if (stray === null)
       return refused(
         "Novadeck couldn't keep the commits HEAD alone reaches, so the worktree stays.",
@@ -978,14 +1067,15 @@ export class Worktrees {
     if (!removed.ok && existsSync(row.path) && !(await finishRemoval(home, row.path)))
       return refused(`git couldn't remove the worktree: ${said(removed)}.`)
     let branchDeleted = false
-    const { holders } = standing
+    const holders = unasked ? (standing.trunk ? [standing.trunk] : []) : lasting
     const tip = await branchTip(home, row.branch)
     if (
       row.branchMade &&
       holders.length > 0 &&
       tip !== undefined &&
       !holders.some((each) => each.name === row.branch) &&
-      (await heldByAny(home, tip, holders))
+      !(await this.homeToOthers(home, row.branch)) &&
+      (await tookInByAny(home, tip, holders))
     )
       branchDeleted = await deleteBranch(home, row.branch)
     return finish({
@@ -993,6 +1083,14 @@ export class Worktrees {
       ...(stray !== undefined && { keptHead: stray }),
       branchDeleted,
     })
+  }
+
+  /** Whether another branch has `branch` as its home: deleting it would leave that work without one. */
+  private async homeToOthers(home: string, branch: string): Promise<boolean> {
+    const keys = await readKeys(home)
+    // Unknown: it may be.
+    if (keys === undefined) return true
+    return [...keys].some(([name, each]) => name !== branch && each.home === branch)
   }
 
   /**
@@ -1035,6 +1133,7 @@ export class Worktrees {
           await this.carried(row)
         }
       }
+      await this.clearGroups()
     })
   }
 

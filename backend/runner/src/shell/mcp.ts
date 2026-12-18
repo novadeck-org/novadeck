@@ -2315,21 +2315,27 @@ const closeWorktree: Tool<Worktree> = {
   },
   call: "closeWorktree",
   request: (args) => picked(args, ["path", "force"]),
-  said: (answer) =>
-    "Closed the worktree " +
-    answer.path +
-    ". " +
-    (answer.kept
-      ? "Its uncommitted and untracked files are kept on " +
-        answer.kept +
-        "; ignored files were not kept. "
-      : "") +
-    (answer.keptHead ? "Commits only its HEAD reached are kept on " + answer.keptHead + ". " : "") +
-    (answer.branchDeleted
-      ? "Its branch " +
-        answer.branch +
-        " is deleted, as its home or the main branch holds all of it."
-      : "Its branch " + answer.branch + " stays."),
+  said: (answer) => {
+    if (answer.already) return "The worktree " + answer.path + " is closed already."
+    return (
+      "Closed the worktree " +
+      answer.path +
+      ". " +
+      (answer.kept
+        ? "Its uncommitted and untracked files are kept on " +
+          answer.kept +
+          "; ignored files were not kept. "
+        : "") +
+      (answer.keptHead
+        ? "Commits only its HEAD reached are kept on " + answer.keptHead + ". "
+        : "") +
+      (answer.branchDeleted
+        ? "Its branch " +
+          answer.branch +
+          " is deleted, as its home or the main branch holds all of it."
+        : "Its branch " + answer.branch + " stays.")
+    )
+  },
   failed: "Novadeck couldn't close the worktree.",
 }
 

@@ -51,6 +51,7 @@ import { Shipping } from "./shipping/service.js"
 import { ActiveTerminals } from "./terminals/active.js"
 import { watchAgentRan } from "./terminals/agent-ran.js"
 import { ClientWindows } from "./terminals/client-windows.js"
+import { checkoutsOf } from "./terminals/companion.js"
 import { Terminals, type TerminalOptions } from "./terminals/index.js"
 import { createTranscriptSealer, transcriptsAvailable } from "./terminals/sealing.js"
 import { SeenTerminals } from "./terminals/seen.js"
@@ -74,6 +75,7 @@ import { keepWorktreeChanges } from "./worktrees/changes-shown.js"
 import { MainCheckouts } from "./worktrees/main-checkout.js"
 import { mainNotice, terminalsToTell } from "./worktrees/main-notice.js"
 import { MainSync } from "./worktrees/main-sync.js"
+import { occupancy, programFolders } from "./worktrees/occupied.js"
 import { repositoryKnown } from "./worktrees/repo.js"
 import { RootFolder } from "./worktrees/root-folder.js"
 import { Worktrees } from "./worktrees/worktrees.js"
@@ -556,12 +558,21 @@ const assemble = (store: WorkspaceStore, options: RunnerOptions, started: Starte
   // have started since. A shell command or agent whose current checkout is the worktree counts,
   // whoever's it is. (A command run elsewhere with `git -C` into it can't be seen.)
   const workingIn = async (row: { readonly path: string }): Promise<string | undefined> =>
-    (await terminals.checkouts()).some((each) => each.root === row.path && each.working)
+    (await terminals.whereabouts()).some((each) => each.root === row.path && each.working)
       ? "An agent is working in that worktree right now: wait for its turn to end."
       : undefined
   // What owns a worktree is a terminal, live or closed but still in History.
   const worktrees = new Worktrees(store, {
     busy: workingIn,
+    occupied: async () => {
+      const [places, programs] = await Promise.all([terminals.whereabouts(), programFolders()])
+      return occupancy(places, programs)
+    },
+    // Looked up only while the Worktrees panel is watched; one it never saw holds nothing back.
+    openPull: ({ commonDir }, branch) => {
+      const state = branch === null ? undefined : forges.pullRequest(commonDir, branch)?.state
+      return state === "open" || state === "draft"
+    },
     owner: (terminalId) =>
       terminals.place(terminalId) !== undefined
         ? "open"
@@ -796,7 +807,7 @@ const assemble = (store: WorkspaceStore, options: RunnerOptions, started: Starte
           fetchedAt: worktrees.fetchedAt(commonDir),
         })),
     presences: async () =>
-      (await terminals.checkouts()).map(({ terminalId, root, working }) => ({
+      checkoutsOf(await terminals.whereabouts()).map(({ terminalId, root, working }) => ({
         terminalId,
         root,
         working,
@@ -816,6 +827,10 @@ const assemble = (store: WorkspaceStore, options: RunnerOptions, started: Starte
     // service's own queue, so it can't race an agent's take, give or close.
     remove: (root, force, safe) => worktrees.closeAt(root, force, workingIn, safe),
     onMade: (listener) => worktrees.onMade(listener),
+    onClosed: (listener) =>
+      worktrees.onChanged((change) => {
+        if (change.type === "removed") listener(change.root)
+      }),
     fetch: (commonDirs) => worktrees.fetchNow(commonDirs),
     origin: (commonDir) => worktrees.originStatus(commonDir),
     projectFolder: (projectId) => {
@@ -862,9 +877,9 @@ const assemble = (store: WorkspaceStore, options: RunnerOptions, started: Starte
       if (ref) return
       const text = mainNotice(name, landing)
       void terminals
-        .checkouts()
+        .whereabouts()
         .then((all) => {
-          for (const terminalId of terminalsToTell(all, home))
+          for (const terminalId of terminalsToTell(checkoutsOf(all), home))
             terminals.messaging.notice(terminalId, text)
         })
         .catch((error: unknown) =>

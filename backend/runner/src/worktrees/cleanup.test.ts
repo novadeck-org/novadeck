@@ -10,11 +10,16 @@ import { vi } from "vitest"
 import { describe, expect, it as base } from "../test.js"
 import { WorkspaceStore } from "../workspaces/store.js"
 import type { OwnerState } from "./cleanup.js"
+import type { Presence } from "./occupied.js"
 import { removeFolder } from "./repo.js"
 import { Worktrees } from "./worktrees.js"
 
+// A minute between any two commits: a landing is told by when it was made.
+let seconds = 1_790_000_000
+
 const git = (cwd: string, ...args: string[]) =>
   execFileSync("git", ["-c", "user.name=T", "-c", "user.email=t@example.com", ...args], {
+    env: { ...process.env, GIT_COMMITTER_DATE: `${(seconds += 60)} +0000` },
     cwd,
     encoding: "utf8",
   }).trim()
@@ -43,6 +48,14 @@ type Fixture = {
   owners: Map<string, OwnerState>
   /** The worktrees an agent is working in. */
   busy: Set<string>
+  /** Who is in a worktree; nobody where not set. */
+  presence: Map<string, Presence["who"]>
+  /** When an agent last worked in a worktree. */
+  visits: Map<string, number>
+  /** Whether who is in the worktrees can't be told. */
+  blind: { on: boolean }
+  /** The branches with an open pull request. */
+  pulls: Set<string>
   worktrees: Worktrees
   /** The service's clock. */
   clock: { t: number }
@@ -56,6 +69,10 @@ const it = base.extend<{ fx: Fixture }>({
     const root = temporary(resources, "cl-root")
     const owners = new Map<string, OwnerState>([["t1", "open"]])
     const busy = new Set<string>()
+    const presence = new Map<string, Presence["who"]>()
+    const visits = new Map<string, number>()
+    const blind = { on: false }
+    const pulls = new Set<string>()
     const store = new WorkspaceStore(":memory:")
     resources.defer(() => store.close())
     const project = randomUUID()
@@ -67,6 +84,11 @@ const it = base.extend<{ fx: Fixture }>({
       owner: (id) => owners.get(id) ?? "gone",
       busy: (row) =>
         Promise.resolve(busy.has(row.path) ? "An agent is working in that worktree." : undefined),
+      occupied: async () => {
+        if (blind.on) throw new Error("lsof listed no process")
+        return (row) => ({ who: presence.get(row.path), at: visits.get(row.path) ?? 0 })
+      },
+      openPull: (_row, branch) => branch !== null && pulls.has(branch),
       root,
       projectFolder: () => repo,
     })
@@ -87,7 +109,20 @@ const it = base.extend<{ fx: Fixture }>({
       }
       return opened.path
     }
-    await use({ repo, project, store, owners, busy, worktrees, clock, work })
+    await use({
+      repo,
+      project,
+      store,
+      owners,
+      busy,
+      presence,
+      visits,
+      blind,
+      pulls,
+      worktrees,
+      clock,
+      work,
+    })
   },
 })
 
@@ -104,7 +139,7 @@ const squashIntoMain = (f: Fixture, branch: string) => {
 }
 
 describe("cleaning up merged worktrees", () => {
-  it("leaves a merged worktree while its owner is open, and removes it once the owner closed", async ({
+  it("leaves a worktree just merged while its owner is open, and removes it once the owner closed", async ({
     fx: f,
   }) => {
     const path = await f.work("squashed")
@@ -256,17 +291,422 @@ describe("cleaning up merged worktrees", () => {
   })
 })
 
+const minute = 60_000
+
+// A remote of the repository, as a clone has it: main is origin's from here on.
+const withOrigin = (f: Fixture): string => {
+  const bare = join(f.repo, "..", "origin.git")
+  git(f.repo, "clone", "--quiet", "--bare", f.repo, bare)
+  git(f.repo, "remote", "add", "origin", bare)
+  git(f.repo, "fetch", "--quiet", "origin")
+  git(f.repo, "remote", "set-head", "origin", "main")
+  return bare
+}
+
+const branchesOf = (f: Fixture): string[] =>
+  git(f.repo, "branch", "--format=%(refname:short)").split("\n")
+
+// A look now, and one `after` later, with whatever `between` does before it.
+const leftAlone = async (f: Fixture, after: number, between?: () => void): Promise<void> => {
+  await f.worktrees.tidy()
+  between?.()
+  f.clock.t += after
+  await f.worktrees.tidy()
+}
+
+describe("cleaning up while the owner is open", () => {
+  it("removes a worktree once its work landed and it was left alone for 30 minutes", async ({
+    fx: f,
+  }) => {
+    const path = await f.work("done")
+    squashIntoMain(f, "done")
+    await leftAlone(f, 29 * minute)
+    expect(existsSync(path)).toBe(true)
+    f.clock.t += minute
+    await f.worktrees.tidy()
+    expect(existsSync(path)).toBe(false)
+    expect(f.store.worktree(path)).toBeUndefined()
+    expect(branchesOf(f)).toEqual(["main"])
+  })
+
+  it("takes a merge commit, a fast-forward and a rebase merge for landed too", async ({
+    fx: f,
+  }) => {
+    const paths = [await f.work("forward"), await f.work("merged"), await f.work("rebased")]
+    git(f.repo, "merge", "--quiet", "--ff-only", "forward")
+    git(f.repo, "merge", "--quiet", "--no-ff", "-m", "merge", "merged")
+    git(f.repo, "cherry-pick", "rebased")
+    await leftAlone(f, 30 * minute)
+    expect(paths.filter((path) => existsSync(path))).toEqual([])
+  })
+
+  it("keeps one nothing was done in, one whose work was undone, and one that only caught up", async ({
+    fx: f,
+  }) => {
+    const empty = await f.work("empty", false)
+    const undone = await f.work("undone")
+    git(undone, "revert", "--no-edit", "HEAD")
+    const hollow = await f.work("hollow", false)
+    git(hollow, "commit", "--quiet", "--allow-empty", "-m", "nothing")
+    const behind = await f.work("behind", false)
+    const other = await f.work("other")
+    squashIntoMain(f, "other")
+    git(behind, "merge", "--quiet", "main")
+    await leftAlone(f, 60 * 24 * minute)
+    expect([empty, undone, hollow, behind].map((path) => existsSync(path))).toEqual(
+      Array(4).fill(true),
+    )
+    expect(existsSync(other)).toBe(false)
+  })
+
+  it("keeps one with work that never landed, or that main reverted", async ({ fx: f }) => {
+    const open = await f.work("unlanded")
+    const reverted = await f.work("reverted")
+    squashIntoMain(f, "reverted")
+    git(f.repo, "revert", "--no-edit", "HEAD")
+    await leftAlone(f, 60 * 24 * minute)
+    expect(existsSync(open)).toBe(true)
+    expect(existsSync(reverted)).toBe(true)
+  })
+
+  it("keeps one whose later commit took a part of the landed work back, its owner open or closed", async ({
+    fx: f,
+  }) => {
+    const write = (path: string, name: string, text: string) => {
+      writeFileSync(join(path, name), text)
+      git(path, "add", "-A")
+      git(path, "commit", "--quiet", "-m", `write ${name}`)
+    }
+    const lines = (first: string, last: string) =>
+      [first, ...Array(20).fill("same"), last, ""].join("\n")
+    write(f.repo, "long.txt", lines("a", "z"))
+    const dropped = await f.work("dropped")
+    write(dropped, "extra.txt", "x\n")
+    const hunk = await f.work("hunk", false)
+    write(hunk, "long.txt", lines("A", "Z"))
+    const rebased = await f.work("picked")
+    write(rebased, "more.txt", "m\n")
+    squashIntoMain(f, "dropped")
+    squashIntoMain(f, "hunk")
+    git(f.repo, "cherry-pick", "main..picked")
+    // Each goes on after its merge: the whole of it no longer is what main has.
+    git(dropped, "rm", "--quiet", "extra.txt")
+    git(dropped, "commit", "--quiet", "-m", "drop extra.txt")
+    write(hunk, "long.txt", lines("a", "Z"))
+    git(rebased, "rm", "--quiet", "more.txt")
+    git(rebased, "commit", "--quiet", "-m", "drop more.txt")
+    await leftAlone(f, 60 * 24 * minute)
+    const all = [dropped, hunk, rebased]
+    expect(all.map((path) => existsSync(path))).toEqual([true, true, true])
+    f.owners.set("t1", "history")
+    await f.worktrees.tidy()
+    expect(all.map((path) => existsSync(path))).toEqual([true, true, true])
+    expect(branchesOf(f)).toEqual(["dropped", "hunk", "main", "picked"])
+  })
+
+  it("takes a squash merge for landed where main changed the same file before and after it", async ({
+    fx: f,
+  }) => {
+    const lines = (first: string, middle: string, last: string) =>
+      [first, ...Array(20).fill("same"), middle, ...Array(20).fill("same"), last, ""].join("\n")
+    const save = (path: string, text: string) => {
+      writeFileSync(join(path, "long.txt"), text)
+      git(path, "add", "-A")
+      git(path, "commit", "--quiet", "-m", "edit long.txt")
+    }
+    save(f.repo, lines("a", "m", "z"))
+    const path = await f.work("shared", false)
+    save(path, lines("a", "M", "z"))
+    save(f.repo, lines("A", "m", "z"))
+    squashIntoMain(f, "shared")
+    save(f.repo, lines("A", "again", "Z"))
+    await leftAlone(f, 30 * minute)
+    expect(existsSync(path)).toBe(false)
+    expect(branchesOf(f)).toEqual(["main"])
+  })
+
+  it("keeps one with an uncommitted file, and one whose pull request is open", async ({
+    fx: f,
+  }) => {
+    const dirty = await f.work("dirty")
+    const pulled = await f.work("pulled")
+    squashIntoMain(f, "dirty")
+    squashIntoMain(f, "pulled")
+    writeFileSync(join(dirty, "loose.txt"), "x\n")
+    f.pulls.add("pulled")
+    await leftAlone(f, 60 * 24 * minute)
+    expect(existsSync(dirty)).toBe(true)
+    expect(existsSync(pulled)).toBe(true)
+  })
+
+  it("keeps one someone is in, and waits a day where it is the last place an agent worked", async ({
+    fx: f,
+  }) => {
+    const here = await f.work("here")
+    const last = await f.work("last")
+    squashIntoMain(f, "here")
+    squashIntoMain(f, "last")
+    f.presence.set(here, "here").set(last, "last")
+    await leftAlone(f, 23 * 60 * minute)
+    expect(existsSync(last)).toBe(true)
+    f.clock.t += 60 * minute
+    await f.worktrees.tidy()
+    expect(existsSync(last)).toBe(false)
+    expect(existsSync(here)).toBe(true)
+  })
+
+  it("starts the wait again on a commit, a file that came and went, or someone's visit", async ({
+    fx: f,
+  }) => {
+    const path = await f.work("visited")
+    squashIntoMain(f, "visited")
+    f.owners.set("t2", "open")
+    const loose = join(path, "loose.txt")
+    const changes: [() => void, () => void][] = [
+      [() => writeFileSync(loose, "x\n"), () => rmSync(loose)],
+      [() => f.presence.set(path, "here"), () => f.presence.delete(path)],
+      [() => f.presence.set(path, "last"), () => f.presence.delete(path)],
+      [() => f.pulls.add("visited"), () => f.pulls.delete("visited")],
+      // An agent's turn that came and went between two looks.
+      [() => f.visits.set(path, f.clock.t), () => {}],
+      [() => void f.store.setWorktreeOwner(path, "t2"), () => {}],
+    ]
+    for (const [begin, end] of changes) {
+      // eslint-disable-next-line no-await-in-loop -- One change after another.
+      await leftAlone(f, 20 * minute, begin)
+      end()
+      // eslint-disable-next-line no-await-in-loop -- As above.
+      await leftAlone(f, 20 * minute)
+      expect(existsSync(path)).toBe(true)
+    }
+    f.clock.t += 10 * minute
+    await f.worktrees.tidy()
+    expect(existsSync(path)).toBe(false)
+  })
+
+  it("starts the wait afresh for a worktree opened again where one was closed", async ({
+    fx: f,
+  }) => {
+    const path = await f.work("again")
+    squashIntoMain(f, "again")
+    await f.worktrees.tidy()
+    git(f.repo, "branch", "kept", "again")
+    expect((await f.worktrees.closeAt(path, false)).ok).toBe(true)
+    f.clock.t += 29 * minute
+    git(f.repo, "branch", "--force", "again", "kept")
+    const start = git(f.repo, "rev-parse", "main~1")
+    git(f.repo, "worktree", "add", "--quiet", path, "again")
+    f.store.insertWorktree({
+      path,
+      commonDir: join(f.repo, ".git"),
+      branch: "again",
+      base: start,
+      projectId: f.project,
+      terminalId: "t1",
+      adopted: false,
+      branchMade: true,
+      createdAt: f.clock.t,
+    })
+    await leftAlone(f, 2 * minute)
+    expect(existsSync(path)).toBe(true)
+    f.clock.t += 28 * minute
+    await f.worktrees.tidy()
+    expect(existsSync(path)).toBe(false)
+  })
+
+  it("removes nothing while it can't be told who is in the worktrees", async ({ fx: f }) => {
+    const path = await f.work("unseen")
+    squashIntoMain(f, "unseen")
+    await f.worktrees.tidy()
+    f.blind.on = true
+    f.clock.t += 60 * minute
+    await f.worktrees.tidy()
+    f.owners.set("t1", "history")
+    await f.worktrees.tidy()
+    expect(existsSync(path)).toBe(true)
+    f.blind.on = false
+    await f.worktrees.tidy()
+    expect(existsSync(path)).toBe(false)
+  })
+
+  it("keeps a landed worktree of a closed owner while someone else is in it", async ({ fx: f }) => {
+    const path = await f.work("shared")
+    squashIntoMain(f, "shared")
+    f.owners.set("t1", "history")
+    f.presence.set(path, "here")
+    await f.worktrees.tidy()
+    expect(existsSync(path)).toBe(true)
+    f.presence.delete(path)
+    await f.worktrees.tidy()
+    expect(existsSync(path)).toBe(false)
+  })
+
+  it("looks again right before it removes: someone who came meanwhile keeps it", async ({
+    fx: f,
+  }) => {
+    const path = await f.work("raced")
+    squashIntoMain(f, "raced")
+    await f.worktrees.tidy()
+    f.clock.t += 30 * minute
+    // The look finds nobody; by the removal's turn in the queue an agent works there.
+    const closeAt = f.worktrees.closeAt.bind(f.worktrees)
+    const spy = vi.spyOn(f.worktrees, "closeAt").mockImplementation((...args) => {
+      f.presence.set(path, "here")
+      return closeAt(...args)
+    })
+    await f.worktrees.tidy()
+    expect(spy).toHaveBeenCalledTimes(1)
+    expect(existsSync(path)).toBe(true)
+    expect(f.store.worktree(path)?.terminalId).toBe("t1")
+  })
+
+  it("starts the wait again after the computer slept", async ({ fx: f }) => {
+    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] })
+    try {
+      const path = await f.work("slept")
+      squashIntoMain(f, "slept")
+      f.worktrees.start()
+      await f.worktrees.tidy()
+      // An hour passes with no look, and a terminal closes before the timer comes.
+      f.clock.t += 60 * minute
+      await f.worktrees.tidy()
+      expect(existsSync(path)).toBe(true)
+      for (let passed = 0; passed < 30; passed += 1) {
+        f.clock.t += minute
+        vi.advanceTimersByTime(minute)
+      }
+      await f.worktrees.tidy()
+      expect(existsSync(path)).toBe(false)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it("starts the wait again after the computer slept while a removal waited its turn", async ({
+    fx: f,
+  }) => {
+    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] })
+    try {
+      const path = await f.work("dozed")
+      squashIntoMain(f, "dozed")
+      f.worktrees.start()
+      await f.worktrees.tidy()
+      const pass = async (minutes: number) => {
+        for (let passed = 0; passed < minutes; passed += 1) {
+          f.clock.t += minute
+          vi.advanceTimersByTime(minute)
+        }
+        await f.worktrees.tidy()
+      }
+      await pass(29)
+      const closeAt = f.worktrees.closeAt.bind(f.worktrees)
+      vi.spyOn(f.worktrees, "closeAt").mockImplementationOnce((...args) => {
+        f.clock.t += 8 * 60 * minute
+        return closeAt(...args)
+      })
+      await pass(1)
+      expect(existsSync(path)).toBe(true)
+      await pass(28)
+      expect(existsSync(path)).toBe(true)
+      await pass(3)
+      expect(existsSync(path)).toBe(false)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it("removes one that landed and then caught up with main", async ({ fx: f }) => {
+    const path = await f.work("caught")
+    squashIntoMain(f, "caught")
+    await f.work("other")
+    squashIntoMain(f, "other")
+    git(path, "merge", "--quiet", "--no-edit", "main")
+    await leftAlone(f, 30 * minute)
+    expect(existsSync(path)).toBe(false)
+    expect(branchesOf(f)).toEqual(["main"])
+  })
+
+  it("keeps the branch while only the local main has the work, and deletes it once origin's does", async ({
+    fx: f,
+  }) => {
+    withOrigin(f)
+    const local = await f.work("local")
+    const pushed = await f.work("pushed")
+    squashIntoMain(f, "pushed")
+    git(f.repo, "push", "--quiet", "origin", "main")
+    squashIntoMain(f, "local")
+    await leftAlone(f, 30 * minute)
+    expect(existsSync(local)).toBe(false)
+    expect(existsSync(pushed)).toBe(false)
+    expect(branchesOf(f)).toEqual(["local", "main"])
+  })
+
+  it("keeps a branch another one has as its home, and one that landed only in its home", async ({
+    fx: f,
+  }) => {
+    const lead = await f.work("lead")
+    const member = await f.worktrees.open({
+      title: "A part",
+      projectId: f.project,
+      terminalId: "t1",
+      cwd: lead,
+      branch: "member",
+      home: "lead",
+    })
+    if (!member.ok) throw new Error(member.reason)
+    writeFileSync(join(member.path, "member.txt"), "m\n")
+    git(member.path, "add", "-A")
+    git(member.path, "commit", "--quiet", "-m", "the part")
+    // The member's part lands in the lead's branch, which isn't in main yet.
+    git(lead, "merge", "--quiet", "--squash", "member")
+    git(lead, "commit", "--quiet", "-m", "squash member")
+    await leftAlone(f, 30 * minute)
+    expect(existsSync(member.path)).toBe(false)
+    expect(existsSync(lead)).toBe(true)
+    expect(branchesOf(f)).toEqual(["lead", "main", "member"])
+    // Then the lead's does: its worktree goes, and its branch stays for the member's.
+    squashIntoMain(f, "lead")
+    await leftAlone(f, 30 * minute)
+    expect(existsSync(lead)).toBe(false)
+    expect(branchesOf(f)).toEqual(["lead", "main", "member"])
+  })
+})
+
 describe("cleaning up when History lets a terminal go", () => {
+  it("keeps one with work that never landed, with no owner, however long", async ({ fx: f }) => {
+    const path = await f.work("unmerged")
+    const loose = await f.work("loose", false)
+    writeFileSync(join(loose, "loose.txt"), "keep me\n")
+    f.owners.set("t1", "history")
+    await f.worktrees.tidy()
+    f.owners.delete("t1")
+    await f.worktrees.ownersPruned(["t1"])
+    f.clock.t += 30 * 24 * 60 * minute
+    await f.worktrees.tidy()
+    for (const each of [path, loose]) {
+      expect(existsSync(each)).toBe(true)
+      expect(f.store.worktree(each)?.terminalId).toBeNull()
+    }
+    expect(existsSync(join(loose, "loose.txt"))).toBe(true)
+  })
+
+  it("removes one that landed", async ({ fx: f }) => {
+    const path = await f.work("landed")
+    squashIntoMain(f, "landed")
+    f.owners.clear()
+    await f.worktrees.ownersPruned(["t1"])
+    expect(existsSync(path)).toBe(false)
+    expect(f.store.worktree(path)).toBeUndefined()
+  })
+})
+
+describe("removing a project", () => {
   it("removes an unmerged worktree, keeping loose files on a ref and the branch", async ({
     fx: f,
   }) => {
     const path = await f.work("unmerged")
     writeFileSync(join(path, "loose.txt"), "keep me\n")
-    f.owners.set("t1", "history")
-    await f.worktrees.tidy()
-    expect(existsSync(path)).toBe(true)
-    f.owners.delete("t1")
-    await f.worktrees.ownersPruned(["t1"])
+    await f.worktrees.removeProject(f.project)
     expect(existsSync(path)).toBe(false)
     expect(f.store.worktree(path)).toBeUndefined()
     expect(git(f.repo, "branch", "--list", "unmerged")).toContain("unmerged")
@@ -281,14 +721,24 @@ describe("cleaning up when History lets a terminal go", () => {
     writeFileSync(join(path, "d.txt"), "d\n")
     git(path, "add", "-A")
     git(path, "commit", "--quiet", "-m", "only HEAD has this")
-    f.owners.clear()
-    await f.worktrees.ownersPruned(["t1"])
+    await f.worktrees.removeProject(f.project)
     expect(existsSync(path)).toBe(false)
     expect(git(f.repo, "for-each-ref", "--format=%(refname)", "refs/novadeck/kept")).toContain(
       "detached-head",
     )
   })
 
+  it("removes a worktree whose nested clone holds nothing its remote lacks", async ({ fx: f }) => {
+    const path = await f.work("reading")
+    // A clone made to read a library: clean, all of it on its origin.
+    git(path, "clone", "--quiet", repository(join(f.repo, ".."), "library"), "library")
+    await f.worktrees.removeProject(f.project)
+    expect(existsSync(path)).toBe(false)
+    expect(f.store.worktree(path)).toBeUndefined()
+  })
+})
+
+describe("what stays when History lets a terminal go", () => {
   it("orphans a worktree it can't read and leaves its folder", async ({ fx: f }) => {
     const path = await f.work("stuck")
     writeFileSync(
@@ -315,16 +765,6 @@ describe("cleaning up when History lets a terminal go", () => {
     await f.worktrees.ownersPruned(["t1"])
     expect(existsSync(join(lib, "fix.c"))).toBe(true)
     expect(f.store.worktree(path)?.terminalId).toBeNull()
-  })
-
-  it("removes a worktree whose nested clone holds nothing its remote lacks", async ({ fx: f }) => {
-    const path = await f.work("reading")
-    // A clone made to read a library: clean, all of it on its origin.
-    git(path, "clone", "--quiet", repository(join(f.repo, ".."), "library"), "library")
-    f.owners.clear()
-    await f.worktrees.ownersPruned(["t1"])
-    expect(existsSync(path)).toBe(false)
-    expect(f.store.worktree(path)).toBeUndefined()
   })
 
   it("leaves one an agent works in, orphaned", async ({ fx: f }) => {
@@ -370,7 +810,9 @@ describe("a terminal restored from History", () => {
     expect(existsSync(unmerged)).toBe(true)
   })
 
-  it("is force-cleaned when the restored terminal is closed and pruned", async ({ fx: f }) => {
+  it("stays with no owner when the restored terminal is closed and pruned with work in it", async ({
+    fx: f,
+  }) => {
     const path = await f.work("later")
     writeFileSync(join(path, "loose.txt"), "keep\n")
     f.owners.set("t2", "open")
@@ -381,11 +823,8 @@ describe("a terminal restored from History", () => {
     expect(existsSync(path)).toBe(true)
     f.owners.delete("t2")
     await f.worktrees.ownersPruned(["t2"])
-    expect(existsSync(path)).toBe(false)
-    expect(git(f.repo, "for-each-ref", "--format=%(refname)", "refs/novadeck/kept")).toContain(
-      "later-work",
-    )
-    expect(git(f.repo, "branch", "--list", "later")).toContain("later")
+    expect(existsSync(join(path, "loose.txt"))).toBe(true)
+    expect(f.store.worktree(path)?.terminalId).toBeNull()
   })
 
   it("is never read as gone while its row is still in History and the move is queued", async ({
@@ -462,6 +901,7 @@ describe("looking again", () => {
 describe("stopping", () => {
   it("waits for a prune's removal, so none outlives the store", async ({ fx: f }) => {
     const path = await f.work("ending")
+    squashIntoMain(f, "ending")
     f.owners.clear()
     const pruning = f.worktrees.ownersPruned(["t1"])
     await f.worktrees.stop()

@@ -376,6 +376,45 @@ describe("the trash button on a row", () => {
     expect(onCloseWork).toHaveBeenCalledTimes(1)
   })
 
+  it("shows it is being trashed until its row goes, and takes no second click", async () => {
+    let finish: () => void = () => {}
+    const { cross, row, rows, listing, onCloseWork } = show([clean("a"), clean("b")], {
+      close: () =>
+        new Promise((resolve) => {
+          finish = () => resolve({ closed: true, branchDeleted: false })
+        }),
+    })
+    act(() => cross("a").click())
+    expect(row("a").getAttribute("aria-busy")).toBe("true")
+    expect(row("a").textContent).toContain("Being trashed…")
+    expect(cross("a").getAttribute("aria-disabled")).toBe("true")
+    expect(row("b").hasAttribute("data-trashing")).toBe(false)
+    act(() => cross("a").click())
+    expect(onCloseWork).toHaveBeenCalledTimes(1)
+    // Closed, its row may stand a moment longer: it doesn't come back to life meanwhile.
+    await act(async () => finish())
+    expect(row("a").hasAttribute("data-trashing")).toBe(true)
+    listing([clean("b")])
+    expect(rows()).toHaveLength(1)
+    // Opened again at the same folder, it is a worktree like any other.
+    listing([clean("a"), clean("b")])
+    expect(row("a").hasAttribute("data-trashing")).toBe(false)
+  })
+
+  it("comes back to life when the runner asks, or refuses", async () => {
+    const asked = show([clean("a")], { close: holding })
+    act(() => asked.cross("a").click())
+    await eventually(() => expect(dialog()).not.toBeNull())
+    expect(asked.row("a").hasAttribute("data-trashing")).toBe(false)
+    act(() => answer("Keep it").click())
+    const refused = show([clean("b")], { close: () => Promise.reject(new Error("It stays.")) })
+    act(() => refused.cross("b").click())
+    await eventually(() =>
+      expect(refused.page.container.querySelector("[role=alert]")).not.toBeNull(),
+    )
+    expect(refused.row("b").hasAttribute("data-trashing")).toBe(false)
+  })
+
   it("takes a worktree an agent closed meanwhile as closed, with no complaint", async () => {
     const { cross, page } = show([work("a")], {
       close: () =>
