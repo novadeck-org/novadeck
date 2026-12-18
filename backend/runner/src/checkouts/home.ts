@@ -99,11 +99,14 @@ const stampOf = async (common: string): Promise<string | undefined> => {
 
 /**
  * Every branch's keys in the repository `folder` is in, read once for each change to its config
- * file; empty where it has none, or git couldn't read them (which is tried again next time).
+ * file; empty where it has none, undefined where git couldn't read them (which is tried again next
+ * time).
  */
-export const keysOf = async (folder: string): Promise<ReadonlyMap<string, BranchKeys>> => {
+export const readKeys = async (
+  folder: string,
+): Promise<ReadonlyMap<string, BranchKeys> | undefined> => {
   const common = await commonOf(folder)
-  if (common === undefined) return new Map()
+  if (common === undefined) return undefined
   const stamp = await stampOf(common)
   const known = read.get(common)
   if (stamp !== undefined && known?.stamp === stamp) return known.keys
@@ -113,11 +116,15 @@ export const keysOf = async (folder: string): Promise<ReadonlyMap<string, Branch
     small,
   )
   // Exit 1: no key matched, which is an answer.
-  if (!run.ok && !(run.kind === "exit" && run.status === 1)) return new Map()
+  if (!run.ok && !(run.kind === "exit" && run.status === 1)) return undefined
   const keys = run.ok ? parseKeys(run.out) : new Map<string, BranchKeys>()
   if (stamp !== undefined) read.set(common, { stamp, keys })
   return keys
 }
+
+/** `readKeys`, with none where git couldn't read them. */
+export const keysOf = async (folder: string): Promise<ReadonlyMap<string, BranchKeys>> =>
+  (await readKeys(folder)) ?? new Map()
 
 /** One branch's keys; none where it has none. */
 export const keysOfBranch = async (folder: string, branch: string): Promise<BranchKeys> =>
@@ -182,7 +189,10 @@ export const writeKeys = async (
 export type Target = {
   readonly main: Main
   readonly holders: readonly Main[]
-  /** The repository's main as its work is kept for good: origin's where there is one, else the local one. */
+  /**
+   * The repository's main as its work is kept for good: origin's where there is one, else the local
+   * one. Undefined too where git couldn't say whether origin has one.
+   */
   readonly trunk?: Main
   readonly local?: Main
   readonly home?: string
@@ -247,13 +257,17 @@ const contained = async (folder: string, a: string, b: string): Promise<boolean>
 const sidesOf = async (
   folder: string,
   main: Main,
-): Promise<{ readonly local?: Main; readonly remote?: Main }> => {
+): Promise<{ readonly local?: Main; readonly remote?: Main; readonly unsure?: boolean }> => {
   if (main.name.startsWith("origin/")) {
     const local = await branchAt(folder, `refs/heads/${main.name.slice("origin/".length)}`)
     return { remote: main, ...(local && { local }) }
   }
-  const remote = await branchAt(folder, `refs/remotes/origin/${main.name}`)
-  return { local: main, ...(remote && { remote }) }
+  const ref = `refs/remotes/origin/${main.name}`
+  const remote = await branchAt(folder, ref)
+  if (remote) return { local: main, remote }
+  // Not there, or not read: exit 1 is git's word that it isn't.
+  const there = await git(folder, ["show-ref", "--verify", "--quiet", ref], small)
+  return { local: main, unsure: there.ok || there.kind !== "exit" || there.status !== 1 }
 }
 
 /**
@@ -271,8 +285,8 @@ export const targetOf = async (
   const keys = branch === null ? {} : await keysOfBranch(folder, branch)
   const base = keys.base === undefined ? {} : { base: keys.base }
   const home = keys.home === undefined ? undefined : await homeAt(folder, keys.home)
-  const { local, remote } = main ? await sidesOf(folder, main) : {}
-  const trunk = remote ?? local
+  const { local, remote, unsure = false } = main ? await sidesOf(folder, main) : {}
+  const trunk = remote ?? (unsure ? undefined : local)
   const other = main === remote ? local : remote
   const more =
     main && other && !(await contained(folder, other.commit, main.commit)) ? other : undefined

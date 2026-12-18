@@ -1506,6 +1506,59 @@ describe.skipIf(!hasGit)("the works of tracked worktrees", () => {
     )
   })
 
+  it("tells nothing of a closed worktree for one opened at its path before the pass ends", async ({
+    fixture,
+    resources,
+  }) => {
+    const old = fixture.worktree("old")
+    old.write("b.txt", "old\n")
+    const other = fixture.worktree("other")
+    const rows: Where[] = [old, other].map(({ root }) => ({ terminalId: terminal(1), root }))
+    const read = door()
+    let waiting = 0
+    let closed: (root: string) => void = () => {}
+    const snapshots = snapshotsFor()
+    const use = snapshots.use.bind(snapshots)
+    // The other one's read holds the pass, with the old one read already.
+    snapshots.use = async (root, run) => {
+      const found = await use(root, run)
+      if (root !== other.root) return found
+      waiting += 1
+      await read.through()
+      waiting -= 1
+      return found
+    }
+    const { works } = open(() => [...rows], {
+      snapshots,
+      onClosed: (listener) => {
+        closed = listener
+        return () => {}
+      },
+    })
+    resources.defer(() => works.close())
+    resources.defer(() => read.open())
+    const seen = following(works, (end) => resources.defer(end))
+    await vi.waitFor(() => expect(seen.at(-1)?.type).toBe("synced"), { timeout: told })
+    read.shut()
+    await vi.waitFor(() => expect(waiting).toBe(1), { timeout: told })
+    // Closed, and another opened at the same path, which differs by another file.
+    closed(old.root)
+    old.git("checkout", "--quiet", "-b", "fresh")
+    old.write("b.txt", "a\n")
+    old.write("new.txt", "new\n")
+    read.open()
+    await vi.waitFor(
+      () => expect(seen.at(-1)).toMatchObject({ work: { root: old.root, branch: "fresh" } }),
+      { timeout: told },
+    )
+    const after = seen.slice(seen.findIndex((each) => each.type === "removed") + 1)
+    expect(
+      after.flatMap((each) =>
+        each.type === "changed" && each.work.root === old.root ? [each.work.branch] : [],
+      ),
+    ).not.toContain("old")
+  })
+
   it("closes a worktree for the person without waiting for the pass under way", async ({
     fixture,
     resources,

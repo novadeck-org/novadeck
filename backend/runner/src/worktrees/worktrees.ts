@@ -2,7 +2,7 @@ import { existsSync } from "node:fs"
 import { mkdir, readdir, realpath, rmdir } from "node:fs/promises"
 import { basename, dirname, join, resolve, sep } from "node:path"
 
-import { currentBranch, keysOf, keysOfBranch, writeKeys } from "../checkouts/home.js"
+import { currentBranch, keysOfBranch, readKeys, writeKeys } from "../checkouts/home.js"
 import { behindMain, mainBranch } from "../checkouts/repository.js"
 import { logs } from "../log.js"
 import { Cleanup, type CleanupHost, type OriginStatus, type OwnerState } from "./cleanup.js"
@@ -17,7 +17,7 @@ import {
   finishRemoval,
   forgetEntry,
   hasSubmodules,
-  heldByAny,
+  tookInByAny,
   headOf,
   homeOf,
   keepStrayHead,
@@ -193,6 +193,13 @@ const branchNamed = async (folder: string, from: string): Promise<string | undef
   return there ? name : undefined
 }
 
+/** A path as the file system spells it, where its last folders may be gone. */
+const spelledReal = async (path: string): Promise<string> => {
+  const real = await realpath(path).catch(() => undefined)
+  if (real !== undefined || dirname(path) === path) return real ?? path
+  return join(await spelledReal(dirname(path)), basename(path))
+}
+
 /** How many closed worktrees are remembered, for a close asked again. */
 const closedKept = 256
 
@@ -297,8 +304,8 @@ export class Worktrees {
    * The worktree that was at (or around) `path` and is closed since, however that came: an agent's
    * close that outlasted its answer, the person's, or cleanup's.
    */
-  private closedAt(cwd: string, path: string): Closed | undefined {
-    const asked = resolve(cwd, path)
+  private async closedAt(cwd: string, path: string): Promise<Closed | undefined> {
+    const asked = await spelledReal(resolve(cwd, path))
     for (const [root, branch] of this.closed)
       if ((asked === root || asked.startsWith(root + sep)) && !existsSync(root))
         return { ok: true, path: root, branch, branchDeleted: false, already: true }
@@ -909,7 +916,7 @@ export class Worktrees {
   }): Promise<Closed> {
     return this.serial(async () => {
       const owned = await this.ownedBy(input.terminalId, input.cwd, input.path)
-      if (!owned.ok) return this.closedAt(input.cwd, input.path) ?? owned
+      if (!owned.ok) return (await this.closedAt(input.cwd, input.path)) ?? owned
       return this.removal(owned.row, input.force)
     })
   }
@@ -1008,7 +1015,13 @@ export class Worktrees {
     }
     // A safe one's commits are merged or kept on its remote: main lacking them asks nothing.
     // What it holds uncommitted still does, as it may have changed since it was read safe.
-    const unmerged = !standing.inMain && !safe
+    // Unasked, also commits that only took a part of the landed work back, which main hasn't got.
+    const unmerged =
+      !safe &&
+      (!standing.inMain ||
+        (unasked &&
+          standing.ahead !== 0 &&
+          !(await tookInByAny(row.path, "HEAD", standing.holders))))
     if ((dirty || unmerged) && !force) {
       const parts = [
         ...(dirty
@@ -1062,7 +1075,7 @@ export class Worktrees {
       tip !== undefined &&
       !holders.some((each) => each.name === row.branch) &&
       !(await this.homeToOthers(home, row.branch)) &&
-      (await heldByAny(home, tip, holders))
+      (await tookInByAny(home, tip, holders))
     )
       branchDeleted = await deleteBranch(home, row.branch)
     return finish({
@@ -1074,7 +1087,10 @@ export class Worktrees {
 
   /** Whether another branch has `branch` as its home: deleting it would leave that work without one. */
   private async homeToOthers(home: string, branch: string): Promise<boolean> {
-    return [...(await keysOf(home))].some(([name, keys]) => name !== branch && keys.home === branch)
+    const keys = await readKeys(home)
+    // Unknown: it may be.
+    if (keys === undefined) return true
+    return [...keys].some(([name, each]) => name !== branch && each.home === branch)
   }
 
   /**

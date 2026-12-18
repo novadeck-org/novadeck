@@ -647,14 +647,8 @@ export class Works {
       throw new DomainError("CONFLICT", closed.reason)
     }
     this.drop(root)
-    // What it leaves (its memory, conflicts with others) follows: the close doesn't wait for it.
-    void this.exclusive(async () => {
-      if (!this.options.tracked().some((each) => each.root === root)) {
-        this.roots.delete(root)
-        this.options.snapshots.forget(root)
-      }
-      await this.pass(new Set())
-    }).catch(() => {})
+    // The conflicts others had with it follow: the close doesn't wait for them.
+    void this.exclusive(() => this.pass(new Set())).catch(() => {})
     return {
       closed: true,
       ...(closed.kept !== undefined && { kept: closed.kept }),
@@ -1308,6 +1302,9 @@ export class Works {
 
   /** A worktree was closed: its work goes at once, whatever pass is under way. */
   private drop(root: string): void {
+    // One opened at its path again starts afresh, also while a pass that read this one goes on.
+    this.roots.delete(root)
+    this.options.snapshots.forget(root)
     const old = this.published.get(root)
     if (!old) return
     this.published.delete(root)

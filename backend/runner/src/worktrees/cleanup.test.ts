@@ -45,7 +45,11 @@ type Fixture = {
   /** The worktrees an agent is working in. */
   busy: Set<string>
   /** Who is in a worktree; nobody where not set. */
-  presence: Map<string, Presence>
+  presence: Map<string, Presence["who"]>
+  /** When an agent last worked in a worktree. */
+  visits: Map<string, number>
+  /** Whether who is in the worktrees can't be told. */
+  blind: { on: boolean }
   /** The branches with an open pull request. */
   pulls: Set<string>
   worktrees: Worktrees
@@ -61,7 +65,9 @@ const it = base.extend<{ fx: Fixture }>({
     const root = temporary(resources, "cl-root")
     const owners = new Map<string, OwnerState>([["t1", "open"]])
     const busy = new Set<string>()
-    const presence = new Map<string, Presence>()
+    const presence = new Map<string, Presence["who"]>()
+    const visits = new Map<string, number>()
+    const blind = { on: false }
     const pulls = new Set<string>()
     const store = new WorkspaceStore(":memory:")
     resources.defer(() => store.close())
@@ -74,7 +80,10 @@ const it = base.extend<{ fx: Fixture }>({
       owner: (id) => owners.get(id) ?? "gone",
       busy: (row) =>
         Promise.resolve(busy.has(row.path) ? "An agent is working in that worktree." : undefined),
-      occupied: async () => (row) => presence.get(row.path),
+      occupied: async () => {
+        if (blind.on) throw new Error("lsof listed no process")
+        return (row) => ({ who: presence.get(row.path), at: visits.get(row.path) ?? 0 })
+      },
       openPull: (_row, branch) => branch !== null && pulls.has(branch),
       root,
       projectFolder: () => repo,
@@ -96,7 +105,20 @@ const it = base.extend<{ fx: Fixture }>({
       }
       return opened.path
     }
-    await use({ repo, project, store, owners, busy, presence, pulls, worktrees, clock, work })
+    await use({
+      repo,
+      project,
+      store,
+      owners,
+      busy,
+      presence,
+      visits,
+      blind,
+      pulls,
+      worktrees,
+      clock,
+      work,
+    })
   },
 })
 
@@ -343,6 +365,62 @@ describe("cleaning up while the owner is open", () => {
     expect(existsSync(reverted)).toBe(true)
   })
 
+  it("keeps one whose later commit took a part of the landed work back, its owner open or closed", async ({
+    fx: f,
+  }) => {
+    const write = (path: string, name: string, text: string) => {
+      writeFileSync(join(path, name), text)
+      git(path, "add", "-A")
+      git(path, "commit", "--quiet", "-m", `write ${name}`)
+    }
+    const lines = (first: string, last: string) =>
+      [first, ...Array(20).fill("same"), last, ""].join("\n")
+    write(f.repo, "long.txt", lines("a", "z"))
+    const dropped = await f.work("dropped")
+    write(dropped, "extra.txt", "x\n")
+    const hunk = await f.work("hunk", false)
+    write(hunk, "long.txt", lines("A", "Z"))
+    const rebased = await f.work("picked")
+    write(rebased, "more.txt", "m\n")
+    squashIntoMain(f, "dropped")
+    squashIntoMain(f, "hunk")
+    git(f.repo, "cherry-pick", "main..picked")
+    // Each goes on after its merge: the whole of it no longer is what main has.
+    git(dropped, "rm", "--quiet", "extra.txt")
+    git(dropped, "commit", "--quiet", "-m", "drop extra.txt")
+    write(hunk, "long.txt", lines("a", "Z"))
+    git(rebased, "rm", "--quiet", "more.txt")
+    git(rebased, "commit", "--quiet", "-m", "drop more.txt")
+    await leftAlone(f, 60 * 24 * minute)
+    const all = [dropped, hunk, rebased]
+    expect(all.map((path) => existsSync(path))).toEqual([true, true, true])
+    f.owners.set("t1", "history")
+    await f.worktrees.tidy()
+    expect(all.map((path) => existsSync(path))).toEqual([true, true, true])
+    expect(branchesOf(f)).toEqual(["dropped", "hunk", "main", "picked"])
+  })
+
+  it("takes a squash merge for landed where main changed the same file before and after it", async ({
+    fx: f,
+  }) => {
+    const lines = (first: string, middle: string, last: string) =>
+      [first, ...Array(20).fill("same"), middle, ...Array(20).fill("same"), last, ""].join("\n")
+    const save = (path: string, text: string) => {
+      writeFileSync(join(path, "long.txt"), text)
+      git(path, "add", "-A")
+      git(path, "commit", "--quiet", "-m", "edit long.txt")
+    }
+    save(f.repo, lines("a", "m", "z"))
+    const path = await f.work("shared", false)
+    save(path, lines("a", "M", "z"))
+    save(f.repo, lines("A", "m", "z"))
+    squashIntoMain(f, "shared")
+    save(f.repo, lines("A", "again", "Z"))
+    await leftAlone(f, 30 * minute)
+    expect(existsSync(path)).toBe(false)
+    expect(branchesOf(f)).toEqual(["main"])
+  })
+
   it("keeps one with an uncommitted file, and one whose pull request is open", async ({
     fx: f,
   }) => {
@@ -378,12 +456,16 @@ describe("cleaning up while the owner is open", () => {
   }) => {
     const path = await f.work("visited")
     squashIntoMain(f, "visited")
+    f.owners.set("t2", "open")
     const loose = join(path, "loose.txt")
     const changes: [() => void, () => void][] = [
       [() => writeFileSync(loose, "x\n"), () => rmSync(loose)],
       [() => f.presence.set(path, "here"), () => f.presence.delete(path)],
       [() => f.presence.set(path, "last"), () => f.presence.delete(path)],
       [() => f.pulls.add("visited"), () => f.pulls.delete("visited")],
+      // An agent's turn that came and went between two looks.
+      [() => f.visits.set(path, f.clock.t), () => {}],
+      [() => void f.store.setWorktreeOwner(path, "t2"), () => {}],
     ]
     for (const [begin, end] of changes) {
       // eslint-disable-next-line no-await-in-loop -- One change after another.
@@ -394,6 +476,63 @@ describe("cleaning up while the owner is open", () => {
       expect(existsSync(path)).toBe(true)
     }
     f.clock.t += 10 * minute
+    await f.worktrees.tidy()
+    expect(existsSync(path)).toBe(false)
+  })
+
+  it("starts the wait afresh for a worktree opened again where one was closed", async ({
+    fx: f,
+  }) => {
+    const path = await f.work("again")
+    squashIntoMain(f, "again")
+    await f.worktrees.tidy()
+    git(f.repo, "branch", "kept", "again")
+    expect((await f.worktrees.closeAt(path, false)).ok).toBe(true)
+    f.clock.t += 29 * minute
+    git(f.repo, "branch", "--force", "again", "kept")
+    const start = git(f.repo, "rev-parse", "main~1")
+    git(f.repo, "worktree", "add", "--quiet", path, "again")
+    f.store.insertWorktree({
+      path,
+      commonDir: join(f.repo, ".git"),
+      branch: "again",
+      base: start,
+      projectId: f.project,
+      terminalId: "t1",
+      adopted: false,
+      branchMade: true,
+      createdAt: f.clock.t,
+    })
+    await leftAlone(f, 2 * minute)
+    expect(existsSync(path)).toBe(true)
+    f.clock.t += 28 * minute
+    await f.worktrees.tidy()
+    expect(existsSync(path)).toBe(false)
+  })
+
+  it("removes nothing while it can't be told who is in the worktrees", async ({ fx: f }) => {
+    const path = await f.work("unseen")
+    squashIntoMain(f, "unseen")
+    await f.worktrees.tidy()
+    f.blind.on = true
+    f.clock.t += 60 * minute
+    await f.worktrees.tidy()
+    f.owners.set("t1", "history")
+    await f.worktrees.tidy()
+    expect(existsSync(path)).toBe(true)
+    f.blind.on = false
+    await f.worktrees.tidy()
+    expect(existsSync(path)).toBe(false)
+  })
+
+  it("keeps a landed worktree of a closed owner while someone else is in it", async ({ fx: f }) => {
+    const path = await f.work("shared")
+    squashIntoMain(f, "shared")
+    f.owners.set("t1", "history")
+    f.presence.set(path, "here")
+    await f.worktrees.tidy()
+    expect(existsSync(path)).toBe(true)
+    f.presence.delete(path)
     await f.worktrees.tidy()
     expect(existsSync(path)).toBe(false)
   })
@@ -424,12 +563,14 @@ describe("cleaning up while the owner is open", () => {
       squashIntoMain(f, "slept")
       f.worktrees.start()
       await f.worktrees.tidy()
-      // An hour passes with no look: the timer comes as the computer wakes.
+      // An hour passes with no look, and a terminal closes before the timer comes.
       f.clock.t += 60 * minute
-      vi.advanceTimersByTime(minute)
       await f.worktrees.tidy()
       expect(existsSync(path)).toBe(true)
-      f.clock.t += 30 * minute
+      for (let passed = 0; passed < 30; passed += 1) {
+        f.clock.t += minute
+        vi.advanceTimersByTime(minute)
+      }
       await f.worktrees.tidy()
       expect(existsSync(path)).toBe(false)
     } finally {

@@ -12,6 +12,7 @@ import {
   mergeBase,
   mergeTrees,
   type Main,
+  squashedIn,
 } from "../checkouts/repository.js"
 
 // Git, run for the worktrees agents open, take and close.
@@ -391,12 +392,12 @@ export const nestedWork = async (path: string): Promise<string | undefined> => {
  * Whether the main branch holds all of `ref`: every commit is in its history, or merging it
  * changes nothing (squash- and rebase-merged work, which git's own check calls unmerged).
  */
-export const heldByMain = async (folder: string, ref: string, main: Main): Promise<boolean> =>
+const heldByMain = async (folder: string, ref: string, main: Main): Promise<boolean> =>
   line(await git(folder, ["rev-list", "--count", `${main.commit}..${ref}`], small)) === "0" ||
   (await mergedInto(folder, ref, main))
 
 /** Whether one of `holders` holds all of `ref`, as `heldByMain` tells it. */
-export const heldByAny = async (
+const heldByAny = async (
   folder: string,
   ref: string,
   holders: readonly Main[],
@@ -404,6 +405,52 @@ export const heldByAny = async (
   for (const holder of holders)
     // eslint-disable-next-line no-await-in-loop -- Few holders, the first that holds it.
     if (await heldByMain(folder, ref, holder)) return true
+  return false
+}
+
+/**
+ * Whether the holder took all of `ref` in, its last commit too, so nothing is lost with it. By
+ * content `heldByMain` can't tell a branch whose work landed from one that went on to take a part of
+ * it back: merging either changes nothing, as the part taken back reads as never made. So also every
+ * commit of it is in the holder, by hash or by its patch (a rebase merge), or the whole of it is one
+ * commit there (a squash merge). False where git couldn't say.
+ */
+export const tookIn = async (folder: string, ref: string, holder: Main): Promise<boolean> => {
+  const count = async (...revisions: string[]): Promise<string | undefined> =>
+    line(await git(folder, ["rev-list", "--count", ...revisions], small))
+  const beyond = `${holder.commit}..${ref}`
+  if ((await count(beyond)) === "0") return true
+  if (!(await mergedInto(folder, ref, holder))) return false
+  // A merge commit has no patch to find, and may hold changes of its own.
+  if (
+    (await count("--merges", beyond)) === "0" &&
+    (await count("--cherry-pick", "--right-only", `${holder.commit}...${ref}`)) === "0"
+  )
+    return true
+  const squash = await squashedIn(folder, holder, ref)
+  if (squash === undefined) return false
+  // A commit of `ref` the holder has by itself came in by a rebase merge, not by this squash: the
+  // part of it taken back since would look like a change of the holder's own.
+  const alone = await git(
+    folder,
+    ["rev-list", "--cherry-mark", "--left-only", "--no-merges", `${holder.commit}...${ref}`],
+    listing,
+  )
+  return (
+    alone.ok &&
+    alone.out.split("\n").every((each) => !each.startsWith("=") || each.slice(1) === squash)
+  )
+}
+
+/** Whether one of `holders` took all of `ref` in (`tookIn`). */
+export const tookInByAny = async (
+  folder: string,
+  ref: string,
+  holders: readonly Main[],
+): Promise<boolean> => {
+  for (const holder of holders)
+    // eslint-disable-next-line no-await-in-loop -- Few holders, the first that has it.
+    if (await tookIn(folder, ref, holder)) return true
   return false
 }
 

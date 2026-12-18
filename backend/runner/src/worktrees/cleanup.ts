@@ -28,7 +28,10 @@ export type CleanupHost = {
   readonly owner: (terminalId: string) => OwnerState
   /** Why a worktree must stay now (an agent works in it), or undefined. Read afresh each time. */
   readonly busy?: (row: WorktreeRecord) => Promise<string | undefined>
-  /** Who is in the worktrees now, read afresh each time it is asked; nobody when omitted. */
+  /**
+   * Who is in the worktrees now, read afresh each time it is asked; nobody when omitted. It rejects
+   * where that can't be told, and no worktree goes then.
+   */
   readonly occupied?: () => Promise<(row: WorktreeRecord) => Presence>
   /** Whether the worktree's branch has a pull request Novadeck knows to be open (or a draft). */
   readonly openPull?: (row: WorktreeRecord, branch: string | null) => boolean
@@ -58,11 +61,11 @@ const recheckMs = 15 * 60 * 1000
 const quietMs = 30 * 60 * 1000
 const lastPlaceMs = 24 * 60 * 60 * 1000
 
+const inUse = "Someone is in it."
+
 /** A worktree that stays because someone is in it, which the log leaves unsaid. */
 const staying = (reason: string): boolean =>
-  reason.startsWith("An agent is working") ||
-  reason === "Its owner is open." ||
-  reason === "Someone is in it."
+  reason.startsWith("An agent is working") || reason === "Its owner is open." || reason === inUse
 
 /** A worktree as `Cleanup.seen` reads it. */
 type Seen = {
@@ -97,6 +100,8 @@ export class Cleanup {
   private readonly landed = new Map<string, { readonly key: string; readonly landed: boolean }>()
   /** When the timer last came: late, the computer slept, and nobody left anything alone meanwhile. */
   private ticked: number | undefined
+  /** How many times the computer was found to have slept. */
+  private sleeps = 0
   /** Where each worktree's index file is, found once. */
   private readonly indexes = new Map<string, string>()
   private readonly fetcher: MainFetcher
@@ -177,13 +182,26 @@ export class Cleanup {
     const every = this.host.sweepMs ?? 60_000
     this.ticked = this.now
     this.timer = setInterval(() => {
-      const now = this.now
-      if (now - this.ticked! > 3 * every) this.quiet.clear()
-      this.ticked = now
+      this.noticeSleep()
+      this.ticked = this.now
       this.request(true)
     }, every)
     this.timer.unref()
     this.request(true)
+  }
+
+  /**
+   * Starts every wait again where the timer is long overdue: the computer slept. Asked before
+   * anything acts on a wait, as a terminal that closes may have the worktrees looked at before the
+   * timer comes.
+   */
+  private noticeSleep(): void {
+    if (this.ticked === undefined) return
+    const now = this.now
+    if (now - this.ticked <= 3 * (this.host.sweepMs ?? 60_000)) return
+    this.ticked = now
+    this.sleeps += 1
+    this.quiet.clear()
   }
 
   /** Stops looking; resolves when a look under way has ended. */
@@ -287,7 +305,7 @@ export class Cleanup {
     presence: (row: WorktreeRecord) => Presence,
   ): Promise<void> {
     const there = presence(row)
-    if (there === "here") return void this.quiet.delete(row.path)
+    if (there.who === "here") return void this.quiet.delete(row.path)
     const seen = await this.seen(row.path)
     const landed = seen && (await this.hasLanded(row, seen))
     // Git couldn't say: neither a change nor a reason to act.
@@ -300,24 +318,29 @@ export class Cleanup {
       { cap: 64 * 1024, ms: statusMs },
     )
     if (!status.ok || status.out !== "") return void this.quiet.delete(row.path)
-    const key = `${seen.head} ${seen.branch} ${there}`
+    const key = `${row.terminalId} ${row.createdAt} ${seen.head} ${seen.branch} ${there.who} ${there.at}`
+    this.noticeSleep()
+    const { sleeps } = this
     const before = this.quiet.get(row.path)
     const now = this.now
     if (before?.key !== key || now < before.since)
       return void this.quiet.set(row.path, { key, since: now })
-    const wait = there === "last" ? lastPlaceMs : quietMs
+    const wait = there.who === "last" ? lastPlaceMs : quietMs
     if (now - before.since < wait) return
     const closed = await this.close(row, async (current) => {
       // Read again in the queue: all of it may have changed while this waited.
-      if (current.terminalId !== row.terminalId) return "Its owner changed."
+      if (current.terminalId !== row.terminalId || current.createdAt !== row.createdAt)
+        return "Its owner changed."
       const busy = await this.host.busy?.(current)
       if (busy !== undefined) return busy
-      const presenceNow = (await this.host.occupied?.())?.(current)
-      if (presenceNow !== there) return "Someone is in it."
+      const presenceNow = (await this.presence())?.(current)
+      if (presenceNow?.who !== there.who || presenceNow?.at !== there.at) return inUse
       const again = await this.seen(row.path)
       if (again?.head !== seen.head || again.branch !== seen.branch) return "It changed."
       if (this.host.openPull?.(current, again.branch) === true) return "Its pull request is open."
-      return (await this.hasLanded(current, again)) === true ? undefined : "Its work hasn't landed."
+      if ((await this.hasLanded(current, again)) !== true) return "Its work hasn't landed."
+      this.noticeSleep()
+      return this.sleeps === sleeps ? undefined : "The computer slept."
     })
     // Refused, it waits its time again rather than being asked every minute.
     if (closed.ok) this.quiet.delete(row.path)
@@ -325,10 +348,29 @@ export class Cleanup {
     this.report(
       row,
       closed,
-      there === "last"
+      there.who === "last"
         ? "its work landed and nobody was in it for a day"
         : "its work landed and nobody was in it for 30 minutes",
     )
+  }
+
+  /** Who is in the worktrees now; undefined where that can't be told. */
+  private async presence(): Promise<((row: WorktreeRecord) => Presence) | undefined> {
+    if (!this.host.occupied) return () => ({ who: undefined })
+    return this.host.occupied().catch((error: unknown) => {
+      log.warn("worktrees.presence-failed", "Novadeck could not tell who is in its worktrees", {
+        err: error,
+      })
+      return undefined
+    })
+  }
+
+  /** Why a worktree whose owner is closed must stay now, or undefined: someone else may be in it. */
+  private async used(row: WorktreeRecord): Promise<string | undefined> {
+    const busy = await this.host.busy?.(row)
+    if (busy !== undefined) return busy
+    const presence = await this.presence()
+    return presence === undefined || presence(row).who === "here" ? inUse : undefined
   }
 
   /** Closes a worktree for cleanup, unforced: its branch goes only where the main branch holds it. */
@@ -355,7 +397,8 @@ export class Cleanup {
     const tracked = new Set(rows.map(({ path }) => path))
     for (const known of [this.refused, this.quiet, this.landed, this.indexes])
       for (const path of known.keys()) if (!tracked.has(path)) known.delete(path)
-    let presence: ((row: WorktreeRecord) => Presence) | undefined
+    this.noticeSleep()
+    let presence: Promise<((row: WorktreeRecord) => Presence) | undefined> | undefined
     for (const row of rows) {
       if (this.stopped) return
       const state = row.terminalId === null ? "gone" : this.host.owner(row.terminalId)
@@ -363,10 +406,11 @@ export class Cleanup {
         // Closed while this look went on.
         if (!this.service.all().some(({ path }) => path === row.path)) continue
         // Read once a look, and again right before a removal.
+        presence ??= this.presence()
         // eslint-disable-next-line no-await-in-loop -- One at a time.
-        presence ??= (await this.host.occupied?.()) ?? (() => undefined)
+        const known = await presence
         // eslint-disable-next-line no-await-in-loop -- As above.
-        await this.leaveAlone(row, presence)
+        if (known) await this.leaveAlone(row, known)
         continue
       }
       this.quiet.delete(row.path)
@@ -380,7 +424,7 @@ export class Cleanup {
         // Read again in the queue: the owner may have been restored or the worktree taken.
         now.terminalId !== null && this.host.owner(now.terminalId) === "open"
           ? Promise.resolve("Its owner is open.")
-          : (this.host.busy?.(now) ?? Promise.resolve(undefined)),
+          : this.used(now),
       )
       if (!closed.ok && key !== undefined && !staying(closed.reason))
         this.refused.set(row.path, { key, at: this.now })
@@ -432,7 +476,7 @@ export class Cleanup {
         moved = true
         return "Its owner changed."
       }
-      return this.host.busy?.(now)
+      return this.used(now)
     })
     if (closed.ok) {
       if (closed.already) return

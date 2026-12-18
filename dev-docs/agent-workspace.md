@@ -1186,29 +1186,36 @@ with every safety check again at that time:
       nothing in it, one that only caught up, and a commit that was reverted don't count;
     - no uncommitted or untracked file, and no pull request known to be open (they are looked up only
       while the panel is watched);
-    - nobody is in it (`worktrees/occupied.ts`): no agent works there, and neither a terminal, nor a
+    - nobody is in it (`worktrees/occupied.ts`): no agent mid-turn has it among the folders of its
+      latest tool calls, and neither a terminal, nor a
       session an agent would wake in, nor any running program has its folder there (`/proc/*/cwd`,
       `lsof` on macOS; Windows can't say, so there a background shell of a terminal that owns the
       worktree or last worked in it counts). Git's own runs don't count;
-    - all of it unchanged for 30 minutes, or a day where it is the last place an agent worked. A
-      commit, a file that came and went, or a visit starts the wait again, and so do a restart (it is
-      kept in memory) and the computer's sleep (the minute timer came late).
-      All of it is read again in the queue, right before the removal. Its branch goes only where
-      Novadeck made it, main holds all of it (origin's, where there is one) and no other branch has it
-      as its home. Once the
-      owner has closed into History, or is gone from both live terminals and History, or the
-      worktree has no owner, it is removed with the same checks as a close without `force`: it
-      stays if git couldn't read its status, it has submodules, or an agent works in it
-      (`terminals.checkouts()`, read again just before the removal). An unmerged worktree is never
-      removed by this: while its owner is in History it waits (a terminal restored from History
-      finds it still there), and an orphaned one is listed as "No owner" for the person to close.
-      When the owner's History row is pruned (`ClosedTerminals.prune`, the only place that tells
-      cleanup; a restore also deletes a row but does not), a worktree that still holds anything stays
-      the same way, with no owner: work that never landed has no time limit. Each
-      automatic removal is logged at info level (`worktrees.cleaned`); no agent is told. Cleanup
-      runs when a terminal is closed for good (`Terminals.forget`), at the runner's start after the
-      reconcile above (which orphans rows whose owner is gone, so a merged one among them goes at
-      once), and every minute.
+    - all of it unchanged for 30 minutes, or a day where it is among the last places an agent worked.
+      A commit, a file that came and went, a visit, an agent's turn there or another owner starts the
+      wait again, and so do a restart (it is kept in memory) and the computer's sleep (the minute
+      timer is overdue).
+
+    All of it is read again in the queue, right before the removal, and where it can't be told who is
+    in the worktrees (`/proc` or `lsof` failed), none goes. Its branch goes only where Novadeck made
+    it, main took all of it in (origin's, where there is one) and no other branch has it as its home.
+    Taking it in is stricter than merged (`tookIn`): each commit is there by hash or patch, or the
+    whole branch is one squash commit. A branch that went on after its merge to take a part of the work
+    back merges as if nothing were new, so merged alone would lose that commit.
+
+    Once the owner has closed into History, or is gone from both live terminals and History, or the
+    worktree has no owner, it is removed with the same checks as a close without `force`, at once: it
+    stays if git couldn't read its status, it has submodules, someone is in it, or it has a commit
+    main didn't take in. An unmerged worktree is never removed by this: while its owner is in History
+    it waits (a terminal restored from History finds it still there), and an orphaned one is listed as
+    "No owner" for the person to close. When the owner's History row is pruned
+    (`ClosedTerminals.prune`, the only place that tells cleanup; a restore also deletes a row but does
+    not), a worktree that still holds anything stays the same way, with no owner: work that never
+    landed has no time limit. Each automatic removal is logged at info level (`worktrees.cleaned`); no
+    agent is told. Cleanup runs when a terminal is closed for good (`Terminals.forget`), at the
+    runner's start after the reconcile above (which orphans rows whose owner is gone, so a merged one
+    among them goes at once), and every minute.
+
   - **Fetching** (`worktrees/fetching.ts`) is what makes a merge on the remote visible, since
     nothing else fetches. On the minute pass, each repository (git common dir) with a tracked
     worktree gets `git -c maintenance.auto=false -c gc.auto=0 -c fetch.writeCommitGraph=false

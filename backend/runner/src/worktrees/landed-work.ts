@@ -3,7 +3,7 @@ import type { Target } from "../checkouts/home.js"
 import { mergeBase, type Main } from "../checkouts/repository.js"
 import { landedByReflog } from "../works/landed.js"
 import { mergedWork } from "../works/merged.js"
-import { heldByMain } from "./repo.js"
+import { tookIn } from "./repo.js"
 
 const small = { cap: 64 * 1024 }
 
@@ -43,8 +43,8 @@ const changesOf = async (
  * - by git's own record: a merge of the branch in the holder's reflog (`landedByReflog`), or a merge
  *   commit that brought `head` in; or
  * - by content, as a squash or rebase merge leaves it, where the worktree has commits of its own
- *   that still change a file. A commit and its revert, or an empty commit, change none: any branch
- *   "has" them.
+ *   that still change a file, and it took all of them in, the last one too (`tookIn`). A commit and
+ *   its revert, or an empty commit, change none: any branch "has" them.
  * False for a worktree nothing was done in, also one that only caught up with its home; undefined
  * where git couldn't say. A branch never lands in itself.
  */
@@ -89,7 +89,7 @@ export const landedWork = async (
     const changes = await changesOf(path, holder, head, start)
     if (changes === undefined) unknown = true
     // eslint-disable-next-line no-await-in-loop -- As above.
-    if (changes === true && (await heldByMain(path, head, holder))) return true
+    if (changes === true && (await tookIn(path, head, holder))) return true
   }
   return unknown ? undefined : false
 }

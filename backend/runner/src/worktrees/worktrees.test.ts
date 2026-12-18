@@ -1083,6 +1083,22 @@ describe("closing a worktree", () => {
     expect(closed).not.toHaveProperty("already")
   })
 
+  it.skipIf(process.platform === "win32")(
+    "says so of a path spelled through a link too, its folders gone",
+    async ({ fx: f }) => {
+      const a = await open(f, "linked")
+      if (!a.ok) throw new Error("open")
+      const link = join(f.other, "link")
+      symlinkSync(f.worktrees.root, link)
+      const path = join(link, relative(realpathSync(f.worktrees.root), a.path))
+      const close = () =>
+        f.worktrees.closeOwned({ terminalId: "t1", cwd: f.repo, path, force: false })
+      expect(await close()).toMatchObject({ ok: true })
+      expect(existsSync(a.path)).toBe(false)
+      expect(await close()).toMatchObject({ ok: true, already: true })
+    },
+  )
+
   it("removes the group's folder with its last worktree, and no other folder", async ({
     fx: f,
   }) => {
