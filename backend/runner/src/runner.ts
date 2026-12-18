@@ -1322,6 +1322,7 @@ export const serveWired = (options: RunnerOptions, parts: ReturnType<typeof wire
       links.ended(session)
       activity.release(session.id)
       clients.release(session.id)
+      tunnel.release(session)
       seen.release(session.id)
       terminals.release(session.id)
       works.release(session.id)

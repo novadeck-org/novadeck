@@ -1,24 +1,19 @@
 import type { MachineTunnel, TunnelChange, TunnelView } from "@novadeck/core/machine-links"
 import { ConfirmDialog } from "@novadeck/toolkit/ConfirmDialog"
-import { SegmentGroup } from "@novadeck/toolkit/SegmentGroup"
+import { Select } from "@novadeck/toolkit/Select"
 import { SubjectBar, SubjectDetail, SubjectName, SubjectSide } from "@novadeck/toolkit/SubjectBar"
-import { Switch } from "@novadeck/toolkit/Switch"
-import { Smartphone } from "lucide-react"
-import { useEffect, useRef, useState, useSyncExternalStore } from "react"
+import { QrCode, Smartphone } from "lucide-react"
+import { useEffect, useState, useSyncExternalStore, type RefObject } from "react"
 
-import { AddonFailure, addonNoteClasses, addonRowClasses } from "./addon-parts"
-import { CopyCommand } from "./CopyCommand"
+import { AddonFailure, AddonRow, addonNoteClasses, addonRowClasses } from "./addon-parts"
 import { ForgetPhones } from "./ForgetPhones"
-import { settingsCardClasses } from "./settings"
+import { PairDevice, PairDialog } from "./PairDevice"
+import { machineActionClasses, settingsCardClasses } from "./settings"
 import {
   canPair,
   forgetDescription,
-  forgetRowText,
   forgotText,
-  leftText,
-  pairingWarning,
   phonesText,
-  promiseText,
   relayChangeQuestion,
   relayHost,
   relayName,
@@ -27,27 +22,13 @@ import {
   secretProblem,
   takeOverDescription,
   tunnelDescription,
-  tunnelHostNote,
   tunnelLabel,
-  tunnelPrivacyNote,
   tunnelStatusText,
   tunnelTrouble,
 } from "./tunnel-words"
-import { TunnelQr } from "./TunnelQr"
-
-// Preferences > Machines > From anywhere (Experimental `machines`): a phone reaches this
-// computer from any network through a relay (architecture/tunnel-phase4.md). The switch, how it
-// stands, pairing a phone by QR code, the relay (Novadeck's or the person's own), and "Forget
-// every phone". Its phones are listed with the browsers, below it.
-
-const buttonClasses = "button min-h-8 shrink-0 px-3 text-control"
-
 // What a failed call tells the person: the runner's own words where it gave some.
 const failureOf = (error: unknown): string =>
   error instanceof Error && error.message ? error.message : "Something went wrong. Try again."
-
-// A pairing link, as `invite` answers it.
-type TunnelInvite = Awaited<ReturnType<MachineTunnel["invite"]>>
 
 const noView = { subscribe: () => () => {}, getSnapshot: () => null }
 
@@ -61,7 +42,7 @@ export const useTunnel = (tunnel: MachineTunnel | undefined): TunnelView | "none
   )
 }
 
-// What a confirm asks: a relay change that signs phones out, "Forget every phone", or taking a
+// What a confirm asks: a relay change that signs devices out, "Forget paired devices", or taking a
 // one-computer relay over.
 type Asking =
   | {
@@ -73,122 +54,15 @@ type Asking =
   | { readonly kind: "forget"; readonly phones: number }
   | { readonly kind: "take-over"; readonly relay: string }
 
-// The pairing area: a button for a code, then the code as a QR and a link, its time left, a new
-// one on demand, and the promise beside it. A phone pairing on it puts the code away.
-const Pairing = ({
-  tunnel,
+const RelaySetup = ({
   view,
-  status,
-}: {
-  readonly tunnel: MachineTunnel
-  readonly view: TunnelView
-  // How it stands, which leads the row while no code shows.
-  readonly status: string | null
-}): React.JSX.Element => {
-  const [invite, setInvite] = useState<TunnelInvite | null>(null)
-  const [now, setNow] = useState(() => Date.now())
-  const [busy, setBusy] = useState(false)
-  const [failure, setFailure] = useState<string | null>(null)
-  const [paired, setPaired] = useState(false)
-  // How many phones there were when the code was made, to see one pair on it.
-  const phonesAt = useRef(view.phones)
-  useEffect(() => {
-    if (!invite) return
-    const timer = setInterval(() => setNow(Date.now()), 1000)
-    return () => clearInterval(timer)
-  }, [invite])
-  useEffect(() => {
-    if (invite && view.phones > phonesAt.current) {
-      setInvite(null)
-      setPaired(true)
-    }
-  }, [invite, view.phones])
-  const make = (): void => {
-    setBusy(true)
-    setFailure(null)
-    tunnel
-      .invite()
-      .then(
-        (next) => {
-          phonesAt.current = view.phones
-          setPaired(false)
-          setNow(Date.now())
-          setInvite(next)
-        },
-        (error: unknown) => setFailure(failureOf(error)),
-      )
-      .finally(() => setBusy(false))
-  }
-  const left = invite ? invite.expiresAt - now : 0
-  const ranOut = invite !== null && left <= 0
-  return (
-    <>
-      {invite ? (
-        <div className={`${addonRowClasses} tunnel-pairing`}>
-          {ranOut ? (
-            <div className="tunnel-qr" data-spent>
-              <span className={addonNoteClasses}>This code ran out.</span>
-            </div>
-          ) : (
-            <TunnelQr url={invite.url} label="QR code to pair a phone" />
-          )}
-          <div className="flex min-w-0 flex-[1_1_16rem] flex-col gap-3">
-            <p className={`${addonNoteClasses} m-0`}>{promiseText(view.relay)}</p>
-            {/* The countdown ticks each second, so it isn't a live region: only running out is
-                announced. */}
-            {ranOut ? (
-              <span className={addonNoteClasses} role="status">
-                Make a new code to pair a phone.
-              </span>
-            ) : (
-              <>
-                <span className={addonNoteClasses}>
-                  Scan it with your phone's camera. Works once, for {leftText(left)} more.
-                </span>
-                <span className={addonNoteClasses}>{pairingWarning}</span>
-              </>
-            )}
-            {!ranOut && <CopyCommand command={invite.url} label="Pairing link" wrap />}
-            <span>
-              <button type="button" className={buttonClasses} disabled={busy} onClick={make}>
-                New code
-              </button>
-            </span>
-          </div>
-        </div>
-      ) : (
-        <div className={addonRowClasses}>
-          <span className={`${addonNoteClasses} flex-1`} role="status">
-            {paired ? "Paired. It's with your browsers below." : status}
-          </span>
-          <button type="button" className={buttonClasses} disabled={busy} onClick={make}>
-            Pair a phone
-          </button>
-        </div>
-      )}
-      {failure && (
-        <div className={addonRowClasses}>
-          <AddonFailure>{failure}</AddonFailure>
-        </div>
-      )}
-    </>
-  )
-}
-
-type Choice = "novadeck" | "own"
-
-// The relay: Novadeck's, or the person's own with its address and secret. Picking Novadeck's
-// changes it at once; the person's own takes Save. `apply` asks first where phones go.
-const RelayChoice = ({
-  view,
-  busy,
   apply,
+  close,
 }: {
   readonly view: TunnelView
-  readonly busy: boolean
   readonly apply: (change: TunnelChange, to: string) => void
+  readonly close: () => void
 }): React.JSX.Element => {
-  const [choice, setChoice] = useState<Choice>(view.relay === null ? "novadeck" : "own")
   const [address, setAddress] = useState(view.relay ?? "")
   const [secret, setSecret] = useState("")
   const [problem, setProblem] = useState<string | null>(null)
@@ -200,7 +74,7 @@ const RelayChoice = ({
       relayProblem(address) ??
       (secret || !view.secret || changedAddress ? secretProblem(secret) : null)
     // A secret already kept for this relay stays where the person types none.
-    if (wrong && !(secret === "" && view.secret && !changedAddress)) return setProblem(wrong)
+    if (wrong) return setProblem(wrong)
     setProblem(null)
     const relay = address.trim()
     apply(
@@ -212,89 +86,55 @@ const RelayChoice = ({
     )
   }
   return (
-    <>
-      <div className={addonRowClasses}>
-        <span className="flex min-w-0 flex-1 flex-col gap-1">
-          <span className="settings-label">Relay</span>
-          <span id="tunnel-relay-description" className={addonNoteClasses}>
-            {choice === "novadeck"
-              ? `Novadeck's${view.relay === null ? `, at ${relayHost(view.relayAddress)}` : ""}. Free, and nothing to set up.`
-              : "One you deployed yourself. Its address and the secret it was deployed with."}
-          </span>
+    <PairDialog title={view.relay === null ? "Use my own relay" : "Edit relay"} close={close}>
+      <form
+        className="flex flex-col gap-3"
+        onSubmit={(event) => {
+          event.preventDefault()
+          save()
+        }}
+      >
+        <label className="field flex min-h-8 min-w-0 items-center px-2.5">
+          <input
+            className="field-input min-w-0 flex-1 text-control"
+            aria-label="Your relay's address"
+            placeholder="https://relay.example.com"
+            spellCheck={false}
+            autoComplete="off"
+            inputMode="url"
+            value={address}
+            onChange={(event) => setAddress(event.target.value)}
+          />
+        </label>
+        <label className="field flex min-h-8 min-w-0 items-center px-2.5">
+          <input
+            className="field-input min-w-0 flex-1 text-control"
+            aria-label="Your relay's secret"
+            aria-describedby="tunnel-secret-note"
+            type="password"
+            placeholder={view.secret ? "Saved. Enter a new secret to replace it" : "Relay secret"}
+            autoComplete="new-password"
+            spellCheck={false}
+            value={secret}
+            onChange={(event) => setSecret(event.target.value)}
+          />
+        </label>
+        <span id="tunnel-secret-note" className={addonNoteClasses}>
+          Novadeck saves the secret on this computer and never displays it again.
         </span>
-        <SegmentGroup
-          label="Relay"
-          describedBy="tunnel-relay-description"
-          items={[
-            { value: "novadeck", label: "Novadeck's" },
-            { value: "own", label: "My own" },
-          ]}
-          value={choice}
-          disabled={busy}
-          onValueChange={(next) => {
-            const picked = next === "own" ? "own" : "novadeck"
-            setChoice(picked)
-            setProblem(null)
-            // Your relay's secret goes with it: Novadeck's relay never gets it.
-            if (picked === "novadeck" && view.relay !== null)
-              apply({ relay: null, secret: null }, "Novadeck's relay")
-          }}
-          className="flex shrink-0 gap-1"
-          itemClassName="flex h-7 min-w-14 items-center justify-center gap-1.5 px-2.5 text-control data-disabled:cursor-not-allowed"
-          indicatorClassName="absolute"
-        />
-      </div>
-      {choice === "own" && (
-        <form
-          className={`${addonRowClasses} flex-wrap gap-y-2`}
-          onSubmit={(event) => {
-            event.preventDefault()
-            save()
-          }}
-        >
-          <label className="field flex min-h-8 min-w-0 flex-[1_1_14rem] items-center px-2.5">
-            <input
-              className="field-input min-w-0 flex-1 text-control"
-              aria-label="Your relay's address"
-              placeholder="https://relay.example.com"
-              spellCheck={false}
-              autoComplete="off"
-              inputMode="url"
-              value={address}
-              onChange={(event) => setAddress(event.target.value)}
-            />
-          </label>
-          <label className="field flex min-h-8 min-w-0 flex-[1_1_12rem] items-center px-2.5">
-            <input
-              className="field-input min-w-0 flex-1 text-control"
-              aria-label="Your relay's secret"
-              aria-describedby="tunnel-secret-note"
-              type="password"
-              placeholder={view.secret ? "Kept. Type one to replace it" : "Its secret"}
-              autoComplete="new-password"
-              spellCheck={false}
-              value={secret}
-              onChange={(event) => setSecret(event.target.value)}
-            />
-          </label>
+        {problem && <AddonFailure>{problem}</AddonFailure>}
+        <div className="flex justify-end gap-2">
+          <button type="button" className="button link min-h-8 px-2 text-control" onClick={close}>
+            Cancel
+          </button>
           {(changedAddress || secret !== "") && (
-            <button type="submit" className={buttonClasses} disabled={busy}>
+            <button type="submit" className={machineActionClasses}>
               Save
             </button>
           )}
-          <span id="tunnel-secret-note" className={`${addonNoteClasses} basis-full`}>
-            {view.secret && !changedAddress
-              ? "Novadeck keeps the secret on this computer and never shows it again."
-              : "The secret your relay was deployed with. Novadeck keeps it here and never shows it again."}
-          </span>
-        </form>
-      )}
-      {problem && (
-        <div className={addonRowClasses}>
-          <AddonFailure>{problem}</AddonFailure>
         </div>
-      )}
-    </>
+      </form>
+    </PairDialog>
   )
 }
 
@@ -318,11 +158,13 @@ export const Tunnel = ({
   tunnel,
   view,
   host,
+  portalContainer,
 }: {
   readonly tunnel: MachineTunnel
   readonly view: TunnelView
   // Whether this is a desktop app's own computer, the host that goes when the app does.
   readonly host: boolean
+  readonly portalContainer?: RefObject<HTMLElement | null>
 }): React.JSX.Element => {
   const [busy, setBusy] = useState(false)
   const [failure, setFailure] = useState<string | null>(null)
@@ -334,8 +176,15 @@ export const Tunnel = ({
     tunnel.pool?.getSnapshot ?? noView.getSnapshot,
   )
   const shared = pool?.members.some((member) => member.runner.id !== pool.self.id)
-  // Started again after a cancelled relay change, so the choice shows what is kept.
-  const [relayKey, setRelayKey] = useState(0)
+  const [dialog, open] = useState<"pair" | "setup" | null>(null)
+  const close = (): void => open(null)
+  const forget = (): void => {
+    close()
+    setFailure(null)
+    setDone(null)
+    if (shared) setForgetting(true)
+    else setAsking({ kind: "forget", phones: view.phones })
+  }
   const run = (work: () => Promise<unknown>, after?: (answer: unknown) => void): void => {
     setBusy(true)
     setFailure(null)
@@ -344,106 +193,105 @@ export const Tunnel = ({
       .then(after, (error: unknown) => setFailure(failureOf(error)))
       .finally(() => setBusy(false))
   }
-  // A relay change, made or failed, leaves the picker showing what is kept.
   const changeRelay = (change: TunnelChange): void => {
-    setBusy(true)
-    setFailure(null)
-    setDone(null)
-    tunnel
-      .set(change)
-      .catch((error: unknown) => setFailure(failureOf(error)))
-      .finally(() => {
-        setBusy(false)
-        setRelayKey((key) => key + 1)
-      })
+    run(
+      () => tunnel.set(change),
+      () => open("pair"),
+    )
   }
   const apply = (change: TunnelChange, to: string): void => {
+    close()
     if (change.relay !== undefined && !sameRelay(change.relay, view.relay) && view.phones > 0)
       setAsking({ kind: "relay", change, to, phones: view.phones })
     else changeRelay(change)
   }
-  const missing = view.library === "missing"
+  const useDefault = (): void => apply({ relay: null, secret: null }, "Novadeck's relay")
+  const takeOver = (): void => setAsking({ kind: "take-over", relay: relayName(view) })
   const status = tunnelStatusText(view)
+  const missing = view.library === "missing"
+  const paired = view.phones > 0
   return (
     <div className={settingsCardClasses}>
-      <div className={addonRowClasses}>
-        <span className="flex min-w-0 flex-col gap-1">
-          <span id="tunnel-label" className="settings-label">
-            {tunnelLabel}
-          </span>
-          <span id="tunnel-description" className={addonNoteClasses}>
-            {tunnelDescription}
-            {host && ` ${tunnelHostNote}`}
-          </span>
-        </span>
-        <Switch
-          checked={view.enabled}
-          onChange={(next) => run(() => tunnel.set({ enabled: next }))}
-          labelledBy="tunnel-label"
-          describedBy="tunnel-description"
-          // A build with no library can't turn it on, but can turn it off.
-          disabled={busy || (missing && !view.enabled)}
-        />
-      </div>
-      <p className={`${addonNoteClasses} m-0 px-4 pb-3`}>{tunnelPrivacyNote}</p>
-      {canPair(view) ? (
-        // A code is good for one address: a new one (forget, a relay change) puts it away.
-        <Pairing key={view.origin ?? ""} tunnel={tunnel} view={view} status={status} />
-      ) : (
-        status && (
-          <div className={addonRowClasses}>
+      <AddonRow
+        scope="tunnel"
+        id="pair"
+        icon={<QrCode size={16} aria-hidden />}
+        label={tunnelLabel}
+        description={
+          paired ? (
+            <div className="flex min-w-0 flex-wrap items-center">
+              <span>
+                {view.phones} {view.phones === 1 ? "device" : "devices"} paired via
+              </span>
+              <Select
+                label="Relay"
+                variant="inline"
+                disabled={busy}
+                {...(portalContainer && { portalContainer })}
+                items={[
+                  { value: "novadeck", label: "Novadeck's relay" },
+                  { value: "own", label: view.relay ? relayHost(view.relay) : "My own relay" },
+                  ...(view.relay ? [{ value: "edit", label: "Edit relay" }] : []),
+                  { value: "forget", label: "Forget paired devices" },
+                ]}
+                value={view.relay ? "own" : "novadeck"}
+                onValueChange={(choice) => {
+                  if (choice === "forget") forget()
+                  else if (choice === "novadeck") useDefault()
+                  else open("setup")
+                }}
+              />
+            </div>
+          ) : (
+            tunnelDescription
+          )
+        }
+        note={
+          (missing || (paired && !canPair(view))) &&
+          status && (
             <span
-              className={`${tunnelTrouble(view) ? "settings-note" : "settings-description"} m-0 flex-1 text-control leading-5`}
               role="status"
+              className={tunnelTrouble(view) ? "settings-note text-control" : addonNoteClasses}
               data-tone={tunnelTrouble(view) ? "warning" : undefined}
             >
               {status}
             </span>
-            {view.enabled && view.binding === "other" && (
-              <button
-                type="button"
-                className={buttonClasses}
-                disabled={busy}
-                onClick={() => setAsking({ kind: "take-over", relay: relayName(view) })}
-              >
-                Take over
-              </button>
-            )}
-          </div>
-        )
-      )}
-      {!missing && (
-        <RelayChoice
-          key={`${relayKey} ${view.relay ?? ""} ${view.secret}`}
-          view={view}
-          busy={busy}
-          apply={apply}
-        />
-      )}
-      {view.origin !== null && (
-        <div className={addonRowClasses}>
-          <span className="flex min-w-0 flex-1 flex-col gap-1">
-            <span className="settings-label">Forget every phone</span>
-            <span className={addonNoteClasses}>{forgetRowText(view.binding === null)}</span>
-          </span>
+          )
+        }
+      >
+        {paired && view.binding === "other" ? (
+          <button type="button" className={machineActionClasses} disabled={busy} onClick={takeOver}>
+            Take over
+          </button>
+        ) : (
           <button
             type="button"
-            className={buttonClasses}
-            disabled={busy}
+            className={machineActionClasses}
+            disabled={busy || missing || view.reason === "machines-off"}
             onClick={() => {
               setFailure(null)
               setDone(null)
-              if (shared) setForgetting(true)
-              else {
-                setForgetting(false)
-                setAsking({ kind: "forget", phones: view.phones })
-              }
+              open("pair")
             }}
           >
-            Forget every phone
+            Show QR code and link
           </button>
-        </div>
+        )}
+      </AddonRow>
+      {dialog === "pair" && (
+        <PairDevice
+          tunnel={tunnel}
+          view={view}
+          host={host}
+          close={close}
+          custom={() => open("setup")}
+          useDefault={useDefault}
+          takeOver={takeOver}
+          forget={forget}
+          onFailure={setFailure}
+        />
       )}
+      {dialog === "setup" && <RelaySetup view={view} apply={apply} close={close} />}
       {done && !failure && (
         <div className={addonRowClasses}>
           <span className={addonNoteClasses} role="status">
@@ -469,13 +317,14 @@ export const Tunnel = ({
         />
       )}
       <ConfirmDialog
+        quietActions
         subject={asking}
         bar={(shown) => bar(shown, view)}
         title={(shown) =>
           shown.kind === "relay"
             ? "Switch relays?"
             : shown.kind === "forget"
-              ? "Forget every phone?"
+              ? "Forget paired devices?"
               : "Take this relay over?"
         }
         description={(shown) =>
@@ -489,7 +338,7 @@ export const Tunnel = ({
           asking?.kind === "relay"
             ? "Switch"
             : asking?.kind === "forget"
-              ? "Forget every phone"
+              ? "Forget paired devices"
               : "Take over"
         }
         cancelLabel="Cancel"
@@ -508,11 +357,7 @@ export const Tunnel = ({
             })
           } else if (shown?.kind === "take-over") run(() => tunnel.set({ rebind: true }))
         }}
-        onCancel={() => {
-          // Only a cancelled relay change left the picker on a choice not made.
-          if (asking?.kind === "relay") setRelayKey((key) => key + 1)
-          setAsking(null)
-        }}
+        onCancel={() => setAsking(null)}
         widthClassName="w-[min(380px,calc(100vw-32px))]"
       />
     </div>

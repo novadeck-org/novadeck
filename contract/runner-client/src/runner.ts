@@ -1041,6 +1041,8 @@ export type Runner = {
    * and a runner with no tunnel answers CONFLICT.
    */
   readonly tunnel: {
+    /** Holds automatic relay access for this session while its pairing dialog is open (60). */
+    pairing?(active: boolean): Promise<void>
     /** What the person set: the relay (null for Novadeck's), on or off, whether a secret is kept. */
     get(): Promise<TunnelSettings>
     /** Changes what the person set, each field left out staying; answers it as it then is. */
@@ -1611,6 +1613,7 @@ export const connectRunner = async (
       set: (settings) => call((client) => client.listener.set({ settings })),
     },
     tunnel: {
+      pairing: (active) => call((client) => client.tunnel.pairing({ active })),
       get: () => call((client) => client.tunnel.get()),
       set: (change) => call((client) => client.tunnel.set(change)),
       invite: () => call((client) => client.tunnel.invite()),

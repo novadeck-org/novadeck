@@ -8,6 +8,8 @@ import { DomainError } from "../errors.js"
  * `tunnel` option): architecture/tunnel-design.md, §5.
  */
 export type TunnelCalls = {
+  /** Automatic relay access held by an owner session while pairing (revision 60). */
+  pairing?(session: Session, active: boolean): void
   /** What the person set. */
   settings(): TunnelSettings
   /** Changes what the person sets; answers the settings as they then are. */
@@ -28,6 +30,9 @@ const none = (): never => {
 
 /** A runner with no tunnel: every call is a CONFLICT. */
 export const noTunnel: TunnelCalls = {
+  pairing(): void {
+    none()
+  },
   settings(): TunnelSettings {
     return none()
   },

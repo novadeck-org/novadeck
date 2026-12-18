@@ -13,7 +13,7 @@ import { LoaderCircle } from "lucide-react"
 import { useEffect, useRef, useState, useSyncExternalStore } from "react"
 
 import { AddonFailure, addonNoteClasses, addonRowClasses, AddonRow } from "./addon-parts"
-import { settingsCardClasses } from "./settings"
+import { machineActionClasses, settingsCardClasses } from "./settings"
 
 // A server's update in Preferences > Machines (architecture/server-update.md): on its own page
 // ("This server") and on its row among the linked machines. It says what the server runs and
@@ -23,8 +23,6 @@ import { settingsCardClasses } from "./settings"
 // What a failed call tells the person: the runner's own words where it gave some.
 const failureOf = (error: unknown): string =>
   error instanceof Error && error.message ? error.message : "Something went wrong."
-
-const buttonClasses = "button min-h-8 shrink-0 px-3 text-control"
 
 // The time, moved on every few seconds while an update this app started waits on the server,
 // so the row turns to "hasn't answered" once it has been away too long.
@@ -120,7 +118,7 @@ export const ServerUpdateRow = ({
         {offered && (
           <button
             type="button"
-            className={buttonClasses}
+            className={machineActionClasses}
             aria-label={`${view.kind === "failed" ? "Try updating" : "Update"} ${word} now`}
             disabled={starting || !reachable}
             onClick={start}
@@ -180,7 +178,7 @@ export const ThisServer = ({
         scope="server"
         id="update"
         label="Novadeck on this server"
-        description={`${update.channel === "stable" ? "Follows stable releases" : "Follows every release, prereleases too"}. An update restarts the server, and its terminals come back.`}
+        description={`${update.channel === "stable" ? "Uses stable releases" : "Includes prereleases"}. Updates restart the server and restore its terminals.`}
       />
       <ServerUpdateRow update={update} updates={updates} word="this server" reachable />
     </div>

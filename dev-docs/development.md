@@ -224,10 +224,14 @@ Normal development and packaged builds keep their runner behavior.
 
 ### Debug panel
 
-The Machines group exercises From anywhere with a connected relay, an older relay,
+The **Connect a device** group exercises pairing in Preferences > Machines. Choose **Show QR code
+and link** and then **Tunnel: a phone pairs** to see the relay menu beside the count. Signing out
+the last paired device hides the menu. The group also covers a connected relay, an older relay,
 a full address and an unknown relay protocol. Check that pairing is available only
 on the supported, admitted host. A full address differs from a relay that has
 stopped accepting new addresses.
+
+[Machines after pairing a device](machines.png)
 
 The App section's **Machine sharing** group rehearses the shared machine list in Preferences >
 Machines. **Healthy direct and indirect list** shows home-pc through server beside direct links.
@@ -1107,27 +1111,26 @@ App:
   kept projects, api and web, greyed under the switcher's projects ("on vps · can't be reached");
   "vps back" connects it and takes them away. Specs list machines with `listMachines`, and a
   machine's kept projects with `awayProjects`, from `support/backend.ts`.
-- **Linked machines > Browsers:** Preferences > Machines' Browsers
+- **Linked machines > Browsers:** Preferences > Machines > Signed-in devices
   (`architecture/multi-runner-3b-ui.md`) lists every browser signed in, one list across machines,
   each tile lit while connected: "Browsers: two, one this one" (a phone connected now, marked
   "This browser", with its own "This browser" card above, whose Sign out signs the page out, and
   a browser last seen, both through vps), "one never seen" (adds "Not seen yet"), "still asking"
-  ("Asking which browsers are signed in.") and "none" ("No browser is signed in yet."). Sign out
-  and Rename act at once; "Browsers: actions fail" makes them, and Sign in a browser, fail as an
-  unreachable runner's do, until pressed again. Sign in a browser makes a made-up link and code
+  ("Checking signed-in devices…") and "none" ("No devices signed in."). Sign out asks for confirmation.
+  "Browsers: actions fail" simulates an unreachable runner for Sign out, Rename and Direct browser sign-in. Direct browser sign-in makes a made-up link and code
   through a machine's door: "Doors: through vps" (this computer is a desktop app), "Doors: two"
-  (a "through" picker of vps or gpu-box), "Doors: still asking" and "Doors: none open" (greyed,
-  with why); "Sign-in codes: run out at once" makes the next code say it ran out.
+  (a "through" picker of vps or gpu-box), "Doors: still asking" and "Doors: none open" (Direct browser sign-in
+  stays hidden until a machine has an address); "Sign-in codes: run out at once" makes the next code say it ran out.
 - **Linked machines > Machines on after this window opened:** a window follows the other
   machines only where Machines was on as it started, so one it came on in after offers "Reload to
   see your machines" at the top of Preferences > Machines ("This window"); the reload keeps the
   runner and its terminals. Pressed again, the window follows them again.
-- **Linked machines > This computer:** Preferences > Machines > This computer, the desktop's
+- **Linked machines > This computer:** Preferences > Machines > Advanced > Direct access, the desktop's
   listener for other devices (architecture/runner-service.md, "Step 2"). Turning it on with an
   https address (or http on 127.0.0.1 at its port) shows "On. Others open …" and opens laptop's
-  door, so Sign in a browser can go through it; turning it off shuts the door again. "This
-  computer: reachable" and "off" set it so at once; "port taken" shows the failure under a
-  switch left on; "next turn-on fails" makes the next turn-on or Save end in that failure.
+  door, so Direct browser sign-in can go through it; turning it off shuts the door again. "This
+  computer: reachable" and "off" set it so at once; "port taken" shows the failure under
+  Direct access; "next turn-on fails" makes the next turn-on or Save end in that failure.
 - **Servers:** a Novadeck server's update (`architecture/server-update.md`), on its own page
   (Preferences > Machines > This server, as if this app were served by one) and on vps's row among
   the linked machines. "This server: update available", "up to date", "check failed", "started

@@ -423,6 +423,7 @@ export const scriptedRunner = ({
       readSignIns: api.devices.readSignIns.handler(unplayed("devices.readSignIns")),
     },
     tunnel: {
+      pairing: api.tunnel.pairing.handler(unplayed("tunnel.pairing")),
       get: api.tunnel.get.handler(unplayed("tunnel.get")),
       set: api.tunnel.set.handler(unplayed("tunnel.set")),
       invite: api.tunnel.invite.handler(unplayed("tunnel.invite")),

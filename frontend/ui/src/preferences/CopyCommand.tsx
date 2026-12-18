@@ -11,12 +11,14 @@ export const CopyCommand = ({
   command,
   label,
   wrap = false,
+  ghost = false,
 }: {
   readonly command: string
   // What the command is, for the person who cannot see it.
   readonly label: string
   // Breaks a long unbroken run (a link) anywhere, so all of it shows, rather than scrolling it.
   readonly wrap?: boolean
+  readonly ghost?: boolean
 }): React.JSX.Element => {
   const [copy, setCopy] = useState<Copy>("idle")
   useEffect(() => {
@@ -40,7 +42,7 @@ export const CopyCommand = ({
         </code>
         <button
           type="button"
-          className="button min-h-8 shrink-0 px-3 text-control"
+          className={`button min-h-8 shrink-0 px-3 text-control${ghost ? " ghost" : ""}`}
           onClick={() => {
             const write = navigator.clipboard?.writeText(command)
             if (!write) return setCopy("failed")

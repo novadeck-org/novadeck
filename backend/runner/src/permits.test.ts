@@ -35,6 +35,7 @@ const host = (answer: Permission): Record<string, Permission> => ({
 
 // The tunnel's calls (`tunnel.*`), the owner's alone, each answered `answer`.
 const tunnel = (answer: Permission): Record<string, Permission> => ({
+  "tunnel.pairing": answer,
   "tunnel.get": answer,
   "tunnel.set": answer,
   "tunnel.invite": answer,
