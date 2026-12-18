@@ -50,6 +50,10 @@ export type WorktreesHost = {
   readonly owner?: (terminalId: string) => OwnerState
   /** Why a worktree must stay now (an agent works in it), read afresh by cleanup before a removal. */
   readonly busy?: CleanupHost["busy"]
+  /** Who is in a worktree, for cleanup while its owner is open (`CleanupHost.occupied`). */
+  readonly occupied?: CleanupHost["occupied"]
+  /** Whether a worktree's branch has a pull request known to be open (`CleanupHost.openPull`). */
+  readonly openPull?: CleanupHost["openPull"]
   /** Cleanup's own timing and fetcher, which tests replace. */
   readonly cleanup?: Pick<CleanupHost, "sweepMs" | "fetcher">
   /** The repositories of every open project, which are fetched and followed (`CleanupHost.followed`). */
@@ -195,14 +199,14 @@ const closedKept = 256
 /** A project's folder under the worktrees' root: its id, which is a UUID. */
 const projectFolder = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/
 
-export const homeSaid = async (folder: string, branch: string): Promise<string | undefined> =>
-  (await keysOfBranch(folder, branch)).home ?? (await mainName(folder))
-
-/**
 /**
  * A worktree's home, the branch its work belongs on, where it is told or was set: its branch's
  * `novadeckHome` key, else the repository's main by its local name. See checkouts/home.ts.
  */
+export const homeSaid = async (folder: string, branch: string): Promise<string | undefined> =>
+  (await keysOfBranch(folder, branch)).home ?? (await mainName(folder))
+
+/**
  * The git worktrees agents work in: who owns each, and how they are made, taken, given and
  * closed. Only agents move ownership; nothing here watches git for worktrees made another way.
  * Every operation that reads or changes a row or a worktree runs after the ones before it.
@@ -212,12 +216,12 @@ export class Worktrees {
   private readonly cleanup: Cleanup
   private readonly madeListeners = new Set<(made: Made) => void>()
   private readonly changeListeners = new Set<(change: WorktreeChange) => void>()
+  /** The worktrees closed since the runner began, by path: each one's branch. */
+  private readonly closed = new Map<string, string>()
 
   /** The folder the worktrees live in. */
   get root(): string {
     return this.host.root ?? worktreesRoot()
-  /** The worktrees closed since the runner began, by path: each one's branch. */
-  private readonly closed = new Map<string, string>()
   }
 
   constructor(
@@ -227,6 +231,8 @@ export class Worktrees {
     this.cleanup = new Cleanup(this, {
       owner: host.owner ?? ((id) => (host.exists(id) ? "open" : "gone")),
       ...(host.busy && { busy: host.busy }),
+      ...(host.occupied && { occupied: host.occupied }),
+      ...(host.openPull && { openPull: host.openPull }),
       ...(host.now && { now: host.now }),
       ...(host.hooksFolder !== undefined && { hooksFolder: host.hooksFolder }),
       ...(host.repositories && { repositories: host.repositories }),
@@ -920,14 +926,14 @@ export class Worktrees {
     guard?: (row: WorktreeRecord) => Promise<string | undefined>,
     /** Its work lives elsewhere too (merged, or its pull request closed): what main lacks is no reason to refuse. */
     safe = false,
+    /** Nobody asked for this close: its branch goes only where the repository's main holds it. */
+    unasked = false,
   ): Promise<Closed> {
     return this.serial(async () => {
       const row = this.records.worktree(path)
       if (!row) return { ok: true, path, branch: "", branchDeleted: false, already: true }
       const why = await guard?.(row)
       return why === undefined ? this.removal(row, force, safe, unasked) : refused(why)
-    /** Nobody asked for this close: its branch goes only where the repository's main holds it. */
-    unasked = false,
     })
   }
 
@@ -956,13 +962,13 @@ export class Worktrees {
       extra: { kept?: string; keptHead?: string; branchDeleted?: boolean } = {},
     ) => {
       this.forget(row.path)
+      await this.clearGroup(row.path)
       return {
         ok: true,
         path: row.path,
         branch: row.branch,
         branchDeleted: false,
         ...extra,
-      await this.clearGroup(row.path)
       } as const
     }
     if (!existsSync(row.path)) {
@@ -1055,15 +1061,20 @@ export class Worktrees {
       holders.length > 0 &&
       tip !== undefined &&
       !holders.some((each) => each.name === row.branch) &&
+      !(await this.homeToOthers(home, row.branch)) &&
       (await heldByAny(home, tip, holders))
     )
       branchDeleted = await deleteBranch(home, row.branch)
     return finish({
       ...(kept !== undefined && { kept }),
       ...(stray !== undefined && { keptHead: stray }),
-      !(await this.homeToOthers(home, row.branch)) &&
       branchDeleted,
     })
+  }
+
+  /** Whether another branch has `branch` as its home: deleting it would leave that work without one. */
+  private async homeToOthers(home: string, branch: string): Promise<boolean> {
+    return [...(await keysOf(home))].some(([name, keys]) => name !== branch && keys.home === branch)
   }
 
   /**
@@ -1072,11 +1083,6 @@ export class Worktrees {
    * holding work, stays on disk (its row goes with the project), and is logged.
    */
   removeProject(projectId: string): Promise<void> {
-  /** Whether another branch has `branch` as its home: deleting it would leave that work without one. */
-  private async homeToOthers(home: string, branch: string): Promise<boolean> {
-    return [...(await keysOf(home))].some(([name, keys]) => name !== branch && keys.home === branch)
-  }
-
     return this.serial(async () => {
       for (const row of this.records.worktreesOfProject(projectId)) {
         // eslint-disable-next-line no-await-in-loop -- One git run at a time.
@@ -1111,13 +1117,13 @@ export class Worktrees {
           await this.carried(row)
         }
       }
+      await this.clearGroups()
     })
   }
 
   /**
    * Carries a row's start commit, and whether Novadeck made its branch, into its branch's keys
    * in git config, where they aren't yet: only while the branch checked out there is the row's,
-      await this.clearGroups()
    * so a name reused since is never marked. Nothing where git can't be read; the next start
    * tries again. See architecture/worktree-home.md in the workspace.
    */

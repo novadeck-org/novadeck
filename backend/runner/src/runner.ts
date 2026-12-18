@@ -74,6 +74,7 @@ import { keepWorktreeChanges } from "./worktrees/changes-shown.js"
 import { MainCheckouts } from "./worktrees/main-checkout.js"
 import { mainNotice, terminalsToTell } from "./worktrees/main-notice.js"
 import { MainSync } from "./worktrees/main-sync.js"
+import { occupancy, programFolders } from "./worktrees/occupied.js"
 import { repositoryKnown } from "./worktrees/repo.js"
 import { RootFolder } from "./worktrees/root-folder.js"
 import { Worktrees } from "./worktrees/worktrees.js"
@@ -562,6 +563,15 @@ const assemble = (store: WorkspaceStore, options: RunnerOptions, started: Starte
   // What owns a worktree is a terminal, live or closed but still in History.
   const worktrees = new Worktrees(store, {
     busy: workingIn,
+    occupied: async () => {
+      const [places, programs] = await Promise.all([terminals.checkouts(), programFolders()])
+      return occupancy(places, programs)
+    },
+    // Looked up only while the Worktrees panel is watched; one it never saw holds nothing back.
+    openPull: ({ commonDir }, branch) => {
+      const state = branch === null ? undefined : forges.pullRequest(commonDir, branch)?.state
+      return state === "open" || state === "draft"
+    },
     owner: (terminalId) =>
       terminals.place(terminalId) !== undefined
         ? "open"
@@ -816,6 +826,10 @@ const assemble = (store: WorkspaceStore, options: RunnerOptions, started: Starte
     // service's own queue, so it can't race an agent's take, give or close.
     remove: (root, force, safe) => worktrees.closeAt(root, force, workingIn, safe),
     onMade: (listener) => worktrees.onMade(listener),
+    onClosed: (listener) =>
+      worktrees.onChanged((change) => {
+        if (change.type === "removed") listener(change.root)
+      }),
     fetch: (commonDirs) => worktrees.fetchNow(commonDirs),
     origin: (commonDir) => worktrees.originStatus(commonDir),
     projectFolder: (projectId) => {
@@ -826,10 +840,6 @@ const assemble = (store: WorkspaceStore, options: RunnerOptions, started: Starte
       }
     },
     snapshots,
-    onClosed: (listener) =>
-      worktrees.onChanged((change) => {
-        if (change.type === "removed") listener(change.root)
-      }),
     held: () => secrets(agents.environment()),
     ...(memory !== undefined && { memory }),
   })

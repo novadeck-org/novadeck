@@ -46,6 +46,10 @@ export type Checkout = {
   readonly root: string
   /** Its agent is mid-turn, or a command runs in its shell: the same as a listing's "working". */
   readonly working: boolean
+  /** Its own folder, and those its agents' sessions were started in, where each wakes. */
+  readonly folders: readonly string[]
+  /** Whether a background shell its agent started still runs. */
+  readonly shells: boolean
 }
 
 // What a terminal's agent session wrote outside the folder the terminal works in, and which
@@ -283,12 +287,17 @@ export class Companion {
     const found = await Promise.all(
       terminals.map(async ({ id, sessionId, cwd, activity, shellCommand }) => {
         const live = this.host.records().get(id)
-        const work = live ? live.work : (this.host.saved(id)?.work ?? null)
+        const saved = live ? undefined : this.host.saved(id)
+        const work = live ? live.work : (saved?.work ?? null)
         // A kept terminal's agent is asleep or awaiting restore, where its work was left.
         const agent = live ? live.bound != null : work !== null
         const root = await this.host.peers().workingCheckout(cwd, work, agent)
         const working = activity?.state === "working" || shellCommand != null
-        return root === null ? [] : [{ terminalId: id, sessionId, root, working }]
+        if (root === null) return []
+        const reports = Object.values((live ?? saved)?.agents ?? {})
+        const folders = [cwd, ...reports.flatMap((report) => report.cwd ?? [])]
+        const shells = live?.bound?.activity.shells.some(({ exit }) => exit === null) ?? false
+        return [{ terminalId: id, sessionId, root, working, folders, shells }]
       }),
     )
     return found.flat()
