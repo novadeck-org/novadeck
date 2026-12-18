@@ -168,6 +168,26 @@ describe("the forges service", () => {
     expect(calls(fakes)).toBe(0)
   })
 
+  it("looks branches up now for a close, unwatched too, and not again within moments", async () => {
+    const { forges, fakes, state } = setup({ enabled: ["github"], watching: false })
+    fakes.github.answer = () => new Map([["feature", open]])
+    const asked = [{ commonDir: dirs.a, branch: "feature" }]
+    await forges.lookNow(asked, 1000)
+    expect(forges.pullRequest(dirs.a, "feature")).toEqual(open)
+    await forges.lookNow(asked, 1000)
+    expect(fakes.github.lookups).toHaveLength(1)
+    state.now += 60_000
+    await forges.lookNow(asked, 1000)
+    expect(fakes.github.lookups).toHaveLength(2)
+  })
+
+  it("waits for a forge no longer than it is told to", async () => {
+    const { forges, fakes } = setup({ enabled: ["github"], watching: false })
+    fakes.github.answer = () => new Promise(() => {}) as never
+    await forges.lookNow([{ commonDir: dirs.a, branch: "feature" }], 10)
+    expect(forges.pullRequest(dirs.a, "feature")).toBeUndefined()
+  })
+
   it("looks up only the repositories of the forges switched on", async () => {
     const { forges, fakes } = setup({ enabled: ["github"] })
     await forges.tick()

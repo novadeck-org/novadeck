@@ -126,7 +126,9 @@ export {
 } from "./history.js"
 export {
   type OriginFailing,
+  type WorkLeft,
   originFailing,
+  workLeft,
   type PreviewHunk,
   previewHunk,
   type PreviewRename,

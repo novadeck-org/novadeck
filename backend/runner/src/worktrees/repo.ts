@@ -470,17 +470,8 @@ const changesIn = (out: string): Change[] => {
   return found
 }
 
-/** The files the commits a `rev-list` selects changed, a merge commit's left out. */
-export const touchedBy = async (
-  folder: string,
-  ...revisions: string[]
-): Promise<ReadonlySet<string> | undefined> => {
-  const changes = await changesOf(folder, ["--no-merges", ...revisions])
-  return changes && new Set(changes.map(({ path }) => path))
-}
-
 /** Which of `files` two commits differ in; undefined where git couldn't say. */
-export const differingIn = async (
+const differingIn = async (
   folder: string,
   a: string,
   b: string,

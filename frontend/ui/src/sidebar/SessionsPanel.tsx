@@ -10,6 +10,7 @@ import { RestrictToElement } from "@dnd-kit/dom/modifiers"
 import { DragDropProvider } from "@dnd-kit/react"
 import { isSortable, useSortable } from "@dnd-kit/react/sortable"
 import { nextShortAge, shortAge } from "@novadeck/core/agents/turn-age"
+import type { Leaves } from "@novadeck/core/works"
 import { ConfirmDialog } from "@novadeck/toolkit/ConfirmDialog"
 import { afterDrop } from "@novadeck/toolkit/drag-settled"
 import { sidebarListClasses, SidebarItem } from "@novadeck/toolkit/SidebarItem"
@@ -67,13 +68,21 @@ type SessionsPanelProps = {
   // To this place in the list, as a drag drops it.
   onMove?: ((id: string, index: number) => void) | undefined
   // Deletes the session; never offered for the last one.
-  onRemove?: ((id: string) => void) | undefined
+  // `trash` names the worktrees that go with it.
+  onRemove?: ((id: string, trash?: readonly string[]) => void) | undefined
+  // The worktrees deleting a session would leave, as they hold work living only there; undefined
+  // where that can't be told.
+  leavesOf?: ((id: string) => Promise<Leaves> | undefined) | undefined
+  // Draws those worktrees, with the choice to trash them too (the app's to give).
+  drawLeft?: DrawLeft | undefined
   // Whether closed terminals are kept in History, where a deleted session's come back from.
   historyKept?: boolean
   // A terminal on its way to another session, while the person picks where: its name, and what
   // picking a session, making a new one with it, or giving up does.
   moving?: SessionsMove | undefined
 }
+
+type DrawLeft = (left: Leaves, trash: boolean, onTrash: (trash: boolean) => void) => React.ReactNode
 
 export type SessionsMove = {
   readonly name: string
@@ -430,6 +439,8 @@ export const SessionsPanel = ({
   onRename,
   onMove,
   onRemove,
+  leavesOf,
+  drawLeft,
   historyKept = false,
   moving,
 }: SessionsPanelProps): React.JSX.Element => {
@@ -450,6 +461,10 @@ export const SessionsPanel = ({
   const [editing, setEditing] = useState<string | null>(null)
   // The session a delete asks about, while it asks.
   const [removing, setRemoving] = useState<WorkspaceSessionSummary | null>(null)
+  // What deleting it leaves, and whether the person has those worktrees trashed too.
+  const [leaves, setLeaves] = useState<Leaves>([])
+  const [trash, setTrash] = useState(false)
+  const asked = useRef(0)
   // Bumped as a drop settles: the drag library moves a row's element among the others, which
   // React can't follow, so the rows mount anew in the saved order. `focus` is the row a
   // keyboard drag moved, which the new rows give the focus back to.
@@ -480,9 +495,18 @@ export const SessionsPanel = ({
   const removable = Boolean(onRemove) && sessions.length > 1
   const remove = (session: WorkspaceSessionSummary): void => {
     // An empty session goes at once; one with terminals asks first, as they close.
-    if (session.terminalNames.length) setRemoving(session)
-    else onRemove?.(session.id)
+    if (!session.terminalNames.length) return onRemove?.(session.id)
+    setRemoving(session)
+    setTrash(false)
+    const told = leavesOf?.(session.id)
+    setLeaves(told ? "checking" : [])
+    asked.current += 1
+    const turn = asked.current
+    void told?.then((left) => {
+      if (asked.current === turn) setLeaves(left)
+    })
   }
+  const listing = leaves.length > 0 ? drawLeft?.(leaves, trash, setTrash) : undefined
   return (
     <div
       className="sessions-panel flex min-h-0 min-w-0 w-full flex-1 flex-col"
@@ -580,10 +604,18 @@ export const SessionsPanel = ({
             ? `${closes} You can bring ${one ? "it" : "them"} back from History.`
             : closes
         }}
+        {...(listing !== undefined && {
+          body: () => listing,
+        })}
         confirmLabel="Delete session"
+        confirmDisabled={leaves === "checking"}
         cancelLabel="Cancel"
         onConfirm={() => {
-          if (removing) onRemove?.(removing.id)
+          if (removing)
+            onRemove?.(
+              removing.id,
+              trash && typeof leaves !== "string" ? leaves.map(({ root }) => root) : [],
+            )
           setRemoving(null)
         }}
         onCancel={() => setRemoving(null)}

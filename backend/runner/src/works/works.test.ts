@@ -200,6 +200,7 @@ const open = (
     memory?: string
     repackAfter?: number
     remove?: (root: string, force: boolean, safe?: boolean) => Promise<Removal>
+    holds?: (root: string) => Promise<string | undefined>
     pullRequest?: (commonDir: string, branch: string) => PullRequest | undefined
     fetch?: (commonDirs: readonly string[]) => Promise<void>
     origin?: (commonDir: string) => { failed?: string; failingSince?: number }
@@ -242,6 +243,7 @@ const open = (
         removed.push([root, force])
         return { ok: true, branchDeleted: false }
       }),
+    ...(options.holds && { holds: options.holds }),
     ...(options.pullRequest && { pullRequest: options.pullRequest }),
     ...(options.fetch && { fetch: options.fetch }),
     ...(options.origin && { origin: options.origin }),
@@ -2492,6 +2494,71 @@ describe.skipIf(!hasGit)("what a work holds that lives only in its worktree", ()
     )
     resources.defer(() => works.close())
     expect(standing((await current(works)).get(squashed.root))).toMatchObject({ safe: false })
+  })
+
+  it("is safe at the commit its pull request merged, though git can't find it in main", async ({
+    fixture,
+    resources,
+  }) => {
+    const commonDir = withOrigin(fixture)
+    const merged = fixture.worktree("merged")
+    commit(merged, "c.txt")
+    const head = merged.git("rev-parse", "HEAD").trim()
+    const { works } = open(() => [{ terminalId: terminal(1), root: merged.root, commonDir }], {
+      pullRequest: () => ({ ...closed, state: "merged", head }),
+    })
+    resources.defer(() => works.close())
+    const found = (await current(works)).get(merged.root)
+    expect(found).toMatchObject({ merged: false, safe: true })
+    // What the runner reads for itself never goes to the client.
+    expect(found?.pullRequest).not.toHaveProperty("head")
+    expect(await works.safeAt(merged.root)).toBe(true)
+    commit(merged, "more.txt")
+    expect(await works.safeAt(merged.root)).toBe(false)
+  })
+
+  describe("what closing a terminal leaves", () => {
+    it("is its worktrees that are neither safe nor empty, with what each holds", async ({
+      fixture,
+      resources,
+    }) => {
+      const commonDir = withOrigin(fixture)
+      const [safe, empty, work, pulled, other] = ["safe", "empty", "work", "pulled", "other"].map(
+        (name) => fixture.worktree(name),
+      ) as [Checkout, Checkout, Checkout, Checkout, Checkout]
+      for (const each of [safe, work, pulled, other]) commit(each, "c.txt")
+      safe.git("push", "--quiet", "origin", "safe")
+      const requests = new Map<string, PullRequest>([
+        ["safe", closed],
+        ["pulled", { ...closed, number: 12, state: "open" }],
+      ])
+      const { works } = open(
+        () => [
+          ...[safe, empty, work, pulled].map(({ root }) => ({
+            terminalId: terminal(1),
+            root,
+            commonDir,
+          })),
+          { terminalId: terminal(2), root: other.root, commonDir },
+        ],
+        {
+          pullRequest: (_dir, branch) => requests.get(branch),
+          holds: async (root) => (root === work.root ? "1 commit" : undefined),
+        },
+      )
+      resources.defer(() => works.close())
+      // Asked of works no one has watched or read yet.
+      expect(await works.leaving([terminal(1)])).toEqual([
+        { root: work.root, terminalId: terminal(1), branch: "work", holds: "1 commit" },
+        {
+          root: pulled.root,
+          terminalId: terminal(1),
+          branch: "pulled",
+          holds: "an open pull request (#12)",
+        },
+      ])
+      expect(await works.leaving([terminal(3)])).toEqual([])
+    })
   })
 
   describe("closing", () => {

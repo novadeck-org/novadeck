@@ -61,6 +61,7 @@ import {
   type MurmurSettings,
   type MurmurState,
   type OriginFailing,
+  type WorkLeft,
   type PageLook,
   type PageLookAnswer,
   type PageTrouble,
@@ -681,6 +682,17 @@ export type Runner = {
      * `supports("works.origins")` first).
      */
     origins(projectId: string): Promise<readonly OriginFailing[]>
+    /**
+     * The worktrees of these terminals that would stay if they closed now, with what each holds;
+     * the others go by themselves once their terminal closes (revision 61; ask
+     * `supports("works.leaving")` first).
+     */
+    leaving(terminalIds: readonly string[]): Promise<readonly WorkLeft[]>
+    /**
+     * The person says these worktrees go too, whatever they hold, once the terminals that own them
+     * have closed; said before closing them (revision 61, with `works.leaving`).
+     */
+    trashOnClose(roots: readonly string[]): Promise<void>
   }
   /**
    * What agents show and the person attaches beside terminals: items, each held by a
@@ -1481,6 +1493,9 @@ export const connectRunner = async (
       preview: (projectId, path) => call((client) => client.works.preview({ projectId, path })),
       fetch: (projectId) => call((client) => client.works.fetch({ projectId })),
       origins: (projectId) => call((client) => client.works.origins({ projectId })),
+      leaving: (terminalIds) =>
+        call((client) => client.works.leaving({ terminalIds: [...terminalIds] })),
+      trashOnClose: (roots) => call((client) => client.works.trashOnClose({ roots: [...roots] })),
     },
     companions: {
       list: (input) => call((client) => client.companions.list(input)),

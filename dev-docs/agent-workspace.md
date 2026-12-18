@@ -815,8 +815,9 @@ with every safety check again at that time:
   tree, one `git diff-tree` run when the key changes, plus the untracked files the snapshot leaves
   out) and `unpushed` (`git rev-list --count HEAD --not --remotes`, one cheap run on every read, as the
   remotes move without the key changing), and `safe`: `(merged && uncommitted === 0)` or `(its pull
-  request closed && uncommitted === 0 && unpushed === 0)` (`works/standing.ts`), never while its pull
-  request is open or a draft. A merged work ignores `unpushed`: its remote branch is often deleted after
+  request closed && uncommitted === 0 && unpushed === 0)`, or nothing uncommitted on the very commit the
+  forge merged (the pull request's `head`, which stays in the runner; git alone can miss a squash main
+  changed much since) (`works/standing.ts`), never while its pull request is open or a draft. A merged work ignores `unpushed`: its remote branch is often deleted after
   a squash merge, which leaves its own commits unpushed. Each is absent where git couldn't say. The
   person's unforced close (`closeWork`) of a work that is `safe` by a fresh read goes through
   `Worktrees.closeAt` with `safe`, which skips the refusal for commits main lacks (uncommitted files
@@ -1178,27 +1179,22 @@ with every safety check again at that time:
     and rebase merges count) with no uncommitted or untracked file.
     Main is looked at on both its sides (`targetOf`'s holders): origin's, and the local branch of
     the same name, which has work merged here before it is pushed, or is all there is with no
-    remote. While its owner is open (running, or asleep or hibernated), as an agent that goes on to
-    worktree after worktree is, a worktree goes once all of this holds (`Cleanup.leaveAlone`):
-    - work of its own landed in main or its home (`landedWork`, stricter than the panel's merged): a
-      merge of its branch in the holder's reflog, a merge commit, or commits of its own that still
-      change a file and that the holder has by content (a squash or rebase merge). A worktree with
-      nothing in it, one that only caught up, and a commit that was reverted don't count;
-    - no uncommitted or untracked file, and no pull request known to be open (they are looked up only
-      while the panel is watched);
-    - nobody is in it (`worktrees/occupied.ts`): no agent mid-turn has it among the folders of its
-      latest tool calls, and neither a terminal, nor a
-      session an agent would wake in, nor any running program has its folder there (`/proc/*/cwd`,
-      `lsof` on macOS; Windows can't say, so there a background shell of a terminal that owns the
-      worktree or last worked in it counts). Git's own runs don't count;
-    - all of it unchanged for 30 minutes, or a day where it is among the last places an agent worked.
-      A commit, a file that came and went, a visit, an agent's turn there or another owner starts the
-      wait again, and so do a restart (it is kept in memory) and the computer's sleep (the minute
-      timer is overdue).
+    remote. While its owner is open (running, or asleep or hibernated) nothing is removed, however
+    long ago its work landed: the person's click on the panel's trash or Trash N is the only way then.
 
-    All of it is read again in the queue, right before the removal, and where it can't be told who is
-    in the worktrees (`/proc` or `lsof` failed), none goes. Its branch goes only where Novadeck made
-    it, main took all of it in (origin's, where there is one) and no other branch has it as its home.
+    As its owner closes, and at no other time, it is removed, unforced, where it is merged, or _safe_ as Trash N has it
+    (`Works.safeAt`, read afresh: merged, its pull request closed with everything pushed, or merged by the
+    forge at the very commit the worktree is on). It stays with an uncommitted file, work that lives only
+    there, an open pull request (looked up right then, `Forges.lookNow`, the panel watched or not), submodules,
+    or a status git couldn't read, and while anybody is in it (`worktrees/occupied.ts`): no agent mid-turn may
+    have it among the folders of its latest tool calls, and neither a terminal, nor a session an agent
+    would wake in, nor any running program may have its folder there (`/proc/*/cwd`, `lsof` on macOS;
+    Windows can't say, so there a background shell of a terminal that owns the worktree or last worked in
+    it counts). Git's own runs don't count. That is read in the queue, right before the removal, and
+    where it can't be told, none goes.
+
+    Its branch goes only where Novadeck made it, main took all of it in (origin's, where there is one)
+    and no other branch has it as its home, so a safe one whose commits main lacks keeps its branch.
     Taking it in is stricter than merged (`tookIn`): a branch that went on after its merge to take a
     part of the work back merges as if nothing were new, so merged alone would lose that commit. Main
     has every file the branch touched as the branch left it, or merging in what the branch changed
@@ -1207,18 +1203,23 @@ with every safety check again at that time:
     one, nor one an older state of the branch landed after. The repository's merge drivers
     (`merge=union`, say) are left out, as one can drop a change and call it clean. It needs git 2.40; an older git leaves such a worktree to the person.
 
-    Once the owner has closed into History, or is gone from both live terminals and History, or the
-    worktree has no owner, it is removed with the same checks as a close without `force`, at once: it
-    stays if git couldn't read its status, it has submodules, someone is in it, or it has a commit
-    main didn't take in. An unmerged worktree is never removed by this: while its owner is in History
-    it waits (a terminal restored from History finds it still there), and an orphaned one is listed as
-    "No owner" for the person to close. When the owner's History row is pruned
-    (`ClosedTerminals.prune`, the only place that tells cleanup; a restore also deletes a row but does
-    not), a worktree that still holds anything stays the same way, with no owner: work that never
-    landed has no time limit. Each automatic removal is logged at info level (`worktrees.cleaned`); no
-    agent is told. Cleanup runs when a terminal is closed for good (`Terminals.forget`), at the
-    runner's start after the reconcile above (which orphans rows whose owner is gone, so a merged one
-    among them goes at once), and every minute.
+    **The person is asked first.** Closing a terminal in the app asks the runner which of its worktrees
+    would stay for what they hold (`works.leaving`: not safe, and holding work or an open pull request)
+    and, where any would, the close dialog names each with
+    what it holds and offers to trash them too, unticked. Ticked, `works.trashOnClose` has cleanup
+    remove them with `force` once their terminal has closed, uncommitted files kept on refs. The word is
+    for that terminal's close alone, and kept in memory for ten minutes. Deleting a session asks the
+    same of all its terminals. One with submodules stays, unnamed: no close removes it. A terminal an agent closes asks nothing: what isn't safe stays.
+
+    One that someone is still in as its terminal closes is tried again every minute, for ten minutes.
+    Any other that stays is never removed later by itself, though its work lands: while its owner is in
+    History it waits (a terminal restored from History finds it still there), and once the owner's
+    History row is pruned (`ClosedTerminals.prune`, the only place that tells cleanup; a restore also
+    deletes a row but does not) it is listed as "No owner" for the person to close. What is due is kept in
+    memory, so a runner that stops first leaves it too. Each automatic removal is logged at info level
+    (`worktrees.cleaned`); no agent is told. Cleanup runs when a terminal is closed for good
+    (`Terminals.forget`), and every minute, when it also forgets the row of a closed terminal's worktree
+    whose folder someone else removed.
 
   - **Fetching** (`worktrees/fetching.ts`) is what makes a merge on the remote visible, since
     nothing else fetches. On the minute pass, each repository (git common dir) with a tracked

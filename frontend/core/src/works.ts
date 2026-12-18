@@ -118,6 +118,20 @@ export type OriginFailing = {
   readonly since: number
 }
 
+// A worktree that would stay once its terminal closes, as closing it could lose work: where it is,
+// whose it is, its branch and title, and what it holds, as the person reads it after "holds".
+export type WorkLeft = {
+  readonly root: string
+  readonly terminalId: string
+  readonly branch: string | null
+  readonly title?: string | undefined
+  readonly holds: string
+}
+
+// What closing terminals would leave: "checking" until the backend has told, or "unknown" where it
+// couldn't.
+export type Leaves = readonly WorkLeft[] | "checking" | "unknown"
+
 export type Works = {
   readonly state: Store<WorksState>
   // How many worktrees the backend began tracking since this backend began, by project id (an
@@ -151,6 +165,16 @@ export type Works = {
   // none while every last fetch succeeded, or where the backend can't tell. Cheap to ask often.
   // Absent where a backend can't fetch.
   readonly origins?: (projectId: string) => Promise<readonly OriginFailing[]>
+  // The worktrees of these terminals of a project that would stay if they closed now, read afresh, for the
+  // person to say what becomes of them; the backend removes the others itself once their terminal
+  // closes. None where the backend can't tell. Absent where it never removes any.
+  readonly leaving?: (
+    projectId: string,
+    terminalIds: readonly string[],
+  ) => Promise<readonly WorkLeft[]>
+  // The person says these, as `leaving` told them, go too, whatever they hold, once their terminals
+  // have closed. Said before closing them.
+  readonly trashOnClose?: (projectId: string, roots: readonly string[]) => Promise<void>
   // A file of the project, by its path from the project's folder, as it would be once the
   // project's works merge onto main, read now: main's copy and what each work carries onto it.
   // Rejects when the backend cannot say.

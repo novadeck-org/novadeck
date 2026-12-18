@@ -1,5 +1,12 @@
 import type { WorksMade } from "@novadeck/core/works"
-import type { OriginFailing, Work, WorkClosing, WorkMade, WorkPreview } from "@novadeck/protocol"
+import type {
+  OriginFailing,
+  Work,
+  WorkClosing,
+  WorkLeft,
+  WorkMade,
+  WorkPreview,
+} from "@novadeck/protocol"
 import type { WorkWatchItem } from "@novadeck/runner-client"
 import { WireError } from "@novadeck/wire"
 import { vi } from "vitest"
@@ -37,8 +44,11 @@ const followed = (
     preview?: (projectId: string, path: string) => Promise<WorkPreview>
     fetch?: (projectId: string) => Promise<void>
     origins?: (projectId: string) => Promise<readonly OriginFailing[]>
+    leaving?: (terminalIds: readonly string[]) => Promise<readonly WorkLeft[]>
+    trashOnClose?: (roots: readonly string[]) => Promise<void>
   } = {},
   tellsOrigins = true,
+  tellsLeaving = true,
 ) => {
   const stream = channel<WorkWatchItem>()
   const made = channel<WorkMade>()
@@ -57,9 +67,12 @@ const followed = (
       preview: calls.preview ?? (async () => ({ main: null, works: [], renames: [] })),
       fetch: calls.fetch ?? (async () => {}),
       origins: calls.origins ?? (async () => []),
+      leaving: calls.leaving ?? (async () => []),
+      trashOnClose: calls.trashOnClose ?? (async () => {}),
     },
     undefined,
     () => tellsOrigins,
+    () => tellsLeaving,
   )
   const release = works.watch()
   const ids = () =>
@@ -85,6 +98,8 @@ const restarting = () => {
     preview: async () => ({ main: null, works: [], renames: [] }),
     fetch: async () => {},
     origins: async () => [],
+    leaving: async () => [],
+    trashOnClose: async () => {},
   })
   const state = () => runner.works.state.getSnapshot()
   return { ...runner, streams, mades, state, watches: () => watches }
@@ -239,6 +254,8 @@ describe("Works, as the runner reports them", () => {
       preview: async () => ({ main: null, works: [], renames: [] }),
       fetch: async () => {},
       origins: async () => [],
+      leaving: async () => [],
+      trashOnClose: async () => {},
     })
     expect(watches).toBe(0)
   })
@@ -270,6 +287,8 @@ describe("Works, as the runner reports them", () => {
       preview: async () => ({ main: null, works: [], renames: [] }),
       fetch: async () => {},
       origins: async () => [],
+      leaving: async () => [],
+      trashOnClose: async () => {},
     })
     readOnce()
     stop()
@@ -289,6 +308,22 @@ describe("Works, as the runner reports them", () => {
     release()
     await vi.waitFor(() => expect(second.returned()).toBe(1))
     expect(first.returned()).toBe(1)
+  })
+
+  it("asks what closing terminals leaves, and an older runner nothing", async () => {
+    const left = [{ root: root(1), terminalId: id(1), branch: "b", holds: "1 commit" }]
+    const trashed: (readonly string[])[] = []
+    const calls = {
+      leaving: async () => left,
+      trashOnClose: async (roots: readonly string[]) => void trashed.push(roots),
+    }
+    const { works } = followed(calls)
+    expect(await works.leaving!("p", [id(1)])).toEqual(left)
+    await works.trashOnClose!("p", [root(1)])
+    const older = followed(calls, true, false).works
+    expect(await older.leaving!("p", [id(1)])).toEqual([])
+    await older.trashOnClose!("p", [root(2)])
+    expect(trashed).toEqual([[root(1)]])
   })
 
   it("stops following when told to", async () => {
@@ -375,6 +410,8 @@ describe("reading the works once, as the backend starts", () => {
       preview: async () => ({ main: null, works: [], renames: [] }),
       fetch: async () => {},
       origins: async () => [],
+      leaving: async () => [],
+      trashOnClose: async () => {},
     })
     const state = () => runner.works.state.getSnapshot()
     return { ...runner, stream, state, watches: () => watches }
@@ -575,6 +612,8 @@ describe("Worktrees made, as the runner reports them", () => {
       preview: async () => ({ main: null, works: [], renames: [] }),
       fetch: async () => {},
       origins: async () => [],
+      leaving: async () => [],
+      trashOnClose: async () => {},
     })
     expect(mades).toBe(0)
     readOnce()

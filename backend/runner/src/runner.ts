@@ -568,7 +568,12 @@ const assemble = (store: WorkspaceStore, options: RunnerOptions, started: Starte
       const [places, programs] = await Promise.all([terminals.whereabouts(), programFolders()])
       return occupancy(places, programs)
     },
-    // Looked up only while the Worktrees panel is watched; one it never saw holds nothing back.
+    // Read afresh as the panel's Trash N does, whether or not the panel is watched.
+    safe: ({ path }) => works.safeAt(path),
+    lookUp: async ({ commonDir }, branch) => {
+      if (branch !== null) await forges.lookNow([{ commonDir, branch }], 10_000)
+    },
+    // As just looked up; one no forge told of holds nothing back.
     openPull: ({ commonDir }, branch) => {
       const state = branch === null ? undefined : forges.pullRequest(commonDir, branch)?.state
       return state === "open" || state === "draft"
@@ -826,6 +831,10 @@ const assemble = (store: WorkspaceStore, options: RunnerOptions, started: Starte
     // The person is the actor: whoever owns the worktree, it closes on their say, in the
     // service's own queue, so it can't race an agent's take, give or close.
     remove: (root, force, safe) => worktrees.closeAt(root, force, workingIn, safe),
+    trashOnClose: (roots) => worktrees.trashOnClose(roots),
+    // The person waits for the answer.
+    lookUp: (asked) => forges.lookNow(asked, 1_500),
+    holds: (root) => worktrees.holds(root),
     onMade: (listener) => worktrees.onMade(listener),
     onClosed: (listener) =>
       worktrees.onChanged((change) => {

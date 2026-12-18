@@ -163,6 +163,16 @@ describe("gitlab", () => {
         ["d", 4, "closed"],
       ])
     })
+    it("says which commit a merged one ended at, and only a merged one", async () => {
+      server.use(
+        byBranch({
+          a: [mr(1, "merged", { merged_at: "2026-01-01T00:00:00Z", sha: "abc" })],
+          b: [mr(2, "opened", { sha: "def" })],
+        }),
+      )
+      const found = mapOf(await find(["a", "b"]))
+      expect([found.get("a")?.head, found.get("b")?.head]).toEqual(["abc", undefined])
+    })
     it("sends the token and the branch", async () => {
       let seen: { auth: string | null; branch: string | null } | undefined
       server.use(

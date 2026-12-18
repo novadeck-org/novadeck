@@ -1,5 +1,6 @@
+import type { WorkLeft } from "@novadeck/core/works"
 import { render } from "@novadeck/test-kit/render"
-import { createElement } from "react"
+import { act, createElement } from "react"
 import { afterEach, vi } from "vitest"
 
 import { describe, expect, it } from "../test"
@@ -170,5 +171,40 @@ describe("The Sessions panel's picks", () => {
     } finally {
       vi.useRealTimers()
     }
+  })
+})
+
+describe("Deleting a session", () => {
+  it("names the worktrees it leaves, and trashes them where the person says so", async () => {
+    const onRemove = vi.fn<(id: string, trash?: readonly string[]) => void>()
+    const left = { root: "/work/a", terminalId: "t", branch: "fix/a", holds: "1 commit" }
+    let tell: (left: readonly WorkLeft[]) => void = () => {}
+    const container = panel({
+      onRemove,
+      leavesOf: () => new Promise((resolve) => void (tell = resolve)),
+      drawLeft: (leaves, trash, onTrash) =>
+        typeof leaves === "string"
+          ? leaves
+          : createElement("input", {
+              type: "checkbox",
+              "aria-label": leaves[0]!.branch!,
+              checked: trash,
+              onChange: () => onTrash(!trash),
+            }),
+    })
+    act(() =>
+      row(container, "a").querySelector<HTMLElement>("[aria-label='Delete Release']")!.click(),
+    )
+    const dialog = () => document.querySelector<HTMLElement>("[role=alertdialog]")!
+    const confirm = () =>
+      [...dialog().querySelectorAll("button")].find(
+        (each) => each.textContent === "Delete session",
+      )!
+    await vi.waitFor(() => expect(confirm().disabled).toBe(true))
+    await act(async () => tell([left]))
+    expect(dialog().querySelector("[aria-label='fix/a']")).not.toBeNull()
+    act(() => dialog().querySelector<HTMLInputElement>("input[type=checkbox]")!.click())
+    act(() => confirm().click())
+    expect(onRemove).toHaveBeenCalledWith("a", ["/work/a"])
   })
 })

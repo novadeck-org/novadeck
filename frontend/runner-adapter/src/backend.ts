@@ -1801,12 +1801,13 @@ export const runnerSlice = (
   // History, followed the same way.
   const history = createRunnerHistory(runner.history, track)
   // Works, read once at the start and followed while the Worktrees panel is watched.
+  const supports = (call: Parameters<typeof runner.supports>[0]) => () =>
+    typeof (runner as Partial<typeof runner>).supports === "function" && runner.supports(call)
   const works = createRunnerWorks(
     runner.works,
     track,
-    () =>
-      typeof (runner as Partial<typeof runner>).supports === "function" &&
-      runner.supports("works.origins"),
+    supports("works.origins"),
+    supports("works.leaving"),
   )
   let following = false
   // Follows a terminal's messages once the runner has it: it answers "not found" before

@@ -17,6 +17,8 @@ export const workLimits = {
   title: 80,
   // The repositories `works.origins` names at most.
   origins: 32,
+  // The terminals `works.leaving` asks of at most, and the worktrees it and `works.trashOnClose` name.
+  left: 256,
 } as const
 
 const count = z.number().int().min(0)
@@ -84,8 +86,8 @@ export const workConflict = z.discriminatedUnion("with", [
 // `uncommitted` is how many paths hold changes not committed (staged, unstaged or untracked,
 // not ignored); `unpushed` how many of HEAD's commits no remote-tracking branch holds (all of
 // its own where nothing was pushed). `safe` where closing it leaves nothing that lives only
-// here: its work is merged with nothing uncommitted, or its pull request was closed with
-// nothing uncommitted or unpushed. An open pull request's worktree is never safe: it stays as
+// here: its work is merged with nothing uncommitted (in git, or by the forge at the commit it
+// is on), or its pull request was closed with nothing uncommitted or unpushed. An open pull request's worktree is never safe: it stays as
 // long as its pull request is open. The three are absent where they couldn't be read.
 export const work = z.strictObject({
   root: directory,
@@ -206,6 +208,17 @@ export const originFailing = z.strictObject({
   since: z.number(),
 })
 
+// `works.leaving`: a worktree that would stay once its terminal closes, as closing it could lose
+// work: its root, its terminal, its branch and title, and what it holds, as the person reads it
+// after "holds" ("2 uncommitted or untracked paths", "an open pull request (#12)").
+export const workLeft = z.strictObject({
+  root: directory,
+  terminalId: id,
+  branch: z.string().min(1).max(workLimits.branch).nullable(),
+  title: z.string().min(1).max(workLimits.title).optional(),
+  holds: z.string().min(1).max(512),
+})
+
 export type WorkFile = z.infer<typeof workFile>
 export type WorkConflict = z.infer<typeof workConflict>
 export type Work = z.infer<typeof work>
@@ -216,4 +229,5 @@ export type PreviewHunk = z.infer<typeof previewHunk>
 export type PreviewRename = z.infer<typeof previewRename>
 export type WorkPreviewWork = z.infer<typeof workPreviewWork>
 export type WorkPreview = z.infer<typeof workPreview>
+export type WorkLeft = z.infer<typeof workLeft>
 export type OriginFailing = z.infer<typeof originFailing>

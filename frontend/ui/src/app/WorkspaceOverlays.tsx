@@ -7,6 +7,7 @@ import { orderedTiles, tileOf } from "@novadeck/core/roster"
 import type { TerminalShell, TerminalShells } from "@novadeck/core/shells"
 import { activeProject } from "@novadeck/core/state"
 import type { SchemePreference, Tile } from "@novadeck/core/types"
+import type { WorkLeft } from "@novadeck/core/works"
 import { TourConsentDialog } from "@novadeck/tour/TourConsent"
 import { useTourOffer, useTourRun } from "@novadeck/tour/TourProvider"
 import {
@@ -89,6 +90,8 @@ const Loaded = ({
 const closeTeamRows = (rows: readonly CloseTeamRow[]): React.JSX.Element => (
   <CloseTeamRows rows={rows} />
 )
+
+const noneLeft: readonly WorkLeft[] = []
 
 const always = (): (() => void) => () => {}
 // The backend's transcript setting, for Preferences; undefined where it keeps none.
@@ -727,6 +730,7 @@ export const WorkspaceOverlays = memo((): React.JSX.Element => {
       />
       <CloseTerminalDialog
         terminal={closingTerminal}
+        left={pending?.left ?? noneLeft}
         keepsHistory={backend.history !== undefined}
         team={closingTeam}
         teamRows={closeTeamRows}

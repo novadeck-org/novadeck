@@ -143,6 +143,7 @@ import {
 } from "./tunnel.js"
 import {
   originFailing,
+  workLeft,
   workChange,
   workClosing,
   workLimits,
@@ -827,6 +828,20 @@ export const contract = {
       .meta({ since: 19 })
       .input(z.strictObject({ projectId: id }))
       .output(z.array(originFailing).max(workLimits.origins)),
+    // The worktrees of these terminals that would stay if they closed now, read afresh. The
+    // others go by themselves once their terminal closes: what is `safe` (works.ts), and what
+    // holds nothing main lacks. For a client to ask the person before it closes the terminals.
+    leaving: procedure
+      .meta({ since: 61 })
+      .input(z.strictObject({ terminalIds: z.array(id).max(workLimits.left) }))
+      .output(z.array(workLeft).max(workLimits.left)),
+    // The person says these worktrees go too, once the terminals that own them have closed: said
+    // before closing them, and forgotten after some minutes. Each is then closed as
+    // `works.close` does with `force`. One whose terminal stays open stays.
+    trashOnClose: procedure
+      .meta({ since: 61 })
+      .input(z.strictObject({ roots: z.array(directory).max(workLimits.left) }))
+      .output(z.void()),
   },
   // What agents show and the person attaches beside terminals: items held by a terminal's
   // bar or an undocked window, kept across restarts as pointers to files, pages and plans.

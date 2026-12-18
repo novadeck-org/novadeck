@@ -5,6 +5,7 @@ import { orderedTiles } from "@novadeck/core/roster"
 import { createStore } from "@novadeck/core/store"
 import { appearance, itemFixture, terminalFixture, workspaceFixture } from "@novadeck/core/testing"
 import type { TerminalMetadata } from "@novadeck/core/types"
+import type { WorkLeft } from "@novadeck/core/works"
 import { afterEach, vi } from "vitest"
 
 import { sidebarVisible } from "../../shell/shell-state"
@@ -518,6 +519,163 @@ describe("workspace commands", () => {
       app.commands.close("02")
       app.commands.confirmClose("team")
       expect(remaining(app)).toEqual(["01", "04"])
+    })
+  })
+
+  context("when closing a terminal leaves worktrees that hold work", () => {
+    const left = (terminalId: string): WorkLeft => ({
+      root: `/work/${terminalId}`,
+      terminalId,
+      branch: "fix/login",
+      holds: "2 uncommitted or untracked paths",
+    })
+    const history = { state: createStore({ rows: [] }), list: () => Promise.resolve([]) }
+    // The app, with what the backend says the terminals leave, and what it is told to trash.
+    const leaving = (
+      tells: (projectId: string, ids: readonly string[]) => Promise<readonly WorkLeft[]>,
+      workspace = workspaceFixture(),
+    ) => {
+      const trashed: (readonly string[])[] = []
+      const works = {
+        leaving: vi.fn<typeof tells>(tells),
+        trashOnClose: async (_projectId: string, roots: readonly string[]) =>
+          void trashed.push(roots),
+      }
+      return { ...openCommands({ workspace, history, works: works as never }), works, trashed }
+    }
+    // Its agent begins a turn.
+    const working = (app: ReturnType<typeof leaving>): void => {
+      app.workspace.dispatch({
+        type: "terminal/status",
+        target: { projectId: "project", workspaceSessionId: "initial" },
+        terminalId: "01",
+        status: { state: "running", busy: true, agent: { working: true }, restorable: true },
+      } as never)
+    }
+    const open = (app: ReturnType<typeof leaving>) =>
+      app.state().roster.terminals.map((item) => item.id)
+
+    it("asks, naming them, and leaves them where the person only closes", async () => {
+      const app = leaving(async () => [left("01")])
+      app.commands.close("01")
+      await vi.waitFor(() =>
+        expect(app.ui.getSnapshot().closing).toMatchObject({ id: "01", left: [left("01")] }),
+      )
+      expect(open(app)).toContain("01")
+      app.commands.confirmClose()
+      expect(open(app)).not.toContain("01")
+      expect(app.trashed).toEqual([])
+    })
+
+    it("has them trashed too where the person says so", async () => {
+      const app = leaving(async () => [left("01")])
+      app.commands.close("01")
+      await vi.waitFor(() => expect(app.ui.getSnapshot().closing).not.toBeNull())
+      app.commands.confirmClose("terminal", true)
+      expect(app.trashed).toEqual([["/work/01"]])
+      expect(open(app)).not.toContain("01")
+    })
+
+    it("closes without asking where all of them may go, asked of once however often it's pressed", async () => {
+      const app = leaving(async () => [])
+      app.commands.close("01")
+      app.commands.close("01")
+      await vi.waitFor(() => expect(open(app)).not.toContain("01"))
+      expect(app.ui.getSnapshot().closing).toBeNull()
+      expect(app.works.leaving).toHaveBeenCalledTimes(1)
+    })
+
+    it("asks, saying it couldn't check, where the backend fails to tell or takes too long", async () => {
+      const failed = leaving(() => Promise.reject(new Error("gone")))
+      const error = vi.spyOn(console, "error").mockImplementation(() => {})
+      failed.commands.close("01")
+      const unknown = { id: "01", left: "unknown" }
+      await vi.waitFor(() => expect(failed.ui.getSnapshot().closing).toMatchObject(unknown))
+      failed.commands.confirmClose("terminal", true)
+      expect(open(failed)).not.toContain("01")
+      expect(failed.trashed).toEqual([])
+      expect(error).toHaveBeenCalledTimes(1)
+      error.mockRestore()
+      vi.useFakeTimers()
+      const slow = leaving(() => new Promise(() => {}))
+      slow.commands.close("01")
+      expect(slow.ui.getSnapshot().closing).toBeNull()
+      await vi.advanceTimersByTimeAsync(3000)
+      expect(slow.ui.getSnapshot().closing).toMatchObject(unknown)
+      expect(open(slow)).toContain("01")
+    })
+
+    it("adds them to a question already up, and trashes only those of what closes", async () => {
+      const app = leaving(async () => [left("01"), left("02")], withTeam())
+      app.commands.close("01")
+      expect(app.ui.getSnapshot().closing).toMatchObject({ id: "01", left: "checking" })
+      // Not before the person could see what it leaves.
+      app.commands.confirmClose("team")
+      expect(open(app)).toContain("01")
+      await vi.waitFor(() => expect(app.ui.getSnapshot().closing?.left).toHaveLength(2))
+      expect(app.works.leaving).toHaveBeenCalledWith("project", ["01", "02", "03", "04"])
+      app.commands.confirmClose("terminal", true)
+      expect(app.trashed).toEqual([["/work/01"]])
+    })
+
+    it("asks about one terminal at a time", async () => {
+      const app = leaving(async (_, ids) => ids.map(left))
+      const second = open(app)[1]!
+      app.commands.close("01")
+      app.commands.close(second)
+      await vi.waitFor(() => expect(app.ui.getSnapshot().closing).toMatchObject({ id: "01" }))
+      await Promise.resolve()
+      expect(app.ui.getSnapshot().closing).toMatchObject({ id: "01" })
+      app.commands.confirmClose()
+      await vi.waitFor(() => expect(app.ui.getSnapshot().closing).toMatchObject({ id: second }))
+      expect(open(app)).toContain(second)
+      app.commands.cancelClose()
+      expect(open(app)).toContain(second)
+    })
+
+    it("asks after all where an agent began a turn while the backend was asked", async () => {
+      let tell: (left: readonly WorkLeft[]) => void = () => {}
+      const app = leaving(() => new Promise((resolve) => void (tell = resolve)))
+      app.commands.close("01")
+      working(app)
+      const first = tell
+      first([])
+      await vi.waitFor(() => expect(app.ui.getSnapshot().closing).toMatchObject({ id: "01" }))
+      expect(open(app)).toContain("01")
+    })
+
+    it("drops a close still waiting once the same terminal is asked about", async () => {
+      const tells: ((left: readonly WorkLeft[]) => void)[] = []
+      const app = leaving(() => new Promise((resolve) => void tells.push(resolve)))
+      app.commands.close("01")
+      working(app)
+      app.commands.close("01")
+      app.commands.cancelClose()
+      for (const tell of tells) tell([])
+      await new Promise((resolve) => setTimeout(resolve, 0))
+      expect(app.ui.getSnapshot().closing).toBeNull()
+      expect(open(app)).toContain("01")
+    })
+
+    it("tells what deleting a session leaves, and trashes what the person says", async () => {
+      const app = leaving(async (_, ids) => ids.slice(0, 1).map(left))
+      const session = app.workspace.getSnapshot().projects[0]!.history[0]!
+      expect(await app.commands.sessionLeaves(session.id)).toEqual([left("01")])
+      app.commands.startFresh()
+      app.commands.removeSession(session.id, ["/work/01"])
+      expect(app.trashed).toEqual([["/work/01"]])
+    })
+
+    it("doesn't bring back a question answered meanwhile", async () => {
+      let tell: (left: readonly WorkLeft[]) => void = () => {}
+      const told = new Promise<readonly WorkLeft[]>((resolve) => void (tell = resolve))
+      const app = leaving(() => told, withTeam())
+      app.commands.close("01")
+      app.commands.cancelClose()
+      tell([left("01")])
+      await told
+      await Promise.resolve()
+      expect(app.ui.getSnapshot().closing).toBeNull()
     })
   })
 

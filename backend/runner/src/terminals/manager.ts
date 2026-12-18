@@ -1483,7 +1483,7 @@ export class Terminals {
       this.claims.release(terminalId)
       // Its row, if History kept one, no longer reads as held by it.
       this.history.released(terminalId)
-      this.options.worktrees?.service.ownerClosed()
+      this.options.worktrees?.service.ownerClosed(terminalId)
     }
     this.calls.forgetOpener(terminalId)
     // Forgotten while the runner stops too, as a close then still stands.

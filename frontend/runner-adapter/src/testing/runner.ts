@@ -315,6 +315,9 @@ export const recordingRunner = (runner: Runner, io: string[]): RunnerApi => {
       fetch: (projectId) => note(`fetch works ${projectId}`, () => runner.works.fetch(projectId)),
       origins: (projectId) =>
         note(`origins of works ${projectId}`, () => runner.works.origins(projectId)),
+      leaving: (terminalIds) => runner.works.leaving(terminalIds),
+      trashOnClose: (roots) =>
+        note(`trash on close ${roots.join(" ")}`, () => runner.works.trashOnClose(roots)),
     },
     settings: {
       get: () => runner.settings.get(),

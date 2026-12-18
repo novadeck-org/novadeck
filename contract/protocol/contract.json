@@ -1,5 +1,5 @@
 {
-  "revision": 60,
+  "revision": 61,
   "oldestClient": 11,
   "oldestRunner": 12,
   "errors": {
@@ -5661,6 +5661,49 @@
           "additionalProperties": false
         }
       }
+    },
+    "works.leaving": {
+      "since": 61,
+      "input": {
+        "type": "object",
+        "properties": {
+          "terminalIds": {"maxItems":256,"type":"array","items":{"type":"string","format":"uuid"}}
+        },
+        "required": ["terminalIds"],
+        "additionalProperties": false
+      },
+      "output": {
+        "maxItems": 256,
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "root": {"type":"string","minLength":1,"maxLength":4096},
+            "terminalId": {"type":"string","format":"uuid"},
+            "branch": {"anyOf":[{"type":"string","minLength":1,"maxLength":256},{"type":"null"}]},
+            "title": {"type":"string","minLength":1,"maxLength":80},
+            "holds": {"type":"string","minLength":1,"maxLength":512}
+          },
+          "required": ["root","terminalId","branch","holds"],
+          "additionalProperties": false
+        }
+      }
+    },
+    "works.trashOnClose": {
+      "since": 61,
+      "input": {
+        "type": "object",
+        "properties": {
+          "roots": {
+            "maxItems": 256,
+            "type": "array",
+            "items": {"type":"string","minLength":1,"maxLength":4096}
+          }
+        },
+        "required": ["roots"],
+        "additionalProperties": false
+      },
+      "output": {"x-optional":true}
     },
     "companions.list": {
       "input": {

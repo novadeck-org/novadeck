@@ -3,18 +3,6 @@ import { readdir, readFile, readlink, realpath } from "node:fs/promises"
 import { resolve, sep } from "node:path"
 import { promisify } from "node:util"
 
-/** Who is in a worktree. */
-export type Presence = {
-  /**
-   * `here`, where removing it would pull the folder from under someone (an agent working in it, a
-   * terminal or a program whose folder it is); `last`, where nobody is, but it is among the last
-   * places an agent worked, so it may go on there; undefined where nobody is.
-   */
-  readonly who: "here" | "last" | undefined
-  /** When an agent that worked there lately last began or ended a turn, so a visit between two looks shows. */
-  readonly at?: number
-}
-
 /** What a terminal says of where it is (`Terminals.whereabouts`). */
 export type Place = {
   readonly terminalId: string
@@ -28,8 +16,6 @@ export type Place = {
    * so an agent that has just begun in a worktree shows here first.
    */
   readonly recent: readonly string[]
-  /** When its agent last began or ended a turn. */
-  readonly activeAt: number | null
   /** Whether a background shell its agent started still runs. */
   readonly shells: boolean
 }
@@ -97,15 +83,16 @@ export const programFolders = async (
 }
 
 /**
- * Who is in each worktree, as the terminals and the machine's programs stand now. `programs` is
- * undefined where the programs' folders can't be told: then a terminal of the worktree whose agent
- * left a background shell running may have left it there.
+ * Whether someone is in a worktree, as the terminals and the machine's programs stand now: an agent
+ * working in it, or a terminal or a program whose folder it is, from under whom removing it would
+ * pull the folder. `programs` is undefined where the programs' folders can't be told: then a terminal
+ * of the worktree whose agent left a background shell running may have left it there.
  */
 export const occupancy = async (
   places: readonly Place[],
   programs: readonly string[] | undefined,
   platform: NodeJS.Platform = process.platform,
-): Promise<(worktree: Held) => Presence> => {
+): Promise<(worktree: Held) => boolean> => {
   // macOS may spell one name two ways: with its accents joined to the letters, or apart.
   const plain = (path: string): string =>
     platform === "win32" ? resolve(path).toLowerCase() : resolve(path).normalize("NFC")
@@ -132,10 +119,6 @@ export const occupancy = async (
       programs === undefined &&
       (mine.some((each) => each.shells) ||
         places.some((each) => each.shells && each.terminalId === terminalId))
-    const here = shells || mine.some(({ working }) => working) || [...folders].some(inside)
-    return {
-      who: here ? "here" : mine.length > 0 ? "last" : undefined,
-      ...(mine.length > 0 && { at: Math.max(...mine.map(({ activeAt }) => activeAt ?? 0)) }),
-    }
+    return shells || mine.some(({ working }) => working) || [...folders].some(inside)
   }
 }

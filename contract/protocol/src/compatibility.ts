@@ -163,7 +163,9 @@ export const compatibility: Compatibility = {
   // 59: optional action, screenshot and pointer measurements on host.computerReply;
   // computer actions can limit the longest side of the returned screenshot.
   // 60: owner sessions hold automatic relay access while pairing a device.
-  revision: 60,
+  // 61: closing a terminal tells which of its worktrees would stay, for holding work that lives
+  // only there (`works.leaving`), and may take them along (`works.trashOnClose`).
+  revision: 61,
   oldestClient: 11,
   oldestRunner: 12,
 }
