@@ -77,6 +77,30 @@ describe("The Files tree", () => {
       expect(tree[0]!.children).toMatchObject([{ path: "src/a.ts", kind: "modified" }])
     })
 
+    it("only marks names actually listed in a partial folder as present in the checkout", () => {
+      const tree = buildTree(
+        new Map([
+          [
+            "",
+            { entries: [{ name: "existing.png", folder: false, ignored: false }], truncated: true },
+          ],
+        ]),
+        project({
+          changes: {
+            "existing.png": { kind: "modified", touched: { moth: 1 } },
+            "new.png": { kind: "added", touched: { moth: 1 } },
+            "tiles/1.jxr": { kind: "added", touched: { moth: 1 } },
+          },
+        }),
+      )
+
+      expect(tree).toMatchObject([
+        { path: "tiles", listed: false },
+        { path: "existing.png", listed: true },
+        { path: "new.png", listed: false },
+      ])
+    })
+
     it("marks ignored entries and everything inside them", () => {
       const tree = buildTree(folderListings(["dist/a.js", "src/a.ts"], ["dist"]))
 
