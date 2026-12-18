@@ -114,9 +114,19 @@ only where the transcript key comes from and the desktop's watch on its main pro
   owner: its `pid`, its listener's `port` (null for the desktop app's, and for a standalone one
   until its listener has its port), its build's `version`
   (the app's, or the CLI's `NOVADECK_VERSION`; null in a build without one), the contract
-  `revision` it speaks and its `id`. A clean exit removes the file; a crash leaves it, and
+  `revision` it speaks, its `id`, and in `commands` where the `novadeck` command reaches it
+  (below), once it listens there. A clean exit removes the file; a crash leaves it, and
   `readRunnerFile` reads it only while its lock is held, so a stale one names no runner. A
   runner in memory, with no database file, holds no folder.
+- **The `novadeck` command.** `novadeck invite` prints a code that links another computer to this
+  one, and `novadeck join <code>` takes one (`backend/runner/src/command-line/`). The command is
+  the relay, as `novadeck-relay command <data folder> <command>...`. It connects to the endpoint
+  `runner.json` names: a Unix socket in a folder only its owner opens, or on Windows a named
+  pipe with a random name. Whoever can use it is the person's own account, so no token is
+  asked for. It sends one line, `{ "command": 1, "args": [...] }`, and gets `{ "out": "<line>" }`
+  for each line to print, then `{ "exit": <code> }`. `novadeck` is on `PATH` in Novadeck's
+  terminals (`shell/command-shim.ts`); on Linux the installer's `~/.local/bin/novadeck` works in
+  any other.
 - **Transcript key.** Saved transcripts are sealed with a 32-byte key kept as base64 in
   `transcript.key` beside the database, or in the file `NOVADECK_TRANSCRIPT_KEY_FILE` names
   (standard or URL-safe, padded or not).
@@ -1838,6 +1848,10 @@ changed. Only connecting an agent (below) installs anything elsewhere:
   agents' worktrees only where it sorts after the folder agy starts in (on Windows as
   `novadeck-relay after <folder> <cwd>` answers, by its exit code; see harness-adapters.md, "Shims
   and the worktrees folder").
+- `bin/novadeck` and `command/novadeck` (`novadeck.cmd`), the same shim for Novadeck's own
+  command: it hands `invite`, `join` and `help` to this runner, and runs the next `novadeck` on
+  `PATH` for anything else. `command` holds it alone, and goes first on `PATH`, as
+  `NOVADECK_BIN`, where `bin` doesn't.
 - On Linux, `open/xdg-open` and `open/gio`, each written only where its program is on the
   runner's `PATH`, in a folder that shells get first on `PATH` whenever the terminal has a
   scope of its own (`NOVADECK_OPEN` names it), with `BROWSER` naming the `xdg-open` one where

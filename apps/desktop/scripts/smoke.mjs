@@ -1,6 +1,6 @@
 // Launches the unpacked packaged app and runs a real shell through its bundled runner.
 // Usage (after `pnpm run package:<target>`): node scripts/smoke.mjs
-import { execFileSync, spawn } from "node:child_process"
+import { execFileSync, spawn, spawnSync } from "node:child_process"
 import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { createRequire } from "node:module"
 import { tmpdir } from "node:os"
@@ -527,6 +527,23 @@ try {
   })
   if (library !== "present") fail(`The tunnel's channel library is ${library ?? "not known"}.`)
   console.log("The packaged runner finds the tunnel's channel library.")
+
+  // `novadeck`, as the app's terminals have it: the shim the runner wrote starts its copy of the
+  // relay, which reaches the runner. Machines is off on a new data folder, so it says so.
+  {
+    const windows = process.platform === "win32"
+    const shim = join(userData, "shell", "command", windows ? "novadeck.cmd" : "novadeck")
+    const asked = spawnSync(windows ? `"${shim}"` : shim, ["invite"], {
+      shell: windows,
+      timeout: 20_000,
+      encoding: "utf8",
+    })
+    if (asked.status !== 1 || !asked.stdout?.includes("Machines is off."))
+      fail(
+        `novadeck invite didn't reach the packaged runner: ${JSON.stringify({ status: asked.status, stdout: asked.stdout, stderr: asked.stderr, error: String(asked.error ?? "") })}`,
+      )
+    console.log("The novadeck command reached the packaged runner.")
+  }
 
   if (process.platform === "win32") {
     const tasks = execFileSync("tasklist", ["/FI", "IMAGENAME eq OpenConsole.exe", "/NH"], {

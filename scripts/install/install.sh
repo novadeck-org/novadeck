@@ -25,7 +25,7 @@
 #
 #   curl -fsSL https://github.com/@REPOSITORY@/releases/latest/download/install.sh | sh -s -- --uninstall
 #
-# On Linux that is the AppImage, the `novadeck` command if it points at that AppImage, the
+# On Linux that is the AppImage, the `novadeck` command if it starts that AppImage, the
 # menu entry, the icon, and the AppArmor profile, which asks for sudo once; if that fails,
 # it still finishes and says how to retry. The novadeck folder goes too, but only when
 # nothing else is in it. On macOS it moves the app to the Trash, and refuses while the app
@@ -350,6 +350,46 @@ exec_quote() {
   printf '%s\n' "$1" | sed -e 's/\\/\\\\\\\\/g' -e 's/["`$]/\\\\&/g' -e 's/%/%%/g'
 }
 
+# A path in single quotes, for sh.
+sh_quote() {
+  printf "'%s'\n" "$(printf '%s\n' "$1" | sed "s/'/'\\\\''/g")"
+}
+
+# The `novadeck` command for the AppImage at $1. What a running Novadeck answers goes to it
+# through the relay it keeps in its data folder; anything else starts the app. The app writes the
+# same file, byte for byte (apps/desktop/src/main/install/linux.ts, commandScript).
+command_script() {
+  cat << 'EOF'
+#!/bin/sh
+# Novadeck's command, written by its installer.
+data=${XDG_CONFIG_HOME:-}
+case "$data" in /*) ;; *) data=$HOME/.config ;; esac
+data=$data/novadeck
+case "${1-}" in
+  invite | join | help)
+    if [ ! -x "$data/shell/novadeck-relay" ]; then
+      echo "Novadeck isn't running. Open it and try again." >&2
+      exit 1
+    fi
+    exec "$data/shell/novadeck-relay" command "$data" "$@"
+    ;;
+esac
+EOF
+  printf 'exec %s "$@"\n' "$(sh_quote "$1")"
+}
+
+# Whether the command at $1 starts the AppImage at $2: the script above, of any version, or the
+# link to the AppImage that installs before it made.
+owns_command() {
+  if [ -L "$1" ]; then
+    [ "$(readlink "$1")" = "$2" ]
+    return
+  fi
+  [ -f "$1" ] &&
+    [ "$(sed -n 2p "$1" 2> /dev/null)" = "# Novadeck's command, written by its installer." ] &&
+    [ "$(tail -n 1 "$1")" = "exec $(sh_quote "$2") \"\$@\"" ]
+}
+
 install_appimage() {
   base="$1"
   data="$(data_home)"
@@ -378,7 +418,10 @@ install_appimage() {
   cp novadeck-linux-x86_64.AppImage "$image.new"
   chmod +x "$image.new"
   mv -f "$image.new" "$image"
-  ln -sf "$image" "$bin/novadeck"
+  # The same for the command, which must not write through the link an earlier install made.
+  command_script "$image" > "$bin/novadeck.new"
+  chmod 755 "$bin/novadeck.new"
+  mv -f "$bin/novadeck.new" "$bin/novadeck"
 
   cat > "$data/applications/dev.mzpk.novadeck.desktop" << EOF
 [Desktop Entry]
@@ -709,8 +752,9 @@ uninstall_appimage() {
     fail "Homebrew installed Novadeck. Run \`brew uninstall --cask novadeck\` instead."
   fi
 
-  # Only the command this install made: one that points elsewhere is someone else's.
-  if [ -L "$link" ] && [ "$(readlink "$link")" = "$image" ]; then
+  # Only the command this install made, or the link installs before it made: one that starts
+  # something else is someone else's.
+  if owns_command "$link" "$image"; then
     rm -f "$link"
     removed "$(tidy "$link")"
   fi

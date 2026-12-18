@@ -111,6 +111,16 @@ Turn on **Use Machines** in **Preferences → Machines**. Pair a phone or browse
 or link, or paste a server's invite to see its projects and terminals alongside yours. Reload
 the window if Novadeck asks. Your terminals keep running.
 
+To link two computers that both run the app, set up **Direct access to this computer** under
+**Advanced** on one of them, then make a code in one of its Novadeck terminals:
+
+```sh
+novadeck invite
+```
+
+On the other, paste the code in **Preferences → Machines** or run `novadeck join "<code>"`. A code
+works once and expires in ten minutes.
+
 ## Run it on a server
 
 Novadeck also runs headless on a Linux box, x86_64 or arm64, so agents keep

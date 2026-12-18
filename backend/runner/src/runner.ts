@@ -23,6 +23,8 @@ import { ORPCError } from "@orpc/server"
 
 import { git } from "./checkouts/git.js"
 import { Snapshots } from "./checkouts/snapshots.js"
+import { runCommand } from "./command-line/commands.js"
+import { listenForCommands, type CommandListener } from "./command-line/listen.js"
 import { CompanionItems } from "./companions/items.js"
 import { secrets } from "./companions/secrets.js"
 import { Devices } from "./devices/devices.js"
@@ -285,9 +287,10 @@ export type Runner = {
   machines(): boolean
   /**
    * The runners this one is linked to: what a token on the link path proves (`verify`), and
-   * whom a dialler that proved itself there is (`arrived`), for the listener to hand over.
+   * whom a dialler that proved itself there is (`arrived`), for the listener to hand over; and
+   * an invite to link made or taken (`invite`, `join`), for the `novadeck` command.
    */
-  readonly links: Pick<Links, "verify" | "arrived">
+  readonly links: Pick<Links, "verify" | "arrived" | "invite" | "join">
   /** The largest initial snapshot, which transports allow for in their send buffers. */
   readonly snapshotBytes: number
   /** Saves every terminal's restore state now, as when the system is shutting down. */
@@ -930,6 +933,9 @@ const assemble = (store: WorkspaceStore, options: RunnerOptions, started: Starte
   }
 }
 
+const tooNew = (): DomainError =>
+  new DomainError("CONFLICT", "A newer Novadeck wrote this workspace. Update Novadeck to open it.")
+
 /**
  * What stands in for a runner whose workspace a newer Novadeck wrote: it owns nothing, and
  * tells every client that proves itself why (`WORKSPACE_TOO_NEW`).
@@ -948,7 +954,14 @@ const refusingRunner = (): Runner => ({
     },
   }),
   // Its devices are in the workspace it can't open: only the owner is told why.
-  links: { verify: () => false, arrived: () => {} },
+  links: {
+    verify: () => false,
+    arrived: () => {},
+    invite: () => {
+      throw tooNew()
+    },
+    join: () => Promise.reject(tooNew()),
+  },
   device: () => undefined,
   allows: () => false,
   machines: () => false,
@@ -997,8 +1010,12 @@ export const createRunner = (options: RunnerOptions = {}): Runner => {
 // `runner` as the holder of its folder's lock: its `runner.json` says who it is, and goes
 // with the lock once it has closed.
 const holding = (runner: Runner, lock: RunnerLock, version: string | null): Runner => {
+  let port: number | null = null
+  let commands: CommandListener | undefined
+  let closing: Promise<void> | undefined
   // A file that can't be written (a full disk) leaves the runner running, unnamed there.
-  const announce = (port: number | null) => {
+  const announce = () => {
+    if (closing) return
     try {
       lock.announce({
         pid: process.pid,
@@ -1006,6 +1023,7 @@ const holding = (runner: Runner, lock: RunnerLock, version: string | null): Runn
         version,
         revision: compatibility.revision,
         id: runner.id,
+        ...(commands !== undefined && { commands: commands.endpoint }),
       })
     } catch (error) {
       log.warn("runner-file.failed", "Novadeck could not write the runner's file.", {
@@ -1014,16 +1032,43 @@ const holding = (runner: Runner, lock: RunnerLock, version: string | null): Runn
       })
     }
   }
-  announce(null)
-  let closing: Promise<void> | undefined
+  announce()
+  // The `novadeck` command finds it by that file. Without it, the runner runs all the same.
+  // A runner refusing every client has Machines off, but its links say the real reason.
+  const commanded = {
+    machines: () => runner.id === null || runner.machines(),
+    links: runner.links,
+  }
+  const listened = listenForCommands((args, out) => runCommand(args, commanded, out)).then(
+    (listener) => {
+      commands = listener
+      announce()
+    },
+    (error: unknown) =>
+      log.warn("command.unavailable", "The novadeck command can't reach this runner.", {
+        err: error,
+      }),
+  )
   return {
     ...runner,
-    listening(port) {
-      runner.listening(port)
-      if (!closing) announce(port)
+    listening(taken) {
+      runner.listening(taken)
+      port = taken
+      announce()
     },
     close() {
-      closing ??= runner.close().finally(() => lock.release())
+      closing ??= (async () => {
+        // The runner at once, as it saves every terminal before anything else.
+        const ended = runner.close()
+        // A failure is thrown below, once the command's listener has closed.
+        ended.catch(() => {})
+        try {
+          await listened
+          await commands?.close().catch(() => {})
+        } finally {
+          await ended.finally(() => lock.release())
+        }
+      })()
       return closing
     },
   }
@@ -1171,7 +1216,7 @@ export const serveWired = (options: RunnerOptions, parts: ReturnType<typeof wire
   const listenerPage = { pageBuilt: () => pageIn(listen?.web) }
   const address = listening ? () => listening.address() : options.publicUrl
   const noAddress = listening
-    ? 'Turn on "Let other devices reach this computer" in Preferences > Machines.'
+    ? 'Set up "Direct access to this computer" in Preferences > Machines > Advanced.'
     : undefined
   const journal = new PoolJournal(store.queries)
   let pool: Pool | undefined

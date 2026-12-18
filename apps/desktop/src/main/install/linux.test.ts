@@ -1,4 +1,5 @@
-import { execFileSync } from "node:child_process"
+import { execFileSync, spawnSync } from "node:child_process"
+import { readFileSync } from "node:fs"
 import {
   lstat,
   mkdir,
@@ -18,6 +19,7 @@ import { afterEach, beforeEach } from "vitest"
 
 import { context, describe, expect, it } from "../../test"
 import {
+  commandScript,
   desktopEntry,
   execQuote,
   extractWithProcess,
@@ -26,8 +28,10 @@ import {
   imageVersionOf,
   installAppImage,
   installLayout,
+  isCommandOf,
   newerCopy,
   readImageVersion,
+  refreshCommand,
   type Extract,
   type InstallFiles,
 } from "./linux"
@@ -309,6 +313,113 @@ describe("the installed copy that is newer", () => {
   })
 })
 
+posix("the novadeck command", () => {
+  const layout = (): ReturnType<typeof installLayout> => installLayout({ env: {}, home: root })
+  const place = async (): Promise<ReturnType<typeof installLayout>> => {
+    const made = layout()
+    await mkdir(join(made.command, ".."), { recursive: true })
+    return made
+  }
+
+  // A stand-in program that prints its name and arguments, a line each.
+  const program = async (file: string, name: string): Promise<void> => {
+    await mkdir(join(file, ".."), { recursive: true })
+    await writeFile(file, `#!/bin/sh\nprintf '%s\\n' ${name} "$@"\n`, { mode: 0o755 })
+  }
+
+  const run = (command: string, args: readonly string[], env: Record<string, string> = {}) => {
+    const { status, stdout, stderr } = spawnSync(command, args, {
+      env: { PATH: "/usr/bin:/bin", HOME: root, ...env },
+      encoding: "utf8",
+    })
+    return { status, lines: stdout.split("\n").slice(0, -1), stderr }
+  }
+
+  it("is the one the install script writes, for a path with a quote too", () => {
+    const script = readFileSync(
+      new URL("../../../../../scripts/install/install.sh", import.meta.url),
+      "utf8",
+    )
+    const functions = /^sh_quote\(\) \{$[\s\S]*?^command_script\(\) \{$[\s\S]*?^\}$/mu.exec(
+      script,
+    )![0]
+    for (const image of ["/home/me/novadeck.AppImage", "/home/it's me/$x `y` \\z/a.AppImage"])
+      expect(
+        execFileSync("sh", ["-c", `${functions}\ncommand_script "$1"`, "sh", image], {
+          encoding: "utf8",
+        }),
+      ).toBe(commandScript(image))
+  })
+
+  it("hands a running Novadeck its commands, and starts the app with anything else", async () => {
+    const image = join(root, "it's here", "novadeck.AppImage")
+    const command = join(root, "novadeck")
+    const data = join(root, ".config", "novadeck")
+    await program(image, "app")
+    await program(join(data, "shell", "novadeck-relay"), "relay")
+    await writeFile(command, commandScript(image), { mode: 0o755 })
+    expect(run(command, ["join", "wss://a/#b c"]).lines).toEqual([
+      "relay",
+      "command",
+      data,
+      "join",
+      "wss://a/#b c",
+    ])
+    expect(run(command, []).lines).toEqual(["app"])
+    expect(run(command, ["--user-data-dir=/x y"]).lines).toEqual(["app", "--user-data-dir=/x y"])
+  })
+
+  it("follows XDG_CONFIG_HOME, and says Novadeck isn't running where it never ran", async () => {
+    const command = join(root, "novadeck")
+    const config = join(root, "config")
+    await writeFile(command, commandScript("/none"), { mode: 0o755 })
+    const before = run(command, ["invite"], { XDG_CONFIG_HOME: config })
+    expect(before).toMatchObject({ status: 1, lines: [] })
+    expect(before.stderr).toContain("Novadeck isn't running.")
+    await program(join(config, "novadeck", "shell", "novadeck-relay"), "relay")
+    expect(run(command, ["invite"], { XDG_CONFIG_HOME: config }).lines).toEqual([
+      "relay",
+      "command",
+      join(config, "novadeck"),
+      "invite",
+    ])
+  })
+
+  it("replaces the link an earlier version made, once the app has updated itself", async () => {
+    const { command, image } = await place()
+    await symlink(image, command)
+    await refreshCommand(layout())
+    expect(await readFile(command, "utf8")).toBe(commandScript(image))
+    expect(await isCommandOf(command, image)).toBe("script")
+  })
+
+  it("brings an earlier version's script up to this one's", async () => {
+    const { command, image } = await place()
+    await writeFile(command, commandScript(image).replace("invite | join | help", "invite"))
+    await refreshCommand(layout())
+    expect(await readFile(command, "utf8")).toBe(commandScript(image))
+  })
+
+  it("leaves one that isn't this install's, or that isn't there", async () => {
+    const { command, image } = await place()
+    await refreshCommand(layout())
+    expect(await readdir(join(command, ".."))).toEqual([])
+    await symlink("/usr/bin/env", command)
+    await refreshCommand(layout())
+    expect(await readlink(command)).toBe("/usr/bin/env")
+    await rm(command)
+    for (const other of ["#!/bin/sh\nexec mine\n", commandScript("/opt/novadeck.AppImage")]) {
+      // eslint-disable-next-line no-await-in-loop -- One file, written in turn.
+      await writeFile(command, other)
+      // eslint-disable-next-line no-await-in-loop -- As above.
+      await refreshCommand(layout())
+      // eslint-disable-next-line no-await-in-loop -- As above.
+      expect(await readFile(command, "utf8")).toBe(other)
+    }
+    expect(await isCommandOf(command, image)).toBeUndefined()
+  })
+})
+
 posix("installing an AppImage", () => {
   const layout = (): ReturnType<typeof installLayout> => installLayout({ env: {}, home: root })
   const source = (): string => join(root, "Downloads", "novadeck.AppImage")
@@ -320,12 +431,13 @@ posix("installing an AppImage", () => {
   it("puts the file, command, icon and menu entry where the install script does", async () => {
     await write()
     const result = await installAppImage(source(), layout(), extractFrom(appImage("1.0.0")))
-    const { image, link, desktop, icon: iconFile } = layout()
+    const { image, command, desktop, icon: iconFile } = layout()
     expect(result).toEqual({ kind: "installed", image })
     expect(image).toBe(join(root, ".local/share/novadeck/novadeck.AppImage"))
     expect(await readFile(image, "utf8")).toBe("the app")
     expect((await stat(image)).mode & 0o111).not.toBe(0)
-    expect(await readlink(link)).toBe(image)
+    expect(await readFile(command, "utf8")).toBe(commandScript(image))
+    expect((await stat(command)).mode & 0o111).not.toBe(0)
     expect(await readFile(iconFile, "utf8")).toBe("png")
     expect(await readFile(desktop, "utf8")).toBe(desktopEntry(image, iconFile))
     expect(await readdir(join(image, ".."))).toEqual(["novadeck.AppImage"])
@@ -371,14 +483,16 @@ posix("installing an AppImage", () => {
 
   it("replaces an installed file and an old command", async () => {
     await write()
-    const { image, link } = layout()
+    const { image, command } = layout()
     await mkdir(join(image, ".."), { recursive: true })
-    await mkdir(join(link, ".."), { recursive: true })
+    await mkdir(join(command, ".."), { recursive: true })
     await writeFile(image, "old")
-    await writeFile(link, "not a link")
+    // The link an earlier version made: replaced, never written through into the AppImage.
+    await symlink(image, command)
     await installAppImage(source(), layout(), extractFrom(appImage("1.0.0")))
     expect(await readFile(image, "utf8")).toBe("the app")
-    expect((await lstat(link)).isSymbolicLink()).toBe(true)
+    expect(await readFile(command, "utf8")).toBe(commandScript(image))
+    expect(await readdir(join(command, ".."))).toEqual(["novadeck"])
   })
 
   context("when the AppImage has no icon", () => {
@@ -419,9 +533,9 @@ posix("installing an AppImage", () => {
     it("changes nothing else: no icon, command or menu entry", async () => {
       await write()
       await installAppImage(source(), layout(), extractFrom(appImage("1.0.0")), undefined, filling)
-      const { icon: iconFile, link, desktop } = layout()
+      const { icon: iconFile, command, desktop } = layout()
       await Promise.all(
-        [iconFile, link, desktop].map((path) => expect(lstat(path)).rejects.toThrow()),
+        [iconFile, command, desktop].map((path) => expect(lstat(path)).rejects.toThrow()),
       )
     })
 
