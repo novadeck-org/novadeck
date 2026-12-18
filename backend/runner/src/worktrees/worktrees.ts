@@ -1,6 +1,6 @@
 import { existsSync } from "node:fs"
-import { mkdir, realpath } from "node:fs/promises"
-import { join, resolve, sep } from "node:path"
+import { mkdir, readdir, realpath, rmdir } from "node:fs/promises"
+import { basename, dirname, join, resolve, sep } from "node:path"
 
 import { currentBranch, keysOfBranch, writeKeys } from "../checkouts/home.js"
 import { behindMain, mainBranch } from "../checkouts/repository.js"
@@ -193,6 +193,12 @@ const branchNamed = async (folder: string, from: string): Promise<string | undef
  * A worktree's home, the branch its work belongs on, where it is told or was set: its branch's
  * `novadeckHome` key, else the repository's main by its local name. See checkouts/home.ts.
  */
+/** How many closed worktrees are remembered, for a close asked again. */
+const closedKept = 256
+
+/** A project's folder under the worktrees' root: its id, which is a UUID. */
+const projectFolder = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/
+
 export const homeSaid = async (folder: string, branch: string): Promise<string | undefined> =>
   (await keysOfBranch(folder, branch)).home ?? (await mainName(folder))
 
@@ -210,6 +216,8 @@ export class Worktrees {
   /** The folder the worktrees live in. */
   get root(): string {
     return this.host.root ?? worktreesRoot()
+  /** The worktrees closed since the runner began, by path: each one's branch. */
+  private readonly closed = new Map<string, string>()
   }
 
   constructor(
@@ -269,7 +277,51 @@ export class Worktrees {
 
   /** Drops the row at `path`, and says so when there was one. */
   private forget(path: string): void {
-    if (this.records.removeWorktree(path)) this.changed({ type: "removed", root: path })
+    const row = this.records.worktree(path)
+    if (!this.records.removeWorktree(path)) return
+    if (row) {
+      this.closed.delete(path)
+      this.closed.set(path, row.branch)
+      if (this.closed.size > closedKept) this.closed.delete(this.closed.keys().next().value!)
+    }
+    this.changed({ type: "removed", root: path })
+  }
+
+  /**
+   * The worktree that was at (or around) `path` and is closed since, however that came: an agent's
+   * close that outlasted its answer, the person's, or cleanup's.
+   */
+  private closedAt(cwd: string, path: string): Closed | undefined {
+    const asked = resolve(cwd, path)
+    for (const [root, branch] of this.closed)
+      if ((asked === root || asked.startsWith(root + sep)) && !existsSync(root))
+        return { ok: true, path: root, branch, branchDeleted: false, already: true }
+    return undefined
+  }
+
+  /**
+   * Removes the folder a closed worktree shared with its group, once nothing is left in it. Only
+   * one `open` makes, `<root>/<project>/<group>`: an adopted worktree's parent is someone else's.
+   */
+  private async clearGroup(path: string): Promise<void> {
+    const group = dirname(path)
+    const root = await realpath(this.root).catch(() => this.root)
+    if (dirname(dirname(group)) !== root || !projectFolder.test(basename(dirname(group)))) return
+    // It refuses a folder that holds anything.
+    await rmdir(group).catch(() => {})
+  }
+
+  /** Removes the empty group folders earlier closes left. */
+  private async clearGroups(): Promise<void> {
+    const projects = await readdir(this.root).catch((): string[] => [])
+    for (const project of projects.filter((name) => projectFolder.test(name))) {
+      const folder = join(this.root, project)
+      // eslint-disable-next-line no-await-in-loop -- One folder at a time.
+      const groups = await readdir(folder).catch((): string[] => [])
+      // As in `clearGroup`; a file is refused too.
+      // eslint-disable-next-line no-await-in-loop -- As above.
+      await Promise.all(groups.map((name) => rmdir(join(folder, name)).catch(() => {})))
+    }
   }
 
   /** Starts removing the worktrees nobody needs, and fetching their repositories' origins. */
@@ -851,7 +903,8 @@ export class Worktrees {
   }): Promise<Closed> {
     return this.serial(async () => {
       const owned = await this.ownedBy(input.terminalId, input.cwd, input.path)
-      return owned.ok ? this.removal(owned.row, input.force) : owned
+      if (!owned.ok) return this.closedAt(input.cwd, input.path) ?? owned
+      return this.removal(owned.row, input.force)
     })
   }
 
@@ -892,7 +945,9 @@ export class Worktrees {
    */
   private async removal(row: WorktreeRecord, force: boolean, safe = false): Promise<Closed> {
     const home = homeOf(row.commonDir)
-    const finish = (extra: { kept?: string; keptHead?: string; branchDeleted?: boolean } = {}) => {
+    const finish = async (
+      extra: { kept?: string; keptHead?: string; branchDeleted?: boolean } = {},
+    ) => {
       this.forget(row.path)
       return {
         ok: true,
@@ -907,6 +962,7 @@ export class Worktrees {
       return finish()
     }
     const standing = await standingOf(row.path)
+      await this.clearGroup(row.path)
     if (!standing.readable)
       return refused(
         `Novadeck couldn't read what the worktree holds (${standing.why}), so it stays, even ` +
@@ -1054,3 +1110,4 @@ export class Worktrees {
     })
   }
 }
+      await this.clearGroups()

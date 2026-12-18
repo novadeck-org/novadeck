@@ -411,6 +411,30 @@ const lateCalls: Partial<Record<Call["type"], { ok: false; reason: string }>> = 
       "open. Call open_worktree again with the same branch in a moment: if it opened, the answer " +
       "says where.",
   },
+  closeWorktree: {
+    ok: false,
+    reason:
+      "Novadeck is still closing the worktree, slower than its answer could wait, so it may yet " +
+      "close. Call close_worktree again with the same path in a moment: if it closed, the answer " +
+      "says so.",
+  },
+}
+
+/** The most of an error's message an answer carries. */
+const saidAtMost = 300
+
+/**
+ * What a call that failed on an error is told. A close may have done part of its work by then (git
+ * forgets a worktree before its branch goes), so it says what went wrong rather than only that it did.
+ */
+const brokenCall = (type: CallType, error: unknown): { ok: false; reason: string } => {
+  const { reason } = unansweredCalls[type]
+  const said = (error instanceof Error ? error.message : String(error))
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, saidAtMost)
+  if (type !== "closeWorktree" || said === "") return { ok: false, reason }
+  return { ok: false, reason: `${reason.replace(/\.$/, "")}: ${said.replace(/\.$/, "")}.` }
 }
 
 export const listenForReports = async (
@@ -447,7 +471,10 @@ export const listenForReports = async (
     (from: { terminalId: string; token: string }): McpCall =>
     (type, request) =>
       within(
-        handlers.call({ type, ...from, request }),
+        handlers.call({ type, ...from, request }).catch((error: unknown) => {
+          log.error("reports.call-failed", "A tool call failed", { err: error, data: { type } })
+          return { ...brokenCall(type, error), unexplained: true }
+        }),
         callMs[type] ?? answerMs,
         { ...unansweredCalls[type], unexplained: true },
         lateCalls[type] ?? { ...unansweredCalls[type], unexplained: true },
