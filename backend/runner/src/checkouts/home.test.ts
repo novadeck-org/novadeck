@@ -158,7 +158,30 @@ describe("what a checkout is measured against", () => {
       "JIRA-123",
       "origin/JIRA-123",
       "origin/main",
+      // Work merged locally is in the local main before it is pushed.
+      "main",
     ])
+    // What it was cut from is on both sides of main, and origin's is what keeps it for good.
+    expect(target?.trunk?.name).toBe("origin/main")
+    expect(target?.local?.name).toBe("main")
+  })
+
+  it("holds work by origin's main too in a clone that never set origin/HEAD", async ({
+    resources,
+  }) => {
+    const { repo } = withOrigin(resources.defer.bind(resources))
+    gitIn(repo, "remote", "set-head", "origin", "--delete")
+    const target = await targetOf(repo, "agent")
+    expect(target?.main.name).toBe("main")
+    expect(target?.holders.map((each) => each.name)).toEqual(["main", "origin/main"])
+    expect(target?.trunk?.name).toBe("origin/main")
+  })
+
+  it("has the local main alone where there is no remote", async ({ root }) => {
+    const target = await targetOf(root, "agent")
+    expect(target?.holders.map((each) => each.name)).toEqual(["main"])
+    expect(target?.trunk?.name).toBe("main")
+    expect(target?.local).toBeUndefined()
   })
 
   it("is nothing for a detached checkout of a repository with no main", async ({ root }) => {

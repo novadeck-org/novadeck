@@ -249,6 +249,9 @@ export type Standing = {
   readonly main: Main | undefined
   /** Every branch whose holding its work makes the work home: home, home's remote one, main. */
   readonly holders: readonly Main[]
+  /** The repository's main, and its local side where origin has one too (see `Target`). */
+  readonly trunk?: Main
+  readonly local?: Main
   /** Home's name, where it isn't the repository's main (see `targetOf`). */
   readonly home?: string
   /**
@@ -282,7 +285,11 @@ export const standingOf = async (path: string): Promise<Standing> => {
   const target = await targetOf(path, (await currentBranch(path)) ?? null)
   const main = target?.main
   const holders = target?.holders ?? []
-  const home = target?.home === undefined ? {} : { home: target.home }
+  const home = {
+    ...(target?.home !== undefined && { home: target.home }),
+    ...(target?.trunk && { trunk: target.trunk }),
+    ...(target?.local && { local: target.local }),
+  }
   if (!status.ok)
     return {
       main,

@@ -2,7 +2,7 @@ import { existsSync } from "node:fs"
 import { mkdir, readdir, realpath, rmdir } from "node:fs/promises"
 import { basename, dirname, join, resolve, sep } from "node:path"
 
-import { currentBranch, keysOfBranch, writeKeys } from "../checkouts/home.js"
+import { currentBranch, keysOf, keysOfBranch, writeKeys } from "../checkouts/home.js"
 import { behindMain, mainBranch } from "../checkouts/repository.js"
 import { logs } from "../log.js"
 import { Cleanup, type CleanupHost, type OriginStatus, type OwnerState } from "./cleanup.js"
@@ -189,10 +189,6 @@ const branchNamed = async (folder: string, from: string): Promise<string | undef
   return there ? name : undefined
 }
 
-/**
- * A worktree's home, the branch its work belongs on, where it is told or was set: its branch's
- * `novadeckHome` key, else the repository's main by its local name. See checkouts/home.ts.
- */
 /** How many closed worktrees are remembered, for a close asked again. */
 const closedKept = 256
 
@@ -203,6 +199,10 @@ export const homeSaid = async (folder: string, branch: string): Promise<string |
   (await keysOfBranch(folder, branch)).home ?? (await mainName(folder))
 
 /**
+/**
+ * A worktree's home, the branch its work belongs on, where it is told or was set: its branch's
+ * `novadeckHome` key, else the repository's main by its local name. See checkouts/home.ts.
+ */
  * The git worktrees agents work in: who owns each, and how they are made, taken, given and
  * closed. Only agents move ownership; nothing here watches git for worktrees made another way.
  * Every operation that reads or changes a row or a worktree runs after the ones before it.
@@ -925,7 +925,9 @@ export class Worktrees {
       const row = this.records.worktree(path)
       if (!row) return { ok: true, path, branch: "", branchDeleted: false, already: true }
       const why = await guard?.(row)
-      return why === undefined ? this.removal(row, force, safe) : refused(why)
+      return why === undefined ? this.removal(row, force, safe, unasked) : refused(why)
+    /** Nobody asked for this close: its branch goes only where the repository's main holds it. */
+    unasked = false,
     })
   }
 
@@ -943,7 +945,12 @@ export class Worktrees {
    * One with submodules, or with an untracked git repository of its own inside that holds work
    * (`nestedWork`), which no ref can keep, is never removed, forced or not. Run in the queue.
    */
-  private async removal(row: WorktreeRecord, force: boolean, safe = false): Promise<Closed> {
+  private async removal(
+    row: WorktreeRecord,
+    force: boolean,
+    safe = false,
+    unasked = false,
+  ): Promise<Closed> {
     const home = homeOf(row.commonDir)
     const finish = async (
       extra: { kept?: string; keptHead?: string; branchDeleted?: boolean } = {},
@@ -955,6 +962,7 @@ export class Worktrees {
         branch: row.branch,
         branchDeleted: false,
         ...extra,
+      await this.clearGroup(row.path)
       } as const
     }
     if (!existsSync(row.path)) {
@@ -962,7 +970,6 @@ export class Worktrees {
       return finish()
     }
     const standing = await standingOf(row.path)
-      await this.clearGroup(row.path)
     if (!standing.readable)
       return refused(
         `Novadeck couldn't read what the worktree holds (${standing.why}), so it stays, even ` +
@@ -1019,7 +1026,14 @@ export class Worktrees {
           "as .env or data, are not), and a branch with commits stays.",
       }
     }
-    const stray = await keepStrayHead(row.path, row.branch, standing.holders)
+    // What holds the work for good: a local main ahead of origin's may yet be reset.
+    const lasting = standing.holders.filter(
+      ({ name, commit }) =>
+        standing.local === undefined ||
+        name !== standing.local.name ||
+        commit !== standing.local.commit,
+    )
+    const stray = await keepStrayHead(row.path, row.branch, lasting)
     if (stray === null)
       return refused(
         "Novadeck couldn't keep the commits HEAD alone reaches, so the worktree stays.",
@@ -1034,7 +1048,7 @@ export class Worktrees {
     if (!removed.ok && existsSync(row.path) && !(await finishRemoval(home, row.path)))
       return refused(`git couldn't remove the worktree: ${said(removed)}.`)
     let branchDeleted = false
-    const { holders } = standing
+    const holders = unasked ? lasting.filter((each) => each === standing.trunk) : lasting
     const tip = await branchTip(home, row.branch)
     if (
       row.branchMade &&
@@ -1047,6 +1061,7 @@ export class Worktrees {
     return finish({
       ...(kept !== undefined && { kept }),
       ...(stray !== undefined && { keptHead: stray }),
+      !(await this.homeToOthers(home, row.branch)) &&
       branchDeleted,
     })
   }
@@ -1057,6 +1072,11 @@ export class Worktrees {
    * holding work, stays on disk (its row goes with the project), and is logged.
    */
   removeProject(projectId: string): Promise<void> {
+  /** Whether another branch has `branch` as its home: deleting it would leave that work without one. */
+  private async homeToOthers(home: string, branch: string): Promise<boolean> {
+    return [...(await keysOf(home))].some(([name, keys]) => name !== branch && keys.home === branch)
+  }
+
     return this.serial(async () => {
       for (const row of this.records.worktreesOfProject(projectId)) {
         // eslint-disable-next-line no-await-in-loop -- One git run at a time.
@@ -1097,6 +1117,7 @@ export class Worktrees {
   /**
    * Carries a row's start commit, and whether Novadeck made its branch, into its branch's keys
    * in git config, where they aren't yet: only while the branch checked out there is the row's,
+      await this.clearGroups()
    * so a name reused since is never marked. Nothing where git can't be read; the next start
    * tries again. See architecture/worktree-home.md in the workspace.
    */
@@ -1110,4 +1131,3 @@ export class Worktrees {
     })
   }
 }
-      await this.clearGroups()

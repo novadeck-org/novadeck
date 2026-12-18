@@ -176,11 +176,15 @@ export const writeKeys = async (
  * close): home, home's remote-tracking branch and the repository's main, always, so work that
  * reached main another way (a stacked pull request retargeted to main) is home too. `home` is
  * home's name where the branch's key names one that is there; `base` the commit the branch's key
- * says it started from.
+ * says it started from. `local` is the local main where origin has one too: work it alone holds
+ * has landed, but a reset of it would lose that work, so no branch is deleted on its word.
  */
 export type Target = {
   readonly main: Main
   readonly holders: readonly Main[]
+  /** The repository's main as its work is kept for good: origin's where there is one, else the local one. */
+  readonly trunk?: Main
+  readonly local?: Main
   readonly home?: string
   readonly base?: string
 }
@@ -223,9 +227,27 @@ const homeAt = async (
 }
 
 /**
+ * Both sides of the repository's main: origin's and the local branch of the same name, where each
+ * is there. A clone that never set `origin/HEAD` measures by its local main, which may lag far
+ * behind the merges on origin; and work merged locally is in the local main before it is pushed.
+ */
+const sidesOf = async (
+  folder: string,
+  main: Main,
+): Promise<{ readonly local?: Main; readonly remote?: Main }> => {
+  if (main.name.startsWith("origin/")) {
+    const local = await branchAt(folder, `refs/heads/${main.name.slice("origin/".length)}`)
+    return { remote: main, ...(local && { local }) }
+  }
+  const remote = await branchAt(folder, `refs/remotes/origin/${main.name}`)
+  return { local: main, ...(remote && { remote }) }
+}
+
+/**
  * What the checkout at `folder`, on `branch` (null when detached), is measured against: the
  * repository's main as ever where its branch has no home key, or home is gone; else home, with
- * main among the holders. Undefined where there is nothing to measure by (no main, no home).
+ * main among the holders. Main's other side (`sidesOf`) is always a holder too. Undefined where
+ * there is nothing to measure by (no main, no home).
  */
 export const targetOf = async (
   folder: string,
@@ -235,11 +257,18 @@ export const targetOf = async (
   const keys = branch === null ? {} : await keysOfBranch(folder, branch)
   const base = keys.base === undefined ? {} : { base: keys.base }
   const home = keys.home === undefined ? undefined : await homeAt(folder, keys.home)
-  if (!home) return main ? { main, holders: [main], ...base } : undefined
-  const holders = [...home.holders]
-  if (main && !holders.some((each) => each.commit === main.commit && each.name === main.name))
-    holders.push(main)
-  return { main: home.measure, holders, home: keys.home!, ...base }
+  const { local, remote } = main ? await sidesOf(folder, main) : {}
+  const trunk = remote ?? local
+  const sides = {
+    ...(trunk && { trunk }),
+    ...(local && remote && { local }),
+  }
+  const holders = home ? [...home.holders] : []
+  for (const each of [main, remote, local])
+    if (each && !holders.some(({ name, commit }) => name === each.name && commit === each.commit))
+      holders.push(each)
+  if (!home) return main ? { main, holders, ...sides, ...base } : undefined
+  return { main: home.measure, holders, home: keys.home!, ...sides, ...base }
 }
 
 /** The branch a checkout is on, by its short name; undefined when detached or unreadable. */

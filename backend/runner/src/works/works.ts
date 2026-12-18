@@ -997,19 +997,7 @@ export class Works {
       // Git failing is not an answer: what was told stands, and the next pass reads it again.
       if (merged === undefined) return "keep"
       if (merged) return quiet(true)
-      // Landed by git itself: a merge of this branch into a holder, in its reflog. A fast-forward
-      // one leaves history looking as if the branch only caught up, which `mergedWork` can't tell.
-      if (
-        await landedByReflog(
-          root,
-          await commonOf(root),
-          target.holders.map((each) => each.name),
-          branch,
-          snapshot.head,
-          start,
-        )
-      )
-        return quiet(true)
+      if (await byReflog()) return quiet(true)
       // Another holder counts only where merging into it changes nothing too: a worktree that
       // just caught up with home has commits main lacks, which are home's, not its own.
       for (const holder of others) {
@@ -1023,6 +1011,17 @@ export class Works {
       }
       return quiet(false)
     }
+    // Landed by git itself: a merge of this branch into a holder, in its reflog. A fast-forward
+    // one leaves history looking as if the branch only caught up, which `mergedWork` can't tell.
+    const byReflog = async (): Promise<boolean> =>
+      landedByReflog(
+        root,
+        await commonOf(root),
+        target.holders.map((each) => each.name),
+        branch,
+        snapshot.head,
+        start,
+      )
     const merge = await mergeTrees(root, main.commit, commit, snapshot.env)
     if (merge.state === "clean" && merge.tree === main.tree) return nothing()
     const base = await mergeBase(root, main.commit, commit, snapshot.env)
@@ -1041,8 +1040,15 @@ export class Works {
     )
       return quiet(true)
     // It differs from home, but another holder has all of it: the repository's main, where it
-    // reached main some other way (a stacked pull request retargeted to main), or home's other side.
-    if (await heldByAny(root, others, commit, snapshot.env)) return quiet(true)
+    // reached main some other way (a stacked pull request retargeted to main), home's other side, or
+    // the local main ahead of origin's. Merged only where it has work of its own: a worktree just
+    // made from that local main has none.
+    const holder = await holderOf(root, others, commit, snapshot.env)
+    if (holder) {
+      const own = await mergedWork(root, holder, snapshot.head, start)
+      if (own === undefined) return "keep"
+      return quiet(own || (await byReflog()))
+    }
     let unread: ReadonlyMap<string, Lines> | undefined
     if (watermark !== null) {
       const since = await listChanges(root, watermark, snapshot.tree, snapshot.env)
@@ -1315,19 +1321,19 @@ export class Works {
  * Whether one of `holders` already has all of `commit`: merging it in changes nothing, or it
  * conflicts only because the holder changed the same lines again after the work landed in it.
  */
-const heldByAny = async (
+const holderOf = async (
   root: string,
   holders: readonly Main[],
   commit: string,
   env: NodeJS.ProcessEnv | undefined,
-): Promise<boolean> => {
+): Promise<Main | undefined> => {
   for (const holder of holders) {
     // eslint-disable-next-line no-await-in-loop -- Few holders, the first that holds it.
     const merge = await mergeTrees(root, holder.commit, commit, env)
-    if (merge.state === "clean" && merge.tree === holder.tree) return true
+    if (merge.state === "clean" && merge.tree === holder.tree) return holder
     // eslint-disable-next-line no-await-in-loop -- As above.
     if (merge.state === "conflict" && (await landedIn(root, holder, commit, env)) !== undefined)
-      return true
+      return holder
   }
-  return false
+  return undefined
 }
