@@ -24,7 +24,7 @@ type Ipc = {
 /**
  * Following other machines, in the main process: pages ask for ports to a machine, main relays
  * each with a credential it keeps, and tells every window why it has none. Starts nothing until
- * a page asks for a port or signs in; a page asks only with the Experimental `machines` switch on.
+ * a page asks for a port or signs in; a page asks only with the Machines switch on.
  * Returns what ends it, as the app quits: sockets first, then the own runner client.
  */
 export const followMachines = (options: {

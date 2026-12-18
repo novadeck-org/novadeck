@@ -1,7 +1,7 @@
 import type { MachineTunnel, TunnelChange, TunnelView } from "@novadeck/core/machine-links"
 import { createStore } from "@novadeck/core/store"
 
-// The demo's tunnel (Preferences > Machines > Connect a device, Experimental): off until turned on,
+// The demo's tunnel (Preferences > Machines > Connect a device): off until turned on,
 // then connected to Novadeck's relay at once. A code is a made-up link; the debug panel sets how
 // it stands, pairs a phone, and makes the next call fail.
 

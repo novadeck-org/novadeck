@@ -188,7 +188,7 @@ describe("the page's gate", () => {
     show("sign-in-closed", "off")
     expect(text()).toContain("Machines is off on this server")
     expect(text()).toContain(
-      "Turn it on in Preferences > Experimental where you use Novadeck, or run novadeck-server sign-in on the server. Then try again.",
+      "Turn it on in Preferences > Machines where you use Novadeck, or run novadeck-server sign-in on the server. Then try again.",
     )
   })
 
@@ -200,7 +200,7 @@ describe("the page's gate", () => {
     mounted.splice(0).forEach((page) => page.unmount())
     show("sign-in-closed", "off", false, null)
     expect(text()).toContain(
-      "Turn it on in Preferences > Experimental where you use Novadeck. Then try again.",
+      "Turn it on in Preferences > Machines where you use Novadeck. Then try again.",
     )
   })
 

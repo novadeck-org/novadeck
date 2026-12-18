@@ -904,11 +904,9 @@ describe("workspace commands", () => {
       }
       return { workspace, machines }
     }
-    // Experimental and its Machines switch on, as the person sees machines.
     const seeing = <App extends ReturnType<typeof openCommands>>(app: App): App => {
       app.ui.update((state) => ({
         ...state,
-        flags: { ...state.flags, IS_EXPERIMENTAL: true },
         preferences: { ...state.preferences, machines: true },
       }))
       return app

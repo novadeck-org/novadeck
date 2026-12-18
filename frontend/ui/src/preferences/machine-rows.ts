@@ -89,7 +89,7 @@ export const phoneNote = (
     }
     case "machines-off":
       return {
-        text: `Turn on Machines in Preferences → Experimental on ${word} so your paired devices can reach it.`,
+        text: `Machines is off on ${word}. Turn it on there in Preferences → Machines so your paired devices can reach it.`,
       }
     case "member-limit":
       return {

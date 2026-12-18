@@ -572,8 +572,7 @@ export class LinkMessages implements Remotes {
 
   /**
    * `link.roster`: every agent and project, `synced`, then each change as the roster is read
-   * again each second, an agent's at most once a second. Polled while `machines` is
-   * Experimental; told by events before it is stable.
+   * again each second, an agent's at most once a second. TODO: push changes from events.
    */
   async *roster(session: Session, signal: AbortSignal): AsyncGenerator<RosterChange> {
     this.caller(session)

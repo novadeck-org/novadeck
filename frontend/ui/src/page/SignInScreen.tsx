@@ -406,8 +406,8 @@ const Side = ({
               "This server has as many devices signed in as it takes. Sign out a browser you no longer use in Preferences > Machines, or remove a machine there, then try again."
             ) : (
               <>
-                Machines is off on this server. Turn it on in Preferences &gt; Experimental where
-                you use Novadeck
+                Machines is off on this server. Turn it on in Preferences &gt; Machines where you
+                use Novadeck
                 {command !== null && (
                   <>
                     , or run{" "}

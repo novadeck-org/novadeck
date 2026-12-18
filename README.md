@@ -105,9 +105,15 @@ Two of them going for the same file? I know before git does.
 Whatever an agent makes opens right next to its terminal. A page, a diff, an image, a video, a PDF,
 a 3D model, a CSV, a whole folder even. No more digging for where it saved stuff.
 
+## Work across machines
+
+Turn on **Use Machines** in **Preferences → Machines**. Pair a phone or browser with a QR code
+or link, or paste a server's invite to see its projects and terminals alongside yours. Reload
+the window if Novadeck asks. Your terminals keep running.
+
 ## Run it on a server
 
-Experimental. Novadeck also runs headless on a Linux box, x86_64 or arm64, so agents keep
+Novadeck also runs headless on a Linux box, x86_64 or arm64, so agents keep
 working with your laptop shut and you follow them from a browser. No root needed:
 
 ```sh

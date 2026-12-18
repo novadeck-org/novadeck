@@ -185,7 +185,7 @@ const unavailable = (error: unknown): Error => {
 }
 
 // How the page follows the other machines its own runner links to (runners/follow.ts): how each
-// is reached, whether following starts on (the Experimental `machines` switch, as this device
+// is reached, whether following starts on (the Machines switch, as this device
 // keeps it), and what the desktop app knows of its credentials.
 export type MachinesOptions = {
   readonly transport: (machine: string, url: string) => Transport
@@ -282,7 +282,6 @@ export const connectRunnerBackend = async (
     connect,
     theme,
     machines,
-    updates,
     oneComputer,
     phone,
   }: {
@@ -292,8 +291,6 @@ export const connectRunnerBackend = async (
     readonly theme: ThemeSource
     // Where the page can follow other machines, as the desktop app can.
     readonly machines?: MachinesOptions | undefined
-    // The app's updates where the page isn't the desktop app's, as a page a runner serves.
-    readonly updates?: Backend["updates"]
     // A page that reaches its one computer only, as over the tunnel: it links no machines.
     readonly oneComputer?: boolean
     // The phone this page runs on, over the tunnel: its name and sign-out, for Preferences.
@@ -346,7 +343,7 @@ export const connectRunnerBackend = async (
       runnerSettings(runner),
       followed,
     ])
-    const appOptions = { ...desktopOptions(app), ...(updates && { updates }) }
+    const appOptions = desktopOptions(app)
     reportPoolTo(app)
     // What windows gone for good kept in this device's storage goes, once the app says which
     // windows it still has.

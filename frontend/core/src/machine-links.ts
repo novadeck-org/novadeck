@@ -1,9 +1,7 @@
 import type { Store } from "./store"
 
 // The runners this backend's runner is linked to, as the person manages them in Preferences >
-// Machines (Experimental): a field for another runner's invite code,
-// and each linked runner with how its link stands. Apart from machines.ts, the other machines a
-// terminal can run on, which links don't give yet.
+// Machines. See machines.ts for the machines this frontend follows.
 
 // How a link stands, as the runner sees it: connected both ways, one way only, before its first
 // connection, out of reach, refused by the other side (linking again mends it), or too far

@@ -1799,7 +1799,7 @@ describe("the tunnel against its relay", () => {
     expect(closed.all).toHaveLength(1)
     expect(tunnel.status()).toMatchObject({
       connected: false,
-      problem: "Turn on Machines in Preferences > Experimental.",
+      problem: "Machines is off. Turn it on in Preferences > Machines.",
     })
     // Started while it's still off: nothing dials.
     tunnel.start()
@@ -2636,7 +2636,7 @@ describe("what the UI follows (revision 47)", () => {
       enabled: true,
       connected: false,
       reason: "machines-off",
-      problem: "Turn on Machines in Preferences > Experimental.",
+      problem: "Machines is off. Turn it on in Preferences > Machines.",
     })
     tunnel.close()
   })

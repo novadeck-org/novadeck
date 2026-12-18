@@ -16,7 +16,7 @@ import type { GrowingBackend, RunnerSlice } from "./composite"
 // can't be reached keeps its projects listed from the own runner's roster (`machine/away`); one
 // that signed this app out waits for the person to sign in again; one too far apart in versions
 // says which side needs the update. Nothing of this runs until the page follows (`follow(true)`),
-// which it does only with the Experimental `machines` switch on.
+// which it does only with the Machines switch on.
 
 // A machine reached: its runner, what it listed as it was reached, and its word now.
 export type Reached<Loaded = unknown> = {

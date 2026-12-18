@@ -151,7 +151,7 @@ export type Update =
   // An entry of a kind a newer Novadeck lists that this one doesn't know: said as such, and
   // never marked read from here, as its agent may wait on it.
   | { readonly type: "newer"; readonly subject: string; readonly body: string }
-  // A browser signed in through a machine (step 3b, behind Experimental Machines): the person's
+  // A browser signed in through a machine: the person's
   // own note, from no agent and no terminal. `machine` is that machine's runner id.
   | {
       readonly type: "signed-in"

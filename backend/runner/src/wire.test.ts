@@ -412,7 +412,7 @@ describe("a phone or browser signing in by a link", () => {
       }
     }
 
-    // Experimental: off until the person turns Machines on, which their frontends carry here.
+    // Sign-in stays off until a frontend sends the Machines preference.
     await expect(owner.client.devices.invite()).rejects.toMatchObject({ code: "FORBIDDEN" })
     await owner.client.preferences.set({ key: "machines", value: "true", writer: "app" })
     const { url, code } = await owner.client.devices.invite()

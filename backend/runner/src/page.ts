@@ -1,6 +1,6 @@
 // The runner's own page (architecture/multi-runner-frontend.md, "Step 3b", 3b.1): the web build
 // a phone or browser signs in on and follows machines from, served at `/` on the runner's
-// listener while the person's Experimental Machines switch is on there, and 404 otherwise.
+// listener while the person's Machines switch is on there, and 404 otherwise.
 //
 // The page's Content Security Policy is the build's own: each HTML file says it in a meta tag
 // (build-kit's `contentSecurityPolicy`; a build for a runner to serve reaches `'self' wss:`), and

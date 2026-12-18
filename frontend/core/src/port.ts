@@ -502,11 +502,10 @@ export type BackendFields = {
     readonly set: (shell: TerminalShell) => void
   }
   // Optional. The machines a terminal can run on, this one among them, by runner id and state
-  // (machines.ts). No runner offers them yet: absent there, and only the demo lists any.
+  // (machines.ts). Absent where the backend follows none.
   readonly machines?: Machines
-  // Optional. The runners this one is linked to, which Preferences > Machines manages while its
-  // Experimental switch is on (machine-links.ts). Absent where the backend links none, as a
-  // runner before revision 35.
+  // Optional. The runners this one is linked to, which Preferences > Machines manages
+  // (machine-links.ts). Absent where the backend links none, as a runner before revision 35.
   readonly machineLinks?: MachineLinks
   // Optional. Updating a Novadeck server from the app (server-update.ts): this app's own runner
   // where it's a server, and the linked machines that are. Absent where the backend can't, as a

@@ -91,31 +91,21 @@ const type = (input: HTMLInputElement, text: string): void =>
     input.dispatchEvent(new Event("input", { bubbles: true }))
   })
 
-describe("the Machines row on the Experimental page", () => {
-  it("isn't there where the backend's runner links none, as one before revision 35", async () => {
-    await show({ tab: "experimental", experimental })
+describe("the Machines page", () => {
+  it("stays hidden where the runner cannot link machines", async () => {
+    await show({ value: on, experimental })
+    expect(tabs()).not.toContain("Machines")
     expect(document.getElementById("machines-label")).toBeNull()
   })
 
-  it("turns the Machines page on, kept as this device's preference", async () => {
-    const changes: PreferencesValue[] = []
-    await show({
-      tab: "experimental",
-      experimental,
-      machineLinks: fakeLinks().links,
-      onChange: (value) => changes.push(value),
-    })
-    expect(tabs()).not.toContain("Machines")
-    const toggle = document.querySelector<HTMLElement>(
-      '[role="switch"][aria-labelledby="machines-label"]',
+  it("keeps the switch on its own page even on experimental builds", async () => {
+    await show({ tab: "experimental", experimental, machineLinks: fakeLinks().links })
+    expect(tabs()).toContain("Machines")
+    expect(document.getElementById("machines-label")?.closest('[role="tabpanel"]')?.id).toMatch(
+      /machines$/,
     )
-    expect(toggle?.getAttribute("aria-checked")).toBe("false")
-    act(() => toggle?.click())
-    expect(changes.at(-1)?.machines).toBe(true)
   })
-})
 
-describe("the Machines page", () => {
   it("starts and stops the pool watch with the open Machines page and its switch", async () => {
     const stop = vi.fn<() => void>()
     const follow = vi.fn<() => () => void>(() => stop)
@@ -131,7 +121,6 @@ describe("the Machines page", () => {
         tab,
         value,
         phone,
-        experimental,
         machineLinks: links,
         onTabChange: () => {},
         onChange: () => {},
@@ -161,7 +150,7 @@ describe("the Machines page", () => {
 
   it("offers a reload where Machines came on after this window opened, and only there", async () => {
     const reload = vi.fn<() => void>()
-    await show({ value: on, experimental, machineLinks: fakeLinks().links, reload })
+    await show({ value: on, machineLinks: fakeLinks().links, reload })
     expect(document.body.textContent).toContain("Reload to see your machines")
     act(() => button("Reload")!.click())
     expect(reload).toHaveBeenCalledTimes(1)
@@ -172,34 +161,33 @@ describe("the Machines page", () => {
       list: createStore<readonly Machine[]>([]),
       follow: () => {},
     }
-    await show({ value: on, experimental, machineLinks: fakeLinks().links, machines, reload })
+    await show({ value: on, machineLinks: fakeLinks().links, machines, reload })
     expect(document.body.textContent).not.toContain("Reload to see your machines")
   })
 
-  it("shows nothing of linked machines with its switch off, as on a build before it", async () => {
+  it("offers the switch without showing linked machines until it is on", async () => {
     const { links, list } = fakeLinks()
     list.update(() => [vps])
-    const selected = (): string | null =>
-      document.querySelector('[role="tab"][aria-selected="true"]')?.textContent ?? null
-    // Asked for by a URL naming the page, with Experimental on but the switch off.
-    await show({ value: readPreferences(), experimental, machineLinks: links })
-    expect(tabs()).not.toContain("Machines")
-    expect(selected()).toBe("Appearance")
-    expect(document.querySelector('[role="tabpanel"][aria-labelledby$="machines"]')).toBeNull()
+    const changes: PreferencesValue[] = []
+    await show({ machineLinks: links, onChange: (value) => changes.push(value) })
+    expect(tabs()).not.toContain("Experimental")
+    expect(document.querySelector('[role="tab"][aria-selected="true"]')?.textContent).toBe(
+      "Machines",
+    )
     expect(document.getElementById(`machine-${vps.id}`)).toBeNull()
     expect(document.querySelector('input[aria-label="Invite code"]')).toBeNull()
-  })
-
-  it("shows only while Experimental and its switch are on", async () => {
-    await show({ value: on, machineLinks: fakeLinks().links })
-    expect(tabs()).not.toContain("Machines")
-    await show({ value: on, experimental, machineLinks: fakeLinks().links })
-    expect(tabs()).toContain("Machines")
+    expect(button("Reload")).toBeUndefined()
+    const toggle = document.querySelector<HTMLElement>(
+      '[role="switch"][aria-labelledby="machines-label"]',
+    )
+    expect(toggle?.getAttribute("aria-checked")).toBe("false")
+    act(() => toggle?.click())
+    expect(changes.at(-1)?.machines).toBe(true)
   })
 
   it("offers only a pasted invite and lists the machine after joining", async () => {
     const { links, calls } = fakeLinks()
-    await show({ value: on, experimental, machineLinks: links })
+    await show({ value: on, machineLinks: links })
     const section = document.querySelector(
       'section[aria-labelledby="preferences-linked-machines"]',
     )!
@@ -222,7 +210,7 @@ describe("the Machines page", () => {
 
   it("shows server setup commands without changing linked machines", async () => {
     const { links, calls } = fakeLinks()
-    await show({ value: on, experimental, machineLinks: links })
+    await show({ value: on, machineLinks: links })
     act(() => button("Set up a server")?.click())
     await eventually(() =>
       expect(
@@ -254,7 +242,7 @@ describe("the Machines page", () => {
     const { links } = fakeLinks({
       join: () => Promise.reject(new Error("That invite was refused.")),
     })
-    await show({ value: on, experimental, machineLinks: links })
+    await show({ value: on, machineLinks: links })
     type(document.querySelector<HTMLInputElement>('input[aria-label="Invite code"]')!, "x")
     act(() => button("Join")?.click())
     await eventually(() => expect(document.body.textContent).toContain("That invite was refused."))
@@ -263,7 +251,7 @@ describe("the Machines page", () => {
   it("says how many messages wait for a machine, and nothing where none do", async () => {
     const { links, list } = fakeLinks()
     list.update(() => [{ ...vps, state: "unreachable", waiting: 3 }])
-    await show({ value: on, experimental, machineLinks: links })
+    await show({ value: on, machineLinks: links })
     const description = () => document.getElementById(`machine-${vps.id}-description`)?.textContent
     expect(description()).toBe("Can't be reached · 3 messages waiting · wss://vps.example/api/link")
     act(() => list.update(() => [{ ...vps, waiting: 0 }]))
@@ -273,7 +261,7 @@ describe("the Machines page", () => {
   it("renames and removes a linked machine", async () => {
     const { links, list, calls } = fakeLinks()
     list.update(() => [{ ...vps, state: "refused" }])
-    await show({ value: on, experimental, machineLinks: links })
+    await show({ value: on, machineLinks: links })
     expect(document.getElementById(`machine-${vps.id}-description`)?.textContent).toContain(
       "Refused: link it again",
     )
@@ -308,7 +296,7 @@ describe("the Machines page", () => {
         return true
       },
     }
-    await show({ value: on, experimental, machineLinks: links, machines })
+    await show({ value: on, machineLinks: links, machines })
     const description = () => document.getElementById(`machine-${vps.id}-description`)?.textContent
     expect(description()).toBe("Connected · App signed out · wss://vps.example/api/link")
     act(() => button("Sign in to vps again")?.click())
@@ -327,7 +315,7 @@ describe("the Machines page", () => {
       ]),
       signIn: async () => false,
     }
-    await show({ value: on, experimental, machineLinks: links, machines })
+    await show({ value: on, machineLinks: links, machines })
     act(() => button("Sign in to vps again")?.click())
     await eventually(() =>
       expect(document.body.textContent).toContain("vps refused sign-in. Try again later."),
@@ -375,7 +363,7 @@ describe("the Machines page, where this app follows the machines", () => {
   it("adds a machine by its invite, and says which machine it couldn't be linked to", async () => {
     const { links, calls: own } = fakeLinks()
     const { machines, calls } = following()
-    await show({ value: on, experimental, machineLinks: links, machines })
+    await show({ value: on, machineLinks: links, machines })
     expect(button("Make invite")).toBeUndefined()
     expect(document.getElementById("machines-join")?.textContent).toBe("Link a remote runner")
     type(
@@ -398,7 +386,7 @@ describe("the Machines page, where this app follows the machines", () => {
     list.update(() => [vps, nas])
     const { machines, unlinked, calls } = following()
     unlinked.update(() => ({ [vps.id]: [nas.id], [nas.id]: [vps.id] }))
-    await show({ value: on, experimental, machineLinks: links, machines })
+    await show({ value: on, machineLinks: links, machines })
     const description = () => document.getElementById(`machine-${vps.id}-description`)?.textContent
     const section = document.getElementById("machines-join")!.closest("section")!
     expect(section.querySelectorAll(".settings-card")).toHaveLength(2)
@@ -425,7 +413,7 @@ describe("the Machines page, where this app follows the machines", () => {
       }),
     })
     unlinked.update(() => ({ [vps.id]: [nas.id] }))
-    await show({ value: on, experimental, machineLinks: links, machines })
+    await show({ value: on, machineLinks: links, machines })
     act(() => button("Finish linking vps")?.click())
     await eventually(() =>
       expect(document.body.textContent).toContain("Couldn't link vps to nas. nas refused it."),
@@ -435,7 +423,7 @@ describe("the Machines page, where this app follows the machines", () => {
   it("joins and renames on this computer's runner alone where this app follows none", async () => {
     const { links, list, calls } = fakeLinks()
     list.update(() => [vps])
-    await show({ value: on, experimental, machineLinks: links })
+    await show({ value: on, machineLinks: links })
     expect(document.getElementById("machines-join")?.textContent).toBe("Link a remote runner")
     expect(button("Add")).toBeUndefined()
     expect(button("Finish linking vps")).toBeUndefined()
@@ -474,7 +462,7 @@ describe("a server's update on the Machines page", () => {
     const { links, list } = fakeLinks()
     list.update(() => [vps])
     const { servers, update } = fakeServers(null, { [vps.id]: behind })
-    await show({ value: on, experimental, machineLinks: links, serverUpdates: servers })
+    await show({ value: on, machineLinks: links, serverUpdates: servers })
     expect(status()).toEqual(["Update available1.21.4 is out on stable. vps runs 1.21.2."])
     // A desktop app's own runner is no server: no This server section.
     expect(document.body.textContent).not.toContain("This server")
@@ -487,7 +475,7 @@ describe("a server's update on the Machines page", () => {
     const { links, list } = fakeLinks()
     list.update(() => [vps])
     const { servers, linked } = fakeServers(null, { [vps.id]: behind })
-    await show({ value: on, experimental, machineLinks: links, serverUpdates: servers })
+    await show({ value: on, machineLinks: links, serverUpdates: servers })
     await act(async () => button("Update vps now")!.click())
     act(() =>
       linked.update(() => ({
@@ -518,7 +506,7 @@ describe("a server's update on the Machines page", () => {
     list.update(() => [vps])
     const { servers, update } = fakeServers(null, { [vps.id]: behind })
     update.mockRejectedValueOnce(new Error("An update is already running there."))
-    await show({ value: on, experimental, machineLinks: links, serverUpdates: servers })
+    await show({ value: on, machineLinks: links, serverUpdates: servers })
     await act(async () => button("Update vps now")!.click())
     await eventually(() =>
       expect(document.querySelector('[role="alert"]')?.textContent).toBe(
@@ -530,7 +518,7 @@ describe("a server's update on the Machines page", () => {
 
   it("shows the server's own update on its own page, and offers it", async () => {
     const { servers, update } = fakeServers(behind)
-    await show({ value: on, experimental, machineLinks: fakeLinks().links, serverUpdates: servers })
+    await show({ value: on, machineLinks: fakeLinks().links, serverUpdates: servers })
     expect(document.body.textContent).toContain("This server")
     expect(status()).toEqual(["Update available1.21.4 is out on stable. This server runs 1.21.2."])
     await act(async () => button("Update this server now")!.click())
@@ -541,7 +529,7 @@ describe("a server's update on the Machines page", () => {
     const { links, list } = fakeLinks()
     list.update(() => [{ ...vps, state: "unreachable" }])
     const { servers } = fakeServers(null, { [vps.id]: behind })
-    await show({ value: on, experimental, machineLinks: links, serverUpdates: servers })
+    await show({ value: on, machineLinks: links, serverUpdates: servers })
     expect(status()).toEqual([
       "Update available1.21.4 is out on stable. vps runs 1.21.2. Update now works once vps is connected.",
     ])
@@ -550,7 +538,7 @@ describe("a server's update on the Machines page", () => {
 
   it("offers no Update now on a server started by hand", async () => {
     const { servers } = fakeServers({ ...behind, blocked: true })
-    await show({ value: on, experimental, machineLinks: fakeLinks().links, serverUpdates: servers })
+    await show({ value: on, machineLinks: fakeLinks().links, serverUpdates: servers })
     expect(status()[0]).toContain("novadeck-server update")
     expect(button("Update this server now")).toBeUndefined()
   })
@@ -583,7 +571,7 @@ describe("one list of linked machines", () => {
     const pool = createStore<MachinePoolView | null>(view)
     const { links, list, calls } = fakeLinks({ pool })
     list.update(() => [{ ...vps, word: "server" }])
-    await show({ value: on, experimental, machineLinks: links })
+    await show({ value: on, machineLinks: links })
     expect(document.querySelectorAll(`[id="machine-${vps.id}"]`)).toHaveLength(1)
     expect(button("Remove laptop")).toBeUndefined()
     expect(document.getElementById(`machine-${home.id}-description`)?.textContent).toBe(
@@ -620,7 +608,7 @@ describe("one list of linked machines", () => {
     const { links, list } = fakeLinks({ pool })
     const server = { ...vps, word: "server" }
     list.update(() => [server])
-    await show({ value: on, experimental, machineLinks: links })
+    await show({ value: on, machineLinks: links })
     const state = () => document.getElementById(`machine-${home.id}-description`)?.textContent
     expect(state()).toBe("Connected · Through server")
     act(() => list.update(() => [{ ...server, state: "unreachable" }]))
@@ -638,7 +626,7 @@ describe("one list of linked machines", () => {
   it("puts exceptions and the blocking machine on the affected row", async () => {
     const { links, list } = fakeLinks({ pool: createStore({ ...view, members: [] }) })
     list.update(() => [{ ...vps, pool: "pending", blocking: home }])
-    await show({ value: on, experimental, machineLinks: links })
+    await show({ value: on, machineLinks: links })
     const row = () => document.getElementById(`machine-${vps.id}`)!.parentElement!
     expect(row().textContent).toContain("once Novadeck is open on home-pc")
     act(() => list.update(() => [{ ...vps, pool: "pending" }]))
@@ -663,7 +651,7 @@ describe("one list of linked machines", () => {
       ["update-relay", "Novadeck's relay needs an update"],
       ["link-again", "Link vps again to reach it from your paired devices."],
       ["sharing-settings", "Update Novadeck here and on vps."],
-      ["machines-off", "Turn on Machines in Preferences → Experimental on vps"],
+      ["machines-off", "Machines is off on vps. Turn it on there in Preferences → Machines"],
       ["member-limit", "Remove a machine to make room. Novadeck tries again automatically."],
       [
         "admission-full",
@@ -685,7 +673,7 @@ describe("one list of linked machines", () => {
         request: { ...plan.request, joining },
       }))
       const { links } = fakeLinks({ pool, linkPlan, confirmLink })
-      await show({ value: on, experimental, machineLinks: links })
+      await show({ value: on, machineLinks: links })
       paste()
       await eventually(() => expect(document.body.textContent).toContain("Linked to vps."))
       expect(dialog()).toBeNull()
@@ -734,7 +722,7 @@ describe("one list of linked machines", () => {
       }),
     })
     list.update(() => [{ ...vps, ...laptop, word: laptop.name }])
-    await show({ value: on, experimental, machineLinks: links })
+    await show({ value: on, machineLinks: links })
     click("Confirm linking laptop")
     await eventually(() => expect(dialog()?.textContent).toContain("Link vps to laptop?"))
     expect(dialog()?.textContent).toContain("Paired devices then reach all four.")
@@ -768,7 +756,7 @@ describe("one list of linked machines", () => {
         rename: vi.fn<MachineLinking["rename"]>(),
       },
     }
-    await show({ value: on, experimental, machineLinks: links, machines })
+    await show({ value: on, machineLinks: links, machines })
     type(document.querySelector<HTMLInputElement>('input[aria-label="Invite code"]')!, "code")
     click("Join")
     expect(add).toHaveBeenCalledWith("code", expect.any(Function))
@@ -788,7 +776,7 @@ describe("one list of linked machines", () => {
     const pool = createStore<MachinePoolView | null>({ ...view, members: [] })
     const linkPlan = vi.fn<NonNullable<MachineLinks["linkPlan"]>>(async () => plan)
     const { links } = fakeLinks({ pool, linkPlan, confirmLink: async () => {} })
-    await show({ value: on, experimental, machineLinks: links })
+    await show({ value: on, machineLinks: links })
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] })
     try {
       await act(async () => {
@@ -812,7 +800,7 @@ describe("one list of linked machines", () => {
       confirmLink: async () => {},
     })
     list.update(() => [vps])
-    await show({ value: on, experimental, machineLinks: links })
+    await show({ value: on, machineLinks: links })
     click("Confirm linking vps")
     await eventually(() => expect(dialog()?.textContent).toContain("plan changed"))
     expect(confirm()?.disabled).toBe(true)
@@ -824,7 +812,7 @@ describe("one list of linked machines", () => {
     const confirmLink = vi.fn<NonNullable<MachineLinks["confirmLink"]>>(async () => {})
     const { links, list } = fakeLinks({ pool, linkPlan, confirmLink })
     list.update(() => [vps])
-    await show({ value: on, experimental, machineLinks: links })
+    await show({ value: on, machineLinks: links })
     act(() => {
       button("Confirm linking vps")!.click()
       pool.update(() => null)
@@ -853,7 +841,7 @@ describe("one list of linked machines", () => {
         confirmLink: async () => {},
       })
       if (!automatic) list.update(() => [vps])
-      await show({ value: on, experimental, machineLinks: links })
+      await show({ value: on, machineLinks: links })
       if (automatic) paste()
       else click("Confirm linking vps")
       await eventually(() => expect(dialog()?.textContent).toContain("Link vps?"))
@@ -881,7 +869,7 @@ describe("one list of linked machines", () => {
     const confirmLink = vi.fn<NonNullable<MachineLinks["confirmLink"]>>(async () => {})
     const { links, list } = fakeLinks({ pool, linkPlan: async () => plan, confirmLink })
     list.update(() => [vps])
-    await show({ value: on, experimental, machineLinks: links })
+    await show({ value: on, machineLinks: links })
     click("Confirm linking vps")
     await eventually(() => expect(confirm()?.disabled).toBe(false))
     latest = view
@@ -898,7 +886,7 @@ describe("one list of linked machines", () => {
     }))
     const { links, list } = fakeLinks({ pool, linkPlan, confirmLink })
     list.update(() => [vps])
-    await show({ value: on, experimental, machineLinks: links })
+    await show({ value: on, machineLinks: links })
     expect(linkPlan).not.toHaveBeenCalled()
     expect(dialog()).toBeNull()
     click("Confirm linking vps")
@@ -922,7 +910,7 @@ describe("one list of linked machines", () => {
       removePool,
     })
     list.update(() => [vps])
-    await show({ value: on, experimental, machineLinks: links })
+    await show({ value: on, machineLinks: links })
     click("Remove home-pc")
     await eventually(() =>
       expect(dialog()?.textContent).toContain("unlinks home-pc from every machine, including vps"),
@@ -945,7 +933,7 @@ describe("one list of linked machines", () => {
     })
     const { links, list, calls } = fakeLinks({ pool: createStore(view), removePlan, removePool })
     list.update(() => [vps])
-    await show({ value: on, experimental, machineLinks: links })
+    await show({ value: on, machineLinks: links })
     click("Remove vps")
     await eventually(() => expect(dialog()?.textContent).toContain("home-pc goes with it"))
     expect(dialog()?.textContent).toContain(
@@ -964,7 +952,7 @@ describe("one list of linked machines", () => {
     const pool = createStore<MachinePoolView | null>(null)
     const { links, list, calls } = fakeLinks({ pool })
     list.update(() => [vps])
-    await show({ value: on, experimental, machineLinks: links })
+    await show({ value: on, machineLinks: links })
     click("Remove vps")
     expect(dialog()?.textContent).toContain(
       "it unlinks from every machine and your paired devices stop reaching it.",
@@ -978,7 +966,7 @@ describe("one list of linked machines", () => {
     const pool = createStore<MachinePoolView | null>(null)
     const { links, list, calls } = fakeLinks({ pool })
     list.update(() => [vps])
-    await show({ value: on, experimental, machineLinks: links })
+    await show({ value: on, machineLinks: links })
     click("Remove vps")
     act(() => pool.update(() => view))
     act(() => confirm()!.click())
@@ -996,7 +984,7 @@ describe("one list of linked machines", () => {
       .mockRejectedValueOnce(new Error("Try later."))
     const { links, list, calls } = fakeLinks({ pool: createStore(view), removePlan, removePool })
     list.update(() => [vps])
-    await show({ value: on, experimental, machineLinks: links })
+    await show({ value: on, machineLinks: links })
     click("Remove vps")
     await eventually(() => expect(document.body.textContent).toContain("Try later."))
     click("Remove vps")
