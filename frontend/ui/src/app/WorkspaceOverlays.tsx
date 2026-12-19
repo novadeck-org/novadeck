@@ -42,6 +42,7 @@ import { CloseTerminalDialog } from "../terminals/CloseTerminalDialog"
 import { MoveTeammateDialog } from "../terminals/MoveTeammateDialog"
 import { visibleSwitcher } from "../terminals/recent"
 import { TerminalSwitcher } from "../terminals/TerminalSwitcher"
+import { sameWakeRows, WakeDialog, wakeRows, type WakeRow } from "../terminals/WakeDialog"
 import { schemeCountOfTheme } from "../theme/themes"
 import { CloseTeamRows } from "./CloseTeamRows"
 import {
@@ -221,6 +222,15 @@ const useApproval = (
     (workspace) => (first ? approvalView(first, workspace) : null),
     sameApprovalView,
   )
+}
+
+// The agents the last stop cut short, which the person is asked about, as their terminals are now.
+const useWakeRows = (wakes: Backend["wakes"]): readonly WakeRow[] => {
+  const pending = useSyncExternalStore(
+    wakes?.pending.subscribe ?? always,
+    () => wakes?.pending.getSnapshot() ?? noAsks,
+  )
+  return useWorkspaceState((workspace) => wakeRows(pending, workspace), sameWakeRows)
 }
 
 const noAgents: readonly never[] = []
@@ -490,6 +500,7 @@ export const WorkspaceOverlays = memo((): React.JSX.Element => {
       setSetAside(new Map([...setAside].filter(([, asker]) => asker !== selectedTerminal)))
   }
   const approval = useApproval(backend.approvals, setAside)
+  const wakes = useWakeRows(backend.wakes)
   const voice = useVoice(backend.voice)
   const murmur = useMurmur(useShownMurmur(backend))
   const { go, closeDialog } = navigation
@@ -728,6 +739,7 @@ export const WorkspaceOverlays = memo((): React.JSX.Element => {
         onRetry={retryAfterCrashLoop}
         onDismiss={dismissCrashLoop}
       />
+      {backend.wakes && <WakeDialog rows={wakes} onAnswer={backend.wakes.answer} />}
       <CloseTerminalDialog
         terminal={closingTerminal}
         left={pending?.left ?? noneLeft}

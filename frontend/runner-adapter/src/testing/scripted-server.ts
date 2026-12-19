@@ -206,6 +206,8 @@ export const scriptedRunner = ({
       answerRequest: api.terminals.answerRequest.handler(unplayed("terminals.answerRequest")),
       approvals: api.terminals.approvals.handler(idle),
       answerApproval: api.terminals.answerApproval.handler(unplayed("terminals.answerApproval")),
+      wakes: api.terminals.wakes.handler(idle),
+      answerWakes: api.terminals.answerWakes.handler(unplayed("terminals.answerWakes")),
       release: api.terminals.release.handler(unplayed("terminals.release")),
       move: api.terminals.move.handler(unplayed("terminals.move")),
       active: api.terminals.active.handler(() => {}),

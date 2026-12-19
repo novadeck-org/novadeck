@@ -254,6 +254,10 @@ http://127.0.0.1:5181 and click the Debug handle in the middle of the footer to 
 it up or back down; Escape closes it too. The runner has no panel. Its header shows the
 connection state, the crash-loop count and the terminal count, over the demo switcher.
 
+The Agents section's **Cut short by a stop** group shows the question Novadeck opens with soon after
+it stopped: **Ask to wake selected** asks about one agent, **Ask to wake several** about up to three,
+each with its box. **Wake** starts them; **Leave asleep** and Escape leave them asleep.
+
 `?demo=` in the address's hash picks the variant: `showcase` (the default, with the
 sample agents' plans and artifacts), `plain`, `agents` (its seven projects each with
 an agent in a state of its own: waiting, asking, working, and two that finish done and

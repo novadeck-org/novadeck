@@ -2297,6 +2297,25 @@ at once; a later report of the same session carries it over (`observe`). `Termin
 saves every changed terminal while the shells still run, then stops saving, so the idle flips
 the dying shells cause never erase it.
 
+**The person says who wakes.** As a runner starts, the sleepers owed a wake are those with a flag
+and those that agents' messages wait for. Nothing wakes them by itself (`terminals/wake-asks.ts`).
+Where Novadeck was gone 45 minutes or less (`askWithinMs`), the app asks in a dialog which of them
+wake (`terminals.wakes`, `terminals.answerWakes`); gone longer, none is asked about and all rest.
+One left asleep, either way, forgets its flag, so opening it later resumes its session with no
+notice, and the messages from before wait in it and wake it no more (`Wakes.quiet`). A message sent
+since wakes it as any sleeper's does, and one the person sent always does. How long Novadeck was
+gone is read from `runner.aliveAt` in the settings table, marked at the start, each minute and at
+the close; before the first mark, from the newest saved terminal. The rule is the same after a
+quit, an update's restart and a crash. A runner that stops before an answer keeps every flag, so
+the next asks again. One opened before the answer resumes and is told nothing until the person
+wakes it.
+
+Antigravity from 1.5.17 goes on by itself with the conversations of its home that a process left
+mid-turn (`Harness.resumesInterrupted`), which would be a wake nobody agreed to. So the runner's
+shutdown, once every flag is saved, presses Escape in its working terminals and waits up to 0.8 s
+for their turns to end (`stopBeforeQuit`). A runner that crashes presses nothing: there,
+Antigravity goes on with the turn once one of its terminals opens.
+
 When a runner restores a terminal, every saved flag is dropped from the live sessions (and
 saved so), and the resumed agent's alone is kept in memory (`Record.resumeTurn`). The first
 time that agent shows itself, as a bound root session (Claude Code's start hook, Antigravity's

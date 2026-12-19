@@ -41,6 +41,8 @@ const appIdKey = "identity.app"
 const appIdShape = /^[A-Za-z0-9_-]{22}$/
 // Where a desktop app's listener for other devices is kept (`Settings.listener`).
 const listenerKey = "listener"
+// Where the time a runner last ran is kept (`Settings.aliveAt`).
+const aliveKey = "runner.aliveAt"
 const keptListener = listenerSettings.extend({ on: z.boolean() })
 type KeptListener = z.infer<typeof keptListener>
 
@@ -212,6 +214,17 @@ export class Settings {
   /** Keeps where the listener lets others in, and whether it's on: off keeps the address. */
   saveListener(kept: KeptListener): void {
     this.saveSettingJson(listenerKey, kept)
+  }
+
+  /** When a runner of this workspace was last known to run, in epoch milliseconds; null where none said. */
+  aliveAt(): number | null {
+    const at = Number(this.setting(aliveKey) ?? Number.NaN)
+    return Number.isFinite(at) ? at : null
+  }
+
+  /** Keeps that this runner runs now, for the next one to tell how long Novadeck was gone. */
+  markAlive(at: number): void {
+    this.saveSetting(aliveKey, String(at))
   }
 
   messagingPaused(): boolean {

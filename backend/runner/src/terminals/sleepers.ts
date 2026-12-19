@@ -21,6 +21,7 @@ import type { ListedTerminal } from "./saved-terminals.js"
 import type { Saves } from "./saving.js"
 import { StoreTurns } from "./store-turns.js"
 import { savedSummaryOf, type AgentSummary } from "./summary.js"
+import { WakeAsks, type OwedWake } from "./wake-asks.js"
 
 const log = logs.for("terminals")
 
@@ -83,6 +84,11 @@ export type SleepersHost = {
   /** The terminal's record, if the runner holds one. */
   readonly record: (terminalId: string) => Record | undefined
   readonly stopping: () => boolean
+  /**
+   * How long Novadeck was gone before this runner, in milliseconds; null where nothing says,
+   * which counts as long.
+   */
+  readonly away: () => number | null
   /** Starts the terminal's shell resuming its agent, as a client's restore does. */
   readonly create: (row: ListedTerminal, agent: AgentName) => Promise<unknown>
   /** Whether an agent's session could be restored from History if its terminal closed (`ClosedTerminals.restorable`). */
@@ -143,11 +149,23 @@ export class Sleepers {
   /** The end of following Nova's switch. */
   private unfollowNova: (() => void) | undefined
 
-  constructor(private readonly host: SleepersHost) {}
+  /** The wakes owed as the runner started, which the person is asked about first. */
+  readonly asks: WakeAsks
+
+  constructor(private readonly host: SleepersHost) {
+    this.asks = new WakeAsks({
+      messaging: host.messaging,
+      record: host.record,
+      forgetTurns: (id) => host.saves().forgetTurns(id),
+      wake: (id) => void this.ask(id),
+    })
+  }
 
   /**
-   * Rests every saved terminal whose agent can resume, and starts the wakes already owed:
-   * a turn the stop cut short, and messages waiting for a session. Before any client lists.
+   * Rests every saved terminal whose agent can resume. The wakes already owed, for a turn the
+   * stop cut short or agents' messages waiting for a session, wait on the person where Novadeck
+   * was gone briefly, and are let go where it was gone longer (`WakeAsks`); the person's own
+   * message starts its wake at once. Before any client lists.
    */
   start(): void {
     const { messaging } = this.host
@@ -163,12 +181,15 @@ export class Sleepers {
     this.unfollowNova = this.host.claims().followNova(() => {
       if (!this.stopped) this.novaSwitched()
     })
-    const turns: string[] = []
+    const owed = new Map<string, OwedWake>()
+    const wanted = messaging().wakesWanted()
     const agents = new Set<AgentName>()
     for (const row of this.host.saves().terminals()) {
       const resting = this.rest(row)
       if (resting) agents.add(resting.agent)
-      if (resting && row.agents[resting.agent]?.turn !== undefined) turns.push(row.id)
+      const turn = resting && row.agents[resting.agent]?.turn
+      if (resting && (turn !== undefined || wanted.has(row.id)))
+        owed.set(row.id, { agent: resting.agent, ...(turn && { turn }) })
     }
     // A harness that went while no runner looked: its sleepers are stuck from the start.
     if (this.host.connections)
@@ -179,7 +200,7 @@ export class Sleepers {
             if (!connected && !this.stopped && !this.host.stopping()) this.lost(agent)
           })
           .catch(() => undefined)
-    for (const id of turns) this.ask(id)
+    this.asks.begin(owed, this.host.away())
     for (const id of messaging().wakesWanted()) this.ask(id)
   }
 
@@ -429,7 +450,8 @@ export class Sleepers {
     for (const [id, stuck] of this.stuck) {
       if (stuck !== agent) continue
       const turn = this.row(id, this.sessions.get(id))?.agents[agent]?.turn
-      if (turn !== undefined || this.host.messaging().wakeWanted(id)) this.ask(id)
+      const cut = turn !== undefined && !this.asks.has(id)
+      if (cut || this.host.messaging().wakeWanted(id)) this.ask(id)
       else this.unstick(id)
     }
   }
@@ -448,7 +470,8 @@ export class Sleepers {
         claims.novaOff(id, agent, report?.transcript)
       )
         continue
-      if (report?.turn !== undefined || this.host.messaging().wakeWanted(id)) this.ask(id)
+      const cut = report?.turn !== undefined && !this.asks.has(id)
+      if (cut || this.host.messaging().wakeWanted(id)) this.ask(id)
       else this.unstick(id)
     }
   }
@@ -537,6 +560,7 @@ export class Sleepers {
    */
   stop(): void {
     this.stopped = true
+    this.asks.close()
     this.unfollow?.()
     this.unfollowNova?.()
     for (const timer of this.timers.values()) clearTimeout(timer)
@@ -598,6 +622,7 @@ export class Sleepers {
   /** The terminal is not a sleeper any more, or was started: its wake, if any, is over. */
   forget(terminalId: string): void {
     this.unstick(terminalId)
+    this.asks.forget(terminalId)
     this.wakes.delete(terminalId)
     this.judging.delete(terminalId)
     this.disarm(terminalId)
@@ -753,6 +778,7 @@ export class Sleepers {
     this.wakes.delete(id)
     this.judging.delete(id)
     this.disarm(id)
+    this.asks.started(record)
     if (!messaging().resting(id)) return
     // Woken whatever came of it: the row keeps its program and its lead, the person looking.
     record.woken = Date.now()

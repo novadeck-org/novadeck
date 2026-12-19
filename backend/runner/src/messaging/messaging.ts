@@ -329,6 +329,15 @@ export class Messaging {
     return this.wakes.allWanted()
   }
 
+  /** What waits for the sleeper wakes it no more, until `unquiet` (see `Wakes.quiet`). */
+  quiet(terminalId: string, since: number): void {
+    this.wakes.quiet(terminalId, since)
+  }
+
+  unquiet(terminalId: string): void {
+    this.wakes.unquiet(terminalId)
+  }
+
   /** The sleeper can't be woken now, for `why` (its messages wait), or can again for null. */
   stuck(terminalId: string, why: string | null): void {
     this.sessions.setStuck(terminalId, why)

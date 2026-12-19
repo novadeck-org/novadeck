@@ -648,6 +648,7 @@ const inUse = (on: Runner, terminalId: string): void => on.activity.report(owner
 /** One runner the deck wired, from `wire` until it closes. */
 type Runner = {
   readonly store: WorkspaceStore
+  readonly alive: ReturnType<typeof wire>["alive"]
   readonly agents: ReturnType<typeof wire>["agents"]
   readonly terminals: Terminals
   readonly items: ReturnType<typeof wire>["items"]
@@ -679,6 +680,7 @@ const stop = async (runner: Runner, model?: DeckOptions["model"]): Promise<void>
       await runner.terminals.shutdown()
     } finally {
       await tidying
+      await runner.alive.close()
       runner.store.close()
     }
   }
@@ -793,6 +795,7 @@ export const createDeck = async (options: DeckOptions): Promise<Deck> => {
     const {
       store,
       shellFiles,
+      alive,
       agents,
       terminals,
       items,
@@ -807,6 +810,7 @@ export const createDeck = async (options: DeckOptions): Promise<Deck> => {
     // The runner carries on without its shell files; a test can't, as no agent would report.
     if ((await shellFiles) === undefined) {
       await terminals.shutdown()
+      await alive.close()
       store.close()
       throw new Error("Novadeck's shell files could not be written")
     }
@@ -820,6 +824,7 @@ export const createDeck = async (options: DeckOptions): Promise<Deck> => {
     return {
       ...(listener && { listener }),
       store,
+      alive,
       agents,
       terminals,
       items,

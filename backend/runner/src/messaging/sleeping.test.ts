@@ -471,6 +471,29 @@ describe("finding the sleepers that want a wake", () => {
   })
 })
 
+describe("a sleeper the person hasn't agreed to wake", () => {
+  it("is woken by no message from before, and by one sent since", ({ resources }) => {
+    const run = setup()
+    resources.defer(closing(run))
+    run.send("before")
+    run.messaging.quiet("B", run.time.at)
+    expect(run.messaging.wakeWanted("B")).toBe(false)
+    expect(run.messaging.wakesWanted().has("B")).toBe(false)
+    run.time.at += 61_000
+    run.send("since")
+    expect(run.messaging.wakeWanted("B")).toBe(true)
+  })
+
+  it("is wanted again by what waits once they agree", ({ resources }) => {
+    const run = setup()
+    resources.defer(closing(run))
+    run.send("before")
+    run.messaging.quiet("B", run.time.at)
+    run.messaging.unquiet("B")
+    expect(run.messaging.wakeWanted("B")).toBe(true)
+  })
+})
+
 describe("a sleeper that stops being one for a reason", () => {
   it("makes its waiting messages gone and frees its session", ({ resources }) => {
     const run = setup()

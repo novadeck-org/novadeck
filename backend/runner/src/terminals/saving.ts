@@ -2,6 +2,7 @@ import { transcript as transcriptOf } from "@novadeck/emulator/headless"
 import type { AgentName } from "@novadeck/protocol"
 
 import { logs } from "../log.js"
+import { withoutTurns } from "./interrupted.js"
 import type { Record } from "./record.js"
 import type { TranscriptRedactor } from "./redaction.js"
 import type {
@@ -749,6 +750,16 @@ export class Saves {
     if (!saved) return
     const { transcript: _transcript, savedAt: _savedAt, ...row } = saved
     this.persisting(() => this.options.records?.saveTerminal({ ...row, ledBy: null }))
+  }
+
+  /** Forgets what a kept terminal's agents were doing as the runner stopped: nothing carries on. */
+  forgetTurns(terminalId: string): void {
+    const saved = this.saved(terminalId)
+    if (!saved) return
+    const { transcript: _transcript, savedAt: _savedAt, ...row } = saved
+    const agents = withoutTurns(row.agents)
+    if (agents !== row.agents)
+      this.persisting(() => this.options.records?.saveTerminal({ ...row, agents }))
   }
 
   /** Gives a kept terminal a lead, its screen and the rest as they were. */

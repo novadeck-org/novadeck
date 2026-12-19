@@ -69,6 +69,7 @@ import { runnerFeedback } from "./agents/feedback"
 import { createRunnerInbox } from "./agents/inbox"
 import { createRunnerMessages } from "./agents/messages"
 import { takeBackCall } from "./agents/permits"
+import { createRunnerWakes } from "./agents/wakes"
 import { createRunnerCompanions } from "./companions/content"
 import { createRunnerItems } from "./companions/items"
 import { answerLook, type Looks } from "./companions/looks"
@@ -747,6 +748,11 @@ export const runnerSlice = (
   // while the guard holds, 0 once the restarts that tripped it fall out of the window.
   const crashLooping = createStore(0)
   const approvals = createStore<readonly Approval[]>([])
+  const wakes = createRunnerWakes(runner, {
+    track,
+    // What was held asleep while it was asked about may wake as a surface wants it.
+    settled: () => entries.forEach(wake),
+  })
   let crashLoopTimer: ReturnType<typeof setTimeout> | undefined
   const noteCrashLoop = (): void => {
     clearTimeout(crashLoopTimer)
@@ -1628,6 +1634,8 @@ export const runnerSlice = (
     entry.dwell = setTimeout(() => {
       entry.dwell = undefined
       if (entry.seen === 0 || entry.status.state !== "sleeping") return
+      // The person is being asked whether it wakes: their answer comes first.
+      if (wakes.asked(entry.key.terminalId)) return
       if (entry.closed || entry.starting || entry.settled) return
       if (restartingOften()) settle(entry, crashLoop)
       else freshShell(entry, { seen: true })
@@ -2456,6 +2464,7 @@ export const runnerSlice = (
     const requests = runner.terminals.requests()
     const approvalChanges = runner.terminals.approvals()
     const looks = runner.companions.looks()
+    const stopWakes = wakes.follow()
     // Each request goes to the app, which adds the terminal and answers once.
     const onRequest = (request: TerminalRequest): void => {
       if (!live) return
@@ -2614,6 +2623,7 @@ export const runnerSlice = (
       void requests.return?.()
       void approvalChanges.return?.()
       void looks.return?.()
+      stopWakes()
       approvals.update(() => [])
       window.removeEventListener("pagehide", flush)
       stopQuit?.()
@@ -2723,6 +2733,7 @@ export const runnerSlice = (
         answerApproval(requestId, approved, () => inbox.approved(requestId, approved, true))
       },
     },
+    wakes: wakes.wakes,
     releaseLead: ({ terminalId }) => {
       void track(
         untilAnswered(() => runner.terminals.release(terminalId), {
