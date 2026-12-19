@@ -1,4 +1,5 @@
 import type { Log } from "@novadeck/log"
+import { relayDialler } from "@novadeck/runner/peer"
 import type {
   IpcMainEvent,
   IpcMainInvokeEvent,
@@ -6,6 +7,7 @@ import type {
   MessagePortMain,
 } from "electron"
 
+import { tunnelOverrides } from "../../runner/tunnel.js"
 import type { KeyStorage } from "../transcript-key.js"
 import { registerMachineAccessIpc, tellMachineAccess } from "./access-ipc.js"
 import { credentialStore } from "./credentials.js"
@@ -65,6 +67,7 @@ export const followMachines = (options: {
     channel: options.channel,
     links,
     address: runner.address,
+    dial: relayDialler(tunnelOverrides(process.env).link),
   })
   return {
     close: async () => {

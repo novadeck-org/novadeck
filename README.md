@@ -111,8 +111,8 @@ Turn on **Use Machines** in **Preferences → Machines**. Pair a phone or browse
 or link, or paste a server's invite to see its projects and terminals alongside yours. Reload
 the window if Novadeck asks. Your terminals keep running.
 
-To link two computers that both run the app, set up **Direct access to this computer** under
-**Advanced** on one of them, then make a code in one of its Novadeck terminals:
+To link two computers that both run the app, make a code in one of the first one's Novadeck
+terminals:
 
 ```sh
 novadeck invite
@@ -120,6 +120,11 @@ novadeck invite
 
 On the other, paste the code in **Preferences → Machines** or run `novadeck join "<code>"`. A code
 works once and expires in ten minutes.
+
+The two meet through Novadeck's relay, end to end encrypted, so there's nothing else to set up. If you
+picked your own relay in **Preferences → Machines**, they use that one. If **Direct access to this
+computer** is on under **Advanced**, as with Tailscale, they connect straight to each other. To choose
+for one code, run `novadeck invite --relay` or `novadeck invite --direct`.
 
 ## Run it on a server
 

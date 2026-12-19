@@ -127,6 +127,8 @@ only where the transcript key comes from and the desktop's watch on its main pro
   for each line to print, then `{ "exit": <code> }`. `novadeck` is on `PATH` in Novadeck's
   terminals (`shell/command-shim.ts`); on Linux the `~/.local/bin/novadeck` that install.sh and the
   app's own install write works in any other.
+  An invite names this runner's own address where it has one, else its place on the relay
+  (`Runner.invite`); `--direct` and `--relay` pick one.
 - **Transcript key.** Saved transcripts are sealed with a 32-byte key kept as base64 in
   `transcript.key` beside the database, or in the file `NOVADECK_TRANSCRIPT_KEY_FILE` names
   (standard or URL-safe, padded or not).
@@ -810,7 +812,17 @@ tell each other their agents and projects, and carry their agents' messages (ste
   the link URL others dial it at, and a one-use invite, `ndi_<id>_<secret>`, good for ten
   minutes and kept in memory only (16 at once). The URL comes from `NOVADECK_PUBLIC_URL`, the
   address others reach this runner at, its `/api/link` over `ws:` or `wss:`; a runner without
-  one (the desktop app's) makes no invite, `CONFLICT`, though it can join others.
+  one makes no invite by this call, `CONFLICT`, though it can join others.
+- **Through the relay.** The `novadeck` command's invite can name a place on the tunnel's relay
+  instead: `wss://<slot's host>/api/link?slot=<slot>&host=<host key>` (`relayLinkUrl`,
+  `readRelayLink`), in the same code and the same `url` fields. The joiner opens an end-to-end
+  channel to that host key (`tunnel/peer.ts`) and carries the link over it, with the same
+  invites and credentials; a window reaches the machine the same way, from the main process. The
+  relay sees neither. It stays connected for each invite's ten minutes, and for as long as a
+  machine linked through it remains. Once two machines share one slot, the dialler also tries
+  its own slot with the same host key, and keeps the address that answered. "Forget paired
+  devices" and a change of relay give the host a new address, so a machine that didn't share
+  its slot has to be linked again.
 - **From the command line**, for a runner no UI reaches: the runner's command with `invite`
   (`pnpm --filter @novadeck/runner start invite`, or `node dist/cli.js invite`) asks the runner
   running here, as the owner, and prints an invite code, one line holding the URL and the
@@ -1317,8 +1329,9 @@ to a runner at 46 whose `tunnel.get` answers.
 - `tunnel.pairing({active:true})` (revision 60) starts relay access for pairing. Wait for
   admission before requesting an invite. Each owner connection holds one request until
   it disconnects or calls `tunnel.pairing({active:false})` on close, completion or expiry.
-  - A relay first enabled this way stops when no pairing requests or paired devices remain,
-    including after a runner restart. Direct browser sessions do not keep the relay open.
+  - A relay first enabled this way stops when no pairing requests, paired devices or machines
+    linked through it remain, including after a runner restart. Direct browser sessions do not
+    keep the relay open.
     An explicit `tunnel on` or `tunnel off` restores manual control.
   - A standalone runner disables the relay when idle. A linked runner closes its own
     connection and invalidates pending invites while leaving the shared enabled flag
