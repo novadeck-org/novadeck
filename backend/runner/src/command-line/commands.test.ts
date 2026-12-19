@@ -14,11 +14,15 @@ const invite = {
 // A runner with Machines on, and the joins it was asked for.
 const asked = (overrides: Partial<CommandRunner["links"]> = {}, machines = true) => {
   const joins: string[][] = []
+  const ways: unknown[] = []
   const lines: string[] = []
   const runner: CommandRunner = {
     machines: () => machines,
     links: {
-      invite: () => invite,
+      invite: async (way) => {
+        ways.push(way)
+        return invite
+      },
       join: async (address, code) => {
         joins.push([address, code])
         return { name: "vps", word: "vps-2" }
@@ -28,6 +32,7 @@ const asked = (overrides: Partial<CommandRunner["links"]> = {}, machines = true)
   }
   return {
     joins,
+    ways,
     lines,
     run: (...args: string[]) => runCommand(args, runner, (line) => lines.push(line)),
   }
@@ -39,6 +44,18 @@ describe("novadeck's commands", () => {
     expect(await run("invite")).toBe(0)
     expect(lines[0]).toContain("links another computer to laptop")
     expect(lines.at(-1)).toBe(inviteCode(invite))
+  })
+
+  it("leave how an invite is reached to the runner, unless told which", async () => {
+    const { run, ways } = asked()
+    await run("invite")
+    await run("invite", "--relay")
+    await run("invite", "--direct")
+    expect(ways).toEqual([undefined, "relay", "direct"])
+    for (const args of [["--other"], ["--relay", "--direct"], ["toString"]])
+      // eslint-disable-next-line no-await-in-loop -- One command after another.
+      expect(await run("invite", ...args)).toBe(2)
+    expect(ways).toHaveLength(3)
   })
 
   it("join with a whole code, and name the machine as the app does", async () => {

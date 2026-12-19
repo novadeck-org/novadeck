@@ -119,6 +119,13 @@ export class LinkRecords {
     return Number(changes) > 0
   }
 
+  /** Keeps where a runner this one dials is now reached, its credential the same. */
+  moved(runnerId: string, url: string): boolean {
+    const { changes } = this.queries.run`
+      UPDATE links SET url = ${url} WHERE runner_id = ${runnerId} AND url IS NOT NULL`
+    return Number(changes) > 0
+  }
+
   /** Missing or plaintext dial evidence permanently disqualifies this credential. */
   insecure(runnerId: string): void {
     void this.queries.run`UPDATE links SET secure_pair = 0 WHERE runner_id = ${runnerId}`

@@ -4,7 +4,7 @@ import { tmpdir } from "node:os"
 import { dirname, join } from "node:path"
 
 import { noFreeModel, NovaTickets } from "@novadeck/harness-nova/ticket"
-import { compatibility, errors, forgeName } from "@novadeck/protocol"
+import { compatibility, errors, forgeName, type MachineInvite } from "@novadeck/protocol"
 import { relayPath } from "@novadeck/relay"
 import { TerminalError } from "@novadeck/terminal"
 import { taggedScopes, terminalPriorities, userScopes, windowsJobs } from "@novadeck/terminal/pty"
@@ -23,7 +23,7 @@ import { ORPCError } from "@orpc/server"
 
 import { git } from "./checkouts/git.js"
 import { Snapshots } from "./checkouts/snapshots.js"
-import { runCommand } from "./command-line/commands.js"
+import { runCommand, type InviteWay } from "./command-line/commands.js"
 import { listenForCommands, type CommandListener } from "./command-line/listen.js"
 import { CompanionItems } from "./companions/items.js"
 import { secrets } from "./companions/secrets.js"
@@ -61,6 +61,7 @@ import { Uploads } from "./terminals/uploads.js"
 import { watchWorking } from "./terminals/working.js"
 import { PoolJournal } from "./tunnel/journal.js"
 import { loadLink, type Link } from "./tunnel/link.js"
+import { relayDialler } from "./tunnel/peer.js"
 import { Pool } from "./tunnel/pool.js"
 import { Tunnel } from "./tunnel/tunnel.js"
 import { Voice } from "./voice/service.js"
@@ -291,6 +292,11 @@ export type Runner = {
    * an invite to link made or taken (`invite`, `join`), for the `novadeck` command.
    */
   readonly links: Pick<Links, "verify" | "arrived" | "invite" | "join">
+  /**
+   * An invite to link, for the `novadeck` command: at this runner's own address where it has one,
+   * else at its place on the relay, or as `way` says.
+   */
+  invite(way?: InviteWay): Promise<MachineInvite>
   /** The largest initial snapshot, which transports allow for in their send buffers. */
   readonly snapshotBytes: number
   /** Saves every terminal's restore state now, as when the system is shutting down. */
@@ -962,6 +968,7 @@ const refusingRunner = (): Runner => ({
     },
     join: () => Promise.reject(tooNew()),
   },
+  invite: () => Promise.reject(tooNew()),
   device: () => undefined,
   allows: () => false,
   machines: () => false,
@@ -1037,7 +1044,10 @@ const holding = (runner: Runner, lock: RunnerLock, version: string | null): Runn
   // A runner refusing every client has Machines off, but its links say the real reason.
   const commanded = {
     machines: () => runner.id === null || runner.machines(),
-    links: runner.links,
+    links: {
+      invite: (way?: InviteWay) => runner.invite(way),
+      join: (address: string, invite: string) => runner.links.join(address, invite),
+    },
   }
   const listened = listenForCommands((args, out) => runCommand(args, commanded, out)).then(
     (listener) => {
@@ -1255,13 +1265,20 @@ export const serveWired = (options: RunnerOptions, parts: ReturnType<typeof wire
     }),
     snapshotBytes: options.terminals?.snapshotBytes ?? 32 * 1024 * 1024,
     ...(listen !== undefined && { allowed: machinesOn }),
+    links: () => links,
   })
-  const links = new Links({
+  const links: Links = new Links({
     records: store.links,
     self: identity,
     ...(address !== undefined && { publicUrl: address }),
     ...(noAddress !== undefined && { noAddress }),
     ...(options.linkSocket !== undefined && { socket: options.linkSocket }),
+    relay: {
+      open: relayDialler(options.tunnel?.link),
+      besides: (at) => tunnel.besides(at),
+      paired: (id, session) => tunnel.paired(id, session),
+      changed: () => tunnel.checkIdle(),
+    },
   })
   pool = new Pool({
     self: identity,
@@ -1431,6 +1448,10 @@ export const serveWired = (options: RunnerOptions, parts: ReturnType<typeof wire
     allows: (origin) => devices.allows(origin),
     machines: machinesOn,
     links,
+    invite: async (way) =>
+      (way ?? (links.direct() ? "direct" : "relay")) === "direct"
+        ? links.invite()
+        : links.invite(await tunnel.linkAddress()),
     snapshotBytes: options.terminals?.snapshotBytes ?? 32 * 1024 * 1024,
     persist: () => {
       if (!closing) terminals.persist()

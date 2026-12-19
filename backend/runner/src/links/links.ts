@@ -10,20 +10,26 @@ import {
   contract,
   maxMachines,
   maxWebSocketMessageBytes,
+  readRelayLink,
+  relayLinkUrl,
   type LinkDropInput,
   type Machine,
   type MachineInvite,
   type MachineState,
+  type RelayAddress,
   type RunnerRef,
 } from "@novadeck/protocol"
 import { normalize, WireError, type Channel } from "@novadeck/wire"
 import { connect, keep, serves, type Transport } from "@novadeck/wire/client"
 import {
   dial,
+  dialOver,
   inbound,
   otherServer,
   revokeGraceMs,
   serveChannel,
+  type DialOptions,
+  type Opened,
   type ServerIdentity,
   type Session,
   type Sessions,
@@ -129,12 +135,34 @@ export type LinksOptions = {
   readonly log?: Log
   /** Options for the sockets this runner dials, as a test's own host lookup. */
   readonly socket?: Parameters<typeof dial>[1]["socket"]
+  /** How other computers are reached through a relay; none where this runner can't. */
+  readonly relay?: {
+    readonly open: (
+      address: RelayAddress,
+      credential: string,
+      signal: AbortSignal,
+    ) => Promise<Opened>
+    /**
+     * Where else the computer at `address` may be: on the slot this one is on, once the two
+     * share one and its own was given up.
+     */
+    readonly besides: (address: RelayAddress) => readonly RelayAddress[]
+    /** A machine paired with this one on `session`, whichever way it came. */
+    readonly paired: (runnerId: string, session: Session) => void
+    /** What the links are changed: one may have ended. */
+    readonly changed: () => void
+  }
   /** How long the link waits before trying again; the wire's backoff where unset. */
   readonly retryDelay?: (attempt: number, error: WireError) => number
 }
 
-/** The link URL a runner's public address names: its `/api/link`, over ws or wss. */
+/**
+ * The link URL a runner's public address names: its `/api/link`, over ws or wss. An address on a
+ * relay stays as it is.
+ */
 export const linkUrl = (address: string): string => {
+  const relay = readRelayLink(address)
+  if (relay !== undefined) return relayLinkUrl(relay)
   const url = new URL(address)
   if (url.protocol === "http:") url.protocol = "ws:"
   else if (url.protocol === "https:") url.protocol = "wss:"
@@ -338,9 +366,19 @@ export class Links {
     this.invites.clear()
   }
 
-  invite(): MachineInvite {
+  /** Whether other runners can reach this one directly now. */
+  direct(): boolean {
+    return this.address() !== undefined
+  }
+
+  private address(): string | undefined {
     const { publicUrl } = this.options
-    const address = typeof publicUrl === "function" ? publicUrl() : publicUrl
+    return typeof publicUrl === "function" ? publicUrl() : publicUrl
+  }
+
+  /** An invite to link to this runner: at `relay`, where given, else at its own address. */
+  invite(relay?: RelayAddress): MachineInvite {
+    const address = relay === undefined ? this.address() : relayLinkUrl(relay)
     if (address === undefined)
       throw new DomainError(
         "CONFLICT",
@@ -386,15 +424,13 @@ export class Links {
     let verifiedWss = false
     const wire = connect({
       contract,
-      transport: dial(url, {
-        ...guards,
+      transport: this.dial(() => url, {
         token: invite,
-        opened: (socket) => {
-          verifiedWss = socketVerifiedWss(socket)
+        opened: (verified) => {
+          verifiedWss = verified
         },
         // Nothing is served on a pairing socket: the other side calls back only on a link's.
         serve: () => {},
-        ...(this.options.socket !== undefined && { socket: this.options.socket }),
       }),
       revision: compatibility.revision,
       oldestServer: compatibility.oldestRunner,
@@ -561,6 +597,7 @@ export class Links {
     )
     invite.runnerId = runner.id
     invite.keyId = credential.id
+    this.options.relay?.paired(runner.id, session)
     this.log.info("link.paired", "Another runner paired with an invite, and dials here.", {
       data: { runner: runner.id },
     })
@@ -824,6 +861,48 @@ export class Links {
 
   // ---- Running links ---------------------------------------------------------------------
 
+  /** Whether there is a link to `runnerId`, one removed here and yet to be told of it too. */
+  knows(runnerId: string): boolean {
+    return this.options.records.find(runnerId) !== undefined
+  }
+
+  // Dials the link URL `at` says: a socket to it, or a channel through the relay it names. Either
+  // is told of as it opens: whether only the computer the address names can read what it carries,
+  // and where it was found.
+  private dial(
+    at: () => string,
+    options: Pick<DialOptions, "token" | "serve" | "server"> & {
+      readonly opened: (verified: boolean, url: string) => void
+    },
+  ): Transport {
+    const { relay, socket } = this.options
+    const { opened, ...rest } = options
+    const url = at()
+    if (readRelayLink(url) === undefined)
+      return dial(url, {
+        ...guards,
+        ...rest,
+        opened: (dialled) => opened(socketVerifiedWss(dialled), url),
+        ...(socket !== undefined && { socket }),
+      })
+    let attempts = 0
+    return dialOver({
+      ...rest,
+      open: async (signal) => {
+        const address = readRelayLink(at())!
+        if (relay === undefined)
+          throw new WireError("DISCONNECTED", "This runner can't reach a relay.")
+        // A relay says nothing of a slot given up: each try looks in the next place it may be.
+        const places = [address, ...relay.besides(address)]
+        const found = places[attempts++ % places.length]!
+        const channel = await relay.open(found, options.token, signal)
+        // Only the holder of the address's key can have answered.
+        opened(true, relayLinkUrl(found))
+        return channel
+      },
+    })
+  }
+
   private self(): RunnerRef {
     return { id: this.options.self.id, name: this.options.self.name }
   }
@@ -879,13 +958,16 @@ export class Links {
     const incoming = new WeakMap<Channel, Session>()
     let served: Session | undefined
     let verifiedWss = false
+    // Where it is dialled: elsewhere on a relay once it is found there.
+    let url = record.reach.dials ? record.reach.url : ""
+    let found = url
     if (record.reach.dials) {
-      transport = dial(record.reach.url, {
-        ...guards,
+      transport = this.dial(() => url, {
         token: record.reach.outbound,
         server: runnerId,
-        opened: (socket) => {
-          verifiedWss = socketVerifiedWss(socket)
+        opened: (verified, dialled) => {
+          verifiedWss = verified
+          found = dialled
         },
         // The other runner's calls come back on the socket this one opened: they are the link's.
         serve: (half) => {
@@ -902,7 +984,6 @@ export class Links {
             maxCalls: 32,
           })
         },
-        ...(this.options.socket !== undefined && { socket: this.options.socket }),
       })
     } else {
       const door = inbound()
@@ -914,7 +995,10 @@ export class Links {
     }
     const base = transport
     transport = {
-      ...(base.token !== undefined && { token: base.token }),
+      // Each channel's own, over a relay.
+      get token() {
+        return base.token
+      },
       connect: async (signal) => {
         const channel = await base.connect(signal)
         // Refuse before the credential handshake, even if socket options followed a redirect.
@@ -925,7 +1009,8 @@ export class Links {
         return channel
       },
       opened: (channel, answer) => {
-        base.opened?.(channel, answer)
+        void base.opened?.(channel, answer)
+        if (found !== url && this.options.records.moved(runnerId, found)) url = found
         const session = record.reach.dials ? served : incoming.get(channel)
         if (session === undefined) throw new WireError("DISCONNECTED", "No matching link socket.")
         live.connection = {
@@ -1213,6 +1298,7 @@ export class Links {
         void this.tell(record.runnerId, live)
     }
     this.poolChanged?.()
+    this.options.relay?.changed()
     const shown = JSON.stringify(this.list())
     if (shown === this.shown) return
     this.shown = shown

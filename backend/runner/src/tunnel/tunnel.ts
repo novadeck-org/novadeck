@@ -7,13 +7,12 @@
 // app. Contract 1 (the relay protocol) is novadeck-link's PROTOCOL.md; the library's API is its
 // client/API.md.
 import { randomBytes } from "node:crypto"
-import type { ClientRequestArgs } from "node:http"
-import type { LookupFunction } from "node:net"
 
 import type { Log } from "@novadeck/log"
 import {
   maxDevices,
   pageOrigin,
+  type RelayAddress,
   tunnelInviteSince,
   type TunnelInviteRefusal,
   type RunnerRef,
@@ -26,13 +25,22 @@ import {
   type TunnelSettings,
   type TunnelStatus,
 } from "@novadeck/protocol"
-import { serveChannel, type Session, type Sessions, type Verdict } from "@novadeck/wire/server"
-import { WebSocket, type ClientOptions } from "ws"
+import type { Channel } from "@novadeck/wire"
+import {
+  serveChannel,
+  serveLink,
+  type Session,
+  type Sessions,
+  type Verdict,
+} from "@novadeck/wire/server"
+import { WebSocket } from "ws"
 import { z } from "zod"
 
+import { readCredential } from "../devices/credential.js"
 import type { Devices } from "../devices/devices.js"
 import { SignIns } from "../devices/sign-in.js"
 import { DomainError } from "../errors.js"
+import { inviteMs, type Links } from "../links/links.js"
 import { logs } from "../log.js"
 import type { Refused } from "./build.js"
 import {
@@ -56,18 +64,12 @@ import type {
   LinkWireConnection,
 } from "./link.js"
 import { TunnelPage } from "./page.js"
+import { readPeerToken } from "./peer.js"
 import type { TunnelRecord, TunnelRecords } from "./records.js"
 import { SignedPage, type Held } from "./signed.js"
+import { relaySocket, type TunnelSocket } from "./socket.js"
 
-/**
- * How the runner dials the relay: a `ws` socket with these request headers, its control socket
- * or a data socket for a phone.
- */
-export type TunnelSocket = (
-  url: string,
-  headers: Record<string, string>,
-  kind: "control" | "data",
-) => WebSocket
+export { relaySocket, type TunnelSocket } from "./socket.js"
 
 /**
  * What `/version` and `/v1/state` say of the relay (contract 1, §1.10), as far as the tunnel reads
@@ -131,7 +133,13 @@ export type TunnelOptions = {
     | "revokeKeys"
     | "onEnded"
     | "list"
+    | "verify"
   >
+  /**
+   * The machines this computer is linked to, which reach it here too: what a link's credential or
+   * an invite proves, whom one that proved itself is, and whether one is still linked.
+   */
+  readonly links?: () => Pick<Links, "verify" | "arrived" | "knows"> | undefined
   /** The runner's sessions, which wire connections are served to; given once they exist. */
   readonly sessions: () => Sessions | undefined
   /** The channel library's host role; none where the runner doesn't have it. */
@@ -171,6 +179,8 @@ const maxProblem = 512
 // Pairing codes good at once: a new one ends the one before it, unspent or not, so a link someone
 // else saw stops working once the person makes another (or the CLI's `tunnel invite` does).
 const liveCodes = 1
+// How long an invite to link waits for the relay to admit this computer.
+const linkAddressMs = 20_000
 // How long `watch` gathers changes before it tells them.
 const watchMs = 100
 
@@ -222,10 +232,6 @@ const steadyMs = 60_000
 const maxSkewMs = 5 * 60_000
 // The most of a relay's `/version` or `/v1/state` answer the runner reads: a few hundred bytes.
 const maxAnswerBytes = 16 * 1024
-// The largest message the relay may send (`ws` closes the socket with 1009 past it): a line on the
-// control socket, where the relay's own cap is 256 bytes and unknown lines are room to grow; one
-// channel message, at most 65,535 bytes, on a data socket (contract 1, §1.4, §1.7).
-const maxPayload = { control: 4 * 1024, data: 64 * 1024 } as const
 // The host's own rate on `open` (design §3, "Rates"): twice the relay's per slot (4 a second, a
 // burst of 8), so a queue the relay drains at its rate, bunched by the network, still fits. An
 // `open` past it is answered `busy`.
@@ -246,36 +252,6 @@ const backoff = (attempt: number): number => {
 
 /** A reset drops a slot at once: wait a random 0.5–3 s before reconnecting. */
 const resetWait = (): number => 500 + Math.round(Math.random() * 2_500)
-
-// Every `<slot>.localhost`, as a local relay names its slots, is this computer: Node's resolver
-// doesn't say so on every system.
-const localLookup: LookupFunction = (hostname, options, callback) => {
-  const local = hostname === "localhost" || hostname.endsWith(".localhost")
-  void import("node:dns").then(({ lookup }) =>
-    lookup(local ? "127.0.0.1" : hostname, options, callback as never),
-  )
-}
-
-// A relay's close frame is acted on at once: on Cloudflare the TCP connection can linger ~10 s
-// after it (contract 1 draft 3), and `ws` would wait 30 s to call it closed.
-const closeMs = 2_000
-
-/** The relay sockets the tunnel opens: its control socket and the library's data dials. */
-export const relaySocket: TunnelSocket = (url, headers, kind) => {
-  // `closeTimeout` is ws 8's, which its types don't name yet.
-  const options: ClientOptions & ClientRequestArgs & { readonly closeTimeout: number } = {
-    headers,
-    lookup: localLookup,
-    handshakeTimeout: readMs,
-    closeTimeout: closeMs,
-    // The channel is encrypted: compressing it costs CPU and saves nothing (as the library's wsDial).
-    // This is the library's wsDial on purpose: Node's global WebSocket hears a relay-passed close
-    // ~10 s late on Cloudflare.
-    perMessageDeflate: false,
-    maxPayload: maxPayload[kind],
-  }
-  return new WebSocket(url, options)
-}
 
 /**
  * A relay's JSON answer, read up to `maxAnswerBytes` and checked against `relayVersion`; undefined
@@ -397,7 +373,11 @@ export class Tunnel {
   // The channel library, once loaded: null where this build has none.
   private library: Link | null | undefined
   // Told on each change of what `status` says, gathered for `watchMs` (`watch`).
-  private readonly pairings = new Set<Session>()
+  private readonly pairings = new Set<object>()
+  // The invites to link made here, each held for as long as it is good.
+  private readonly invited = new Map<object, NodeJS.Timeout>()
+  // The sessions of machines that came in through the relay.
+  private readonly peers = new WeakSet<Session>()
   private automaticEdit = false
   private idleCheck: NodeJS.Timeout | undefined
   private readonly watchers = new Set<() => void>()
@@ -460,7 +440,10 @@ export class Tunnel {
     this.host?.fencePins()
     if (uncertain) {
       this.uncertain = true
-      this.stop("off")
+      // Only the other machines can say how it ended: one that comes here through the relay
+      // still does, and no phone.
+      if (this.linkedHere()) this.host?.closeDevices?.(1001, "off")
+      else this.stop("off")
     }
     this.changed()
   }
@@ -469,7 +452,7 @@ export class Tunnel {
     this.fenced = false
     if (this.uncertain) {
       this.uncertain = false
-      if (this.allowed()) this.start()
+      if (this.allowed() && !this.control) this.start()
     }
     this.host?.resumePins()
     this.changed()
@@ -710,35 +693,128 @@ export class Tunnel {
   pairing(session: Session, active: boolean): void {
     if (active) {
       if (session.closed) throw new DomainError("FORBIDDEN", "The pairing session ended.")
-      if (this.fenced) throw changed()
-      const held = this.pairings.has(session)
-      const automatic = this.options.records.automatic()
-      const manual = this.options.records.manual()
-      this.pairings.add(session)
-      try {
-        if (!this.options.records.get()?.enabled) {
-          this.options.records.manage(true)
-          this.automaticEdit = true
-          try {
-            this.set({ enabled: true })
-          } finally {
-            this.automaticEdit = false
-          }
-        } else if (automatic && !this.control && this.retry === undefined) this.restart()
-      } catch (error) {
-        if (!held) this.pairings.delete(session)
-        try {
-          if (manual) this.options.records.control()
-          else this.options.records.manage(automatic)
-        } catch (err) {
-          this.log.warn("tunnel.pairing", "Could not restore pairing ownership.", { err })
-        }
-        throw error
-      }
+      this.hold(session)
     } else {
       this.pairings.delete(session)
       this.checkIdle()
     }
+  }
+
+  // Keeps the relay connection on for `holder`, turning it on where it's off.
+  private hold(holder: object): void {
+    if (this.fenced) throw changed()
+    const held = this.pairings.has(holder)
+    const automatic = this.options.records.automatic()
+    const manual = this.options.records.manual()
+    this.pairings.add(holder)
+    try {
+      if (!this.options.records.get()?.enabled) {
+        this.options.records.manage(true)
+        this.automaticEdit = true
+        try {
+          this.set({ enabled: true })
+        } finally {
+          this.automaticEdit = false
+        }
+      } else if (automatic && !this.control && this.retry === undefined) this.restart()
+    } catch (error) {
+      if (!held) this.pairings.delete(holder)
+      try {
+        if (manual) this.options.records.control()
+        else this.options.records.manage(automatic)
+      } catch (err) {
+        this.log.warn("tunnel.pairing", "Could not restore pairing ownership.", { err })
+      }
+      throw error
+    }
+  }
+
+  /**
+   * This computer's address on the relay, for an invite another links to it with. The relay
+   * connection is turned on where it's off, waited for, and kept on while the invite is good; a
+   * machine linked through it keeps it on after that (`paired`).
+   */
+  async linkAddress(
+    signal: AbortSignal = AbortSignal.timeout(linkAddressMs),
+  ): Promise<RelayAddress> {
+    await this.loaded
+    if (!this.library?.checkPeer) throw new DomainError("CONFLICT", troubleWords["no-library"])
+    const holder = {}
+    this.hold(holder)
+    try {
+      await this.untilAdmitted(signal)
+      const record = this.options.records.get()
+      const place = record && this.place(record)
+      if (!this.admitted || record === undefined || place === undefined) throw changed()
+      const timer = setTimeout(() => this.letGo(holder), inviteMs)
+      timer.unref()
+      this.invited.set(holder, timer)
+      return {
+        origin: place.origin,
+        slot: this.slot(record),
+        hostKey: Buffer.from(hostKeyOf(record.hostKey).publicKey).toString("base64url"),
+      }
+    } catch (error) {
+      this.letGo(holder)
+      throw error
+    }
+  }
+
+  private letGo(holder: object): void {
+    clearTimeout(this.invited.get(holder))
+    this.invited.delete(holder)
+    this.pairings.delete(holder)
+    this.checkIdle()
+  }
+
+  // Waits for the relay to admit this computer, or for a problem that waiting won't mend.
+  private async untilAdmitted(signal: AbortSignal): Promise<void> {
+    while (!this.admitted) {
+      const { problem } = this
+      const passing =
+        problem === undefined ||
+        problem.reason === "unreachable" ||
+        problem.reason === "reconnecting"
+      if (!passing || signal.aborted || this.closed || !this.allowed())
+        throw new DomainError("CONFLICT", (problem ?? trouble("unreachable")).words)
+      // eslint-disable-next-line no-await-in-loop -- Each change waits for the one before.
+      await new Promise<void>((resolve) => {
+        const wake = () => {
+          this.watchers.delete(wake)
+          signal.removeEventListener("abort", wake)
+          resolve()
+        }
+        this.watchers.add(wake)
+        signal.addEventListener("abort", wake, { once: true })
+      })
+    }
+  }
+
+  /**
+   * A machine linked to this one on `session`. One that came through the relay keeps the relay
+   * connection on until it is unlinked; one that came directly has no need of it.
+   */
+  paired(runnerId: string, session: Session): void {
+    this.options.records.relayed(runnerId, this.peers.has(session))
+    this.checkIdle()
+  }
+
+  /**
+   * Where else the computer at `address` may be: on this computer's slot, which it shares once
+   * the two are in one pool, at the relay it was last found on or the one set here since.
+   */
+  besides(address: RelayAddress): RelayAddress[] {
+    const record = this.options.records.get()
+    if (record === undefined) return []
+    const slot = this.slot(record)
+    // A relay's own layout: a host name for each slot, or one for all.
+    const there = new URL(address.origin)
+    if (there.hostname.startsWith(`${address.slot}.`))
+      there.hostname = `${slot}${there.hostname.slice(address.slot.length)}`
+    const origins = new Set([there.origin, this.place(record)?.origin ?? there.origin])
+    return [...origins]
+      .map((origin) => ({ origin, slot, hostKey: address.hostKey }))
+      .filter((at) => at.slot !== address.slot || at.origin !== address.origin)
   }
 
   /** Release a pairing dialog whose window or connection went away. */
@@ -746,7 +822,8 @@ export class Tunnel {
     if (this.pairings.delete(session)) this.checkIdle()
   }
 
-  private checkIdle(): void {
+  /** Looks again, soon, at whether anything still needs the relay connection. */
+  checkIdle(): void {
     if (this.closed || this.idleCheck !== undefined) return
     this.idleCheck = setTimeout(() => {
       this.idleCheck = undefined
@@ -781,8 +858,14 @@ export class Tunnel {
       this.pairings.size === 0 &&
       !this.options.devices
         .list()
-        .some((device) => this.options.devices.keyOf(device.id) !== undefined)
+        .some((device) => this.options.devices.keyOf(device.id) !== undefined) &&
+      !this.linkedHere()
     )
+  }
+
+  // Whether a machine reaches this computer through the relay.
+  private linkedHere(): boolean {
+    return this.options.records.relays().some((id) => this.options.links?.()?.knows(id))
   }
 
   /** Starts the tunnel where the person left it on. */
@@ -1092,6 +1175,8 @@ export class Tunnel {
     this.stop("closing")
     this.undo()
     clearTimeout(this.idleCheck)
+    for (const timer of this.invited.values()) clearTimeout(timer)
+    this.invited.clear()
     this.pairings.clear()
     clearTimeout(this.telling)
     this.telling = undefined
@@ -1106,7 +1191,11 @@ export class Tunnel {
   }
 
   private allowed(): boolean {
-    return !this.uncertain && (this.options.allowed?.() ?? true) && (this.pool?.canHost() ?? true)
+    return (
+      (!this.uncertain || this.linkedHere()) &&
+      (this.options.allowed?.() ?? true) &&
+      (this.pool?.canHost() ?? true)
+    )
   }
 
   private slot(record: TunnelRecord): string {
@@ -2038,18 +2127,55 @@ export class Tunnel {
     this.changed()
   }
 
-  /** A wire connection, served as every client is, its device's key proof checked in `verify`. */
+  /**
+   * A wire connection, served as every client is once its first message says what it is: a phone,
+   * its device's key proof checked in `verify`; a linked machine, or one with an invite to link,
+   * whose channel goes both ways; or a machine's window, with the device credential it has here.
+   */
   private serve(connection: LinkWireConnection, origin: string): void {
-    if (this.fenced) return connection.close(1001, "off")
     const sessions = this.options.sessions()
     // 4001: the runner is starting; the phone backs off and comes back.
     if (sessions === undefined) return connection.close(4001, "starting")
     const { devices } = this.options
-    serveChannel(sessions, connection.channel, {
-      origin,
-      maxCalls: 32,
-      terminate: () => connection.close(),
-      verify: (token) => keyVerdict(devices, connection, origin, token),
+    const terminate = () => connection.close()
+    const peer = (token: string | undefined, check: (credential: string) => Verdict) =>
+      peerVerdict(this.library?.checkPeer, connection, token, check)
+    onFirst(connection.channel, (first, channel) => {
+      const links = this.options.links?.()
+      if (isLink(first) && links !== undefined) {
+        const session = serveLink(sessions, channel, {
+          verify: (token) => peer(token, (credential) => links.verify(credential)),
+          arrived: (half, proven) => {
+            const { principal } = proven
+            // Noted at pairing too: here for a store that missed it.
+            if ("link" in principal) this.paired(principal.link.runnerId, proven)
+            links.arrived(half, proven)
+          },
+          terminate,
+        })
+        this.peers.add(session)
+        return
+      }
+      if (isPeer(first)) {
+        serveChannel(sessions, channel, {
+          maxCalls: 32,
+          terminate,
+          verify: (token) =>
+            peer(
+              token,
+              (credential) =>
+                readCredential(credential) !== undefined && (devices.verify(credential) ?? false),
+            ),
+        })
+        return
+      }
+      if (this.fenced) return connection.close(1001, "off")
+      serveChannel(sessions, channel, {
+        origin,
+        maxCalls: 32,
+        terminate,
+        verify: (token) => keyVerdict(devices, connection, origin, token),
+      })
     })
   }
 
@@ -2114,4 +2240,55 @@ export const keyVerdict = (
   if (verdict === true) return false
   if (typeof verdict !== "object" || !("device" in verdict)) return verdict
   return connection.bind(proof) ? verdict : { refused: "device-limit" }
+}
+
+/**
+ * Another computer's verdict on the token its first call carries: the credential this runner gave
+ * it, checked by `check`, beside the proof that it opened this very connection, which is bound
+ * to it. A credential alone, as one read elsewhere, is refused, and so is the owner's token.
+ */
+export const peerVerdict = (
+  checkPeer: Link["checkPeer"],
+  connection: Pick<LinkWireConnection, "bind" | "handshakeHash">,
+  token: string | undefined,
+  check: (credential: string) => Verdict,
+): Verdict => {
+  const given = readPeerToken(token)
+  const proof = given && checkPeer?.(given.proof, connection.handshakeHash)
+  if (!given || !proof) return false
+  const verdict = check(given.credential)
+  if (verdict === true) return false
+  if (typeof verdict !== "object" || "refused" in verdict) return verdict
+  return connection.bind(proof) ? verdict : { refused: "device-limit" }
+}
+
+// A link's frames name their half in their first character (`split` in @novadeck/wire); every
+// other client's are bare JSON.
+const isLink = (first: unknown): boolean => typeof first === "string" && first.startsWith("q")
+const isPeer = (first: unknown): boolean =>
+  typeof first === "string" && first.includes('"token":"p1.')
+
+/** Tells `choose` a channel's first message, and the channel, whose reader still gets them all. */
+const onFirst = (channel: Channel, choose: (first: unknown, channel: Channel) => void): void => {
+  const waiting: unknown[] = []
+  let chosen = false
+  let receive: ((data: unknown) => void) | undefined
+  channel.listen((data) => {
+    if (receive !== undefined) return receive(data)
+    waiting.push(data)
+    if (chosen) return
+    chosen = true
+    choose(data, {
+      get open() {
+        return channel.open
+      },
+      send: (message) => channel.send(message),
+      listen: (reader) => {
+        receive = reader
+        for (const held of waiting.splice(0)) reader(held)
+      },
+      closed: channel.closed,
+      close: () => channel.close(),
+    })
+  })
 }
