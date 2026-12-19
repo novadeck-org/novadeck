@@ -387,8 +387,8 @@ importers:
         specifier: workspace:*
         version: link:../../harnesses/pi
       '@novadeck/link-client':
-        specifier: https://github.com/novadeck-org/novadeck-link/releases/download/client-v0.5.0/novadeck-link-client-0.5.0.tgz
-        version: https://github.com/novadeck-org/novadeck-link/releases/download/client-v0.5.0/novadeck-link-client-0.5.0.tgz
+        specifier: https://github.com/novadeck-org/novadeck-link/releases/download/client-v0.6.0/novadeck-link-client-0.6.0.tgz
+        version: https://github.com/novadeck-org/novadeck-link/releases/download/client-v0.6.0/novadeck-link-client-0.6.0.tgz
       '@novadeck/log':
         specifier: workspace:*
         version: link:../../libraries/log
@@ -2670,9 +2670,9 @@ packages:
     resolution: {integrity: sha512-X5XaVWZIBCT7HHZGm5I7ZQXDwLG+bGXuSrMQAW+7Zvl87h1kmc1ZB1VSRJcpUfoUrGQp4Fkoxm5kZ+Ms+aW+eA==}
     engines: {node: '>= 20.19.0'}
 
-  '@novadeck/link-client@https://github.com/novadeck-org/novadeck-link/releases/download/client-v0.5.0/novadeck-link-client-0.5.0.tgz':
-    resolution: {integrity: sha512-WXkpXEN0n1gDkrfnde+eImaR58I/kPA3UN1K5AGbHBdKhpU3NdJReHUdDZJ/nohbFIB1WbZQtz1T18TYeigxHg==, tarball: https://github.com/novadeck-org/novadeck-link/releases/download/client-v0.5.0/novadeck-link-client-0.5.0.tgz}
-    version: 0.5.0
+  '@novadeck/link-client@https://github.com/novadeck-org/novadeck-link/releases/download/client-v0.6.0/novadeck-link-client-0.6.0.tgz':
+    resolution: {integrity: sha512-ABY3Ubsp1agAc15XPYYvXZPpRXd8UiZOYiUOeZ3dvlYDMdZIUn7IfrevcXhM42mz/u1/yVe96rpvwjCowBPtOA==, tarball: https://github.com/novadeck-org/novadeck-link/releases/download/client-v0.6.0/novadeck-link-client-0.6.0.tgz}
+    version: 0.6.0
 
   '@octokit/auth-token@6.0.0':
     resolution: {integrity: sha512-P4YJBPdPSpWTQ1NU4XYdvHvXJJDxM6YwpS0FZHRgP7YFkdVxsWcpWGy/NVqlAA7PcPCnMacXlRm1y2PFZRWL/w==}
@@ -7359,7 +7359,7 @@ snapshots:
 
   '@noble/hashes@2.4.0': {}
 
-  '@novadeck/link-client@https://github.com/novadeck-org/novadeck-link/releases/download/client-v0.5.0/novadeck-link-client-0.5.0.tgz':
+  '@novadeck/link-client@https://github.com/novadeck-org/novadeck-link/releases/download/client-v0.6.0/novadeck-link-client-0.6.0.tgz':
     dependencies:
       '@noble/ciphers': 2.4.0
       '@noble/curves': 2.4.0
