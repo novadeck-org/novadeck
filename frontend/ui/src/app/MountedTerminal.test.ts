@@ -25,6 +25,7 @@ type Mocked = {
   readonly update: Mock<TerminalMount["update"]>
   readonly focus: Mock<TerminalMount["focus"]>
   readonly restart: Mock<TerminalMount["restart"]>
+  readonly take: Mock<NonNullable<TerminalMount["take"]>>
   readonly dispose: Mock<TerminalMount["dispose"]>
 }
 
@@ -52,6 +53,7 @@ const stub = () => {
         return true
       }),
       restart: vi.fn<TerminalMount["restart"]>(),
+      take: vi.fn<NonNullable<TerminalMount["take"]>>(),
       dispose: vi.fn<TerminalMount["dispose"]>(
         () => void log.disposedInPage.push(element.isConnected),
       ),
@@ -70,6 +72,7 @@ type Options = {
   readonly onScreen?: boolean
   readonly selected?: boolean
   readonly covered?: boolean
+  readonly attended?: boolean
   readonly legible?: boolean
   readonly terminalKey?: TerminalKey
   readonly renderWindow?: (content: ReactNode) => ReactNode
@@ -94,6 +97,7 @@ const mountedTerminal = (mountTerminal: MountTerminal, options: Options = {}) =>
     onScreen: options.onScreen ?? true,
     ...(options.selected !== undefined && { selected: options.selected }),
     ...(options.covered !== undefined && { covered: options.covered }),
+    ...(options.attended !== undefined && { attended: options.attended }),
     legible: options.legible ?? true,
     renderWindow: options.renderWindow ?? bare,
   })
@@ -125,6 +129,7 @@ describe("a terminal drawn by a backend's mount", () => {
         visible: true,
         // A running terminal in Focus is the one displayed: in sight.
         seen: true,
+        used: true,
       })
       change({ view: "grid" })
       change({ renderWindow: inFirst })
@@ -138,6 +143,7 @@ describe("a terminal drawn by a backend's mount", () => {
         visible: true,
         // Without an observer a tile counts as in sight.
         seen: true,
+        used: true,
       })
     })
 
@@ -511,6 +517,55 @@ describe("a sleeping agent's terminal", () => {
       terminal: { ...terminalFixture(1, "~"), state: "starting", restoredProcess: "codex" },
     })
     expect(container.querySelector(".wake-screen")?.textContent).toBe("waking codex… █")
+  })
+})
+
+describe("the terminal the person uses", () => {
+  it.each([
+    ["the one Focus displays, selected or not", { view: "focus", selected: false }, true],
+    ["the selected one in Grid", { view: "grid" }, true],
+    ["the selected one in Canvas", { view: "canvas" }, true],
+    ["not another in Grid", { view: "grid", selected: false }, false],
+    ["not one out of sight", { view: "focus", onScreen: false }, false],
+    ["not one behind its chat", { view: "focus", covered: true }, false],
+    ["not one in a window without their focus", { view: "focus", attended: false }, false],
+  ] as const)("is %s", (_name, options, used) => {
+    const { created } = show(options)
+    expect(created[0]!.props.used ?? false).toBe(used)
+  })
+
+  it("is told as the window gains their focus", () => {
+    const { mounts, change } = show({ attended: false })
+    change({ attended: true })
+    expect(mounts[0]!.update).toHaveBeenLastCalledWith(expect.objectContaining({ used: true }))
+  })
+
+  context("while another window or device controls it", () => {
+    const press = (element: HTMLElement, to: number) => {
+      const at = (type: string, clientX: number) =>
+        element.dispatchEvent(new MouseEvent(type, { bubbles: true, clientX, clientY: 5 }))
+      at("pointerdown", 5)
+      at("click", to)
+    }
+
+    it("takes the keyboard on a click, where nobody types there, and not on a drag", () => {
+      const { created, mounts, state } = show()
+      const { element } = created[0]!
+      press(element, 5)
+      expect(mounts[0]!.take).not.toHaveBeenCalled()
+      act(() => state.update(() => ({ ...open, control: "observing" })))
+      press(element, 60)
+      expect(mounts[0]!.take).not.toHaveBeenCalled()
+      press(element, 6)
+      expect(mounts[0]!.take).toHaveBeenCalledExactlyOnceWith({ ifIdle: true })
+    })
+
+    it("takes it whoever types there with the strip's button", () => {
+      const { container, mounts, state } = show()
+      act(() => state.update(() => ({ ...open, control: "busy" })))
+      act(() => container.querySelector<HTMLButtonElement>(".terminal-take")!.click())
+      expect(mounts[0]!.take).toHaveBeenCalledExactlyOnceWith()
+    })
   })
 })
 

@@ -31,6 +31,7 @@ const showOptions = (props: TerminalMountProps): ShowOptions => ({
   // What the person can see of it, which with its renderer sets how often it draws.
   selected: props.selected !== false,
   visible: props.visible !== false,
+  used: props.used === true,
 })
 
 // What every backend's screens are drawn in: the one input the port asks for, the container
@@ -126,7 +127,7 @@ export const createTerminalMount =
       restart: () => {
         if (!disposed) screens.restart(key)
       },
-      take: () => hold?.take(),
+      take: (options) => hold?.take(options),
       takesFiles: () => hold?.takesFiles() ?? false,
       dropFiles: (data) => hold?.dropFiles(data),
       dispose: () => {
