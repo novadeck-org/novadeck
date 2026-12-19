@@ -15,11 +15,12 @@ describe("The agents a stop cut short", () => {
   it("wakes the one agent the person says yes to", async () => {
     await openWorkspace("/")
     wakes.ask([{ terminalId: moth, why: "running" }])
-    const question = asking(/^Wake @moth\?$/)
-    await expect.element(question.getByText(/Was mid-turn/)).toBeVisible()
+    const question = asking(/^Wake this agent\?$/)
+    await expect.element(question.getByText("@moth")).toBeVisible()
+    await expect.element(question).toHaveAccessibleDescription(/in the middle of its turn/)
     await expect.element(question).toHaveAccessibleDescription(/uses tokens/)
     expect(question.getByRole("checkbox").elements()).toHaveLength(0)
-    const wake = question.getByRole("button", { name: "Wake", exact: true })
+    const wake = question.getByRole("button", { name: "Wake agent", exact: true })
     await expect.element(wake).toBeEnabled()
     await wake.click()
     expect(wakes.answers()).toEqual([{ terminalIds: [moth], wake: true }])
@@ -31,7 +32,7 @@ describe("The agents a stop cut short", () => {
       { terminalId: moth, why: "running" },
       { terminalId: crow, why: "messages" },
     ])
-    const wake = several().getByRole("button", { name: "Wake", exact: true })
+    const wake = several().getByRole("button", { name: "Wake all 2", exact: true })
     await expect.element(wake).toHaveFocus()
     await press("{Enter}")
     expect(wakes.answers()).toEqual([])
@@ -55,6 +56,22 @@ describe("The agents a stop cut short", () => {
       { terminalIds: [moth], wake: true },
       { terminalIds: [crow], wake: false },
     ])
+  })
+
+  it("can wake the last one asked about, though it was unticked among several", async () => {
+    await openWorkspace("/")
+    wakes.ask([
+      { terminalId: moth, why: "running" },
+      { terminalId: crow, why: "messages" },
+    ])
+    await several().getByRole("checkbox").nth(1).click()
+    wakes.ask([{ terminalId: crow, why: "messages" }])
+    const question = asking(/^Wake this agent\?$/)
+    await expect.element(question).toHaveAccessibleDescription(/before it read its messages/)
+    const wake = question.getByRole("button", { name: "Wake agent", exact: true })
+    await expect.element(wake).toBeEnabled()
+    await wake.click()
+    expect(wakes.answers()).toEqual([{ terminalIds: [crow], wake: true }])
   })
 
   it("leaves them all asleep on Escape", async () => {

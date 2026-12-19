@@ -1,8 +1,9 @@
 import type { OwedWake } from "@novadeck/core/port"
-import { handleText } from "@novadeck/core/terminals/handle"
 import type { TerminalMetadata, Workspace } from "@novadeck/core/types"
 import { Checkbox } from "@novadeck/toolkit/Checkbox"
 import { ConfirmDialog } from "@novadeck/toolkit/ConfirmDialog"
+import { SubjectBar, SubjectDetail, SubjectName, SubjectSide } from "@novadeck/toolkit/SubjectBar"
+import { Moon } from "lucide-react"
 import { useState } from "react"
 
 import { TerminalSubject } from "./TerminalSubject"
@@ -32,15 +33,44 @@ export const sameWakeRows = (a: readonly WakeRow[], b: readonly WakeRow[]): bool
     return row.terminal === other.terminal && row.project === other.project && row.why === other.why
   })
 
+// What each was doing, at the end of its row.
 const reasons: Record<OwedWake["why"], string> = {
-  running: "Was mid-turn",
-  waking: "Was waiting on its own task",
-  messages: "Has messages waiting",
-  newer: "Was working",
+  running: "mid-turn",
+  waking: "waiting on its own task",
+  messages: "messages waiting",
+  newer: "working",
 }
 
-const named = ({ terminal }: WakeRow): string =>
-  terminal.handle ? handleText(terminal.handle) : "this agent"
+// The same for one agent, as the fact its question opens with.
+const facts: Record<OwedWake["why"], string> = {
+  running: "Novadeck stopped in the middle of its turn.",
+  waking: "Novadeck stopped while it was waiting on its own task.",
+  messages: "Novadeck stopped before it read its messages.",
+  newer: "Novadeck stopped while it was working.",
+}
+
+// One agent's strip is its terminal's, with its project; several have their count.
+const wakeBar = (rows: readonly WakeRow[]): React.JSX.Element => {
+  const only = rows.length === 1 ? rows[0] : undefined
+  if (only)
+    return (
+      <SubjectBar terminal>
+        <TerminalSubject terminal={only.terminal} />
+        <SubjectDetail end>
+          <bdi>{only.project}</bdi>
+        </SubjectDetail>
+      </SubjectBar>
+    )
+  return (
+    <SubjectBar>
+      <SubjectSide>
+        <Moon size={14} strokeWidth={1.5} aria-hidden="true" />
+        <SubjectName>Asleep</SubjectName>
+      </SubjectSide>
+      <SubjectDetail end>{rows.length} agents</SubjectDetail>
+    </SubjectBar>
+  )
+}
 
 // Asks, as Novadeck opens again soon after it stopped, which of the agents it cut short carry
 // on. Nothing wakes before the answer; Escape and a click outside leave them all asleep.
@@ -53,9 +83,15 @@ export const WakeDialog = ({
 }): React.JSX.Element => {
   // The ones the person unticked; any asked about later starts ticked.
   const [left, setLeft] = useState<ReadonlySet<string>>(new Set())
-  const ids = rows.map(({ terminal }) => terminal.id)
-  const picked = ids.filter((id) => !left.has(id))
-  const only = rows.length === 1 ? rows[0] : undefined
+  // The question up, kept while the dialog animates out.
+  const [kept, setKept] = useState(rows)
+  if (rows.length > 0 && rows !== kept) setKept(rows)
+  const only = kept.length === 1 ? kept[0] : undefined
+  const ids = kept.map(({ terminal }) => terminal.id)
+  // One agent has no box, so the question is about it whatever was unticked before.
+  const picked = only ? ids : ids.filter((id) => !left.has(id))
+  // Rows name their project only where the agents come from more than one.
+  const projects = new Set(kept.map(({ project }) => project)).size
   const pick = (id: string, on: boolean): void =>
     setLeft((before) => {
       const next = new Set(before)
@@ -65,16 +101,19 @@ export const WakeDialog = ({
     })
   const list = (
     <ul className="wake-list" aria-label="Agents">
-      {rows.map(({ terminal, project, why }) => (
+      {kept.map(({ terminal, project, why }) => (
         <li key={terminal.id}>
           <label className="wake-row">
-            {!only && (
-              <Checkbox checked={!left.has(terminal.id)} onChange={(on) => pick(terminal.id, on)} />
-            )}
+            <Checkbox checked={!left.has(terminal.id)} onChange={(on) => pick(terminal.id, on)} />
             <span className="wake-agent">
               <TerminalSubject terminal={terminal} />
               <span className="wake-why">
-                <bdi>{project}</bdi> · {reasons[why]}
+                {projects > 1 && (
+                  <>
+                    <bdi>{project}</bdi> ·{" "}
+                  </>
+                )}
+                {reasons[why]}
               </span>
             </span>
           </label>
@@ -86,19 +125,26 @@ export const WakeDialog = ({
     <ConfirmDialog
       // The question is the same while any is left, whatever changes in the rows.
       subject={rows.length > 0 ? "wake" : null}
-      title={() => (only ? `Wake ${named(only)}?` : "Wake these agents?")}
+      bar={() => wakeBar(kept)}
+      title={() => (only ? "Wake this agent?" : "Wake these agents?")}
       description={() =>
         only
-          ? "Novadeck stopped before it was done. Awake, it carries on and uses tokens."
-          : "Novadeck stopped before they were done. Awake, they carry on and use tokens."
+          ? `${facts[only.why]} If you wake it, it carries on and uses tokens.`
+          : "Novadeck stopped before they were done. The ones you wake carry on and use tokens."
       }
-      body={() => list}
-      confirmLabel={only || picked.length === rows.length ? "Wake" : `Wake ${picked.length}`}
+      {...(only ? {} : { body: () => list })}
+      confirmLabel={
+        only
+          ? "Wake agent"
+          : picked.length === kept.length
+            ? `Wake all ${kept.length}`
+            : `Wake ${picked.length}`
+      }
       confirmDisabled={picked.length === 0}
       cancelLabel="Leave asleep"
       onConfirm={() => {
         onAnswer(picked, true)
-        const rest = ids.filter((id) => left.has(id))
+        const rest = ids.filter((id) => !picked.includes(id))
         if (rest.length > 0) onAnswer(rest, false)
       }}
       onCancel={() => onAnswer(ids, false)}
