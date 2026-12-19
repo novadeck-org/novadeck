@@ -32,6 +32,8 @@ export type TestRelayOptions = {
   readonly secure?: boolean
   /** A host name for each slot, as Novadeck's relay has; else one for the one slot it serves. */
   readonly wildcard?: boolean
+  /** The channel versions its phone page speaks. */
+  readonly channels?: readonly number[]
 }
 
 /** Local relay discovery, admission and an opaque data splice. The actual released
@@ -39,7 +41,7 @@ export type TestRelayOptions = {
 export const poolRelay = async (
   resources: Resources,
   initial: "outdated" | "v1" = "v1",
-  { secure = false, wildcard = false }: TestRelayOptions = {},
+  { secure = false, wildcard = false, channels = [2] }: TestRelayOptions = {},
 ) => {
   if (wildcard) {
     // Not every system's resolver knows `<slot>.relay.localhost` for this computer.
@@ -85,7 +87,7 @@ export const poolRelay = async (
         relay: "novadeck-link",
         protocols: supported ? ["v1"] : ["r1", "r2"],
         maxHosts: 16,
-        channels: [2],
+        channels,
         mode: "open",
         layout: wildcard ? "wildcard" : "single",
         slot: wildcard ? null : bound,

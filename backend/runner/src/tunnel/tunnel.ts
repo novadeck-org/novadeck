@@ -229,7 +229,6 @@ const troubleWords: Readonly<Record<Issue, string>> = {
 const linkWords: Partial<Record<Issue, string>> = {
   unreachable: "Novadeck can't reach the relay. Check this computer's connection and try again.",
   "no-library": "This build of Novadeck can't link through a relay.",
-  "update-novadeck": "Update Novadeck on this computer to link through this relay.",
   "update-relay": "This relay needs an update before computers can link through it.",
   full: "The relay takes no new computers for now. Try again later.",
   "slot-full": "The relay has no room for this computer now. Try again later.",
@@ -852,8 +851,7 @@ export class Tunnel {
         signal.addEventListener("abort", wake, { once: true })
       })
     }
-    const unshared = this.unshared(this.library)
-    if (unshared !== undefined) throw linkTrouble(unshared)
+    // The channel versions a relay names are its phone page's, which no linked computer loads.
     const record = this.options.records.get()
     const place = record && this.place(record)
     if (record === undefined || place === undefined) throw changed()

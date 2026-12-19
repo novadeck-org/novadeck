@@ -233,6 +233,14 @@ describe("linking through a relay", () => {
       .toEqual(["desktop connected", "third connected"])
   })
 
+  it("links through a relay whose phone page is older", async ({ resources }) => {
+    const relay = await poolRelay(resources, "v1", { wildcard: true, channels: [1] })
+    const host = await computer(resources, "laptop", { relay: relay.url })
+    const joiner = await computer(resources, "desktop", { relay: relay.url })
+    await link(host, joiner)
+    await connected(host, joiner, ["laptop", "desktop"])
+  })
+
   it("leaves the relay once the last link is gone, and keeps no place for one dialled", async ({
     resources,
   }) => {
