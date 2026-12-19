@@ -142,11 +142,6 @@ export type LinksOptions = {
       credential: string,
       signal: AbortSignal,
     ) => Promise<Opened>
-    /**
-     * Where else the computer at `address` may be: on the slot this one is on, once the two
-     * share one and its own was given up.
-     */
-    readonly besides: (address: RelayAddress) => readonly RelayAddress[]
     /** A machine paired with this one on `session`, whichever way it came. */
     readonly paired: (runnerId: string, session: Session) => void
     /** What the links are changed: one may have ended. */
@@ -411,23 +406,28 @@ export class Links {
 
   // Why joining failed, as the person is told. A failure that isn't the other runner's refusal
   // tells them only that it couldn't be reached, so what broke it is logged.
-  private joinFailed(error: unknown): DomainError {
+  // Where the relay said why, `why` is that.
+  private joinFailed(error: unknown, why?: string): DomainError {
     const refused = joinRefused(error)
-    if (refused.message === unreachable)
-      this.log.warn("link.join-failed", "Joining another runner failed.", { err: error })
-    return refused
+    if (refused.message !== unreachable) return refused
+    this.log.warn("link.join-failed", "Joining another runner failed.", { err: error })
+    return why === undefined ? refused : new DomainError("CONFLICT", why)
   }
 
   private async joinOnce(address: string, invite: string, generation: number): Promise<Machine> {
     const url = linkUrl(address)
     const signal = AbortSignal.timeout(joinMs)
     let verifiedWss = false
+    let why: string | undefined
     const wire = connect({
       contract,
-      transport: this.dial(() => url, {
+      transport: this.dial(url, {
         token: invite,
         opened: (verified) => {
           verifiedWss = verified
+        },
+        failed: (words) => {
+          why = words
         },
         // Nothing is served on a pairing socket: the other side calls back only on a link's.
         serve: () => {},
@@ -437,7 +437,7 @@ export class Links {
       outputs: answerReaders,
       signal,
     }).catch((error: unknown) => {
-      throw this.joinFailed(error)
+      throw this.joinFailed(error, why)
     })
     const connection = await wire
     try {
@@ -861,43 +861,50 @@ export class Links {
 
   // ---- Running links ---------------------------------------------------------------------
 
-  /** Whether there is a link to `runnerId`, one removed here and yet to be told of it too. */
-  knows(runnerId: string): boolean {
-    return this.options.records.find(runnerId) !== undefined
+  /**
+   * Whether `runnerId` links to this runner and dials it: one removed here too, until it is told
+   * or forgotten.
+   */
+  comes(runnerId: string): boolean {
+    const record = this.options.records.find(runnerId)
+    return (
+      record !== undefined &&
+      !record.reach.dials &&
+      (record.removedAt === undefined || record.removedAt + removedMs > this.now())
+    )
   }
 
-  // Dials the link URL `at` says: a socket to it, or a channel through the relay it names. Either
-  // is told of as it opens: whether only the computer the address names can read what it carries,
-  // and where it was found.
+  // Dials the link URL `url`: a socket to it, or a channel through the relay it names. Either is
+  // told of as it opens, and whether only the computer the address names can read what it carries.
   private dial(
-    at: () => string,
+    url: string,
     options: Pick<DialOptions, "token" | "serve" | "server"> & {
-      readonly opened: (verified: boolean, url: string) => void
+      readonly opened: (verified: boolean) => void
+      /** Why a relay's channel didn't open, to the person. */
+      readonly failed?: (words: string) => void
     },
   ): Transport {
     const { relay, socket } = this.options
-    const { opened, ...rest } = options
-    const url = at()
-    if (readRelayLink(url) === undefined)
+    const { opened, failed, ...rest } = options
+    const address = readRelayLink(url)
+    if (address === undefined)
       return dial(url, {
         ...guards,
         ...rest,
-        opened: (dialled) => opened(socketVerifiedWss(dialled), url),
+        opened: (dialled) => opened(socketVerifiedWss(dialled)),
         ...(socket !== undefined && { socket }),
       })
-    let attempts = 0
     return dialOver({
       ...rest,
       open: async (signal) => {
-        const address = readRelayLink(at())!
         if (relay === undefined)
           throw new WireError("DISCONNECTED", "This runner can't reach a relay.")
-        // A relay says nothing of a slot given up: each try looks in the next place it may be.
-        const places = [address, ...relay.besides(address)]
-        const found = places[attempts++ % places.length]!
-        const channel = await relay.open(found, options.token, signal)
+        const channel = await relay.open(address, options.token, signal).catch((error: Error) => {
+          failed?.(error.message)
+          throw error
+        })
         // Only the holder of the address's key can have answered.
-        opened(true, relayLinkUrl(found))
+        opened(true)
         return channel
       },
     })
@@ -958,16 +965,12 @@ export class Links {
     const incoming = new WeakMap<Channel, Session>()
     let served: Session | undefined
     let verifiedWss = false
-    // Where it is dialled: elsewhere on a relay once it is found there.
-    let url = record.reach.dials ? record.reach.url : ""
-    let found = url
     if (record.reach.dials) {
-      transport = this.dial(() => url, {
+      transport = this.dial(record.reach.url, {
         token: record.reach.outbound,
         server: runnerId,
-        opened: (verified, dialled) => {
+        opened: (verified) => {
           verifiedWss = verified
-          found = dialled
         },
         // The other runner's calls come back on the socket this one opened: they are the link's.
         serve: (half) => {
@@ -1010,7 +1013,6 @@ export class Links {
       },
       opened: (channel, answer) => {
         void base.opened?.(channel, answer)
-        if (found !== url && this.options.records.moved(runnerId, found)) url = found
         const session = record.reach.dials ? served : incoming.get(channel)
         if (session === undefined) throw new WireError("DISCONNECTED", "No matching link socket.")
         live.connection = {

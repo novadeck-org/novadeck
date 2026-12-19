@@ -813,16 +813,22 @@ tell each other their agents and projects, and carry their agents' messages (ste
   minutes and kept in memory only (16 at once). The URL comes from `NOVADECK_PUBLIC_URL`, the
   address others reach this runner at, its `/api/link` over `ws:` or `wss:`; a runner without
   one makes no invite by this call, `CONFLICT`, though it can join others.
-- **Through the relay.** The `novadeck` command's invite can name a place on the tunnel's relay
-  instead: `wss://<slot's host>/api/link?slot=<slot>&host=<host key>` (`relayLinkUrl`,
-  `readRelayLink`), in the same code and the same `url` fields. The joiner opens an end-to-end
-  channel to that host key (`tunnel/peer.ts`) and carries the link over it, with the same
-  invites and credentials; a window reaches the machine the same way, from the main process. The
-  relay sees neither. It stays connected for each invite's ten minutes, and for as long as a
-  machine linked through it remains. Once two machines share one slot, the dialler also tries
-  its own slot with the same host key, and keeps the address that answered. "Forget paired
-  devices" and a change of relay give the host a new address, so a machine that didn't share
-  its slot has to be linked again.
+- **Through a relay.** The `novadeck` command's invite can name a place on a relay instead:
+  `wss://<slot's host>/api/link?slot=<slot>&host=<host key>` (`relayLinkUrl`, `readRelayLink`), in
+  the same code and the same `url` fields. The joiner opens an end-to-end channel to that host key
+  (`tunnel/peer.ts`) and carries the link over it, with the same invites and credentials; a window
+  reaches the machine the same way, from the main process. The relay reads neither.
+  - A link has its own slot, host key and connection on the relay (`tunnel/link-relays.ts`),
+    apart from the one phones pair on: turning that on or off, sharing a slot, "Forget paired
+    devices" and choosing another relay leave it alone. The link stays at the relay it was made
+    through until it is removed.
+  - That connection is on while an invite is good (ten minutes) and while a machine linked
+    through it remains, whatever `tunnel.get` says is enabled; on the desktop app, with Machines
+    on.
+  - A relay with one address for all serves one slot, so there a link uses the phones' slot and
+    key, and comes in on the tunnel while that is on. A "Forget paired devices" there gives the
+    slot up: those machines have to be linked again.
+  - One linked machine holds at most 8 connections of each kind, its link's and its windows'.
 - **From the command line**, for a runner no UI reaches: the runner's command with `invite`
   (`pnpm --filter @novadeck/runner start invite`, or `node dist/cli.js invite`) asks the runner
   running here, as the owner, and prints an invite code, one line holding the URL and the
@@ -1329,9 +1335,8 @@ to a runner at 46 whose `tunnel.get` answers.
 - `tunnel.pairing({active:true})` (revision 60) starts relay access for pairing. Wait for
   admission before requesting an invite. Each owner connection holds one request until
   it disconnects or calls `tunnel.pairing({active:false})` on close, completion or expiry.
-  - A relay first enabled this way stops when no pairing requests, paired devices or machines
-    linked through it remain, including after a runner restart. Direct browser sessions do not
-    keep the relay open.
+  - A relay first enabled this way stops when no pairing requests or paired devices remain,
+    including after a runner restart. Direct browser sessions do not keep the relay open.
     An explicit `tunnel on` or `tunnel off` restores manual control.
   - A standalone runner disables the relay when idle. A linked runner closes its own
     connection and invalidates pending invites while leaving the shared enabled flag

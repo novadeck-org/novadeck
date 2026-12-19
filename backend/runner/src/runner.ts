@@ -60,6 +60,7 @@ import { SeenTerminals } from "./terminals/seen.js"
 import { Uploads } from "./terminals/uploads.js"
 import { watchWorking } from "./terminals/working.js"
 import { PoolJournal } from "./tunnel/journal.js"
+import { LinkRelays } from "./tunnel/link-relays.js"
 import { loadLink, type Link } from "./tunnel/link.js"
 import { relayDialler } from "./tunnel/peer.js"
 import { Pool } from "./tunnel/pool.js"
@@ -1265,7 +1266,20 @@ export const serveWired = (options: RunnerOptions, parts: ReturnType<typeof wire
     }),
     snapshotBytes: options.terminals?.snapshotBytes ?? 32 * 1024 * 1024,
     ...(listen !== undefined && { allowed: machinesOn }),
+    links: () => relays.onMain(),
+  })
+  const relays: LinkRelays = new LinkRelays({
+    queries: store.queries,
+    main: tunnel,
     links: () => links,
+    tunnel: {
+      runnerId: identity.id.toLowerCase(),
+      devices: { verify: (credential) => devices.verify(credential) },
+      sessions: () => served?.sessions,
+      link: () => (linkLoaded ??= loadLink(options.tunnel?.link)),
+      snapshotBytes: options.terminals?.snapshotBytes ?? 32 * 1024 * 1024,
+    },
+    ...(listen !== undefined && { allowed: machinesOn }),
   })
   const links: Links = new Links({
     records: store.links,
@@ -1275,9 +1289,8 @@ export const serveWired = (options: RunnerOptions, parts: ReturnType<typeof wire
     ...(options.linkSocket !== undefined && { socket: options.linkSocket }),
     relay: {
       open: relayDialler(options.tunnel?.link),
-      besides: (at) => tunnel.besides(at),
-      paired: (id, session) => tunnel.paired(id, session),
-      changed: () => tunnel.checkIdle(),
+      paired: (id, session) => relays.paired(id, session),
+      changed: () => relays.settle(),
     },
   })
   pool = new Pool({
@@ -1437,6 +1450,7 @@ export const serveWired = (options: RunnerOptions, parts: ReturnType<typeof wire
       void listening.sync().catch(() => {})
       if (machinesOn()) tunnel.start()
       else tunnel.suspend()
+      relays.settle()
     }
   })
   served = {
@@ -1451,7 +1465,7 @@ export const serveWired = (options: RunnerOptions, parts: ReturnType<typeof wire
     invite: async (way) =>
       (way ?? (links.direct() ? "direct" : "relay")) === "direct"
         ? links.invite()
-        : links.invite(await tunnel.linkAddress()),
+        : links.invite(await relays.address()),
     snapshotBytes: options.terminals?.snapshotBytes ?? 32 * 1024 * 1024,
     persist: () => {
       if (!closing) terminals.persist()
@@ -1466,6 +1480,7 @@ export const serveWired = (options: RunnerOptions, parts: ReturnType<typeof wire
             new Promise((resolve) => setTimeout(resolve, 2_000).unref()),
           ])
         pool?.close()
+        relays.close()
         tunnel.close()
         serverUpdates?.close()
         linkMessages.close()
@@ -1503,6 +1518,7 @@ export const serveWired = (options: RunnerOptions, parts: ReturnType<typeof wire
   if (listening !== undefined) void listening.sync().catch(() => {})
   // The tunnel comes up where the person left it on.
   tunnel.start()
+  relays.start()
   serverUpdates?.start()
   return served
 }

@@ -60,26 +60,6 @@ export class TunnelRecords {
     else void this.queries.run`DELETE FROM settings WHERE key='tunnel.automatic'`
   }
 
-  /** The machines that link to this one through the relay, which its connection is kept on for. */
-  relays(): string[] {
-    const row = this.queries.get`SELECT value FROM settings WHERE key='tunnel.links'`
-    try {
-      const ids: unknown = JSON.parse(String(row?.value ?? "[]"))
-      return Array.isArray(ids) ? ids.filter((id): id is string => typeof id === "string") : []
-    } catch {
-      return []
-    }
-  }
-
-  /** Keeps whether the machine `runnerId` links to this one through the relay. */
-  relayed(runnerId: string, through: boolean): void {
-    const ids = this.relays()
-    if (ids.includes(runnerId) === through) return
-    const kept = JSON.stringify(through ? [...ids, runnerId] : ids.filter((id) => id !== runnerId))
-    void this.queries.run`INSERT INTO settings(key,value) VALUES ('tunnel.links',${kept})
-      ON CONFLICT(key) DO UPDATE SET value=excluded.value`
-  }
-
   private readonly subscribers = new Set<() => void>()
 
   onSettings(listener: () => void): () => void {

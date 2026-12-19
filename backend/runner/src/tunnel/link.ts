@@ -155,8 +155,6 @@ export type LinkHost = {
   readonly count: { readonly wire: number; readonly bootstrap: number; readonly pending: number }
   closeDevice(deviceId: string, code?: number, reason?: string): void
   closeAll(code?: number, reason?: string): void
-  /** Every connection but other computers' (the library from 0.6.0, as `checkPeer`). */
-  closeDevices?(code?: number, reason?: string): void
 }
 
 /** The library's host role, as the tunnel uses it. */
