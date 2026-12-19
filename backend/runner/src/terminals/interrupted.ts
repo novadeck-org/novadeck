@@ -174,13 +174,17 @@ export const interruptedFor = (
  * turn runs or ended there since, which carried it on.
  */
 export const tellApproved = (
-  record: Pick<Record, "resumeClaim" | "resumeTold" | "resumeTurn" | "bound" | "summary">,
+  record: Pick<Record, "resumeClaim" | "resumeTold" | "resumeTurn" | "bound" | "summary" | "woken">,
   turn: AgentTurn,
   messaging: { notice: (terminalId: string, text: string) => boolean },
 ): void => {
   if (!record.resumeClaim) return
   if (!record.resumeTold) record.resumeTurn = turn
-  else if (!busy(record.bound?.activity) && !record.bound?.activity.lastTurn)
+  // Its record may tell of a turn that ended before the stop: only one since counts.
+  else if (
+    !busy(record.bound?.activity) &&
+    (record.bound?.activity.lastTurn?.at ?? Number.NEGATIVE_INFINITY) < (record.woken ?? 0)
+  )
     messaging.notice(record.summary.id, notices[turn])
 }
 

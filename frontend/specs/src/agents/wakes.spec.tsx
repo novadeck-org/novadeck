@@ -25,6 +25,22 @@ describe("The agents a stop cut short", () => {
     expect(wakes.answers()).toEqual([{ terminalIds: [moth], wake: true }])
   })
 
+  it("takes focus on Wake, so Enter wakes, but not one typed ahead", async () => {
+    await openWorkspace("/")
+    wakes.ask([
+      { terminalId: moth, why: "running" },
+      { terminalId: crow, why: "messages" },
+    ])
+    const wake = several().getByRole("button", { name: "Wake", exact: true })
+    await expect.element(wake).toHaveFocus()
+    await press("{Enter}")
+    expect(wakes.answers()).toEqual([])
+    await expect.element(wake).toBeEnabled()
+    await expect.element(wake).toHaveFocus()
+    await press("{Enter}")
+    expect(wakes.answers()).toEqual([{ terminalIds: [moth, crow], wake: true }])
+  })
+
   it("wakes those ticked and leaves the rest asleep", async () => {
     await openWorkspace("/")
     wakes.ask([

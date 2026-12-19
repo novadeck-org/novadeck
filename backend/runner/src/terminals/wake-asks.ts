@@ -3,7 +3,7 @@ import { Latest } from "@novadeck/wire/server"
 
 import { logs } from "../log.js"
 import type { Messaging } from "../messaging/messaging.js"
-import { tellApproved } from "./interrupted.js"
+import { tellApproved, withoutTurns } from "./interrupted.js"
 import type { Record } from "./record.js"
 import type { AgentTurn } from "./saved-terminals.js"
 
@@ -31,11 +31,13 @@ export type WakeAsksHost = {
 /**
  * The sleepers owed a wake as the runner started, until the person says which to wake. One not
  * woken forgets the turn that was cut, so opening it later resumes its session and tells it
- * nothing; messages sent before wait there, and wake it no more. A runner that stops before an
- * answer leaves every turn saved, so the next asks again.
+ * nothing; messages sent before the answer wait there, and wake it no more. A runner that stops
+ * before an answer leaves the turns of those still asleep saved, so the next asks again.
  */
 export class WakeAsks {
   private readonly pending = new Map<string, OwedWake>()
+  /** Those left asleep whose shell may be starting meanwhile, from the row as it was before. */
+  private readonly declined = new Set<string>()
   private readonly readers = new Set<Latest<OwedWakes>>()
   private closed = false
 
@@ -46,7 +48,8 @@ export class WakeAsks {
     if (owed.size === 0) return
     const ask = away !== null && away <= askWithinMs
     for (const [id, wake] of owed) {
-      this.host.messaging().quiet(id, now)
+      // While it is asked about, only the person's own message wakes it.
+      this.host.messaging().quiet(id, ask ? Number.POSITIVE_INFINITY : now)
       if (ask) this.pending.set(id, wake)
       else this.host.forgetTurns(id)
     }
@@ -68,7 +71,7 @@ export class WakeAsks {
   }
 
   /** The person's answer for the terminals it names; one no longer asked about is ignored. */
-  answer(terminalIds: readonly string[], wake: boolean): void {
+  answer(terminalIds: readonly string[], wake: boolean, now = Date.now()): void {
     let any = false
     for (const id of terminalIds) {
       const owed = this.pending.get(id)
@@ -76,9 +79,31 @@ export class WakeAsks {
       any = true
       this.pending.delete(id)
       if (wake) this.approve(id, owed)
-      else this.host.forgetTurns(id)
+      else this.decline(id, now)
     }
     if (any) this.changed()
+  }
+
+  private decline(terminalId: string, now: number): void {
+    const record = this.host.record(terminalId)
+    if (!record) {
+      this.host.messaging().quiet(terminalId, now)
+      this.host.forgetTurns(terminalId)
+      this.declined.add(terminalId)
+      return
+    }
+    // Opened meanwhile. Once its session is bound, its turn is this runner's; until then it
+    // still holds the one that was cut.
+    if (record.bound) return
+    this.letGo(record)
+    this.host.forgetTurns(terminalId)
+  }
+
+  private letGo(record: Pick<Record, "agents" | "changed">): void {
+    const agents = withoutTurns(record.agents)
+    if (agents === record.agents) return
+    record.agents = agents
+    record.changed = true
   }
 
   private approve(terminalId: string, { turn }: OwedWake): void {
@@ -93,15 +118,18 @@ export class WakeAsks {
    * The terminal's shell started: its messages go as any. Opened before the person answered, its
    * agent isn't told to carry on until they do.
    */
-  started(record: Pick<Record, "summary" | "resumeTurn">): void {
+  started(record: Pick<Record, "summary" | "resumeTurn" | "agents" | "changed">): void {
     const { id } = record.summary
     this.host.messaging().unquiet(id)
-    if (this.pending.has(id)) record.resumeTurn = undefined
+    const declined = this.declined.delete(id)
+    if (declined || this.pending.has(id)) record.resumeTurn = undefined
+    if (declined) this.letGo(record)
   }
 
   /** The terminal closed, or rests no more: nothing to ask. */
   forget(terminalId: string): void {
     this.host.messaging().unquiet(terminalId)
+    this.declined.delete(terminalId)
     if (this.pending.delete(terminalId)) this.changed()
   }
 

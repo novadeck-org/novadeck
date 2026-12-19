@@ -4,7 +4,7 @@ import { describe, expect, it } from "../test"
 import { channel } from "../testing/channel"
 import { createRunnerWakes } from "./wakes"
 
-const setup = (supported = true) => {
+const setup = (supported = true, refused = false) => {
   const lists = channel<OwedWakes>()
   const answers: WakesAnswer[] = []
   let settled = 0
@@ -13,10 +13,13 @@ const setup = (supported = true) => {
       supports: () => supported,
       terminals: {
         wakes: () => lists.iterator,
-        answerWakes: async (answer) => void answers.push(answer),
+        answerWakes: async (answer) => {
+          answers.push(answer)
+          if (refused) throw new Error("refused")
+        },
       },
     },
-    { track: (work) => work, settled: () => (settled += 1) },
+    { send: (call) => call(), settled: () => (settled += 1) },
   )
   const stop = made.follow()
   const list = async (...ids: string[]) => {
@@ -55,5 +58,22 @@ describe("The agents a stop cut short", () => {
     const app = setup(false)
     await app.list("a")
     expect(app.pending()).toEqual([])
+  })
+
+  it("are asked about again where the runner refuses the answer", async () => {
+    const app = setup(true, true)
+    await app.list("a", "b")
+    app.wakes.answer(["a"], true)
+    expect(app.pending()).toEqual(["b"])
+    await new Promise((resolve) => setTimeout(resolve, 5))
+    expect(app.pending()).toEqual(["a", "b"])
+  })
+
+  it("stay answered while an answer is on its way, whatever the runner lists", async () => {
+    const app = setup()
+    await app.list("a", "b")
+    app.wakes.answer(["a"], true)
+    await app.list("b")
+    expect(app.pending()).toEqual(["b"])
   })
 })

@@ -2302,12 +2302,13 @@ and those that agents' messages wait for. Nothing wakes them by itself (`termina
 Where Novadeck was gone 45 minutes or less (`askWithinMs`), the app asks in a dialog which of them
 wake (`terminals.wakes`, `terminals.answerWakes`); gone longer, none is asked about and all rest.
 One left asleep, either way, forgets its flag, so opening it later resumes its session with no
-notice, and the messages from before wait in it and wake it no more (`Wakes.quiet`). A message sent
-since wakes it as any sleeper's does, and one the person sent always does. How long Novadeck was
+notice, and the messages from before wait in it and wake it no more (`Wakes.quiet`), nor does the end
+of a pause. While the question is open, other agents' messages wake no one either. A message sent
+after the answer wakes it as any sleeper's does; one the person sent, or released, always does. How long Novadeck was
 gone is read from `runner.aliveAt` in the settings table, marked at the start, each minute and at
 the close; before the first mark, from the newest saved terminal. The rule is the same after a
-quit, an update's restart and a crash. A runner that stops before an answer keeps every flag, so
-the next asks again. One opened before the answer resumes and is told nothing until the person
+quit, an update's restart and a crash. A runner that stops before an answer keeps the flags of
+those still asleep, so the next asks again; one opened meanwhile was seen, and isn't asked about. One opened before the answer resumes and is told nothing until the person
 wakes it.
 
 Antigravity from 1.5.17 goes on by itself with the conversations of its home that a process left

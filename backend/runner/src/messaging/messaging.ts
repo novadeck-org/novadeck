@@ -169,7 +169,9 @@ export class Messaging {
       ...(options.stopped && { stopped: options.stopped }),
     })
     this.withdrawals = new Withdrawals({ sessions, closed: () => store.closed })
-    this.holds = new Holds({ sessions, store, loops, now, busy: options.busy ?? (() => false) })
+    const released = (terminalId: string): void => this.wakes.unquiet(terminalId)
+    const busy = options.busy ?? (() => false)
+    this.holds = new Holds({ sessions, store, loops, now, busy, released })
     this.leading = new Leading({
       sessions,
       store,
@@ -329,7 +331,7 @@ export class Messaging {
     return this.wakes.allWanted()
   }
 
-  /** What waits for the sleeper wakes it no more, until `unquiet` (see `Wakes.quiet`). */
+  /** No message from before `since` wakes the sleeper, until `unquiet` (see `Wakes.quiet`). */
   quiet(terminalId: string, since: number): void {
     this.wakes.quiet(terminalId, since)
   }

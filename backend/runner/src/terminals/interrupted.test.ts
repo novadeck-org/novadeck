@@ -20,13 +20,14 @@ import {
 import type { Record } from "./record.js"
 import type { AgentReport } from "./saved-terminals.js"
 
-type Held = Pick<Record, "resumeClaim" | "resumeTold" | "resumeTurn" | "bound">
+type Held = Pick<Record, "resumeClaim" | "resumeTold" | "resumeTurn" | "bound" | "woken">
 
 const resumed = (extra: Partial<Held> = {}): Held => ({
   resumeClaim: "claude:s1",
   resumeTold: undefined,
   resumeTurn: "running",
   bound: null,
+  woken: undefined,
   ...extra,
 })
 
@@ -336,6 +337,8 @@ describe("a wake the person agreed to in a terminal they opened first", () => {
     expect(told({ resumeTold: true, bound: bound({}) }).sent).toHaveLength(1)
     expect(told({ resumeTold: true, bound: bound({ state: "working" }) }).sent).toEqual([])
     const lastTurn = { outcome: "completed", at: 1 }
-    expect(told({ resumeTold: true, bound: bound({ lastTurn }) }).sent).toEqual([])
+    expect(told({ resumeTold: true, woken: 1, bound: bound({ lastTurn }) }).sent).toEqual([])
+    // One its record tells of from before the stop carried nothing on.
+    expect(told({ resumeTold: true, woken: 2, bound: bound({ lastTurn }) }).sent).toHaveLength(1)
   })
 })

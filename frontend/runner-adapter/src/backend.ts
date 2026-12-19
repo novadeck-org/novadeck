@@ -749,7 +749,10 @@ export const runnerSlice = (
   const crashLooping = createStore(0)
   const approvals = createStore<readonly Approval[]>([])
   const wakes = createRunnerWakes(runner, {
-    track,
+    send: (call) =>
+      track(untilAnswered(call)).catch((error: unknown) => {
+        if (!(error instanceof Cancelled)) throw error
+      }),
     // What was held asleep while it was asked about may wake as a surface wants it.
     settled: () => entries.forEach(wake),
   })

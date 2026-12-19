@@ -182,11 +182,14 @@ export class Sleepers {
       if (!this.stopped) this.novaSwitched()
     })
     const owed = new Map<string, OwedWake>()
+    const now = Date.now()
     const wanted = messaging().wakesWanted()
     const agents = new Set<AgentName>()
     for (const row of this.host.saves().terminals()) {
       const resting = this.rest(row)
       if (resting) agents.add(resting.agent)
+      // What was sent before, held or not, wakes no one by itself.
+      if (resting) messaging().quiet(row.id, now)
       const turn = resting && row.agents[resting.agent]?.turn
       if (resting && (turn !== undefined || wanted.has(row.id)))
         owed.set(row.id, { agent: resting.agent, ...(turn && { turn }) })
@@ -200,7 +203,7 @@ export class Sleepers {
             if (!connected && !this.stopped && !this.host.stopping()) this.lost(agent)
           })
           .catch(() => undefined)
-    this.asks.begin(owed, this.host.away())
+    this.asks.begin(owed, this.host.away(), now)
     for (const id of messaging().wakesWanted()) this.ask(id)
   }
 

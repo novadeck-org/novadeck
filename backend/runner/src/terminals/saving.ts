@@ -181,9 +181,15 @@ export class Saves {
     void this.finish()
   }
 
+  /** Each terminal's agents as the shutdown saved them. */
+  private readonly parting = new Map<SavedRecord, SavedRecord["agents"]>()
+
   /** Saves what `persist` does, and ends once the transcripts have had their time; then closes the redactor. */
   async shutdown(): Promise<void> {
     this.flush()
+    // What each agent was doing as the runner stopped is what the next one asks about: a turn
+    // that ends as the runner stops it (`stopBeforeQuit`) must not reach the last pass's rows.
+    for (const record of this.host.records()) this.parting.set(record, record.agents)
     await this.finish()
     await this.options.redactor?.close()
   }
@@ -634,7 +640,7 @@ export class Saves {
       command: record.summary.command,
       lastProgram: record.summary.lastProgram,
       cwd: record.summary.cwd,
-      agents: record.agents,
+      agents: this.parting.get(record) ?? record.agents,
       promptedAt: record.promptedAt,
       interruptions: record.interruptions ?? [],
       ran: record.ran,

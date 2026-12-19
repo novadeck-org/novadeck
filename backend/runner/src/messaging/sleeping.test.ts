@@ -476,7 +476,7 @@ describe("a sleeper the person hasn't agreed to wake", () => {
     const run = setup()
     resources.defer(closing(run))
     run.send("before")
-    run.messaging.quiet("B", run.time.at)
+    run.messaging.quiet("B", run.time.at + 1)
     expect(run.messaging.wakeWanted("B")).toBe(false)
     expect(run.messaging.wakesWanted().has("B")).toBe(false)
     run.time.at += 61_000
@@ -488,9 +488,20 @@ describe("a sleeper the person hasn't agreed to wake", () => {
     const run = setup()
     resources.defer(closing(run))
     run.send("before")
-    run.messaging.quiet("B", run.time.at)
+    run.messaging.quiet("B", run.time.at + 1)
     run.messaging.unquiet("B")
     expect(run.messaging.wakeWanted("B")).toBe(true)
+  })
+
+  it("is woken by no message the end of a pause lets go", ({ resources }) => {
+    const run = setup()
+    resources.defer(closing(run))
+    run.messaging.pause(true)
+    run.send("while paused")
+    run.messaging.quiet("B", run.time.at + 1)
+    run.messaging.pause(false)
+    expect(run.wakes).toEqual([])
+    expect(run.messaging.wakeWanted("B")).toBe(false)
   })
 })
 

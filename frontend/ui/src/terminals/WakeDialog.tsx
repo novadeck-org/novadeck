@@ -103,7 +103,7 @@ export const WakeDialog = ({
       }}
       onCancel={() => onAnswer(ids, false)}
       focus="confirm"
-      // Keys typed ahead as the app opens can't answer it.
+      // An Enter typed ahead as the app opens can't answer it.
       armMs={500}
       widthClassName="w-[min(420px,calc(100vw-32px))]"
     />

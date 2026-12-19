@@ -655,3 +655,20 @@ describe("the turns a stop cut short", () => {
     expect(fake.written).toEqual([])
   })
 })
+
+describe("the last pass of a runner that stops", () => {
+  it("keeps what an agent was doing, though its turn ends while the pass runs", async () => {
+    const fake = make({}, "manual")
+    const [a] = fake.records as [SavedRecord]
+    const agents = { claude: { sessionId: "one", seq: 1, turn: "running" } }
+    Object.assign(a, { agents })
+    const done = fake.saves.shutdown()
+    fake.state.stopping = true
+    await vi.waitFor(() => expect(fake.asked).toHaveLength(1))
+    Object.assign(a, { agents: { claude: { sessionId: "one", seq: 1 } } })
+    fake.asked[0]!.settle("screen")
+    await done
+    expect(transcripts(fake)).toHaveLength(1)
+    expect(fake.written.at(-1)!.agents).toEqual(agents)
+  })
+})

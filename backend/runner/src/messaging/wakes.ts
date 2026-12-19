@@ -22,8 +22,9 @@ export class Wakes {
   private readonly asked = new Map<string, Live["resting"]>()
 
   /**
-   * The sleepers whose wake the person hasn't agreed to, each with when that began: what agents
-   * and Novadeck sent before it waits there without waking them. The person's own words do.
+   * The sleepers whose wake the person hasn't agreed to, each with when messages wake it again:
+   * what agents and Novadeck sent before then waits there without waking it. The person's own
+   * words do, and so does what they release (`unquiet`).
    */
   private readonly quieted = new Map<string, number>()
 
@@ -37,10 +38,10 @@ export class Wakes {
   private wants(message: Message): boolean {
     if (message.state !== "queued" || this.host.store.holdOf(message) !== null) return false
     const since = this.quieted.get(message.to.terminalId)
-    return since === undefined || message.from.kind === "person" || message.sentAt > since
+    return since === undefined || message.from.kind === "person" || message.sentAt >= since
   }
 
-  /** What waits for the sleeper now wakes it no more, until `unquiet`; a message sent later does. */
+  /** No message sent before `since` wakes the sleeper, until `unquiet`; one sent later does. */
   quiet(terminalId: string, since: number): void {
     this.quieted.set(terminalId, since)
   }
