@@ -388,12 +388,13 @@ for (const setup of setups) {
         run.model.use(
           replies("Remember the word heron", "Remembered."),
           own((call) => (goesOn(call) ? { text: "Carrying on." } : undefined)),
+          // Before the cut prompt's rule, as that prompt stays unanswered in the conversation.
+          replies("Say hello", "Hello again."),
           own(async (call) => {
             if (!asked(call, "Take your time")) return undefined
             await held.opened
             return { text: "Too late." }
           }),
-          replies("Say hello", "Hello again."),
         )
         const t1 = await start(run, setup)
         await turn(t1, "Remember the word heron", "Remembered.")
