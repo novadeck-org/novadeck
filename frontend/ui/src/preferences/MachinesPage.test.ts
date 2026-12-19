@@ -258,6 +258,16 @@ describe("the Machines page", () => {
     await eventually(() => expect(description()).toBe("Connected · wss://vps.example/api/link"))
   })
 
+  it("says a machine is reached through a relay, not the relay's long address", async () => {
+    const { links, list } = fakeLinks()
+    const url = `wss://${"a".repeat(26)}.relay.example/api/link?slot=${"a".repeat(26)}&host=${"k".repeat(43)}`
+    list.update(() => [{ ...vps, url }])
+    await show({ value: on, machineLinks: links })
+    expect(document.getElementById(`machine-${vps.id}-description`)?.textContent).toBe(
+      "Connected · Through a relay",
+    )
+  })
+
   it("renames and removes a linked machine", async () => {
     const { links, list, calls } = fakeLinks()
     list.update(() => [{ ...vps, state: "refused" }])

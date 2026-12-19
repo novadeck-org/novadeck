@@ -455,6 +455,17 @@ const linkedMachinesGroups = (
           run: () => links.set([{ ...demoVps, state: "unreachable", waiting: 3 }]),
         },
         {
+          label: "vps linked through a relay",
+          hint: 'vps\'s row says "Connected · Through a relay", not its address there',
+          run: () =>
+            links.set([
+              {
+                ...demoVps,
+                url: `wss://relay.example/api/link?slot=${"a".repeat(26)}&host=${"k".repeat(43)}`,
+              },
+            ]),
+        },
+        {
           label: "No linked machines",
           hint: "Linked machines shows only the invite form.",
           run: () => links.set([]),
