@@ -279,6 +279,21 @@ export type Approvals = {
   readonly answer: (requestId: string, approved: boolean) => void
 }
 
+// An agent Novadeck cut short as it stopped: mid-turn (`running`), waiting on its own background
+// command or wake-up (`waking`), or with only messages waiting for it. `newer` is a reason only a
+// newer Novadeck knows.
+export type OwedWake = {
+  readonly terminalId: string
+  readonly why: "running" | "waking" | "messages" | "newer"
+}
+
+export type OwedWakes = {
+  // The agents the person is asked about, all at once; empty when there is nothing to ask.
+  readonly pending: Store<readonly OwedWake[]>
+  // Wakes the agents named to carry on, or leaves them asleep.
+  readonly answer: (terminalIds: readonly string[], wake: boolean) => void
+}
+
 export type BackendSink = {
   // Commits the actions as one store transaction, like a UI command. Actions for a
   // project, session or terminal that no longer exists are no-ops, and calls after
@@ -591,6 +606,9 @@ export type BackendFields = {
   // Optional. What agents ask the person to allow (closing a terminal they don't lead,
   // leading a terminal), for the app to confirm. Absent where agents can't ask.
   readonly approvals?: Approvals
+  // Optional. The agents the last stop cut short, which the person is asked whether to wake.
+  // Absent where the backend wakes them by itself, or never stops.
+  readonly wakes?: OwedWakes
   // Optional. The person ends a terminal's lead: the terminal stays, its agent no longer
   // answers to the one that led it, and the backend reports `ledBy: null`. Absent where
   // agents can't lead.

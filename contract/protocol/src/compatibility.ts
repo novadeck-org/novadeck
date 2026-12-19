@@ -167,7 +167,10 @@ export const compatibility: Compatibility = {
   // 62: JPEG XR and large PNG previews read their images in stamped parts.
   // 63: closing a terminal tells which of its worktrees would stay, for holding work that lives
   // only there (`works.leaving`), and takes what the person said of each (`works.answerLeaving`).
-  revision: 63,
+  // 64: agents cut short as Novadeck stopped are woken only once the person says so
+  // (`terminals.wakes`, `terminals.answerWakes`). A UI before it never asks, so they stay asleep
+  // until opened; a runner before it wakes them by itself.
+  revision: 64,
   oldestClient: 11,
   oldestRunner: 12,
 }

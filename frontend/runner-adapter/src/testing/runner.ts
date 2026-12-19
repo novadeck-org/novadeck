@@ -184,6 +184,8 @@ export const recordingRunner = (runner: Runner, io: string[]): RunnerApi => {
       approvals: () => runner.terminals.approvals(),
       answerApproval: (answer) =>
         note(`answer approval ${answer.requestId}`, () => runner.terminals.answerApproval(answer)),
+      wakes: () => runner.terminals.wakes(),
+      answerWakes: (answer) => note("answer wakes", () => runner.terminals.answerWakes(answer)),
       release: (id) => note(`release ${id}`, () => runner.terminals.release(id)),
       move: (input) =>
         note(

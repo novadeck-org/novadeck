@@ -2123,6 +2123,13 @@ failure first: each by its folder's name, git's reason for the last failure and 
 (`MainFetcher`'s `failingSince`, the first failure since the last success). It reads only what the
 fetches left, with no git run, so the footer asks it every 20 s. A repository with no `origin` remote
 has nothing to fetch and is never named.
+`terminals.wakes()` (revision 64; a UI asks `supports("terminals.wakes")` first) streams the agents
+the last stop cut short that the person is asked about, the whole list each time: `terminalId`,
+`agent` and `why` (`running`, `waking` for its own background task or wake-up, or `messages`). It is
+empty where Novadeck was gone over 45 minutes. `terminals.answerWakes({ terminalIds, wake })` wakes
+those named or leaves them asleep; the first answer stands, and an id no longer asked about is
+ignored. A UI from before revision 64 asks nothing, so there they sleep until opened.
+
 `works.leaving({ terminalIds })` (revision 63; a UI asks `supports("works.leaving")` first) names the
 worktrees of these terminals that would stay for what they hold if they closed now, read afresh, their
 pull requests too (waiting 1.5 s at most for the forge): `{ root, terminalId, branch,

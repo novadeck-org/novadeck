@@ -18,6 +18,7 @@ import type { ProjectArrangement } from "../sessions/projects-feed"
 import {
   growingStore,
   mergeApprovals,
+  mergeWakes,
   mergeBoot,
   mergeBusy,
   mergeFiles,
@@ -532,6 +533,14 @@ export function compositeBackend(
       ).approvals?.answer(requestId, approved),
   }
 
+  const wakes: Backend["wakes"] = ownBackend.wakes && {
+    pending: merging((backend) => backend.wakes?.pending, mergeWakes),
+    // Each machine is told of its own agents, and ignores the rest.
+    answer: (terminalIds, wake) => {
+      for (const each of having((slice) => slice.wakes)) each.answer(terminalIds, wake)
+    },
+  }
+
   const files: Backend["files"] = ownBackend.files && {
     ...byProject(ownBackend.files, (backend) => backend.files),
     state: merging((backend) => backend.files?.state, mergeFiles),
@@ -714,6 +723,7 @@ export function compositeBackend(
     ...(arrangedBy && { arranged: arrangedBy }),
     ...(arrange && { arrange }),
     ...(approvals && { approvals }),
+    ...(wakes && { wakes }),
     ...(ownBackend.releaseLead && {
       releaseLead: (key) => ownerOf(key).releaseLead?.(key),
     }),

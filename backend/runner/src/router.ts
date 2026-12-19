@@ -529,6 +529,10 @@ export const createRouter = (options: {
       answerApproval: api.terminals.answerApproval.handler(({ input, context }) =>
         terminals.answerApproval(input, context.session.id),
       ),
+      wakes: api.terminals.wakes.handler(({ signal }) => terminals.wakes.watch(signal)),
+      answerWakes: api.terminals.answerWakes.handler(({ input }) =>
+        terminals.wakes.answer(input.terminalIds, input.wake),
+      ),
       release: api.terminals.release.handler(({ input }) =>
         terminals.releaseLead(input.terminalId),
       ),

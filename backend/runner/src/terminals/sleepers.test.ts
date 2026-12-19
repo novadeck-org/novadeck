@@ -42,6 +42,15 @@ const folder = (): string => {
   return path
 }
 
+/** Starts them, and the person wakes every agent they are asked about. */
+const begin = (sleepers: Sleepers): void => {
+  sleepers.start()
+  sleepers.asks.answer(
+    sleepers.asks.list().map(({ terminalId }) => terminalId),
+    true,
+  )
+}
+
 type Calls = string[]
 
 const setup = (
@@ -63,12 +72,15 @@ const setup = (
     /** The transcript of a session that is Nova's (`Claims.isNova`). */
     own?: string
     create?: (row: ListedTerminal) => Promise<unknown>
+    /** How long Novadeck was gone, in milliseconds; a moment when omitted. */
+    away?: number | null
   } = {},
 ) => {
   const calls: Calls = []
   const resting = new Map<string, { agent: AgentName; sessionId: string }>()
   const held = new Set<string>()
   const wanted = options.wanted ?? new Set<string>()
+  const quieted = new Set<string>()
   // Whether the harness is connected now, which a test changes; and who follows it.
   const harness = { connected: options.connected ?? true }
   const followers = new Set<
@@ -93,8 +105,10 @@ const setup = (
         calls.push(`rest ${id}`)
       },
       resting: (id: string) => resting.get(id),
-      wakesWanted: () => wanted,
-      wakeWanted: (id: string) => wanted.has(id),
+      wakesWanted: () => new Set([...wanted].filter((id) => !quieted.has(id))),
+      wakeWanted: (id: string) => wanted.has(id) && !quieted.has(id),
+      quiet: (id: string) => void quieted.add(id),
+      unquiet: (id: string) => void quieted.delete(id),
       wakeFailed: (id: string, why: string) => calls.push(`failed ${id}: ${why}`),
       stuck: (id: string, why: string | null) =>
         calls.push(why === null ? `unstuck ${id}` : `stuck ${id}: ${why}`),
@@ -112,6 +126,7 @@ const setup = (
     saves: () => ({
       terminals: () => rows,
       saved: (id: string) => rows.find((each) => each.id === id),
+      forgetTurns: (id: string) => void calls.push(`forget turns ${id}`),
       save: (record: { summary: { id: string } }) => void calls.push(`save ${record.summary.id}`),
     }),
     inbox: () => ({
@@ -159,6 +174,7 @@ const setup = (
     closed: () => false,
     record: () => undefined,
     stopping: () => false,
+    away: () => (options.away === undefined ? 0 : options.away),
     create: (each: ListedTerminal) => {
       calls.push(`create ${each.id}`)
       return options.create?.(each) ?? Promise.resolve()
@@ -190,7 +206,7 @@ describe("sleepers", () => {
       row("c", "claude", {}),
       row("d", "codex", { codex: { sessionId: "bad id!", seq: 1 } }),
     ])
-    sleepers.start()
+    begin(sleepers)
     expect([...resting.keys()]).toEqual(["a"])
   })
 
@@ -235,7 +251,7 @@ describe("sleepers", () => {
       row("a", "node", { codex: { sessionId: "one", seq: 1 } }),
       row("b", "node", { codex: { sessionId: "two", seq: 1 }, claude: { sessionId: "x", seq: 2 } }),
     ])
-    sleepers.start()
+    begin(sleepers)
     expect(resting.size).toBe(0)
   })
 
@@ -243,9 +259,59 @@ describe("sleepers", () => {
     const { sleepers } = setup([
       row("a", "claude", { claude: { sessionId: "one", seq: 1, turn: "running" } }),
     ])
-    sleepers.start()
+    begin(sleepers)
     expect(sleepers.asleep("a")).toBe(true)
     await vi.waitFor(() => expect(sleepers.asleep("a")).toBe(false))
+  })
+
+  const cut = (options: Parameters<typeof setup>[1]) =>
+    setup([row("a", "claude", { claude: { sessionId: "one", seq: 1, turn: "running" } })], options)
+
+  it("wakes nothing a short stop cut off until the person says so", async () => {
+    const { sleepers, calls } = cut({ away: 45 * 60_000 })
+    sleepers.start()
+    await Promise.resolve()
+    expect(sleepers.asks.list()).toEqual([{ terminalId: "a", agent: "claude", why: "running" }])
+    expect(sleepers.asleep("a")).toBe(true)
+    expect(calls).not.toContain("forget turns a")
+    sleepers.asks.answer(["a"], true)
+    await vi.waitFor(() => expect(sleepers.asleep("a")).toBe(false))
+    expect(sleepers.asks.list()).toEqual([])
+  })
+
+  it.for([45 * 60_000 + 1, null])(
+    "asks nothing and lets the turn go when Novadeck was gone longer, or for who knows how long (%s)",
+    async (away) => {
+      const { sleepers, calls } = cut({ away })
+      sleepers.start()
+      await Promise.resolve()
+      expect(sleepers.asks.list()).toEqual([])
+      expect(calls).toContain("forget turns a")
+      expect(sleepers.asleep("a")).toBe(true)
+    },
+  )
+
+  it("wakes no agent the person left asleep once its harness is connected again", async () => {
+    const { sleepers, calls, connect } = cut({ connected: false, connections: true })
+    sleepers.start()
+    await vi.waitFor(() => expect(sleepers.stuckOn("a")).toBe(true))
+    connect(true)
+    await Promise.resolve()
+    // Still asked about, so connecting it is no answer.
+    expect(sleepers.asleep("a")).toBe(true)
+    sleepers.asks.answer(["a"], false)
+    expect(calls).toContain("forget turns a")
+    expect(sleepers.asleep("a")).toBe(true)
+  })
+
+  it("asks about a sleeper only messages wait for, and not once it closed", () => {
+    const { sleepers } = setup([row("a", "claude", { claude: { sessionId: "one", seq: 1 } })], {
+      wanted: new Set(["a"]),
+    })
+    sleepers.start()
+    expect(sleepers.asks.list()).toEqual([{ terminalId: "a", agent: "claude", why: "messages" }])
+    sleepers.forget("a")
+    expect(sleepers.asks.list()).toEqual([])
   })
 
   it("leaves a wake that can't resume asleep and fails the messages that asked for it", async () => {
@@ -253,7 +319,7 @@ describe("sleepers", () => {
       [row("a", "claude", { claude: { sessionId: "one", seq: 1 } })],
       { wanted: new Set(["a"]), taken: true },
     )
-    sleepers.start()
+    begin(sleepers)
     await vi.waitFor(() => expect(calls.some((call) => call.startsWith("failed a"))).toBe(true))
     expect(sleepers.asleep("a")).toBe(true)
   })
@@ -263,7 +329,7 @@ describe("sleepers", () => {
       [row("a", "claude", { claude: { sessionId: "one", seq: 1 } })],
       { wanted: new Set(["a"]), connected: false, connections: true },
     )
-    sleepers.start()
+    begin(sleepers)
     await vi.waitFor(() => expect(sleepers.stuckOn("a")).toBe(true))
     expect(calls).toContain(
       "stuck a: Novadeck isn't connected to Claude Code (the user connects it again in Novadeck's Preferences, under Agents)",
@@ -292,7 +358,7 @@ describe("sleepers", () => {
       [row("a", "claude", { claude: { sessionId: "one", seq: 1 } })],
       { wanted, connected: false, connections: true },
     )
-    sleepers.start()
+    begin(sleepers)
     await vi.waitFor(() => expect(sleepers.stuckOn("a")).toBe(true))
     wanted.clear()
     connect(true)
@@ -309,7 +375,7 @@ describe("sleepers", () => {
       ],
       { connections: true },
     )
-    sleepers.start()
+    begin(sleepers)
     await Promise.resolve()
     expect(sleepers.stuckOn("a")).toBe(false)
     connect(false)
@@ -324,7 +390,7 @@ describe("sleepers", () => {
       [row("a", "claude", { claude: { sessionId: "one", seq: 1 } })],
       { connections: true },
     )
-    sleepers.start()
+    begin(sleepers)
     await Promise.resolve()
     connect(false, true)
     expect(sleepers.stuckOn("a")).toBe(false)
@@ -336,7 +402,7 @@ describe("sleepers", () => {
       [row("a", "claude", { claude: { sessionId: "one", seq: 1 } })],
       { connected: false, connections: true },
     )
-    sleepers.start()
+    begin(sleepers)
     await vi.waitFor(() => expect(sleepers.stuckOn("a")).toBe(true))
     expect(calls).toContain("strand claude")
   })
@@ -365,7 +431,7 @@ describe("sleepers", () => {
       ],
       { connected: false, connections: true, own, wanted: new Set(["a"]) },
     )
-    sleepers.start()
+    begin(sleepers)
     // The person's pi's sleeper waits for their pi; Novadeck's own wakes.
     await vi.waitFor(() => expect(sleepers.stuckOn("b")).toBe(true))
     await vi.waitFor(() => expect(sleepers.asleep("a")).toBe(false))
@@ -388,7 +454,7 @@ describe("sleepers", () => {
       { connected: false, connections: true, own, wanted: new Set(["a"]) },
     )
     nova.on = false
-    sleepers.start()
+    begin(sleepers)
     // Its launcher would refuse: it sleeps on, its messages kept, and the person's pi isn't
     // said to be lost.
     await vi.waitFor(() => expect(sleepers.stuckOn("a")).toBe(true))
@@ -421,7 +487,7 @@ describe("sleepers", () => {
 
   it("stops following Nova's switch once it stops", () => {
     const { sleepers, nova } = setup([])
-    sleepers.start()
+    begin(sleepers)
     expect(nova.followers.size).toBe(1)
     sleepers.stop()
     expect(nova.followers.size).toBe(0)
@@ -429,7 +495,7 @@ describe("sleepers", () => {
 
   it("stops following the harnesses' connections once it stops", () => {
     const { sleepers, followers } = setup([], { connections: true })
-    sleepers.start()
+    begin(sleepers)
     expect(followers.size).toBe(1)
     sleepers.stop()
     expect(followers.size).toBe(0)
@@ -441,7 +507,7 @@ describe("sleepers", () => {
   it("creates the terminal itself after a grace, whether or not a client watches", async () => {
     vi.useFakeTimers()
     const { sleepers, calls } = waking()
-    sleepers.start()
+    begin(sleepers)
     await vi.advanceTimersByTimeAsync(10)
     expect(calls).not.toContain("create a")
     await vi.advanceTimersByTimeAsync(graceMs)
@@ -461,7 +527,7 @@ describe("sleepers", () => {
           }),
       },
     )
-    sleepers.start()
+    begin(sleepers)
     await vi.advanceTimersByTimeAsync(graceMs)
     // The gap spaces the starts; the limit caps those under way.
     expect(calls.filter((call) => call.startsWith("create"))).toHaveLength(1)
@@ -475,7 +541,7 @@ describe("sleepers", () => {
   it("creates a terminal a client first listed as waking, which only the runner now starts", async () => {
     vi.useFakeTimers()
     const { sleepers, calls } = waking()
-    sleepers.start()
+    begin(sleepers)
     await vi.advanceTimersByTimeAsync(10)
     // A client lists it now: waking, with the agent to resume.
     expect(sleepers.summaryOf(row("a", "claude", {}))).toMatchObject({
@@ -490,7 +556,7 @@ describe("sleepers", () => {
   it("starts no second create while one is under way, and again only if the wake still stands", async () => {
     vi.useFakeTimers()
     const { sleepers, calls } = waking()
-    sleepers.start()
+    begin(sleepers)
     await vi.advanceTimersByTimeAsync(10)
     const done = sleepers.creates("a")
     await vi.advanceTimersByTimeAsync(graceMs * 3)
@@ -503,7 +569,7 @@ describe("sleepers", () => {
   it("makes no create of its own once a client's has started the shell", async () => {
     vi.useFakeTimers()
     const { sleepers, calls, resting } = waking()
-    sleepers.start()
+    begin(sleepers)
     await vi.advanceTimersByTimeAsync(10)
     const done = sleepers.creates("a")
     sleepers.started({ summary: { id: "a" } } as unknown as Record, "claude", "x")
@@ -516,13 +582,13 @@ describe("sleepers", () => {
   it("says when a sleeper's agent last ended a turn: its stored turn or its done, the later", () => {
     const sleeping = row("a", "claude", { claude: { sessionId: "one", seq: 1 } })
     const none = setup([sleeping])
-    none.sleepers.start()
+    begin(none.sleepers)
     expect(none.sleepers.summaryOf(sleeping).lastTurnAt).toBeNull()
     const turn = setup([sleeping], { turnAt: 9 })
-    turn.sleepers.start()
+    begin(turn.sleepers)
     expect(turn.sleepers.summaryOf(sleeping).lastTurnAt).toBe(9)
     const both = setup([sleeping], { turnAt: 3, done: true })
-    both.sleepers.start()
+    begin(both.sleepers)
     expect(both.sleepers.summaryOf(sleeping).lastTurnAt).toBe(5)
   })
 
@@ -549,7 +615,7 @@ describe("sleepers", () => {
         turns,
         ...(more.delivered !== undefined && { delivered: new Map([["a", more.delivered]]) }),
       })
-      sleepers.start()
+      begin(sleepers)
       return sleepers.summaryOf(kept).lastTurnFailed
     }
     // Its latest turn failed: the error stands through its sleep, as a done report would.
@@ -572,18 +638,18 @@ describe("sleepers", () => {
     const kept = row("a", "claude", { claude: { sessionId: "one", seq: 1, endedAt: 7 } })
     // The Inbox's stored turn is gone once read: the row's own end stands.
     const read = setup([kept])
-    read.sleepers.start()
+    begin(read.sleepers)
     expect(read.sleepers.summaryOf(kept).lastTurnAt).toBe(7)
     // It is read first, before a stored turn, and the later of it and the done wins.
     const both = setup([kept], { turnAt: 3, done: true })
-    both.sleepers.start()
+    begin(both.sleepers)
     expect(both.sleepers.summaryOf(kept).lastTurnAt).toBe(7)
     // Another session's end is no age of this one.
     const stale = row("b", "claude", { claude: { sessionId: "one", seq: 1, endedAt: 7 } })
     const other = setup([
       { ...stale, agents: { claude: { sessionId: "two", seq: 1, endedAt: 7 } } },
     ])
-    other.sleepers.start()
+    begin(other.sleepers)
     expect(other.sleepers.summaryOf(stale).lastTurnAt).toBeNull()
   })
 
@@ -593,7 +659,7 @@ describe("sleepers", () => {
     const { sleepers, calls } = setup([sleeping], {
       restorable: () => Promise.resolve(answers.shift()!),
     })
-    sleepers.start()
+    begin(sleepers)
     // Unknown counts as not restorable, so a close asks rather than loses the session.
     expect(sleepers.summaryOf(sleeping)).toMatchObject({ restorable: false, busy: false })
     await vi.waitFor(() => expect(calls).toContain("changed a"))
@@ -607,7 +673,7 @@ describe("sleepers", () => {
       row("b", "claude", { claude: { sessionId: "two", seq: 1 } }),
     ]
     const { sleepers, calls } = setup(rows, { done: true })
-    sleepers.start()
+    begin(sleepers)
     const delivered = sleepers.deliveries()
     for (const each of rows) sleepers.summaryOf(each, delivered)
     expect(calls.filter((call) => call === "deliveries")).toHaveLength(1)
@@ -617,7 +683,7 @@ describe("sleepers", () => {
     const { sleepers, calls } = setup([
       row("a", "claude", { claude: { sessionId: "one", seq: 1 } }),
     ])
-    sleepers.start()
+    begin(sleepers)
     sleepers.integrationFailed()
     expect(calls).toContain("ended stream a")
     expect(calls.find((call) => call.startsWith("unregister a"))).toMatch(/integration/)
@@ -627,7 +693,7 @@ describe("sleepers", () => {
     const { sleepers, calls } = setup([
       row("a", "claude", { claude: { sessionId: "one", seq: 1 } }),
     ])
-    sleepers.start()
+    begin(sleepers)
     sleepers.forgetAgent("claude", () => {})
     expect(calls).toContain("ended stream a")
     expect(calls.find((call) => call.startsWith("unregister a"))).toMatch(/disconnected/)
@@ -637,7 +703,7 @@ describe("sleepers", () => {
     vi.useFakeTimers()
     // The grace of a wake no client's create came for.
     const grace = waking()
-    grace.sleepers.start()
+    begin(grace.sleepers)
     await vi.advanceTimersByTimeAsync(10)
     grace.sleepers.stop()
     await vi.advanceTimersByTimeAsync(graceMs * 2)
@@ -648,7 +714,7 @@ describe("sleepers", () => {
       ids.map((id) => row(id, "claude", { claude: { sessionId: id, seq: 1, turn: "waking" } })),
       { create: () => new Promise<void>(() => {}) },
     )
-    crowd.sleepers.start()
+    begin(crowd.sleepers)
     await vi.advanceTimersByTimeAsync(graceMs + aloneGapMs * 2)
     const started = crowd.calls.filter((call) => call.startsWith("create")).length
     expect(started).toBeGreaterThan(0)
@@ -702,7 +768,7 @@ describe("Nova in a sleeper's summary", () => {
       row("c", "claude", { claude: { sessionId: "three", seq: 1, transcript: own } }),
     ]
     const { sleepers } = setup(rows, { own })
-    sleepers.start()
+    begin(sleepers)
     expect(sleepers.summaryOf(rows[0]!)).toMatchObject({ restingAgent: "pi", nova: true })
     expect(sleepers.summaryOf(rows[1]!).nova).toBeUndefined()
     expect(sleepers.summaryOf(rows[2]!).nova).toBeUndefined()
