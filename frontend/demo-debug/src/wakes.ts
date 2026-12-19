@@ -55,7 +55,7 @@ export const wakeGroups = (
     actions: [
       {
         label: "Ask to wake selected",
-        hint: "Modal: one agent, with Leave asleep and Wake",
+        hint: "Modal: one agent, with Leave asleep and Wake agent",
         run: ({ selected, note }) => {
           const key = selected()
           if (!key) return note("Select a terminal first.")
