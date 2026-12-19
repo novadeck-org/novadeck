@@ -791,12 +791,18 @@ export class Tunnel {
 
   // ---- Linked machines ------------------------------------------------------------------------
 
-  /** Where this computer is served now, for as long as the tunnel is on there. */
-  serving(): { readonly relay: string; readonly slot: string } | undefined {
+  /** The place this computer serves, while the tunnel is on there, and whether the relay took it. */
+  serving():
+    | (Pick<TunnelRecord, "slotKey" | "hostKey"> & {
+        readonly relay: string
+        readonly admitted: boolean
+      })
+    | undefined {
     const record = this.options.records.get()
-    return this.closed || !record?.enabled || this.automaticallyIdle() || !this.allowed()
-      ? undefined
-      : { relay: this.relayOf(record), slot: this.slot(record) }
+    if (this.closed || !record?.enabled || this.automaticallyIdle() || !this.allowed())
+      return undefined
+    const { slotKey, hostKey } = record
+    return { relay: this.relayOf(record), slotKey, hostKey, admitted: this.admitted }
   }
 
   /** The relay the person chose, and their secret for it. */
@@ -806,8 +812,8 @@ export class Tunnel {
     return { relay, secret: record?.secretRelay === relay ? record.secret : null }
   }
 
-  /** This computer's own keys on its relay, made where it has none yet. */
-  keys(): Pick<TunnelRecord, "slotKey" | "hostKey"> {
+  /** This computer's own keys on its relay, made where it has none yet, and a rebind still due. */
+  keys(): Pick<TunnelRecord, "slotKey" | "hostKey" | "rebind"> {
     const { records } = this.options
     if (this.fenced || this.pool?.canHost() === false) throw changed()
     if (records.get() === undefined) records.keys(newKeys(), this.now())

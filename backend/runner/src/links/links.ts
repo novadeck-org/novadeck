@@ -473,7 +473,7 @@ export class Links {
           if (untold && refused.code === "CONFLICT" && refused.message.includes("linked to that"))
             throw new DomainError(
               "CONFLICT",
-              "That runner hasn't heard yet that this one removed it: try again once the two can reach each other.",
+              "That runner still holds the link this one removed: remove this one there too, then link with a new invite.",
             )
           throw refused
         })
@@ -875,7 +875,8 @@ export class Links {
   }
 
   // Dials the link URL `url`: a socket to it, or a channel through the relay it names. Either is
-  // told of as it opens, and whether only the computer the address names can read what it carries.
+  // told of as it opens, and whether phones may be shared over it: only the computer the address
+  // names can read what it carries.
   private dial(
     url: string,
     options: Pick<DialOptions, "token" | "serve" | "server"> & {
@@ -903,8 +904,10 @@ export class Links {
           failed?.(error.message)
           throw error
         })
-        // Only the holder of the address's key can have answered.
-        opened(true)
+        // Only the holder of the address's key can have answered. Where the relay has one address
+        // for all, the link hangs on the slot phones use: it can't carry the changes to that very
+        // slot, so it is no link to share phones over.
+        opened(new URL(address.origin).hostname.startsWith(`${address.slot}.`))
         return channel
       },
     })

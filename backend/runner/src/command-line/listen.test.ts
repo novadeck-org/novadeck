@@ -94,7 +94,10 @@ const freePort = () =>
 // as its terminals have it: the shim the runner wrote, starting the real relay.
 const desktop = async (resources: Resources, name: string, relay: string) => {
   const folder = await mkdtemp(join(tmpdir(), "novadeck command-"))
-  resources.defer(() => rm(folder, { recursive: true, force: true }))
+  // On Windows the runner may still be writing its shell files as it closes.
+  resources.defer(() =>
+    rm(folder, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }),
+  )
   const shell = join(folder, "shell")
   const runner = createRunner({
     database: join(folder, "workspace.sqlite"),

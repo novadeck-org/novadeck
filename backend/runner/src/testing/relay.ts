@@ -18,12 +18,16 @@ import type { Resources } from "./resources.js"
 const admitted = (header: string | string[] | undefined) => {
   if (typeof header !== "string") return undefined
   const bytes = Buffer.from(header, "base64url")
-  const from = bytes[102] ?? 0
+  const rebinds = bytes[1] === 1
+  const from = rebinds ? bytes[102]! : 0
+  const signed = rebinds ? 103 + from : 102
   return {
+    // Beside the signature's 64 bytes: the secret, after its length.
+    secret: bytes.subarray(signed + 66).toString(),
     slot: slotOf(bytes.subarray(2, 34)),
     instance: bytes.subarray(54, 70).toString("base64url"),
     knock: bytes.subarray(70, 102).toString("base64url"),
-    ...(bytes[1] === 1 && { expected: from ? bytes.subarray(103, 103 + from).toString() : null }),
+    ...(rebinds && { expected: from ? bytes.subarray(103, 103 + from).toString() : null }),
   }
 }
 
@@ -34,6 +38,10 @@ export type TestRelayOptions = {
   readonly wildcard?: boolean
   /** The channel versions its phone page speaks. */
   readonly channels?: readonly number[]
+  /** In owner mode: it admits only who gives this. */
+  readonly secret?: string
+  /** How long its first answer takes, in ms. */
+  readonly slow?: number
 }
 
 /** Local relay discovery, admission and an opaque data splice. The actual released
@@ -41,7 +49,7 @@ export type TestRelayOptions = {
 export const poolRelay = async (
   resources: Resources,
   initial: "outdated" | "v1" = "v1",
-  { secure = false, wildcard = false, channels = [2] }: TestRelayOptions = {},
+  { secure = false, wildcard = false, channels = [2], secret, slow = 0 }: TestRelayOptions = {},
 ) => {
   if (wildcard) {
     // Not every system's resolver knows `<slot>.relay.localhost` for this computer.
@@ -88,7 +96,7 @@ export const poolRelay = async (
         protocols: supported ? ["v1"] : ["r1", "r2"],
         maxHosts: 16,
         channels,
-        mode: "open",
+        mode: secret === undefined ? "open" : "owner",
         layout: wildcard ? "wildcard" : "single",
         slot: wildcard ? null : bound,
         configured: true,
@@ -98,12 +106,22 @@ export const poolRelay = async (
       }),
     )
   }
-  const server = secure ? createSecureServer({ cert, key }, answer) : createServer(answer)
+  let asked = false
+  const answers = (request: IncomingMessage, response: ServerResponse) => {
+    const wait = asked ? 0 : slow
+    asked = true
+    if (wait === 0) answer(request, response)
+    else setTimeout(() => answer(request, response), wait)
+  }
+  const server = secure ? createSecureServer({ cert, key }, answers) : createServer(answers)
   const sockets = new WebSocketServer({
     server,
     verifyClient: ({ req }, done) => {
+      const given = admitted(req.headers["novadeck-tunnel-admit"])
+      if (given && secret !== undefined && given.secret !== secret)
+        return done(false, 401, "secret", { "Novadeck-Tunnel-Reason": "secret" })
       // A relay with one slot keeps to it, unless asked to move from that very one.
-      const who = wildcard ? undefined : admitted(req.headers["novadeck-tunnel-admit"])
+      const who = wildcard ? undefined : given
       if (who && bound !== null && bound !== who.slot && who.expected !== bound) {
         const [status, reason] =
           who.expected === undefined
@@ -172,11 +190,11 @@ export const poolRelay = async (
     socket.on("message", (data, binary) => {
       const [word, knock] = data.toString().split(" ")
       if (binary || word !== "open" || !knock) return
-      const asked = hosts.get(seat(request.headers.host, knock))?.socket
-      if (asked?.readyState !== WebSocket.OPEN) return
+      const host = hosts.get(seat(request.headers.host, knock))?.socket
+      if (host?.readyState !== WebSocket.OPEN) return
       const token = randomBytes(32).toString("base64url")
       waiting.set(token, { socket, knock })
-      asked.send(`open ${token}`)
+      host.send(`open ${token}`)
     })
   })
   server.listen(0, "127.0.0.1")
@@ -185,6 +203,8 @@ export const poolRelay = async (
     url: `${secure ? "https" : "http"}://${wildcard ? "relay.localhost" : "127.0.0.1"}:${(server.address() as AddressInfo).port}`,
     reads,
     controls,
+    /** How many computers it holds a place for now. */
+    hosted: () => hosts.size,
     upgrade: () => {
       supported = true
     },

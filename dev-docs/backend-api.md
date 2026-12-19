@@ -823,11 +823,13 @@ tell each other their agents and projects, and carry their agents' messages (ste
     devices" and choosing another relay leave it alone. The link stays at the relay it was made
     through until it is removed.
   - That connection is on while an invite is good (ten minutes) and while a machine linked
-    through it remains, whatever `tunnel.get` says is enabled; on the desktop app, with Machines
-    on.
+    through it remains, and two minutes past either, for a machine to hear that its link is over.
+    It is on whatever `tunnel.get` says is enabled; on the desktop app, with Machines on.
   - A relay with one address for all serves one slot, so there a link uses the phones' slot and
-    key, and comes in on the tunnel while that is on. A "Forget paired devices" there gives the
-    slot up: those machines have to be linked again.
+    key, and comes in on the tunnel while that is on. Such a link shares no phones
+    (`insecure-link`), as it couldn't carry a change of that very slot. Once the relay moves to
+    a new slot ("Forget paired devices", or a change of who shares phones), machines linked at
+    the old one have to be removed on both sides and linked again.
   - One linked machine holds at most 8 connections of each kind, its link's and its windows'.
 - **From the command line**, for a runner no UI reaches: the runner's command with `invite`
   (`pnpm --filter @novadeck/runner start invite`, or `node dist/cli.js invite`) asks the runner

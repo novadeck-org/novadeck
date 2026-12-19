@@ -30,9 +30,15 @@ type Options = {
   readonly root?: string
   /** Off for links alone; on, linked runners share one slot for phones, as the app's do. */
   readonly pool?: boolean
+  /** What its relay asks of the computers it serves. */
+  readonly secret?: string | undefined
 }
 
-const computer = async (resources: Resources, name: string, { relay, pool, root }: Options) => {
+const computer = async (
+  resources: Resources,
+  name: string,
+  { relay, pool, root, secret }: Options,
+) => {
   const folder = root ?? mkdtempSync(join(tmpdir(), "novadeck-relay-links-"))
   if (root === undefined)
     resources.defer(() => rmSync(folder, { recursive: true, force: true, maxRetries: 5 }))
@@ -59,6 +65,7 @@ const computer = async (resources: Resources, name: string, { relay, pool, root 
   serveChannel(runner.sessions, server, { verify: () => true, maxCalls: 64 })
   const client = createWireClient<typeof contract>(channel)
   await client.wire.handshake({ protocolVersion: compatibility.revision })
+  if (secret !== undefined) await client.tunnel.set({ secret })
   return { runner, client, store: parts.store, folder, close }
 }
 
@@ -100,18 +107,23 @@ const on = async (own: Computer) => {
 const sharing = { timeout: 60_000 }
 
 type Layout = "a slot for each computer" | "one slot"
+// A relay with one slot is its owner's alone, and asks for their secret.
+const secretOf = (layout: Layout) =>
+  layout === "one slot" ? "a secret its owner alone has been given" : undefined
 const relayed = async (resources: Resources, layout: Layout, pool = false) => {
+  const secret = secretOf(layout)
   const relay = await poolRelay(resources, "v1", {
     secure: pool,
     wildcard: layout !== "one slot",
+    ...(secret !== undefined && { secret }),
   })
-  const host = await computer(resources, "laptop", { relay: relay.url, pool })
-  const joiner = await computer(resources, "desktop", { relay: relay.url, pool })
+  const host = await computer(resources, "laptop", { relay: relay.url, pool, secret })
+  const joiner = await computer(resources, "desktop", { relay: relay.url, pool, secret })
   // As where a phone is paired already: the two then share its slot.
   if (pool) await on(host)
   const invite = await link(host, joiner)
   await connected(host, joiner, ["laptop", "desktop"])
-  if (pool) await shared(host, joiner)
+  if (pool && layout !== "one slot") await shared(host, joiner)
   return { relay, host, joiner, invite }
 }
 
@@ -123,7 +135,9 @@ describe.each(["a slot for each computer", "one slot"] as const)(
     }) => {
       const { host, joiner, invite } = await relayed(resources, layout)
       expect((await joiner.client.machines.list())[0]!.url).toBe(invite.url)
-      expect(host.store.links.all()[0]!.securePair).toBe(true)
+      // Phones are shared only over a link that doesn't hang on their own slot.
+      for (const { store } of [host, joiner])
+        expect(store.links.all()[0]!.securePair === true).toBe(layout !== "one slot")
       for (const own of [host, joiner])
         // eslint-disable-next-line no-await-in-loop -- One computer after the other.
         expect(await own.client.tunnel.status()).toMatchObject({ enabled: false, connected: false })
@@ -159,51 +173,94 @@ describe.each(["a slot for each computer", "one slot"] as const)(
       ).resolves.toMatchObject({ credential: expect.any(String) as string })
     })
 
-    it(
-      "keeps the link as the two come to share one slot for phones",
-      sharing,
-      async ({ resources }) => {
-        const { host, joiner } = await relayed(resources, layout, true)
-        await connected(host, joiner, ["laptop", "desktop"])
-      },
-    )
-
-    it(
-      "keeps the link of a lone computer that invites one already sharing",
-      sharing,
-      async ({ resources }) => {
-        const relay = await poolRelay(resources, "v1", {
-          secure: true,
-          wildcard: layout !== "one slot",
-        })
-        const make = (name: string) => computer(resources, name, { relay: relay.url, pool: true })
-        const [a, b, lone] = await Promise.all([make("a"), make("b"), make("lone")])
-        await on(a)
-        await link(a, b)
-        await shared(a, b)
-        await connected(a, b, ["a", "b"])
-        if (layout === "one slot") {
-          // The relay serves the others' slot: the lone one has no place on it, and says so.
-          await expect(link(lone, b)).rejects.toThrow("This relay serves another computer.")
-          return
-        }
-        await link(lone, b)
-        await expect.poll(() => machines(lone), { timeout: 20_000 }).toEqual(["b connected"])
-        await shared(a, b, lone)
-        await expect.poll(() => machines(lone), { timeout: 20_000 }).toContain("b connected")
-        await lone.close()
-        const back = await computer(resources, "lone", {
-          relay: relay.url,
-          pool: true,
-          root: lone.folder,
-        })
-        await expect.poll(() => machines(back), { timeout: 20_000 }).toContain("b connected")
-      },
-    )
+    it("tells the other computer its link is over, the invite long gone", async ({ resources }) => {
+      const { relay, host, joiner } = await relayed(resources, layout)
+      await host.close()
+      const again = await computer(resources, "laptop", { relay: relay.url, root: host.folder })
+      await connected(again, joiner, ["laptop", "desktop"])
+      await joiner.client.machines.remove({ id: again.runner.id! })
+      // Neither keeps it, to go on dialling: the answer came back.
+      for (const { store } of [again, joiner])
+        // eslint-disable-next-line no-await-in-loop -- One computer after the other.
+        await expect.poll(() => store.links.all(), { timeout: 10_000 }).toEqual([])
+      await link(again, joiner)
+      await connected(again, joiner, ["laptop", "desktop"])
+    })
   },
 )
 
+describe("linking through a relay with one slot", () => {
+  it("shares no phones over the link, which their slot's every change would end", async ({
+    resources,
+  }) => {
+    const { host, joiner } = await relayed(resources, "one slot", true)
+    for (const { client } of [host, joiner])
+      // eslint-disable-next-line no-await-in-loop -- One computer after the other.
+      await expect
+        .poll(async () => (await client.machines.list())[0]?.pool, { timeout: 10_000 })
+        .toBe("insecure-link")
+    expect(slotIn(joiner)).not.toBe(slotIn(host))
+    await connected(host, joiner, ["laptop", "desktop"])
+  })
+
+  it("takes the relay for no other slot than the phones', however late it answers", async ({
+    resources,
+  }) => {
+    const relay = await poolRelay(resources, "v1", { slow: 1_500 })
+    const host = await computer(resources, "laptop", { relay: relay.url })
+    const invites = await Promise.all([host.runner.invite("relay"), host.runner.invite("relay")])
+    for (const { url } of invites) expect(readRelayLink(url)!.slot).toBe(slotIn(host))
+    await on(host)
+  })
+
+  it("keeps a link past Forget for as long as the phones' relay is off, and links again after", async ({
+    resources,
+  }) => {
+    const { relay, host, joiner, invite } = await relayed(resources, "one slot")
+    const { slot } = readRelayLink(invite.url)!
+    await host.client.tunnel.forget()
+    const secret = secretOf("one slot")
+    const third = await computer(resources, "third", { relay: relay.url, secret })
+    expect(readRelayLink((await link(host, third)).url)!.slot).toBe(slot)
+    await expect
+      .poll(() => machines(host), { timeout: 20_000 })
+      .toEqual(["desktop connected", "third connected"])
+    // The relay moves to the phones' new slot: what was linked at the old one is linked again.
+    await on(host)
+    await expect.poll(() => machines(joiner), { timeout: 20_000 }).toEqual(["laptop unreachable"])
+    // Neither can be told at the old one, so the link is removed on both.
+    await joiner.client.machines.remove({ id: host.runner.id! })
+    await expect(link(host, joiner)).rejects.toThrow("remove this one there too")
+    await host.client.machines.remove({ id: joiner.runner.id! })
+    const again = await link(host, joiner)
+    expect(readRelayLink(again.url)!.slot).toBe(slotIn(host))
+    expect(slotIn(host)).not.toBe(slot)
+    await expect.poll(() => machines(joiner), { timeout: 20_000 }).toEqual(["laptop connected"])
+  })
+})
+
 describe("linking through a relay", () => {
+  it(
+    "keeps the link of a lone computer that invites one already sharing",
+    sharing,
+    async ({ resources }) => {
+      const relay = await poolRelay(resources, "v1", { secure: true, wildcard: true })
+      const make = (name: string, root?: string) =>
+        computer(resources, name, { relay: relay.url, pool: true, ...(root && { root }) })
+      const [a, b, lone] = await Promise.all([make("a"), make("b"), make("lone")])
+      await on(a)
+      await link(a, b)
+      await shared(a, b)
+      await connected(a, b, ["a", "b"])
+      await link(lone, b)
+      await shared(a, b, lone)
+      await expect.poll(() => machines(lone), { timeout: 20_000 }).toContain("b connected")
+      await lone.close()
+      const back = await make("lone", lone.folder)
+      await expect.poll(() => machines(back), { timeout: 20_000 }).toContain("b connected")
+    },
+  )
+
   for (const who of ["host", "joiner"] as const)
     it(
       `keeps the link as the ${who} forgets every paired device`,

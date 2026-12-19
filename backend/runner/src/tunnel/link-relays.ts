@@ -5,7 +5,9 @@
 // and the address it was made at until it is removed, whatever is set for phones since.
 //
 // A relay with one address for all (the single layout) has room for one slot: there a link shares
-// the phones' own, keys and all, and comes in on the tunnel's connection while that is on.
+// the phones' own, keys and all, and comes in on the tunnel's connection while that is on. It ends
+// as the relay moves to another slot (Forget, or a change of who shares phones), so it carries no
+// sharing of phones itself (links/links.ts, `dial`).
 import { maxStamp, type RelayAddress } from "@novadeck/protocol"
 import type { Channel } from "@novadeck/wire"
 import type { Session } from "@novadeck/wire/server"
@@ -13,18 +15,25 @@ import type { Session } from "@novadeck/wire/server"
 import { inviteMs, type Links } from "../links/links.js"
 import { logs } from "../log.js"
 import type { Queries } from "../workspaces/queries.js"
-import { newKeys, slotKeyOf, slotOf } from "./keys.js"
+import { newKeys } from "./keys.js"
 import type { TunnelRecord } from "./records.js"
 import { Tunnel, type TunnelOptions } from "./tunnel.js"
 
 // How long an invite waits for the relay to admit this computer.
 const addressMs = 20_000
+// How long a place is held for an invite: its own time, and the moment it took to make.
+const holdMs = inviteMs + 30_000
+// How long a place nothing needs is still held: the other computer may yet be told that its link
+// is over, and tidy up after it.
+const leaveMs = 2 * 60_000
 // How often it looks for links that ended with no word, as one removed whose computer never came.
 const lookMs = 60 * 60_000
 
 /** A relay linked computers come through, as the store keeps it. */
 type Kept = {
   readonly relay: string
+  /** Whether it has one address for all, and so the phones' slot. */
+  readonly single: boolean
   readonly slotKey: Uint8Array
   readonly hostKey: Uint8Array
   readonly secret: string | null
@@ -40,11 +49,15 @@ const bytes = (value: unknown): Uint8Array | undefined => {
 
 const keptOf = (value: unknown): Kept | undefined => {
   if (typeof value !== "object" || value === null) return undefined
-  const { relay, slotKey, hostKey, secret, createdAt, links } = value as Record<string, unknown>
+  const { relay, single, slotKey, hostKey, secret, createdAt, links } = value as Record<
+    string,
+    unknown
+  >
   const keys = { slotKey: bytes(slotKey), hostKey: bytes(hostKey) }
   if (typeof relay !== "string" || !keys.slotKey || !keys.hostKey) return undefined
   return {
     relay,
+    single: single === true,
     slotKey: keys.slotKey,
     hostKey: keys.hostKey,
     secret: typeof secret === "string" ? secret : null,
@@ -53,11 +66,19 @@ const keptOf = (value: unknown): Kept | undefined => {
   }
 }
 
+type Keys = Pick<Kept, "slotKey" | "hostKey">
+const same = (a: Uint8Array, b: Uint8Array) => Buffer.from(a).equals(b)
+
 // One relay, and this computer's connection to it. It keeps the connection's record as a tunnel's
 // own store would: on while something needs it, and nothing of phones.
 class LinkRelay {
   on = false
-  readonly holders = new Map<object, NodeJS.Timeout>()
+  // Invites being made or still good, each with the end of its hold once it is made.
+  readonly holders = new Map<object, NodeJS.Timeout | undefined>()
+  // The end of the time it is held with nothing needing it.
+  leaving: NodeJS.Timeout | undefined
+  // The phones' own rebind, where it takes over their slot before they do.
+  rebind: TunnelRecord["rebind"] = null
   readonly tunnel: Tunnel
   constructor(
     public kept: Kept,
@@ -68,8 +89,9 @@ class LinkRelay {
       ...options,
       records: {
         get: () => this.record(),
-        set: ({ secret }) => {
+        set: ({ secret, rebind }) => {
           if (secret !== undefined) this.change({ secret })
+          if (rebind !== undefined) this.rebind = rebind
         },
         keys: () => {},
         admitted: () => "links",
@@ -81,10 +103,6 @@ class LinkRelay {
         started: () => {},
       },
     })
-  }
-
-  get slot(): string {
-    return slotOf(slotKeyOf(this.kept.slotKey).publicKey)
   }
 
   private record(): TunnelRecord {
@@ -100,7 +118,7 @@ class LinkRelay {
       founder: null,
       origin: null,
       epoch: null,
-      rebind: null,
+      rebind: this.rebind,
     }
   }
 
@@ -114,6 +132,13 @@ class LinkRelay {
     this.on = on
     if (on) this.tunnel.start()
     else this.tunnel.suspend()
+  }
+
+  close(): void {
+    for (const timer of this.holders.values()) clearTimeout(timer)
+    this.holders.clear()
+    clearTimeout(this.leaving)
+    this.tunnel.close()
   }
 }
 
@@ -134,6 +159,8 @@ export type LinkRelaysOptions = {
 /** This computer's connections to the relays that linked computers reach it through. */
 export class LinkRelays {
   private readonly relays = new Map<string, LinkRelay>()
+  // Relays being read for the first time: none is connected to before its layout is known.
+  private readonly opening = new Map<string, Promise<LinkRelay>>()
   // Which relay each link's session came through.
   private readonly came = new WeakMap<Session, LinkRelay>()
   private readonly log = logs.for("tunnel")
@@ -141,10 +168,11 @@ export class LinkRelays {
   private off: (() => void) | undefined
   private look: NodeJS.Timeout | undefined
   private started = false
+  private closed = false
 
   constructor(private readonly options: LinkRelaysOptions) {
     this.now = options.now ?? Date.now
-    for (const kept of this.read()) this.add(kept)
+    for (const kept of this.read()) this.relays.set(kept.relay, this.make(kept))
   }
 
   /** Comes up for the links there are. */
@@ -157,12 +185,10 @@ export class LinkRelays {
 
   close(): void {
     this.started = false
+    this.closed = true
     this.off?.()
     clearInterval(this.look)
-    for (const { holders, tunnel } of this.relays.values()) {
-      for (const timer of holders.values()) clearTimeout(timer)
-      tunnel.close()
-    }
+    for (const relay of this.relays.values()) relay.close()
   }
 
   /**
@@ -173,23 +199,15 @@ export class LinkRelays {
   async address(signal: AbortSignal = AbortSignal.timeout(addressMs)): Promise<RelayAddress> {
     const { main } = this.options
     const { relay: url, secret } = main.chosen()
-    const relay =
-      this.relays.get(url) ??
-      this.add({ relay: url, ...newKeys(), secret, createdAt: this.now(), links: [] })
     const holder = {}
-    relay.holders.set(holder, setTimeout(() => this.release(relay, holder), inviteMs).unref())
+    const relay = await this.hold(url, secret, holder)
     try {
-      if ((await relay.tunnel.readLayout()) === "single") {
-        const { slotKey, hostKey } = main.keys()
-        // Other keys than it had: the relay serves the phones' slot now, and the one that links
-        // were made at is gone.
-        if (!Buffer.from(slotKey).equals(relay.kept.slotKey)) {
-          relay.turn(false)
-          relay.change({ slotKey, hostKey, links: [] })
-        }
-      }
+      // One the relay refused, or that waits to try again, starts over: the person asks now.
+      if (!relay.tunnel.status().connected) relay.turn(false)
       this.settle()
-      return await (this.shared(relay) ? main : relay.tunnel).address(signal)
+      const address = await (this.shared(relay) ? main : relay.tunnel).address(signal)
+      relay.holders.set(holder, setTimeout(() => this.release(relay, holder), holdMs).unref())
+      return address
     } catch (error) {
       this.release(relay, holder)
       throw error
@@ -222,18 +240,48 @@ export class LinkRelays {
     if (secret !== null && chosen !== undefined && chosen.kept.secret !== secret)
       chosen.tunnel.set({ secret })
     for (const relay of this.relays.values()) {
+      this.follow(relay)
       const left = relay.kept.links.filter((id) => links().comes(id))
       if (left.length < relay.kept.links.length) relay.change({ links: left })
+      const needed = left.length > 0 || relay.holders.size > 0
+      if (needed) {
+        clearTimeout(relay.leaving)
+        relay.leaving = undefined
+      } else if (relay.on)
+        relay.leaving ??= setTimeout(() => {
+          relay.leaving = undefined
+          relay.turn(false)
+          this.settle()
+        }, leaveMs).unref()
+      // The slot phones use is theirs to keep: the next link there takes it as it then is.
+      else if (relay.kept.single && relay.leaving === undefined) {
+        relay.close()
+        this.relays.delete(relay.kept.relay)
+        this.save()
+        continue
+      }
       relay.turn(
-        (left.length > 0 || relay.holders.size > 0) && (allowed?.() ?? true) && !this.shared(relay),
+        (needed || relay.leaving !== undefined) && (allowed?.() ?? true) && !this.shared(relay),
       )
     }
   }
 
+  // Once a relay with one address took the phones' new slot, the one links were made at is gone
+  // from it, and they with it: the next are made at the new one. Until then the old one is served.
+  private follow(relay: LinkRelay): void {
+    const at = this.options.main.serving()
+    if (!relay.kept.single || !at?.admitted || at.relay !== relay.kept.relay) return
+    const { slotKey, hostKey }: Keys = at
+    if (same(slotKey, relay.kept.slotKey) && same(hostKey, relay.kept.hostKey)) return
+    relay.turn(false)
+    relay.rebind = null
+    relay.change({ slotKey, hostKey, links: [] })
+  }
+
   // Whether the phones' tunnel is on at this very slot, and so serves it.
-  private shared(relay: LinkRelay): boolean {
-    const main = this.options.main.serving()
-    return main !== undefined && main.relay === relay.kept.relay && main.slot === relay.slot
+  private shared({ kept }: LinkRelay): boolean {
+    const at = this.options.main.serving()
+    return kept.single && at?.relay === kept.relay && same(at.slotKey, kept.slotKey)
   }
 
   private release(relay: LinkRelay, holder: object): void {
@@ -261,7 +309,46 @@ export class LinkRelays {
     }
   }
 
-  private add(kept: Kept): LinkRelay {
+  // The relay at `url`, held by `holder`: known, or read for the first time.
+  private async hold(url: string, secret: string | null, holder: object): Promise<LinkRelay> {
+    const known = this.relays.get(url)
+    if (known === undefined && !this.opening.has(url))
+      this.opening.set(
+        url,
+        this.open(url, secret).finally(() => this.opening.delete(url)),
+      )
+    const relay = known ?? (await this.opening.get(url)!)
+    relay.holders.set(holder, undefined)
+    this.relays.set(url, relay)
+    if (known === undefined) this.save()
+    return relay
+  }
+
+  private async open(url: string, secret: string | null): Promise<LinkRelay> {
+    const relay = this.make({
+      relay: url,
+      single: false,
+      ...newKeys(),
+      secret,
+      createdAt: this.now(),
+      links: [],
+    })
+    try {
+      const single = (await relay.tunnel.readLayout()) === "single"
+      if (this.closed) throw new Error("The runner is closing.")
+      if (single) {
+        const { slotKey, hostKey, rebind } = this.options.main.keys()
+        relay.kept = { ...relay.kept, single, slotKey, hostKey }
+        relay.rebind = rebind
+      }
+      return relay
+    } catch (error) {
+      relay.close()
+      throw error
+    }
+  }
+
+  private make(kept: Kept): LinkRelay {
     const { tunnel, allowed, now } = this.options
     const relay: LinkRelay = new LinkRelay(kept, () => this.save(), {
       ...tunnel,
@@ -281,8 +368,6 @@ export class LinkRelays {
       ...(allowed !== undefined && { allowed }),
       ...(now !== undefined && { now }),
     })
-    this.relays.set(kept.relay, relay)
-    this.save()
     return relay
   }
 
