@@ -7,11 +7,11 @@ import {
   open,
   readdir,
   readFile,
+  readlink,
   realpath,
   rename,
   rm,
   stat,
-  symlink,
   writeFile,
 } from "node:fs/promises"
 import { tmpdir } from "node:os"
@@ -28,12 +28,12 @@ const iconPath = "usr/share/icons/hicolor/512x512/apps/novadeck.png"
 
 /**
  * Every place an install writes to, as `scripts/install/install.sh` lays them out: the
- * AppImage, a `novadeck` command that links to it, a menu entry, and the icon the entry
- * names, under the data folder `XDG_DATA_HOME` names.
+ * AppImage, a `novadeck` command that starts it (`commandScript`), a menu entry, and the icon
+ * the entry names, under the data folder `XDG_DATA_HOME` names.
  */
 export type InstallLayout = {
   readonly image: string
-  readonly link: string
+  readonly command: string
   readonly desktop: string
   readonly icon: string
 }
@@ -42,7 +42,7 @@ export const installLayout = (host: Pick<InstallLocationHost, "env" | "home">): 
   const data = dataHome(host)
   return {
     image: installedImage(host),
-    link: `${host.home}/.local/bin/novadeck`,
+    command: `${host.home}/.local/bin/novadeck`,
     desktop: `${data}/applications/dev.mzpk.novadeck.desktop`,
     icon: `${data}/icons/hicolor/512x512/apps/novadeck.png`,
   }
@@ -60,6 +60,80 @@ export const execQuote = (path: string): string =>
     .replaceAll("\\", "\\\\\\\\")
     .replaceAll(/["`$]/gu, (character) => `\\\\${character}`)
     .replaceAll("%", "%%")
+
+// A path in single quotes, for sh.
+const shQuote = (path: string): string => `'${path.replaceAll("'", `'\\''`)}'`
+
+/**
+ * The `novadeck` command for the AppImage at `image`, byte for byte what install.sh writes. The
+ * commands a running Novadeck answers (the runner's `runnerCommands`) go to it through the copy of
+ * its relay it keeps in its data folder; anything else starts the app, as the command always did.
+ * Its last line names the AppImage, which `isCommandOf` reads.
+ */
+export const commandScript = (image: string): string => `#!/bin/sh
+# Novadeck's command, written by its installer.
+data=\${XDG_CONFIG_HOME:-}
+case "$data" in /*) ;; *) data=$HOME/.config ;; esac
+data=$data/novadeck
+case "\${1-}" in
+  invite | join | help)
+    if [ ! -x "$data/shell/novadeck-relay" ]; then
+      echo "Novadeck isn't running. Open it and try again." >&2
+      exit 1
+    fi
+    exec "$data/shell/novadeck-relay" command "$data" "$@"
+    ;;
+esac
+exec ${shQuote(image)} "$@"
+`
+
+/**
+ * Whether the command at `command` is the one an install of `image` made: `commandScript`'s, of
+ * this version or another, or the link to the AppImage that versions before it made.
+ */
+export const isCommandOf = async (
+  command: string,
+  image: string,
+): Promise<"script" | "link" | undefined> => {
+  const target = await readlink(command).catch(() => undefined)
+  if (target !== undefined) return target === image ? "link" : undefined
+  // Far larger is no script of ours, such as a copy of the AppImage itself.
+  const size = await stat(command)
+    .then(({ size: bytes }) => bytes)
+    .catch(() => Infinity)
+  const text = size > 64 * 1024 ? "" : await readFile(command, "utf8").catch(() => "")
+  return text.startsWith("#!/bin/sh\n# Novadeck's command") &&
+    text.endsWith(`\nexec ${shQuote(image)} "$@"\n`)
+    ? "script"
+    : undefined
+}
+
+// Written beside it and renamed over it, so a shell never reads half of it, nor writes through
+// the link an earlier install left, into the AppImage.
+const writeCommand = async (command: string, image: string): Promise<void> => {
+  await mkdir(dirname(command), { recursive: true })
+  const staged = `${command}.${process.pid}.new`
+  try {
+    await writeFile(staged, commandScript(image), { mode: 0o755 })
+    await chmod(staged, 0o755)
+    await rename(staged, command)
+  } catch (error) {
+    await rm(staged, { force: true }).catch(() => {})
+    throw error
+  }
+}
+
+/**
+ * Brings an installed copy's `novadeck` command up to this version's, as an update replaces the
+ * AppImage alone: the link an earlier install made, or an earlier script. One that is another
+ * install's, or that the person removed, is left as it is.
+ */
+export const refreshCommand = async ({ command, image }: InstallLayout): Promise<void> => {
+  const kind = await isCommandOf(command, image)
+  if (kind === undefined) return
+  if (kind === "script" && (await readFile(command, "utf8")) === commandScript(image)) return
+  await writeCommand(command, image)
+}
 
 /**
  * The menu entry for the AppImage at `image`, byte for byte what install.sh writes. A
@@ -301,7 +375,7 @@ export type InstallFiles = { readonly copyFile: typeof copyFile }
  * Installs the AppImage `source` as install.sh installs a download: the file copied
  * beside its destination and renamed over it, so a running install is replaced whole and
  * a copy that fails leaves the destination as it was, then the icon, the `novadeck`
- * command linked to it, and the menu entry. A file with no icon gets an entry without
+ * command that starts it, and the menu entry. A file with no icon gets an entry without
  * one. The icon is copied only once the file is in place, so a failed install changes
  * nothing. Running it again repairs a step that failed, so a failure after the file moved
  * is reported, though the new copy is in place. A quit in the middle of the copy can leave
@@ -321,7 +395,7 @@ export const installAppImage = async (
   target: string = layout.image,
   files: InstallFiles = { copyFile },
 ): Promise<InstallOutcome> => {
-  const { link, desktop } = layout
+  const { command, desktop } = layout
   const integrate = target === layout.image
   // A line break would end the entry's Exec line early.
   if (/[\p{Cc}]/u.test(target)) return { kind: "failed", reason: "The install path is not valid." }
@@ -336,9 +410,7 @@ export const installAppImage = async (
     // Read from the copy now installed, which sits where the person keeps programs, not from
     // `source`, which may be in a temporary folder that cannot run programs.
     const icon = await copyIcon(image, layout.icon, extract)
-    await mkdir(dirname(link), { recursive: true })
-    await rm(link, { force: true })
-    await symlink(target, link)
+    await writeCommand(command, target)
     await mkdir(dirname(desktop), { recursive: true })
     await writeFile(desktop, desktopEntry(target, icon))
     return { kind: "installed", image: target }

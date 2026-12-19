@@ -11,6 +11,7 @@ import { relayName, relayPath } from "@novadeck/relay"
 import { connectRunner } from "@novadeck/runner-client"
 import type { MessagePortLike } from "@novadeck/wire"
 import { messagePort } from "@novadeck/wire/client"
+import { vi } from "vitest"
 
 import {
   databaseArgumentPrefix,
@@ -367,14 +368,21 @@ describe("compiled desktop runner", () => {
       try {
         const runner = start(join(directory, "workspace.sqlite"), [`${versionArgumentPrefix}1.2.3`])
         const client = await runner.connect()
-        const facts = JSON.parse(await readFile(join(directory, "runner.json"), "utf8")) as unknown
-        expect(facts).toEqual({
-          pid: runner.host.pid,
-          port: null,
-          version: "1.2.3",
-          revision: expect.any(Number),
-          id: expect.any(String),
-        })
+        // Written again once the `novadeck` command's socket listens, which it then names.
+        await vi.waitFor(
+          async () => {
+            const text = await readFile(join(directory, "runner.json"), "utf8")
+            expect(JSON.parse(text)).toEqual({
+              pid: runner.host.pid,
+              port: null,
+              version: "1.2.3",
+              revision: expect.any(Number),
+              id: expect.any(String),
+              commands: expect.any(String),
+            })
+          },
+          { timeout: 10_000, interval: 20 },
+        )
         await client.close()
         await runner.close()
         await expect(stat(join(directory, "runner.json"))).rejects.toMatchObject({

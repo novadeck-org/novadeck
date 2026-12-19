@@ -377,6 +377,8 @@ const offered = (): string | undefined => {
 // The copies of the app on this machine: the installed ones, and starting one in this one's
 // place.
 const copies = machineCopies({ appId, exitApp, offered, log: warnings("install") })
+// An update replaces the app alone; its `novadeck` command follows here.
+void copies.refreshCommand()
 // What decides how this build updates, and the updates themselves.
 const build = buildFacts(copies.windowsInstalled)
 const updates = updating({
