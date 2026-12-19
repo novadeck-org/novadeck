@@ -1,8 +1,8 @@
-import { maxWebSocketMessageBytes } from "@novadeck/protocol"
+import { maxWebSocketMessageBytes, readRelayLink, type RelayAddress } from "@novadeck/protocol"
 import { deviceUrl } from "@novadeck/runner-client"
 import { portChannel, type Channel } from "@novadeck/wire"
 import { mainPort } from "@novadeck/wire/electron"
-import { relaySocket, type RelayOutcome } from "@novadeck/wire/server"
+import { relayChannel, relaySocket, type Opened, type RelayOutcome } from "@novadeck/wire/server"
 import type { IpcMainEvent, MessageChannelMain } from "electron"
 
 import { machinePortChannel } from "../../bridge.js"
@@ -30,7 +30,8 @@ export type MachinePorts = {
  * Hands each page that asks a port to another machine, from Electron's main process. The page's
  * request `{ id, machine }` is answered at once with a port, so it never waits on a credential;
  * the other end is then relayed to the machine's device address with the credential main holds
- * in the handshake (`relaySocket`). A machine with no address here, no credential to be had or
+ * in the handshake (`relaySocket`), or, for a machine linked through one of the tunnel's relays,
+ * through that relay (`relayChannel`). A machine with no address here, no credential to be had or
  * no answer closes the port, which the page sees as a disconnect.
  */
 export const machinePorts = (options: {
@@ -42,32 +43,44 @@ export const machinePorts = (options: {
   readonly links: MachineLinks
   /** The link address the own runner dials a machine at; see `OwnRunner.address`. */
   readonly address: (machine: string) => Promise<string | null | undefined>
-  /** Opens the relay; `relaySocket` unless a test stands in. */
+  /** Opens a channel to a machine through the tunnel's relay it is linked through. */
+  readonly dial: (address: RelayAddress, credential: string, signal: AbortSignal) => Promise<Opened>
+  /** Joins a page to a machine's device address; `relaySocket` unless a test stands in. */
   readonly relay?: typeof relaySocket
+  /** Joins a page to a channel `dial` opens; `relayChannel` unless a test stands in. */
+  readonly relayOver?: typeof relayChannel
   readonly sendBudgetBytes?: number
   readonly heartbeatMs?: number
 }): MachinePorts => {
   const relay = options.relay ?? relaySocket
+  const relayOver = options.relayOver ?? relayChannel
   const open = new Set<{ close(): void }>()
   let closed = false
   const connect = async (machine: string, page: Channel): Promise<void> => {
     const address = await options.address(machine)
+    const tunnelled = typeof address === "string" ? readRelayLink(address) : undefined
     const url = typeof address === "string" ? deviceUrl(address) : null
-    if (url === null) return page.close()
+    if (tunnelled === undefined && url === null) return page.close()
     const token = await options.links.credential(machine)
     if (token === undefined || closed || !page.open) return page.close()
-    const handle = relay({
+    const ends = {
       page,
-      url,
-      token,
       server: machine,
-      maxPayloadBytes: maxWebSocketMessageBytes,
-      sendBudgetBytes: options.sendBudgetBytes ?? 16 * 1024 * 1024,
-      heartbeatMs: options.heartbeatMs ?? 15_000,
       outcome: (outcome: RelayOutcome) => {
         if (outcome.type === "refused") void options.links.refused(machine, outcome.reason, token)
       },
-    })
+    }
+    const handle =
+      tunnelled === undefined
+        ? relay({
+            ...ends,
+            url: url!,
+            token,
+            maxPayloadBytes: maxWebSocketMessageBytes,
+            sendBudgetBytes: options.sendBudgetBytes ?? 16 * 1024 * 1024,
+            heartbeatMs: options.heartbeatMs ?? 15_000,
+          })
+        : relayOver({ ...ends, open: (signal) => options.dial(tunnelled, token, signal) })
     open.add(handle)
     void page.closed.then(() => open.delete(handle))
   }

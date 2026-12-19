@@ -9,12 +9,15 @@ import { DomainError } from "../errors.js"
 /** The commands `novadeck` hands the runner; anything else is the app's own. */
 export const runnerCommands = ["invite", "join", "help"] as const
 
+/** How the computer that takes an invite reaches this one: through a relay, or directly. */
+export type InviteWay = "relay" | "direct"
+
 /** What the commands ask of the runner. */
 export type CommandRunner = {
   /** Whether the person's Machines switch is on here. */
   machines(): boolean
   readonly links: {
-    invite(): MachineInvite
+    invite(way?: InviteWay): Promise<MachineInvite>
     join(address: string, invite: string): Promise<Pick<Machine, "name" | "word">>
   }
 }
@@ -26,7 +29,15 @@ export const usage = [
   // In quotes, as zsh may read the code's # as a pattern.
   '  join "<code>" Link this computer to the one that made the code',
   "  help          Show this",
+  "",
+  "An invite uses Direct access where it's on in Preferences > Machines, and otherwise the relay",
+  "set there. To pick for one invite: novadeck invite --direct, or novadeck invite --relay.",
 ]
+
+const ways: ReadonlyMap<string, InviteWay> = new Map([
+  ["--relay", "relay"],
+  ["--direct", "direct"],
+])
 
 const machinesOff = "Machines is off. Turn on Use Machines in Preferences > Machines."
 
@@ -43,7 +54,10 @@ export const runCommand = async (
   }
   if (command === "help" && rest.length === 0) return say(0, ...usage)
   const joining = command === "join" && rest.length === 1
-  if (!joining && !(command === "invite" && rest.length === 0)) return say(2, ...usage)
+  const way = ways.get(rest[0] ?? "")
+  const inviting =
+    command === "invite" && (rest.length === 0 || (rest.length === 1 && way !== undefined))
+  if (!joining && !inviting) return say(2, ...usage)
   if (!runner.machines()) return say(1, machinesOff)
   try {
     if (joining) {
@@ -53,7 +67,7 @@ export const runCommand = async (
       const machine = await runner.links.join(code.url, code.invite)
       return say(0, `Linked to ${machine.word}.`)
     }
-    const invite = runner.links.invite()
+    const invite = await runner.links.invite(way)
     return say(
       0,
       `This code links another computer to ${invite.runner.name}. It works once, until ${new Date(invite.expiresAt).toLocaleTimeString()}.`,

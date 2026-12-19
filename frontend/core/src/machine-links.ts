@@ -265,3 +265,11 @@ export const machineLinkStateText: Readonly<Record<MachineLinkState, string>> = 
   refused: "Refused: link it again",
   incompatible: "Needs an update",
 }
+
+// How this computer reaches a linked one, to the person: the address it dials, in plain words for
+// one on a relay, whose address holds only a slot and a key.
+export const machineLinkPlace = (url: string | null): string => {
+  if (url === null) return "Incoming connection"
+  const query = URL.parse(url)?.searchParams
+  return query?.has("slot") && query.has("host") ? "Through a relay" : url
+}

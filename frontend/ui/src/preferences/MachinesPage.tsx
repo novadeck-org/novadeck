@@ -1,4 +1,5 @@
 import {
+  machineLinkPlace,
   machineLinkStateText,
   machineLinkWaitingText,
   type MachinePoolView,
@@ -255,9 +256,7 @@ const MachineRow = ({
   }
   const note = phoneNote(machine, pool?.self)
   const where = link
-    ? link.url === null
-      ? "Incoming connection"
-      : link.url
+    ? machineLinkPlace(link.url)
     : through
       ? `Through ${through}`
       : "Linked to your machines"

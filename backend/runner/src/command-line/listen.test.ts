@@ -13,6 +13,7 @@ import { vi } from "vitest"
 import { createRunner } from "../runner.js"
 import { shellPaths } from "../shell/scripts.js"
 import { describe, expect, it } from "../test.js"
+import { poolRelay } from "../testing/relay.js"
 import type { Resources } from "../testing/resources.js"
 import { listenForCommands, type RunCommand } from "./listen.js"
 
@@ -91,15 +92,20 @@ const freePort = () =>
 
 // A desktop app's runner named `name` with Machines on, its window's connection, and `novadeck`
 // as its terminals have it: the shim the runner wrote, starting the real relay.
-const desktop = async (resources: Resources, name: string) => {
+const desktop = async (resources: Resources, name: string, relay: string) => {
   const folder = await mkdtemp(join(tmpdir(), "novadeck command-"))
-  resources.defer(() => rm(folder, { recursive: true, force: true }))
+  // On Windows the runner may still be writing its shell files as it closes.
+  resources.defer(() =>
+    rm(folder, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }),
+  )
   const shell = join(folder, "shell")
   const runner = createRunner({
     database: join(folder, "workspace.sqlite"),
     shell,
     name,
     listen: {},
+    // Never Novadeck's own, which a runner uses where none is named.
+    tunnel: { relay },
   })
   let closed: Promise<void> | undefined
   const close = () => (closed ??= runner.close())
@@ -138,9 +144,10 @@ describe("novadeck in a desktop app's terminal", () => {
   it("makes an invite another desktop joins with its own command, or from its window", async ({
     resources,
   }) => {
-    const laptop = await desktop(resources, "laptop")
+    const { url: relay } = await poolRelay(resources)
+    const laptop = await desktop(resources, "laptop", relay)
     // No address yet: said, with where it's set.
-    const early = await laptop.novadeck("invite")
+    const early = await laptop.novadeck("invite", "--direct")
     expect(early).toMatchObject({ code: 1 })
     expect(early.stdout).toContain('Set up "Direct access to this computer"')
     const port = await freePort()
@@ -152,13 +159,13 @@ describe("novadeck in a desktop app's terminal", () => {
       return stdout.trimEnd().split(/\r?\n/).at(-1)!
     }
     const first = await invited()
-    const tower = await desktop(resources, "tower")
+    const tower = await desktop(resources, "tower", relay)
     expect(await tower.novadeck("join", first)).toMatchObject({
       code: 0,
       stdout: expect.stringContaining("Linked to laptop."),
     })
     // A code works once.
-    const mini = await desktop(resources, "mini")
+    const mini = await desktop(resources, "mini", relay)
     expect(await mini.novadeck("join", first)).toMatchObject({
       code: 1,
       stdout: expect.stringContaining("That invite was refused"),
@@ -178,10 +185,34 @@ describe("novadeck in a desktop app's terminal", () => {
     )
   }, 60_000)
 
+  it("links through the relay where neither has an address, with nothing set up", async ({
+    resources,
+  }) => {
+    const { url: relay } = await poolRelay(resources)
+    const laptop = await desktop(resources, "laptop", relay)
+    const tower = await desktop(resources, "tower", relay)
+    const { code, stdout } = await laptop.novadeck("invite")
+    expect(code, stdout).toBe(0)
+    expect(await tower.novadeck("join", stdout.trimEnd().split(/\r?\n/).at(-1)!)).toMatchObject({
+      code: 0,
+      stdout: expect.stringContaining("Linked to laptop."),
+    })
+    await vi.waitFor(
+      async () =>
+        expect(
+          [...(await laptop.app.machines.list()), ...(await tower.app.machines.list())].map(
+            ({ state }) => state,
+          ),
+        ).toEqual(["connected", "connected"]),
+      { timeout: 10_000, interval: 50 },
+    )
+  }, 60_000)
+
   it("says Novadeck isn't running once it has quit, and shows help with no command", async ({
     resources,
   }) => {
-    const { novadeck, close } = await desktop(resources, "laptop")
+    const { url: relay } = await poolRelay(resources)
+    const { novadeck, close } = await desktop(resources, "laptop", relay)
     expect(await novadeck()).toMatchObject({
       code: 0,
       stdout: expect.stringContaining("novadeck <command>"),
