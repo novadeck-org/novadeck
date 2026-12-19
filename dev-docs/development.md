@@ -256,7 +256,8 @@ connection state, the crash-loop count and the terminal count, over the demo swi
 
 The Agents section's **Cut short by a stop** group shows the question Novadeck opens with soon after
 it stopped: **Ask to wake selected** asks about one agent, **Ask to wake several** about up to three,
-each with its box. **Wake** starts them; **Leave asleep** and Escape leave them asleep.
+each with its box. **Wake agent** or **Wake all** starts them; **Leave asleep** and Escape leave
+them asleep.
 
 `?demo=` in the address's hash picks the variant: `showcase` (the default, with the
 sample agents' plans and artifacts), `plain`, `agents` (its seven projects each with
