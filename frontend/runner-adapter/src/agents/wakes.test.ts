@@ -1,4 +1,5 @@
 import type { OwedWakes, WakesAnswer } from "@novadeck/protocol"
+import { onTestFinished, vi } from "vitest"
 
 import { describe, expect, it } from "../test"
 import { channel } from "../testing/channel"
@@ -61,12 +62,16 @@ describe("The agents a stop cut short", () => {
   })
 
   it("are asked about again where the runner refuses the answer", async () => {
+    const reported = vi.fn<(error: unknown) => void>()
+    vi.stubGlobal("reportError", reported)
+    onTestFinished(() => void vi.unstubAllGlobals())
     const app = setup(true, true)
     await app.list("a", "b")
     app.wakes.answer(["a"], true)
     expect(app.pending()).toEqual(["b"])
     await new Promise((resolve) => setTimeout(resolve, 5))
     expect(app.pending()).toEqual(["a", "b"])
+    expect(reported).toHaveBeenCalledExactlyOnceWith(new Error("refused"))
   })
 
   it("stay answered while an answer is on its way, whatever the runner lists", async () => {
