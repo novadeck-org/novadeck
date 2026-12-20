@@ -62,6 +62,8 @@ const followObserver = async (
   const options = optionsOf({
     attach: async () => stream.attached,
     connection,
+    classify: (error) =>
+      (error as { code?: string }).code === "DISCONNECTED" ? "offline" : "fatal",
     on: { resized: (_key, size) => void resizes.push(`${size.cols}x${size.rows}`) },
   })
   const followed = followTerminal(options, key, screen)
@@ -346,6 +348,34 @@ describe("following a terminal this client only observes", () => {
       expect(stream.taken).toEqual([])
       connection.update(() => "connected")
       await vi.waitFor(() => expect(stream.taken).toEqual(taken))
+      followed.stop()
+    })
+
+    it("goes on claiming while the stream is still taking up again, and counts no refusal", async () => {
+      const asked: unknown[] = []
+      const stream = observer(undefined, async (options) => {
+        asked.push(options)
+        // Refused by the one typing, then twice by a stream with no grant yet.
+        const code = ["CONTROL_BUSY", "DISCONNECTED", "DISCONNECTED"][asked.length - 1]
+        if (code) throw Object.assign(new Error(code), { code })
+        stream.set("control")
+      })
+      const { followed } = await followObserver(stream)
+      vi.useFakeTimers()
+      followed.use(true)
+      await vi.advanceTimersByTimeAsync(3000)
+      expect(asked).toHaveLength(4)
+      expect(stream.attached.mode).toBe("control")
+      followed.stop()
+    })
+
+    it("says it observes while its claim is on its way, though the strip is quiet", async () => {
+      const stream = observer(undefined, () => new Promise(() => {}))
+      const { followed, log } = await followObserver(stream, { used: true })
+      expect(log).not.toContain("strip:observing")
+      expect(followed.observing()).toBe(true)
+      followed.use(false)
+      expect(log.at(-1)).toBe("strip:observing")
       followed.stop()
     })
 

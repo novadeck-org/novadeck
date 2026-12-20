@@ -13,6 +13,7 @@ type Asked = {
   readonly webgl?: boolean
   readonly selected?: boolean
   readonly visible?: boolean
+  readonly used?: boolean
 }
 
 const opening: ViewState = { live: false, resuming: false, waits: false, lock: null, notice: null }

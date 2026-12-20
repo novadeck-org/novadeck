@@ -544,13 +544,9 @@ export const createTerminalScreens = <K>(o: TerminalScreensOptions<K>): Terminal
     const framed = frameInput(container, o.markup?.frame, takeInput)
     const deliver = (data: string): void => {
       // Arrow keys the emulator makes of the wheel, in a terminal this client doesn't control,
-      // are scrolling: they never ask for the keyboard. Where this client controls, `control` is
-      // absent, and the wheel's mouse reports and arrow keys go to the program.
-      if (
-        (state.getSnapshot().control ?? null) !== null &&
-        data.startsWith("\u001b") &&
-        Date.now() - wheeled < wheelKeysMs
-      )
+      // are scrolling: they never ask for the keyboard. Where this client controls, the wheel's
+      // mouse reports and arrow keys go to the program.
+      if (followed.observing() && data.startsWith("\u001b") && Date.now() - wheeled < wheelKeysMs)
         return
       if (taking()) return followed.input(data)
       if (data.includes("\r")) screen.restart()
@@ -894,10 +890,7 @@ export const createTerminalScreens = <K>(o: TerminalScreensOptions<K>): Terminal
       if (screen) screen.restart()
       else o.restart(key)
     },
-    observing: (key) => {
-      const control = entries.get(id(key))?.screen?.state.getSnapshot().control
-      return control !== undefined && control !== null
-    },
+    observing: (key) => entries.get(id(key))?.screen?.followed.observing() ?? false,
     take: (key, options) => {
       const screen = entries.get(id(key))?.screen
       return screen

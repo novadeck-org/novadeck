@@ -105,6 +105,8 @@ export type FollowedTerminal = {
   // it was typing. Control lost later to another client's use is not asked back for, so two
   // clients left open never pull it to and fro; control held when the link dropped is.
   readonly use: (used: boolean) => void
+  // Whether the stream only observes now, whatever the strip says meanwhile.
+  readonly observing: () => boolean
   // Lets go of the stream while no view shows the terminal, so its output costs nothing
   // here while the screen keeps what it last drew; `unpark` attaches again, and the
   // host's fresh screen brings it up to date. A fresh shell started meanwhile waits
@@ -127,6 +129,9 @@ export const busyToldMs = 4_000
 // How long a client that just became the controller waits for its frame to settle (the strip
 // unmounting resizes it, which fits again after the screens' own settle of 120 ms).
 const becomingMs = 200
+
+// How long a claim waits to ask again where the stream was still taking up.
+const reaskMs = 200
 
 const redrawMs = { first: 250, most: 5_000, apart: 60_000 }
 
@@ -174,10 +179,10 @@ export const followTerminal = <K>(
   let again: ReturnType<typeof setTimeout> | undefined
   // The stream takes up again after a reconnection: its mode may be the one it had before.
   let resuming = false
-  // Says who has the keyboard. Not while the first claim is asked, as control most often comes at
+  // Says who has the keyboard. Not until the first claim is answered, as control most often comes at
   // once and the strip would only flash.
   const tellStrip = (): void => {
-    const quiet = !observing() || (asking && !refused)
+    const quiet = !observing() || (claiming && !refused)
     screen.strip?.(quiet ? null : busy ? "busy" : "observing")
   }
   const claim = (): void => {
@@ -196,16 +201,19 @@ export const followTerminal = <K>(
         claiming = false
         tellStrip()
       },
-      () => {
+      (error: unknown) => {
         asking = false
-        // A link that dropped has answered nothing: the claim stands until it is back.
-        if (connection.getSnapshot() === "connected") {
-          if (refused) claiming = false
-          else {
-            refused = true
-            // By then it has been quiet for long enough, unless someone really types there.
-            again = setTimeout(claim, takeIdleMs)
-          }
+        // The person left meanwhile, or control came another way.
+        if (!claiming) return tellStrip()
+        clearTimeout(again)
+        // A stream still taking up again has answered nothing: the claim stands, and is asked
+        // again soon, or once the link is back.
+        if (options.classify(error) === "offline") again = setTimeout(claim, reaskMs)
+        else if (refused) claiming = false
+        else {
+          refused = true
+          // By then it has been quiet for long enough, unless someone really types there.
+          again = setTimeout(claim, takeIdleMs)
         }
         tellStrip()
       },
@@ -564,12 +572,13 @@ export const followTerminal = <K>(
       if (next) {
         startClaim()
         claim()
-        if (asking) tellStrip()
       } else {
         clearTimeout(again)
         claiming = false
       }
+      tellStrip()
     },
+    observing,
     refit,
     park: () => {
       if (stopped || unparked) return
