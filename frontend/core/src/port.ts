@@ -95,6 +95,10 @@ export type TerminalMountProps = {
   // backend may draw the output of one not seen, or not selected, in batches, as the runner's
   // does where drawing costs.
   readonly visible?: boolean
+  // Whether the person uses it here: its screen is the one they look at, in the window that has
+  // their focus. A backend where another client may control the terminal takes control as this
+  // starts, unless someone types there. Absent means not.
+  readonly used?: boolean
 }
 
 export type TerminalMount = {
@@ -109,9 +113,10 @@ export type TerminalMount = {
   readonly focus: () => boolean
   // A fresh shell in an exited or failed terminal.
   readonly restart: () => void
-  // Takes control of a terminal another client controls, as the strip's button asks. Absent
-  // where a backend has no observing.
-  readonly take?: () => void
+  // Takes control of a terminal another client controls, as the strip's button asks, or with
+  // `ifIdle` only where that client isn't typing, as a click on the screen does. Absent where a
+  // backend has no observing.
+  readonly take?: (options?: { readonly ifIdle?: boolean }) => void
   // Whether files dropped on the terminal would go in now, as pasted ones would. Absent where a
   // backend takes no files.
   readonly takesFiles?: () => boolean

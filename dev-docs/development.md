@@ -1818,8 +1818,20 @@ pty from `snapshot` and `resized`, never refits to its frame and never sends a s
 scaled down to fit the frame, never above 1:1, anchored top left (`scale.ts`; the layout size is
 measured, so Canvas's zoom doesn't change it), and the 120-column cap doesn't apply. A slim strip
 above it (`TerminalControlStrip`) reads "Typing in another window" with a Take over button. Becoming
-the controller fits the frame and sends the size as before. Focus, clicks, selection and scrolling
-(arrow keys the emulator makes of the wheel included) never take control; input does, by its class
+the controller fits the frame and sends the size as before.
+
+Using a terminal takes control with no click, so a phone or another window the person comes to is
+typed in at once. `MountedTerminal` tells its mount `used`: the terminal Focus displays, or Grid and
+Canvas have selected, with its screen showing (not behind its chat, nor a phone's sidebar) in the window that has the
+person's focus. As that starts, `follow.ts` claims control with `ifIdleMs: 2000`, shows the strip
+only where it is refused, and asks once more 2 s later; a controller still typing then keeps it.
+Control lost afterwards is never claimed back by a client left open, so two of them don't pull it to
+and fro: the person's next use is what counts (the window or page gaining focus, the terminal shown
+again, a click on its screen, or typing). A client whose link drops while it controls the terminal
+in use claims it again once back.
+
+Dragging a selection and scrolling (arrow keys the emulator makes of the wheel included) never take
+control; input does, by its class
 (`takeover.ts`, applied in `follow.ts`): typed text and a paste take control (`take` with
 `ifIdleMs: 2000`) and are delivered, while Enter, Esc, Tab, Backspace, arrows and Ctrl or Alt chords take
 control but aren't delivered, and the screen says "You have the keyboard now". Ctrl+C with a selection

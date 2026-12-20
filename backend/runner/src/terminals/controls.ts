@@ -74,8 +74,10 @@ export class Controls {
         throw new DomainError("CONTROL_BUSY")
     }
     terminal.take(owner)
-    // A take is the new controller's act: the one before may not take it straight back.
-    if (controller !== owner) this.wrote(terminal, owner)
+    // Take over is the person's act: the controller before may not take it straight back. One that
+    // asked only if idle is made by looking at the terminal, or is followed by what was typed, which
+    // counts itself: a glance from another window must not refuse what is typed back in the first.
+    if (controller !== owner && ifIdleMs === undefined) this.wrote(terminal, owner)
   }
 
   /**

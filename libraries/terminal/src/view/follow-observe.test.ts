@@ -1,9 +1,9 @@
-import { describe, expect, it, vi } from "vitest"
+import { afterEach, describe, expect, it, vi } from "vitest"
 
 import type { AttachStream } from "../contract.js"
 import { optionsOf, output, snapshot, streamOf } from "./fakes.test-support.js"
 import { followTerminal, type Screen } from "./follow.js"
-import type { ControlStrip } from "./view-state.js"
+import { createStore, type ControlStrip, type ViewLink } from "./view-state.js"
 
 const key = "t"
 
@@ -53,14 +53,21 @@ const watching = () => {
   return { log, screen }
 }
 
-const followObserver = async (stream: ReturnType<typeof observer>) => {
+const followObserver = async (
+  stream: ReturnType<typeof observer>,
+  { used = false, connection = createStore<ViewLink>("connected") } = {},
+) => {
   const { log, screen } = watching()
   const resizes: string[] = []
   const options = optionsOf({
     attach: async () => stream.attached,
+    connection,
+    classify: (error) =>
+      (error as { code?: string }).code === "DISCONNECTED" ? "offline" : "fatal",
     on: { resized: (_key, size) => void resizes.push(`${size.cols}x${size.rows}`) },
   })
   const followed = followTerminal(options, key, screen)
+  if (used) followed.use(true)
   await vi.waitFor(() => expect(log).toContain("write:$ "))
   return { followed, log, resizes }
 }
@@ -223,6 +230,167 @@ describe("following a terminal this client only observes", () => {
       for (const letter of "abc") followed.input(letter)
       await vi.waitFor(() => expect(stream.written).toEqual(["a", "b", "c"]))
       expect(stream.taken).toEqual([2000])
+      followed.stop()
+    })
+  })
+
+  describe("used by the person", () => {
+    afterEach(() => void vi.useRealTimers())
+
+    // A controller that refuses the first `times` takes, as one typing does.
+    const typing = (times: number) => {
+      const asked: unknown[] = []
+      const stream = observer(undefined, async (options) => {
+        asked.push(options)
+        if (asked.length <= times) throw Object.assign(new Error("busy"), { code: "CONTROL_BUSY" })
+        stream.set("control")
+      })
+      return { stream, asked }
+    }
+
+    it("takes control as it opens, where the controller is quiet, and never shows the strip", async () => {
+      const stream = observer()
+      const { followed, log } = await followObserver(stream, { used: true })
+      expect(stream.taken).toEqual([2000])
+      expect(log).not.toContain("strip:observing")
+      await vi.waitFor(() => expect(stream.resized).toEqual(["100x30"]))
+      followed.stop()
+    })
+
+    it("takes control once the person comes to a terminal already open", async () => {
+      const stream = observer()
+      const { followed, log } = await followObserver(stream)
+      expect(stream.taken).toEqual([])
+      expect(log.at(-1)).not.toBe("strip:null")
+      followed.use(true)
+      // Gone at once, not after the link's round trip.
+      expect(log.at(-1)).toBe("strip:null")
+      await vi.waitFor(() => expect(stream.attached.mode).toBe("control"))
+      followed.use(true)
+      expect(stream.taken).toEqual([2000])
+      followed.stop()
+    })
+
+    it("leaves control lost to another client's use there, until the person comes back", async () => {
+      const stream = observer()
+      const { followed, log } = await followObserver(stream, { used: true })
+      stream.set("observe")
+      expect(log.at(-1)).not.toBe("strip:null")
+      expect(log).toContain("strip:observing")
+      expect(stream.taken).toEqual([2000])
+      followed.use(false)
+      followed.use(true)
+      await vi.waitFor(() => expect(stream.taken).toEqual([2000, 2000]))
+      followed.stop()
+    })
+
+    it("asks a typing controller once more when it has had time to go quiet", async () => {
+      const { stream, asked } = typing(1)
+      const { followed, log } = await followObserver(stream)
+      vi.useFakeTimers()
+      followed.use(true)
+      await vi.advanceTimersByTimeAsync(1999)
+      expect(asked).toEqual([{ ifIdleMs: 2000 }])
+      expect(log.at(-1)).toBe("strip:observing")
+      await vi.advanceTimersByTimeAsync(1)
+      expect(asked).toHaveLength(2)
+      expect(stream.attached.mode).toBe("control")
+      followed.stop()
+    })
+
+    it("leaves a controller that goes on typing alone, with the strip", async () => {
+      const { stream, asked } = typing(Number.POSITIVE_INFINITY)
+      const { followed, log } = await followObserver(stream)
+      vi.useFakeTimers()
+      followed.use(true)
+      await vi.advanceTimersByTimeAsync(60_000)
+      expect(asked).toHaveLength(2)
+      expect(log.at(-1)).toBe("strip:observing")
+      followed.stop()
+    })
+
+    it("asks no more once the person has left", async () => {
+      const { stream, asked } = typing(1)
+      const { followed } = await followObserver(stream)
+      vi.useFakeTimers()
+      followed.use(true)
+      await vi.advanceTimersByTimeAsync(1000)
+      followed.use(false)
+      await vi.advanceTimersByTimeAsync(60_000)
+      expect(asked).toHaveLength(1)
+      followed.stop()
+    })
+
+    it("never takes back control it got by typing and then lost", async () => {
+      const { stream, asked } = typing(1)
+      const { followed } = await followObserver(stream)
+      vi.useFakeTimers()
+      followed.use(true)
+      await vi.advanceTimersByTimeAsync(500)
+      stream.set("control")
+      stream.set("observe")
+      await vi.advanceTimersByTimeAsync(60_000)
+      expect(asked).toHaveLength(1)
+      followed.stop()
+    })
+
+    it.each([
+      ["takes back control handed on while the link was down", "control", [2000]],
+      ["leaves another client's control there after the link was down", "observe", []],
+    ] as const)("%s", async (_name, before, taken) => {
+      const connection = createStore<ViewLink>("connected")
+      const stream = observer()
+      stream.set("control")
+      const { followed } = await followObserver(stream, { used: true, connection })
+      stream.set(before)
+      connection.update(() => "reconnecting")
+      stream.set("observe")
+      expect(stream.taken).toEqual([])
+      connection.update(() => "connected")
+      await vi.waitFor(() => expect(stream.taken).toEqual(taken))
+      followed.stop()
+    })
+
+    it("goes on claiming while the stream is still taking up again, and counts no refusal", async () => {
+      const asked: unknown[] = []
+      const stream = observer(undefined, async (options) => {
+        asked.push(options)
+        // Refused by the one typing, then twice by a stream with no grant yet.
+        const code = ["CONTROL_BUSY", "DISCONNECTED", "DISCONNECTED"][asked.length - 1]
+        if (code) throw Object.assign(new Error(code), { code })
+        stream.set("control")
+      })
+      const { followed } = await followObserver(stream)
+      vi.useFakeTimers()
+      followed.use(true)
+      await vi.advanceTimersByTimeAsync(3000)
+      expect(asked).toHaveLength(4)
+      expect(stream.attached.mode).toBe("control")
+      followed.stop()
+    })
+
+    it("says it observes while its claim is on its way, though the strip is quiet", async () => {
+      const stream = observer(undefined, () => new Promise(() => {}))
+      const { followed, log } = await followObserver(stream, { used: true })
+      expect(log).not.toContain("strip:observing")
+      expect(followed.observing()).toBe(true)
+      followed.use(false)
+      expect(log.at(-1)).toBe("strip:observing")
+      followed.stop()
+    })
+
+    it("claims nothing after a link that kept its control", async () => {
+      const connection = createStore<ViewLink>("connected")
+      const stream = observer()
+      stream.set("control")
+      const { followed } = await followObserver(stream, { used: true, connection })
+      connection.update(() => "reconnecting")
+      connection.update(() => "connected")
+      await vi.waitFor(() => expect(stream.resized.length).toBeGreaterThan(0))
+      await Promise.resolve()
+      stream.set("observe")
+      await new Promise((resolve) => setTimeout(resolve, 20))
+      expect(stream.taken).toEqual([])
       followed.stop()
     })
   })

@@ -1649,7 +1649,8 @@ A procedure whose `scope` changes leaves both sides behind, as it changes who ma
   A client attached to a terminal can `take` it: its attachment controls from then
   on, and the one that controlled stays attached as an observer, its `write` and `resize`
   refused with `CONTROL_REQUIRED`. With `ifIdleMs` the take succeeds only where the
-  controller hasn't written for that long (`write` by the controller counts; the
+  controller hasn't written for that long (`write` by the controller counts, and so does its
+  own `take` without `ifIdleMs`, so Take over isn't undone at once; the
   runner's own typing, such as a prompt or keys an agent is sent, does not), else
   `CONTROL_BUSY`. A client follows `terminals.controls` to learn who controls each
   terminal it is attached to (`you`, `other` or `none`), once as each attachment starts and

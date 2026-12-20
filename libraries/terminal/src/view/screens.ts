@@ -24,6 +24,7 @@ import { silenceQueries } from "./queries.js"
 import { scaleToFit } from "./scale.js"
 import { xtermScreen } from "./screen-input.js"
 import { softKeyboard } from "./soft-keyboard.js"
+import { takeIdleMs } from "./takeover.js"
 import { touchScroll } from "./touch-scroll.js"
 import {
   createStore,
@@ -178,6 +179,9 @@ export type ShowOptions = {
   // Whether the person can see it where it is: not behind its chat, not kept out of sight by
   // its view. Absent means they can.
   readonly visible?: boolean
+  // Whether the person uses it here now, which takes control from a client that isn't typing.
+  // Absent means not.
+  readonly used?: boolean
 }
 
 // How often a screen draws its output, by what the person can see and what drawing it costs,
@@ -214,11 +218,13 @@ export type Hold = {
     readonly webgl?: boolean
     readonly selected?: boolean
     readonly visible?: boolean
+    readonly used?: boolean
   }) => void
   // Focuses the input, and says whether the focus landed in the screen.
   readonly focus: () => boolean
-  // Takes control of an observed terminal, as the person's Take over does.
-  readonly take: () => void
+  // Takes control of an observed terminal, as the person's Take over does, or with `ifIdle` only
+  // where its controller isn't typing, as a click on the screen does.
+  readonly take: (options?: { readonly ifIdle?: boolean }) => void
   // Whether files dropped on it would go in now, as pasted ones would: while its shell takes
   // input. Where it doesn't, as while reconnecting or once it ended, a paste goes nowhere.
   readonly takesFiles: () => boolean
@@ -538,13 +544,9 @@ export const createTerminalScreens = <K>(o: TerminalScreensOptions<K>): Terminal
     const framed = frameInput(container, o.markup?.frame, takeInput)
     const deliver = (data: string): void => {
       // Arrow keys the emulator makes of the wheel, in a terminal this client doesn't control,
-      // are scrolling: they never ask for the keyboard. Where this client controls, `control` is
-      // absent, and the wheel's mouse reports and arrow keys go to the program.
-      if (
-        (state.getSnapshot().control ?? null) !== null &&
-        data.startsWith("\u001b") &&
-        Date.now() - wheeled < wheelKeysMs
-      )
+      // are scrolling: they never ask for the keyboard. Where this client controls, the wheel's
+      // mouse reports and arrow keys go to the program.
+      if (followed.observing() && data.startsWith("\u001b") && Date.now() - wheeled < wheelKeysMs)
         return
       if (taking()) return followed.input(data)
       if (data.includes("\r")) screen.restart()
@@ -710,7 +712,7 @@ export const createTerminalScreens = <K>(o: TerminalScreensOptions<K>): Terminal
   // Takes one more hold on the terminal's screen, opening it on first use.
   const take = (
     key: K,
-    { webgl, selected = true, visible = true, ...options }: ShowOptions,
+    { webgl, selected = true, visible = true, used = false, ...options }: ShowOptions,
   ): OpenScreen => {
     const entry = entryOf(key)
     const known = entry.screen
@@ -745,6 +747,7 @@ export const createTerminalScreens = <K>(o: TerminalScreensOptions<K>): Terminal
     screen.followed.unpark()
     screen.renderer.take(webgl)
     screen.attend({ selected, visible })
+    screen.followed.use(used)
     return screen
   }
   const letGo = (key: K): void => {
@@ -753,6 +756,7 @@ export const createTerminalScreens = <K>(o: TerminalScreensOptions<K>): Terminal
     entry.users -= 1
     if (entry.users > 0) return
     if (doomed.has(id(key))) return close(key, entry)
+    entry.screen?.followed.use(false)
     entry.unwatch?.()
     entry.unwatch = undefined
     if (entry.timer === undefined) settle(key, entry)
@@ -801,8 +805,9 @@ export const createTerminalScreens = <K>(o: TerminalScreensOptions<K>): Terminal
             screen.xterm.focus()
           screen.refocus = false
         },
-        update: ({ label, phase, webgl, selected, visible }) => {
+        update: ({ label, phase, webgl, selected, visible, used }) => {
           if (released) return
+          if (used !== undefined) screen.followed.use(used)
           if (label !== undefined) writeLabel(screen, label)
           if (phase !== undefined && phase !== screen.phase) {
             screen.phase = phase
@@ -822,7 +827,8 @@ export const createTerminalScreens = <K>(o: TerminalScreensOptions<K>): Terminal
           screen.xterm.focus()
           return screen.container.contains(document.activeElement)
         },
-        take: () => void screen.followed.take().catch(() => {}),
+        take: ({ ifIdle = false } = {}) =>
+          void screen.followed.take(ifIdle ? { ifIdleMs: takeIdleMs } : undefined).catch(() => {}),
         takesFiles: () => !released && screen.takesInput(),
         dropFiles: (data) => {
           if (released || !screen.takesInput()) return
@@ -884,10 +890,7 @@ export const createTerminalScreens = <K>(o: TerminalScreensOptions<K>): Terminal
       if (screen) screen.restart()
       else o.restart(key)
     },
-    observing: (key) => {
-      const control = entries.get(id(key))?.screen?.state.getSnapshot().control
-      return control !== undefined && control !== null
-    },
+    observing: (key) => entries.get(id(key))?.screen?.followed.observing() ?? false,
     take: (key, options) => {
       const screen = entries.get(id(key))?.screen
       return screen
