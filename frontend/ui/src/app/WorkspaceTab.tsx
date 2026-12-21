@@ -1,9 +1,9 @@
+import { agentStats } from "@novadeck/core/agents/stats"
 import { critterLive, teamText, treeRole } from "@novadeck/core/derivations"
 import { markEntry, type MarkKind } from "@novadeck/core/inbox/marks"
 import { isWindow, tileOf } from "@novadeck/core/roster"
 import { activeProject } from "@novadeck/core/state"
-import type { Tile } from "@novadeck/core/types"
-import { agentStats } from "@novadeck/core/agents/stats"
+import type { AgentUsage, Tile } from "@novadeck/core/types"
 import { barMembers, composeBar } from "@novadeck/items/bar"
 import { useHasMessages, useMessageBadge } from "@novadeck/items/messages"
 import { TabKinds } from "@novadeck/items/TabKinds"
@@ -30,9 +30,18 @@ import { agentAvatarsOn } from "./ui-store"
 import { useMachineOf } from "./useMachines"
 import { useTerminalInbox } from "./useTerminalMarks"
 
-// Stable no-op subscribe/snapshot for useSyncExternalStore when there is no entry.
+// The model and effort an agent runs at, in words for its tab's description, or undefined
+// where its harness hasn't said.
+const modelWordsOf = (usage: AgentUsage | undefined): string | undefined => {
+  const stats = agentStats(usage)
+  if (stats?.model && stats.effort) return `runs on ${stats.model} at ${stats.effort} effort`
+  if (stats?.model) return `runs on ${stats.model}`
+  if (stats?.effort) return `runs at ${stats.effort} effort`
+  return undefined
+}
+
 const noSubscribe = () => () => undefined
-const noSnapshot = () => null
+const noWords = () => undefined
 
 // One terminal's or window's sidebar tab. It selects only what concerns its own tile, so
 // a rename keystroke re-renders the tab being renamed and no other.
@@ -113,27 +122,18 @@ const TabOfTile = memo(
     const level = useTeamLevel(id)
     const foldTeam = useFoldTeam(terminal)
     const machine = useMachineOf(terminal)
+    // Only the words, so its context filling up re-renders the window's stats, not the tab.
     const { telemetry } = backend
+    const windowOnly = isWindow(terminal)
     const usage = useMemo(
-      () =>
-        !isWindow(terminal)
-          ? telemetry.entry({ context, terminalId: id })
-          : undefined,
-      [telemetry, context, id, terminal],
+      () => (windowOnly ? undefined : telemetry.entry({ context, terminalId: id })),
+      [telemetry, context, id, windowOnly],
     )
-    const telemetrySnap = useSyncExternalStore(
+    const words = useCallback(() => modelWordsOf(usage?.getSnapshot() ?? undefined), [usage])
+    const modelWords = useSyncExternalStore(
       usage?.subscribe ?? noSubscribe,
-      usage?.getSnapshot ?? noSnapshot,
+      usage ? words : noWords,
     )
-    const stats = agentStats(telemetrySnap ?? undefined)
-    const modelWords =
-      stats?.model && stats?.effort
-        ? `${stats.model}, ${stats.effort} effort`
-        : stats?.model
-          ? stats.model
-          : stats?.effort
-            ? `${stats.effort} effort`
-            : undefined
     return (
       <TerminalTab
         terminal={terminal}

@@ -40,7 +40,7 @@ describe("Messages waiting for an agent", () => {
     await expect
       .poll(() => tabDescription("Checkout review"))
       .toBe(
-        "Needs permission: pnpm test --filter checkout, 2 messages waiting, 2 subagents: 2 explorer. Led by @moth",
+        "Needs permission: pnpm test --filter checkout, 2 messages waiting, 2 subagents: 2 explorer. Led by @moth. Runs on gpt-6-astra at high effort",
       )
     // The dev server's message is gone, never waiting.
     expect(tabDescription("Dev server")).toBeNull()
@@ -50,7 +50,7 @@ describe("Messages waiting for an agent", () => {
     await openMessagesDemo()
     await expect
       .poll(() => tabDescription("Checkout implementation"))
-      .toBe("Plan ready for review, 1 message waiting. Leads @crow")
+      .toBe("Plan ready for review, 1 message waiting. Leads @crow. Runs on Opus 5.5")
   })
 })
 
@@ -208,14 +208,14 @@ describe("Pausing messaging", () => {
     await expect
       .poll(() => tabDescription("Checkout review"))
       .toBe(
-        "Needs permission: pnpm test --filter checkout, 2 messages waiting, held while messaging is paused, 2 subagents: 2 explorer. Led by @moth",
+        "Needs permission: pnpm test --filter checkout, 2 messages waiting, held while messaging is paused, 2 subagents: 2 explorer. Led by @moth. Runs on gpt-6-astra at high effort",
       )
     await pause.click()
     await expect.element(pane.getByText(/Agents' messages are paused/)).not.toBeInTheDocument()
     await expect
       .poll(() => tabDescription("Checkout review"))
       .toBe(
-        "Needs permission: pnpm test --filter checkout, 2 messages waiting, 2 subagents: 2 explorer. Led by @moth",
+        "Needs permission: pnpm test --filter checkout, 2 messages waiting, 2 subagents: 2 explorer. Led by @moth. Runs on gpt-6-astra at high effort",
       )
   })
 })
@@ -405,8 +405,12 @@ describe("A team in the sidebar", () => {
     await openMessagesDemo()
     await terminalTab("Dev server").click()
     const worker = textOf(terminalTab("Checkout review").getByText(/^@[a-z]+$/))
-    await expect.poll(() => tabDescription("Checkout review")).toMatch(/\. Led by @moth$/)
-    expect(tabDescription("Checkout implementation")).toMatch(new RegExp(`Leads ${worker}$`))
+    await expect
+      .poll(() => tabDescription("Checkout review"))
+      .toMatch(/\. Led by @moth\. Runs on gpt-6-astra at high effort$/)
+    expect(tabDescription("Checkout implementation")).toMatch(
+      new RegExp(`Leads ${worker}\\. Runs on Opus 5\\.5$`),
+    )
     expect(tabDescription("Dev server")).toBeNull()
   })
 

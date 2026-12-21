@@ -37,7 +37,9 @@ describe("An agent waiting on the person", () => {
     await expect
       .poll(() => tabDescription("Checkout review"))
       // The need says what the Inbox entry is about, as the tab's `!` does.
-      .toBe("Needs permission: pnpm test --filter checkout, 2 subagents: 2 explorer")
+      .toBe(
+        "Needs permission: pnpm test --filter checkout, 2 subagents: 2 explorer. Runs on gpt-6-astra at high effort",
+      )
     await tab.click()
     await expect
       .element(terminal("Checkout review"))
@@ -109,7 +111,7 @@ describe("An agent that plans", () => {
     const tab = terminalTab("Checkout implementation")
     await expect
       .poll(() => tabDescription("Checkout implementation"))
-      .toBe("Plan ready for review: Checkout flow")
+      .toBe("Plan ready for review: Checkout flow. Runs on Opus 5.5")
     await tab.click()
     const window = terminal("Checkout implementation")
     await expect

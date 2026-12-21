@@ -513,7 +513,12 @@ export class Calls {
     )
     // A client that confirmed a terminal the runner never told of, as a stand-in may.
     if (asked.type === "answered" && "terminalId" in asked.answer) adopt(asked.answer.terminalId)
-    const answer = this.opening(asked, cwd, command, request.agent !== undefined ? choice : undefined)
+    const answer = this.opening(
+      asked,
+      cwd,
+      command,
+      request.agent !== undefined ? choice : undefined,
+    )
     if (!answer.ok)
       return request.message !== undefined &&
         !adopted &&
