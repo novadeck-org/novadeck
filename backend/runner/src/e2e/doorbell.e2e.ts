@@ -442,11 +442,15 @@ for (const setup of setups) {
           held.open()
           // Read until a row comes after the turn's ending one, or none has for a while.
           const seen: (ReturnType<typeof status> | null)[] = []
+          // The rows its status row stands among, as last seen: a failure says what they were.
+          const rows = new Set<string>()
           const until = Date.now() + 30_000
           let quiet = 0
           while (Date.now() < until) {
             const shown = await t1.screenText()
             const now = (shown && status(shown)) ?? null
+            for (const row of shown?.rows.filter((each) => each.includes("…")).slice(-3) ?? [])
+              rows.add(row.trim())
             seen.push(now)
             const ended = seen.findIndex((each) => each?.ending === true)
             if (ended >= 0 && now !== null && !now.ending) break
@@ -456,15 +460,15 @@ for (const setup of setups) {
           }
           queuedHeld.open()
           const ending = seen.findIndex((each) => each?.ending === true)
+          const said = JSON.stringify({ seen: seen.slice(-20), rows: [...rows].slice(-12) })
           // With nothing queued Claude Code 2.1.341's Stop hook row is up for a few milliseconds,
           // which a look can miss: for it the queued turn's check is the one that has to see it.
-          if (queueing || setup.agent !== "claude")
-            expect(ending, JSON.stringify(seen.slice(-20))).toBeGreaterThanOrEqual(0)
+          if (queueing || setup.agent !== "claude") expect(ending, said).toBeGreaterThanOrEqual(0)
           const after = seen.slice(ending + 1).find((each) => each?.ending !== true)
           if (queueing) {
-            expect(after, JSON.stringify(seen.slice(-20))).toMatchObject({ ending: false })
+            expect(after, said).toMatchObject({ ending: false })
             expect(newTurn(seen[ending]!, after!)).toBe(true)
-          } else expect(seen.at(-1), JSON.stringify(seen.slice(-20))).toBeNull()
+          } else expect(seen.at(-1), said).toBeNull()
         }
       },
     )
