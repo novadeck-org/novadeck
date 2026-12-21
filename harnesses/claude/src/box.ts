@@ -263,8 +263,14 @@ const status = (screen: ScreenText): TurnStatus | undefined => {
   }
 }
 
-/** A status row: one of its spinner's marks, then its words for the turn up to `…`. */
-const statusRow = /^\s*[·✢✳✶✻✽*]\s+([^…]+?)…/
+/**
+ * A status row: one of its spinner's marks, then its words for the turn up to `…`. 2.1.353 on
+ * macOS draws `●` there, still, while prompt hooks run (`● Sock-hopping… (running
+ * UserPromptSubmit hooks… 1/2 · 3s · ↓ 1 tokens)`, seen in E2E, 2026-12-21). A reply starts
+ * with `●` too, so that mark counts only with the row's clock in brackets after the words.
+ */
+const statusRow =
+  /^\s*(?:[·✢✳✶✻✽*]|●(?=\s+[^…]+?… \((?:[^)]*· )?(?:\d+h )?(?:\d+m )?\d+s\b))\s+([^…]+?)…/
 
 /**
  * Whether messages queued behind the turn may still be in their `UserPromptSubmit` hooks:
