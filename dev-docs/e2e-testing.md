@@ -1162,8 +1162,8 @@ transcript says.
     it and put the prompt back in its box, between the box's rules; from 2.1.304 the
     prompt stays in the chat, the box empty, with "⎿ Interrupted · What should Claude do
     instead?" under it (`interrupted` takes either).
-  - _Folder trust_: "Is this a project you created or one you trust?" with `❯ No, exit`
-    selected; Down selects `❯ Yes, I trust this folder`. About 130 ms after it first
+  - _Folder trust_: "Trust this folder?" ("Is this a project you created or one you
+    trust?" before 2.1.353) with `❯ No, exit` selected; Down selects `❯ Yes, I trust this folder`. About 130 ms after it first
     shows, it draws the question again with `❯ No, exit` selected anew, undoing a Down
     pressed in between, so the scenario presses Enter only once the trusting option has
     stayed selected for a second. No `SessionStart` fires behind it. Once trusted, it

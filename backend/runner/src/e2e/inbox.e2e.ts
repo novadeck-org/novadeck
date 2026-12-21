@@ -12,13 +12,22 @@ import { delivered, own, replies, result, start, through, turn, unrung } from ".
 // Antigravity loads it lazily: read_file's result is the model's copy, not the runner's.
 const parameters = (call: Call, name: string, reading: boolean): unknown => {
   if (reading) {
-    const lines =
-      result(call)
-        ?.split("\n")
-        .filter((line) => /^\d+: /.test(line)) ?? []
-    // A failed read has no numbered lines, and parsing nothing would only fail as a bad body.
-    if (lines.length === 0) throw new Error("read_file gave no schema: " + result(call))
-    return record(JSON.parse(lines.map((line) => line.replace(/^\d+: /, "")).join("\n"))).parameters
+    const text = result(call) ?? ""
+    // To 1.6.0 the file comes as numbered lines ("1: {…"). From 1.6.1 it comes as it is,
+    // between a "Showing lines 1-1 of 1" line and, for a file with no newline at its end,
+    // a "(no newline at end of file)" one (probed 2026-12-21, 1.6.1).
+    const shown = /^Showing lines \d+-\d+ of \d+\n/m.exec(text)
+    const body = shown
+      ? text
+          .slice(shown.index + shown[0].length)
+          .split("\n")
+          .filter((line) => line !== "(no newline at end of file)")
+      : []
+    const numbered = (shown ? body : text.split("\n")).filter((line) => /^\d+: /.test(line))
+    const lines = numbered.length > 0 ? numbered.map((line) => line.replace(/^\d+: /, "")) : body
+    // A failed read shows no file, and parsing nothing would only fail as a bad body.
+    if (lines.join("").trim() === "") throw new Error("read_file gave no schema: " + text)
+    return record(JSON.parse(lines.join("\n"))).parameters
   }
   const offered = (call.rawTools ?? [])
     .flatMap((value) => {
