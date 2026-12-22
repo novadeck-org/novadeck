@@ -1,0 +1,4 @@
+{
+  "reaches": "repository",
+  "why": "The harness release watch: its Worker, which runs on Cloudflare and harness-watch.yml deploys, and Harness Release's job, which harness-release.yml runs on Linux; nothing else reads them, and their own tests run in test:repository."
+}
