@@ -351,6 +351,8 @@ describe("UI architecture", () => {
 describe("the UI's exports", () => {
   const publicSubpaths = [
     "./app/App",
+    // The desktop's floating window renders the Stop control without starting the workspace.
+    "./app/ComputerUseWidget",
     // The page's theme with the hue Messages draws handles in, which the runner backend's terminals read.
     "./app/page-theme",
     "./styles.css",

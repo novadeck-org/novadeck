@@ -210,7 +210,7 @@ const UninstallBody = ({
           {removalText(namedAgents(dialog, connected))}
           {plan.handoff === "uninstaller" ? " Windows' uninstaller finishes the job." : ""}
         </span>
-        <span>Running terminals will end.</span>
+        <span>Your running terminals close.</span>
       </DialogDescription>
       {plan.dataFolders.length > 0 && (
         <div className="mt-2 flex flex-col gap-1.5">

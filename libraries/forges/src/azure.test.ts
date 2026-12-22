@@ -182,6 +182,16 @@ describe("azure", () => {
       expect(seen?.params.get("searchCriteria.status")).toBe("all")
       expect(seen?.params.get("api-version")).toBe("7.1")
     })
+    it("says which commit a completed one ended at, and only a completed one", async () => {
+      server.use(
+        byBranch({
+          a: [pr(1, "completed", { lastMergeSourceCommit: { commitId: "abc" } })],
+          b: [pr(2, "active", { lastMergeSourceCommit: { commitId: "def" } })],
+        }),
+      )
+      const found = mapOf(await find(["a", "b"]))
+      expect([found.get("a")?.head, found.get("b")?.head]).toEqual(["abc", undefined])
+    })
     it("prefers open, then the latest completed, then the latest abandoned", async () => {
       server.use(
         byBranch({

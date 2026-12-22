@@ -1,5 +1,5 @@
 #[cfg(target_os = "macos")]
-mod macos;
+pub(crate) mod macos;
 #[cfg(target_os = "linux")]
 mod wayland;
 #[cfg(target_os = "linux")]
@@ -27,13 +27,14 @@ pub enum Button {
 pub struct Error {
     pub code: &'static str,
     pub message: String,
+    pub input_ms: Option<f64>,
 }
 
 macro_rules! errors {
     ($($name:ident),*) => {
         impl Error {
             $(pub fn $name(message: impl Into<String>) -> Self {
-                Self { code: stringify!($name), message: message.into() }
+                Self { code: stringify!($name), message: message.into(), input_ms: None }
             })*
         }
     };
@@ -52,13 +53,20 @@ pub enum Stop {
 /// The main thread owns the desktop. Coordinates are in the units of screen().
 pub trait Desktop {
     fn screen(&self) -> Screen;
-    fn capture(&mut self) -> Result<Picture>;
+    /// Platforms that can downsample at capture time use the requested limit.
+    fn capture(&mut self, longest: u32) -> Result<Picture>;
+    /// Current position relative to the shared monitor, when the platform exposes it.
+    fn pointer(&self) -> Option<(f64, f64)> {
+        None
+    }
     fn move_to(&mut self, x: f64, y: f64) -> Result<()>;
     fn button(&mut self, button: Button, down: bool) -> Result<()>;
     fn scroll(&mut self, right: i32, down: i32) -> Result<()>;
     fn key(&mut self, key: Key, down: bool) -> Result<()>;
-    /// Validate the entire text first. Release any internally pressed keys on error or stop.
-    fn type_text(&mut self, text: &str) -> Result<()>;
+    /// Validate the entire text first. For each character call pace.hold()
+    /// after key-down and pace.pause() after releasing all keys. Release
+    /// pressed keys on error or stop too.
+    fn type_text(&mut self, text: &str, pace: &mut crate::motion::Typing) -> Result<()>;
     fn stopped(&mut self) -> Option<Stop> {
         None
     }

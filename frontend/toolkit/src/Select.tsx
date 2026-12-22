@@ -13,7 +13,7 @@ export type SelectOption = {
 
 export type SelectProps = {
   readonly label: string
-  readonly variant?: "field" | "icon"
+  readonly variant?: "field" | "icon" | "inline"
   readonly items: readonly SelectOption[]
   readonly value: string
   // Shown while no item is the value.
@@ -52,7 +52,7 @@ export const Select = ({
   const collection = useMemo(() => createListCollection({ items }), [items])
   const descriptionId = useId()
   const labelPart = (
-    <ArkSelect.Label className={variant === "icon" ? "sr-only" : labelClassName}>
+    <ArkSelect.Label className={variant !== "field" ? "sr-only" : labelClassName}>
       {label}
     </ArkSelect.Label>
   )
@@ -68,8 +68,8 @@ export const Select = ({
       open={open}
       onOpenChange={(details) => onOpenChange?.(details.open)}
       positioning={{
-        placement: variant === "icon" ? "bottom-start" : "bottom-end",
-        sameWidth: variant !== "icon",
+        placement: variant !== "field" ? "bottom-start" : "bottom-end",
+        sameWidth: variant === "field",
         gutter: 4,
         strategy: "fixed",
         overflowPadding: 12,
@@ -99,7 +99,9 @@ export const Select = ({
           className={
             variant === "icon"
               ? "icon-button"
-              : "field flex min-h-8 min-w-30 items-center justify-between gap-4 px-2.5 py-1.75 text-control"
+              : variant === "inline"
+                ? "button ghost flex h-5 min-w-0 max-w-full items-center gap-1 px-1 text-control"
+                : "field flex min-h-8 min-w-30 items-center justify-between gap-4 px-2.5 py-1.75 text-control"
           }
         >
           <ArkSelect.ValueText
@@ -117,7 +119,7 @@ export const Select = ({
           <ArkSelect.Content
             className={cn(
               "floating z-50 max-h-[min(240px,var(--available-height))] overflow-y-auto p-1 text-control",
-              variant === "icon" && "min-w-48 max-w-[calc(100vw-24px)]",
+              variant !== "field" && "min-w-48 max-w-[calc(100vw-24px)]",
             )}
           >
             {collection.items.map((item) => (

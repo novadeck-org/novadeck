@@ -1,6 +1,6 @@
 import { pathOf, type Item } from "@novadeck/core/items"
 import { handleText } from "@novadeck/core/terminals/handle"
-import { ContextMenu } from "@novadeck/toolkit/ContextMenu"
+import { ContextMenu, type ContextMenuAction } from "@novadeck/toolkit/ContextMenu"
 import { Tooltip } from "@novadeck/toolkit/Tooltip"
 import { Check, Ellipsis, SquareTerminal, type LucideIcon } from "lucide-react"
 import {
@@ -13,6 +13,8 @@ import {
   type SetStateAction,
 } from "react"
 import { createPortal } from "react-dom"
+
+import { PathMenu } from "./path-menu"
 
 // The row on top of every companion pane and window: the tabs of what the pane shows, or its
 // one item as a plain title, with the viewer's tools and the place's own buttons at its end.
@@ -132,30 +134,34 @@ export const PaneTitle = ({
   name,
   look,
   gone,
+  menu,
 }: {
   icon: LucideIcon
   name: string
   look: TabLook
   gone: boolean
+  menu?: readonly ContextMenuAction[]
 }): React.JSX.Element => (
-  <div className="pane-tabs nodrag nopan" data-lone>
-    <Tooltip content={look.tip.join("\n")} disabled={look.tip.length === 0}>
-      <span
-        className="pane-tab"
-        data-failed={look.failed || undefined}
-        data-gone={gone || undefined}
-      >
+  <PathMenu name={name} items={menu}>
+    <div className="pane-tabs nodrag nopan" data-lone>
+      <Tooltip content={look.tip.join("\n")} disabled={look.tip.length === 0}>
         <span
-          className="pane-tab-open"
-          role="heading"
-          aria-level={2}
-          aria-description={describeTab(look)}
+          className="pane-tab"
+          data-failed={look.failed || undefined}
+          data-gone={gone || undefined}
         >
-          <TabFace icon={icon} name={name} look={look} />
+          <span
+            className="pane-tab-open"
+            role="heading"
+            aria-level={2}
+            aria-description={describeTab(look)}
+          >
+            <TabFace icon={icon} name={name} look={look} />
+          </span>
         </span>
-      </span>
-    </Tooltip>
-  </div>
+      </Tooltip>
+    </div>
+  </PathMenu>
 )
 
 // One tool of a viewer: an icon button, or, with `href`, a link out.

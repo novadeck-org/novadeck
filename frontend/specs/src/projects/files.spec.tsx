@@ -1,7 +1,8 @@
+import { onTestFinished, vi } from "vitest"
 import { page, userEvent } from "vitest/browser"
 
 import { expectStaysTrue } from "../support/layouts"
-import { layoutSettled, openWorkspace, sidebarPanel } from "../support/workspace"
+import { isMac, layoutSettled, openWorkspace, sidebarPanel } from "../support/workspace"
 import { context, describe, expect, it } from "../test"
 
 // The agents demo has a Files panel with the storefront's files. Specs run with reduced motion,
@@ -21,6 +22,38 @@ describe("The Files panel", () => {
       await expect
         .element(page.getByRole("treeitem", { name: /^Checkout\.tsx, modified, .*@crow/ }))
         .toHaveAccessibleName(/@moth/)
+    })
+
+    it("offers the file manager and copies file and folder paths without activating a row", async () => {
+      await openWorkspace(agents)
+      await sidebarPanel("Files").click()
+      const copied = vi.spyOn(navigator.clipboard, "writeText").mockResolvedValue()
+      onTestFinished(() => {
+        copied.mockRestore()
+      })
+      const folder = page.getByRole("treeitem", { name: /^checkout(,|$)/ })
+      const file = page.getByRole("treeitem", { name: /^Checkout\.tsx,/ })
+      const copyFrom = async (row: typeof file, path: string) => {
+        await row.click({ button: "right" })
+        const menu = page.getByRole("menu")
+        await expect
+          .element(
+            menu.getByRole("menuitem", {
+              name: isMac() ? "Open in Finder" : /^Open in (Explorer|file manager)$/,
+            }),
+          )
+          .toBeVisible()
+        if (row === folder)
+          await expect
+            .element(menu.getByRole("menuitem", { name: "Open in the pane" }))
+            .toBeVisible()
+        await menu.getByRole("menuitem", { name: "Copy path" }).click()
+        await expect.poll(() => copied.mock.lastCall?.[0]).toBe(`~/projects/storefront/${path}`)
+      }
+      await copyFrom(folder, "src/checkout")
+      await copyFrom(file, "src/checkout/Checkout.tsx")
+      await expect.element(folder).toHaveAttribute("aria-expanded", "true")
+      await expect.element(file).toHaveAttribute("aria-selected", "false")
     })
 
     it("keeps one chip and a count on a row whose name has no room beside two", async () => {

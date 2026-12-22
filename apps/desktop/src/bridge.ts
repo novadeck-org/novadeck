@@ -243,6 +243,9 @@ export const quitAppChannel = "novadeck:quit-app"
 /** Renderer-to-main request for a folder picker; answers the chosen path or null. */
 export const directoryPickerChannel = "novadeck:pick-directory"
 
+/** Renderer-to-main request to open a folder or reveal a file, answering whether it did. */
+export const openInFileManagerChannel = "novadeck:open-in-file-manager"
+
 /** Renderer-to-main request to open the logs folder in the system's file manager. */
 export const openLogsChannel = "novadeck:open-logs"
 

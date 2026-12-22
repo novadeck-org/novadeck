@@ -735,6 +735,23 @@ describe("github pull request facts", () => {
     expect(found.get("a")).not.toHaveProperty("checks")
   })
 
+  it("says which commit a merged pull request ended at, and only a merged one", async () => {
+    const at = (oid: string) => ({ commits: { nodes: [{ commit: { oid } }] } })
+    server.use(
+      answer({
+        a: [pr(1, "MERGED", { mergedAt: "2026-01-01T00:00:00Z", ...at("abc") })],
+        b: [pr(2, "CLOSED", { closedAt: "2026-01-01T00:00:00Z", ...at("def") })],
+        c: [pr(3, "OPEN", at("123"))],
+      }),
+    )
+    const found = mapOf(await github.pullRequests(fetch, token, repo, ["a", "b", "c"]))
+    expect(["a", "b", "c"].map((branch) => found.get(branch)?.head)).toEqual([
+      "abc",
+      undefined,
+      undefined,
+    ])
+  })
+
   it("reads the review decision, else each reviewer's latest say", async () => {
     const reviews = (...states: string[]) => ({
       latestOpinionatedReviews: { nodes: states.map((state) => ({ state })) },

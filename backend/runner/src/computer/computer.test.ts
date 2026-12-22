@@ -1,4 +1,9 @@
-import { agentNames, type AgentName, type ComputerRequest } from "@novadeck/protocol"
+import {
+  agentNames,
+  type AgentName,
+  type ComputerDiagnostics,
+  type ComputerRequest,
+} from "@novadeck/protocol"
 import { onTestFinished, vi } from "vitest"
 
 import { Approvals } from "../terminals/approvals.js"
@@ -84,7 +89,7 @@ const setup = (agent: AgentName = "codex") => {
     fox.personSaidAt = Date.now() + 1
     return ask()
   }
-  const screenshot = (request: ComputerRequest | void) => {
+  const screenshot = (request: ComputerRequest | void, diagnostics: ComputerDiagnostics = {}) => {
     if (request?.type !== "act") throw Error("No action")
     expect(request.action.action).toBe("screenshot")
     const { requestId } = request
@@ -94,6 +99,7 @@ const setup = (agent: AgentName = "codex") => {
       type: "done",
       requestId,
       screen: { width: 100, height: 100, still: true },
+      ...diagnostics,
     })
   }
   return {
@@ -116,6 +122,88 @@ const setup = (agent: AgentName = "codex") => {
 }
 
 describe("Computer use", () => {
+  it("keeps measurements in execution order through the final screenshot", async () => {
+    const { call, allow, first, screenshot, stream, computer } = setup()
+    await allow()
+    const initial = call()
+    screenshot((await first()).value)
+    expect(await initial).not.toHaveProperty("diagnostics")
+    const result = call([
+      { action: "move", x: 1, y: 2 },
+      { action: "key", keys: "enter" },
+    ])
+    const move = (await stream.next()).value
+    if (move?.type !== "act") throw Error("No move")
+    const pointer = {
+      frames: 3,
+      displacement: 5,
+      minIntervalMs: 1,
+      maxIntervalMs: 3,
+      meanIntervalMs: 2,
+      endpointReached: true,
+    }
+    computer.desktop.reply("main", { type: "done", requestId: move.requestId, inputMs: 6, pointer })
+    const key = (await stream.next()).value
+    if (key?.type !== "act") throw Error("No key")
+    computer.desktop.reply("main", {
+      type: "done",
+      requestId: key.requestId,
+      inputMs: 0,
+      error: "Key failed.",
+    })
+    const timings = { captureMs: 1, stabilizeMs: 150, encodeMs: 3, totalMs: 160, inputMs: 161 }
+    screenshot((await stream.next()).value, timings)
+    const answer = await result
+    expect(answer).toMatchObject({ ok: false, picture: { data: "YWJjZGVm" } })
+    expect(answer).toHaveProperty("diagnostics", [
+      { action: "move", inputMs: 6, pointer },
+      { action: "key", inputMs: 0 },
+      { action: "screenshot", ...timings },
+    ])
+  })
+
+  it("logs diagnostics when NOVADECK_COMPUTER_DIAGNOSTICS is set", async () => {
+    const spy = vi.spyOn(console, "warn").mockImplementation(() => {})
+    process.env.NOVADECK_COMPUTER_DIAGNOSTICS = "1"
+    try {
+      const { call, allow, first, screenshot } = setup()
+      await allow()
+      const result = call()
+      screenshot((await first()).value, {
+        captureMs: 5,
+        stabilizeMs: 150,
+        encodeMs: 2,
+        totalMs: 160,
+        inputMs: 161,
+      })
+      await result
+      expect(spy).toHaveBeenCalledOnce()
+      const line = spy.mock.calls[0]?.[0] as string
+      expect(line).toContain("[computer-diagnostics]")
+      expect(line).toContain("callMs=")
+      expect(line).toContain("bytes=")
+      expect(line).toContain("actions=")
+    } finally {
+      delete process.env.NOVADECK_COMPUTER_DIAGNOSTICS
+      spy.mockRestore()
+    }
+  })
+
+  it("does not log diagnostics without the env var", async () => {
+    delete process.env.NOVADECK_COMPUTER_DIAGNOSTICS
+    const spy = vi.spyOn(console, "warn").mockImplementation(() => {})
+    try {
+      const { call, allow, first, screenshot } = setup()
+      await allow()
+      const result = call()
+      screenshot((await first()).value)
+      await result
+      expect(spy).not.toHaveBeenCalled()
+    } finally {
+      spy.mockRestore()
+    }
+  })
+
   it("takes only the answer from the client that got the modal", async () => {
     const { approvals, ask, call, notice, refusedUntilPrompt } = setup()
     expect(await call(shot, "fox", "wrong")).toMatchObject({ ok: false })
@@ -143,6 +231,47 @@ describe("Computer use", () => {
       computer.changed(fox)
       expect((await stream.next()).value).toMatchObject({ type: "stop", keepHelper: true })
       await ask()
+    },
+  )
+
+  it.each(agentNames)(
+    "limits explicit and automatic screenshots per call for %s",
+    async (agent) => {
+      const { computer, allow, first, stream, screenshot, call } = setup(agent)
+      const capture = (actions: unknown[], screenshotLongest: number) =>
+        computer.call({
+          terminalId: "fox",
+          token: "token",
+          type: "computer",
+          request: { actions, screenshotLongest },
+        })
+      await allow()
+      expect(await capture(shot, 1200)).toMatchObject({ ok: false })
+      expect(await call([{ action: "screenshot", screenshotLongest: 1024 }])).toMatchObject({
+        ok: false,
+      })
+      const explicit = capture(shot, 1024)
+      const initial = (await first()).value
+      expect(initial).toMatchObject({ screenshotLongest: 1024 })
+      screenshot(initial)
+      expect(await explicit).toMatchObject({ ok: true })
+
+      const automatic = capture([{ action: "click", x: 1, y: 2 }], 1280)
+      const { value } = await stream.next()
+      if (value?.type !== "act") throw Error("No action")
+      expect(value.action).toEqual({ action: "click", x: 1, y: 2 })
+      computer.desktop.reply("main", { type: "done", requestId: value.requestId })
+      const final = (await stream.next()).value
+      expect(final).toMatchObject({ screenshotLongest: 1280 })
+      screenshot(final)
+      expect(await automatic).toMatchObject({ ok: true })
+
+      const again = call()
+      const next = (await stream.next()).value
+      if (next?.type !== "act") throw Error("No action")
+      expect(next.screenshotLongest).toBeUndefined()
+      screenshot(next)
+      expect(await again).toMatchObject({ ok: true })
     },
   )
 
@@ -229,6 +358,96 @@ describe("Computer use", () => {
       picture: { mimeType: "image/png" },
     })
   })
+
+  const click = { action: "click", x: 1, y: 2 }
+  const wait = { action: "wait", ms: 3000 }
+  const sentence = { action: "type", text: "A".repeat(52) }
+  const settle = { action: "wait", ms: 900 }
+  it.each([
+    {
+      name: "one sentence followed by a wait",
+      actions: [sentence, settle],
+      deadlines: [17_100, 18_000],
+      elapsed: [5530, 900],
+    },
+    {
+      name: "a sentence and a slow shifted burst followed by a wait",
+      actions: [sentence, { action: "type", text: "A".repeat(8192) }, settle],
+      // The first action keeps its delivery floor. The burst itself gets
+      // the full remaining time and takes 1.5 ms per shifted character.
+      deadlines: [5104, 18_000, 18_000],
+      elapsed: [390, 12_288, 900],
+    },
+    {
+      name: "later UTF-16 units across a click and a wait",
+      actions: [sentence, click, wait, { action: "type", text: "🙂" }, sentence],
+      deadlines: [14_892, 15_000, 18_000, 17_896, 18_000],
+      elapsed: [4000, 400, 3000, 80, 4500],
+    },
+  ])("reserves only later typing while pacing $name", async ({ actions, deadlines, elapsed }) => {
+    vi.useFakeTimers()
+    const { computer, allow, first, stream, call, screenshot } = setup()
+    await allow()
+    const initial = call()
+    screenshot((await first()).value)
+    await initial
+    const start = Date.now()
+    const result = call(actions)
+    for (const [index, duration] of elapsed.entries()) {
+      // eslint-disable-next-line no-await-in-loop -- The desktop receives actions in sequence.
+      const { value } = await stream.next()
+      if (value?.type !== "act") throw Error("No action")
+      expect(value.action).toEqual(actions[index])
+      expect(value.deadline - start).toEqual(deadlines[index])
+      vi.advanceTimersByTime(duration)
+      computer.desktop.reply("main", { type: "done", requestId: value.requestId })
+    }
+    const capture = (await stream.next()).value
+    expect(capture).toMatchObject({ deadline: start + 22_000 })
+    screenshot(capture)
+    expect(await result).toMatchObject({ ok: true })
+  })
+
+  it.each([
+    { actions: Array.from({ length: 5 }, () => [click, wait]).flat(), completed: 10 },
+    { actions: [click, ...Array.from({ length: 7 }, () => wait)], completed: 6 },
+    { actions: [{ action: "type", text: "A".repeat(8192) }, wait, wait], completed: 2 },
+  ])(
+    "completes $completed actions and keeps the hold when reserving time for waits",
+    async ({ actions, completed }) => {
+      vi.useFakeTimers()
+      const { computer, allow, first, stream, call, screenshot } = setup()
+      await allow()
+      const initial = call()
+      screenshot((await first()).value)
+      await initial
+      const end = Date.now() + 18_000
+      const result = call(actions)
+      for (let i = 0; i < completed; i++) {
+        // eslint-disable-next-line no-await-in-loop -- The desktop receives actions in sequence.
+        const { value } = await stream.next()
+        if (value?.type !== "act") throw Error("No action")
+        expect(value.action.action).toBe(actions[i]?.action)
+        const kind = value.action.action
+        expect(value.deadline).toBe(kind === "click" ? Math.min(Date.now() + 5000, end) : end)
+        const elapsed = kind === "wait" ? 3000 : kind === "type" ? 13_000 : 375
+        vi.advanceTimersByTime(elapsed)
+        computer.desktop.reply("main", { type: "done", requestId: value.requestId })
+      }
+      screenshot((await stream.next()).value)
+      if (completed === actions.length) expect(await result).toMatchObject({ ok: true })
+      else
+        expect(await result).toMatchObject({
+          ok: false,
+          reason: expect.stringContaining(
+            `Action ${completed + 1} (wait) failed. There wasn't time to start it.`,
+          ),
+        })
+      const next = call()
+      screenshot((await stream.next()).value)
+      expect(await next).toMatchObject({ ok: true })
+    },
+  )
 
   it("ends an idle helper when the switch goes off after a system stop", async () => {
     const { computer, allow, first, stream, call } = setup()

@@ -4,8 +4,8 @@ import type { Store } from "./store"
 
 // Machines: the computers whose runners this frontend follows, so a project's terminals can run
 // on any of them while the person works from here (architecture/multi-runner-frontend.md, 5).
-// Each is keyed by its runner's id. The desktop app follows them behind the Experimental `machines`
-// switch; the demo lists them from its debug panel. Until a backend lists more than this one,
+// Each is keyed by its runner's id. The desktop app follows them with Machines on.
+// The demo lists them from its debug panel. Until a backend lists more than this one,
 // nothing of this shows.
 
 // How a machine stands for this frontend: dialled and answering; before its first answer; out of
@@ -42,7 +42,7 @@ export type Machines = {
   // Every machine followed, this one among them, in the order the backend lists them; empty
   // while there are none but this one.
   readonly list: Store<readonly Machine[]>
-  // Turns following the other machines on or off, as the Experimental `machines` switch is: off,
+  // Turns following the other machines on or off, as the Machines switch is: off,
   // the backend reaches none and lists none. Absent where the backend follows none.
   readonly follow?: (on: boolean) => void
   // Signs this app in again on a machine that signed it out (`signed-out`), as the person asked;

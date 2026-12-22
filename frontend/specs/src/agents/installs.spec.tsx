@@ -54,9 +54,7 @@ describe("An agent that is not installed, in the welcome dialog", () => {
       await expect
         .element(welcome().getByRole("button", { name: "Install Antigravity" }))
         .toHaveAttribute("aria-disabled", "true")
-      await expect
-        .element(welcome().getByText("Installing in a terminal of its own…"))
-        .toBeVisible()
+      await expect.element(welcome().getByText("Installing in its own terminal…")).toBeVisible()
       // Focus stays in the dialog.
       expect(welcome().element().contains(document.activeElement)).toBe(true)
     })

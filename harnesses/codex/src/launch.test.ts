@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest"
 
-import { codex } from "./index.js"
-import { approveNovadeck } from "./shim.js"
+import { codex, threadKeeps } from "./index.js"
+import { approveNovadeck, resumeMark } from "./shim.js"
 
 const { kept, resume } = codex.launch
 
@@ -142,8 +142,13 @@ describe("the flags a resumed Codex keeps", () => {
 
   // A resume through the shim, which gives the session the folder of agents' worktrees to
   // write, runs workspace-write unless it's told the sandbox again (probed 2026-11-27, 0.172.0).
+  // They come after Novadeck's mark, where the shim leaves them out for a Codex of 0.178.0 or
+  // later, which keeps them with the thread (`threadKeeps`).
   it("gives the sandbox back, however it was asked for, so a read-only session stays read-only", () => {
-    const resumed = (launch: readonly string[]) => resume!("s-1", {}, kept!(launch)).slice(2, -3)
+    const resumed = (launch: readonly string[]) => {
+      const line = resume!("s-1", {}, kept!(launch))
+      return line.slice(line.indexOf(resumeMark) + 1, -1)
+    }
     expect(resumed(["-s", "read-only", "-a", "never"])).toEqual(["--sandbox", "read-only"])
     expect(resumed(["--sandbox=workspace-write"])).toEqual(["--sandbox", "workspace-write"])
     expect(resumed(["-c", "sandbox_mode=read-only"])).toEqual(["-c", "sandbox_mode=read-only"])
@@ -152,6 +157,61 @@ describe("the flags a resumed Codex keeps", () => {
     expect(resumed(["--dangerously-bypass-approvals-and-sandbox"])).toEqual([
       "--dangerously-bypass-approvals-and-sandbox",
     ])
+  })
+
+  it("gives its folders and permissions last, after Novadeck's mark, and the rest before it", () => {
+    const launched = kept!([
+      "--add-dir",
+      "/a b",
+      "-s",
+      "read-only",
+      "-p",
+      "work",
+      "-c",
+      "sandbox_workspace_write.network_access=true",
+      "-c",
+      "permissions.x=y",
+      "-c",
+      "default_permissions=ro",
+      "-c",
+      "approvals_reviewer=auto",
+      "-c",
+      "network.proxy=on",
+      "-c",
+      "features.sandboxed=true",
+      "--dangerously-bypass-hook-trust",
+    ])
+    expect(resume!("s-1", {}, launched, undefined, ["--add-dir", "/c"])).toEqual([
+      "codex",
+      "resume",
+      "--profile",
+      "work",
+      "--config",
+      "features.sandboxed=true",
+      "--dangerously-bypass-hook-trust",
+      "--add-dir",
+      "/c",
+      "-c",
+      resumeMark,
+      "--add-dir",
+      "/a b",
+      "--sandbox",
+      "read-only",
+      "--config",
+      "sandbox_workspace_write.network_access=true",
+      "--config",
+      "permissions.x=y",
+      "--config",
+      "default_permissions=ro",
+      "--config",
+      "approvals_reviewer=auto",
+      "--config",
+      "network.proxy=on",
+      "s-1",
+    ])
+    expect(threadKeeps(["--config", "sandbox_modes=x"])).toBe(false)
+    expect(threadKeeps(["-c", "sandbox_mode=read-only"])).toBe(true)
+    expect(threadKeeps(["--profile", "sandbox_mode"])).toBe(false)
   })
 })
 

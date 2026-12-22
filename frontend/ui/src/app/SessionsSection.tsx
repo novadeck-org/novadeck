@@ -4,6 +4,7 @@ import { memo, useMemo } from "react"
 
 import { sessionGlance } from "../projects/session-marks"
 import { SessionsPanel } from "../sidebar/SessionsPanel"
+import { LeftWorktrees } from "../terminals/LeftWorktrees"
 import { useWorkspaceServices, useWorkspaceState } from "./controller/context"
 import { useMoving } from "./move-to"
 import { useSessionMarks } from "./useSessionMarks"
@@ -40,6 +41,10 @@ const sameRow = (a: SessionRow, b: SessionRow): boolean =>
 const sameRows = (a: readonly SessionRow[], b: readonly SessionRow[]): boolean =>
   a.length === b.length && a.every((row, index) => sameRow(row, b[index]!))
 
+const drawLeft: React.ComponentProps<typeof SessionsPanel>["drawLeft"] = (left, trash, onTrash) => (
+  <LeftWorktrees left={left} trash={trash} onTrash={onTrash} />
+)
+
 // The Sessions panel's list, wired to the workspace. It reads the sessions' marks itself, which
 // change as agents work, and only what its rows show of the sessions, so neither wakes the rest
 // of the sidebar, which once drew every panel again for each agent starting or stopping.
@@ -59,6 +64,7 @@ export const SessionsSection = memo(
       renameSession,
       moveSession,
       removeSession,
+      sessionLeaves,
     } = commands
     const rows = useWorkspaceState(
       (workspace) => activeProject(workspace)!.history.map(rowOf),
@@ -85,6 +91,8 @@ export const SessionsSection = memo(
         onRename={renameSession}
         onMove={moveSession}
         onRemove={removeSession}
+        leavesOf={sessionLeaves}
+        drawLeft={drawLeft}
         historyKept={historyKept}
         moving={moving}
       />

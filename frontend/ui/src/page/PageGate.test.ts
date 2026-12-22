@@ -90,7 +90,7 @@ describe("the page's gate", () => {
     it("takes a typed code, and says where to get one", () => {
       const { page } = show("needs-sign-in")
       expect(text()).not.toContain("The app")
-      expect(text()).toContain("Preferences > Machines > Sign in a browser")
+      expect(text()).toContain("Preferences > Machines > Advanced > Direct browser sign-in")
       expect(text()).toContain("Or on the server itself")
       expect(text()).toContain("Run novadeck-server sign-in.")
       type(field()!, "k7qm2d9x")
@@ -188,19 +188,19 @@ describe("the page's gate", () => {
     show("sign-in-closed", "off")
     expect(text()).toContain("Machines is off on this server")
     expect(text()).toContain(
-      "Turn it on in Preferences > Experimental where you use Novadeck, or run novadeck-server sign-in on the server. Then try again.",
+      "Turn it on in Preferences > Machines where you use Novadeck, or run novadeck-server sign-in on the server. Then try again.",
     )
   })
 
   it("names no command where its runner says none, as a desktop app's or a bare runner's", () => {
     show("needs-sign-in", undefined, false, null)
-    expect(text()).toContain("Preferences > Machines > Sign in a browser")
+    expect(text()).toContain("Preferences > Machines > Advanced > Direct browser sign-in")
     expect(text()).not.toContain("Or on the server itself")
     expect(text()).not.toContain("sign-in.")
     mounted.splice(0).forEach((page) => page.unmount())
     show("sign-in-closed", "off", false, null)
     expect(text()).toContain(
-      "Turn it on in Preferences > Experimental where you use Novadeck. Then try again.",
+      "Turn it on in Preferences > Machines where you use Novadeck. Then try again.",
     )
   })
 
@@ -208,7 +208,7 @@ describe("the page's gate", () => {
     it("pairs only through the loader, leaving manual codes on the web page", () => {
       const { page } = show("needs-sign-in", undefined, true)
       expect(text()).toContain("Pair this phone")
-      expect(text()).not.toContain("Sign in a browser")
+      expect(text()).not.toContain("Direct browser sign-in")
       expect(text()).not.toContain("novadeck-server sign-in")
       expect(field()).toBeNull()
       act(() => button("Pair this phone")!.click())

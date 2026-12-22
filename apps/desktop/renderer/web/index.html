@@ -8,6 +8,8 @@
     />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Novadeck</title>
+    <!-- Insecure HTTP has no crypto.randomUUID; this fills it in before any script runs. -->
+    <script src="./crypto-randomuuid-polyfill.js"></script>
     <!-- Sets the theme before the first paint; see dev-docs/theming.md. -->
     <script src="./theme-boot.js"></script>
   </head>

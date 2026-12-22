@@ -39,6 +39,27 @@ type TunnelRow = Omit<TunnelRecord, "enabled" | "rebind"> & {
 export class TunnelRecords {
   constructor(private readonly queries: Queries) {}
 
+  /** Local pairing ownership, kept across crashes without changing shared pool settings. */
+  automatic(): boolean {
+    return this.queries.get`SELECT value FROM settings WHERE key='tunnel.automatic'`?.value === "1"
+  }
+
+  manual(): boolean {
+    return this.queries.get`SELECT value FROM settings WHERE key='tunnel.automatic'`?.value === "0"
+  }
+
+  control(): void {
+    void this.queries.run`INSERT INTO settings(key,value) VALUES ('tunnel.automatic','0')
+      ON CONFLICT(key) DO UPDATE SET value=excluded.value`
+  }
+
+  manage(automatic: boolean): void {
+    if (automatic)
+      void this.queries.run`INSERT INTO settings(key,value) VALUES ('tunnel.automatic','1')
+      ON CONFLICT(key) DO UPDATE SET value=excluded.value`
+    else void this.queries.run`DELETE FROM settings WHERE key='tunnel.automatic'`
+  }
+
   private readonly subscribers = new Set<() => void>()
 
   onSettings(listener: () => void): () => void {

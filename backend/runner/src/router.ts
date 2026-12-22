@@ -137,6 +137,8 @@ const noWorks = {
   preview: () => Promise.resolve({ main: null, works: [], renames: [] }),
   fetch: () => Promise.resolve(),
   origins: () => [],
+  leaving: () => Promise.resolve([]),
+  answerLeaving: () => {},
 }
 
 // What the Files panel's checkout state is without a worktrees service: nothing to say or move.
@@ -278,6 +280,8 @@ export const createRouter = (options: {
   computer: Computer
   feedback: Feedback
   projects: Projects
+  /** Where a project made without a folder opens; the person's home folder when omitted. */
+  home?: string
   items: CompanionItems
   /** Closed terminals; without it History is empty. */
   history?: History
@@ -418,7 +422,10 @@ export const createRouter = (options: {
     projects: {
       list: api.projects.list.handler(() => projects.list()),
       create: api.projects.create.handler(async ({ input }) => {
-        const made = await store.createProject({ ...input, cwd: input.cwd ?? homedir() })
+        const made = await store.createProject({
+          ...input,
+          cwd: input.cwd ?? options.home ?? homedir(),
+        })
         projectFeed.changed()
         return made
       }),
@@ -521,6 +528,10 @@ export const createRouter = (options: {
       ),
       answerApproval: api.terminals.answerApproval.handler(({ input, context }) =>
         terminals.answerApproval(input, context.session.id),
+      ),
+      wakes: api.terminals.wakes.handler(({ signal }) => terminals.wakes.watch(signal)),
+      answerWakes: api.terminals.answerWakes.handler(({ input }) =>
+        terminals.wakes.answer(input.terminalIds, input.wake),
       ),
       release: api.terminals.release.handler(({ input }) =>
         terminals.releaseLead(input.terminalId),
@@ -644,6 +655,10 @@ export const createRouter = (options: {
       ),
       fetch: api.works.fetch.handler(({ input }) => works.fetch(input.projectId)),
       origins: api.works.origins.handler(({ input }) => works.origins(input.projectId)),
+      leaving: api.works.leaving.handler(({ input }) => works.leaving(input.terminalIds)),
+      answerLeaving: api.works.answerLeaving.handler(({ input }) =>
+        works.answerLeaving(input.answers),
+      ),
     },
     companions: {
       list: api.companions.list.handler(({ input }) => {
@@ -857,6 +872,12 @@ export const createRouter = (options: {
     },
     // The tunnel (revision 46). The owner's alone (permits.ts, by scope).
     tunnel: {
+      pairing: api.tunnel.pairing.handler(({ input, context }) => {
+        if (options.closing()) throw new DomainError("CLOSING")
+        if (!tunnel.pairing)
+          throw new DomainError("CONFLICT", "This runner has no automatic pairing.")
+        tunnel.pairing(context.session, input.active)
+      }),
       get: api.tunnel.get.handler(() => tunnel.settings()),
       set: api.tunnel.set.handler(({ input }) => {
         if (options.closing()) throw new DomainError("CLOSING")

@@ -50,6 +50,7 @@ import {
   keepAwakeHoldingRequestChannel,
   badgeChannel,
   directoryPickerChannel,
+  openInFileManagerChannel,
   dismissWhatsNewChannel,
   feedbackAboutChannel,
   extraWindowArgumentPrefix,
@@ -293,6 +294,10 @@ const bridge = {
     const path: unknown = await ipcRenderer.invoke(directoryPickerChannel)
     return typeof path === "string" ? path : null
   },
+  openInFileManager: async (path, kind) =>
+    typeof path === "string" &&
+    (kind === "file" || kind === "folder") &&
+    (await ipcRenderer.invoke(openInFileManagerChannel, path, kind)) === true,
   // Only the three fields cross; the main process checks them.
   showAppearance: (appearance) => {
     ipcRenderer.send(appearanceChannel, {

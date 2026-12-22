@@ -95,6 +95,10 @@ export type TerminalMountProps = {
   // backend may draw the output of one not seen, or not selected, in batches, as the runner's
   // does where drawing costs.
   readonly visible?: boolean
+  // Whether the person uses it here: its screen is the one they look at, in the window that has
+  // their focus. A backend where another client may control the terminal takes control as this
+  // starts, unless someone types there. Absent means not.
+  readonly used?: boolean
 }
 
 export type TerminalMount = {
@@ -109,9 +113,10 @@ export type TerminalMount = {
   readonly focus: () => boolean
   // A fresh shell in an exited or failed terminal.
   readonly restart: () => void
-  // Takes control of a terminal another client controls, as the strip's button asks. Absent
-  // where a backend has no observing.
-  readonly take?: () => void
+  // Takes control of a terminal another client controls, as the strip's button asks, or with
+  // `ifIdle` only where that client isn't typing, as a click on the screen does. Absent where a
+  // backend has no observing.
+  readonly take?: (options?: { readonly ifIdle?: boolean }) => void
   // Whether files dropped on the terminal would go in now, as pasted ones would. Absent where a
   // backend takes no files.
   readonly takesFiles?: () => boolean
@@ -279,6 +284,21 @@ export type Approvals = {
   readonly answer: (requestId: string, approved: boolean) => void
 }
 
+// An agent Novadeck cut short as it stopped: mid-turn (`running`), waiting on its own background
+// command or wake-up (`waking`), or with only messages waiting for it. `newer` is a reason only a
+// newer Novadeck knows.
+export type OwedWake = {
+  readonly terminalId: string
+  readonly why: "running" | "waking" | "messages" | "newer"
+}
+
+export type OwedWakes = {
+  // The agents the person is asked about, all at once; empty when there is nothing to ask.
+  readonly pending: Store<readonly OwedWake[]>
+  // Wakes the agents named to carry on, or leaves them asleep.
+  readonly answer: (terminalIds: readonly string[], wake: boolean) => void
+}
+
 export type BackendSink = {
   // Commits the actions as one store transaction, like a UI command. Actions for a
   // project, session or terminal that no longer exists are no-ops, and calls after
@@ -437,7 +457,7 @@ export type BackendFields = {
     readonly after: Store<number>
     readonly set: (minutes: number) => void
   }
-  // This computer's Experimental switch and the agent using it. Stop also revokes its permission.
+  // This computer's opt-in switch and the agent using it. Stop also revokes its permission.
   readonly computerUse?: {
     readonly enabled: Store<boolean>
     readonly set: (enabled: boolean) => void
@@ -502,11 +522,10 @@ export type BackendFields = {
     readonly set: (shell: TerminalShell) => void
   }
   // Optional. The machines a terminal can run on, this one among them, by runner id and state
-  // (machines.ts). No runner offers them yet: absent there, and only the demo lists any.
+  // (machines.ts). Absent where the backend follows none.
   readonly machines?: Machines
-  // Optional. The runners this one is linked to, which Preferences > Machines manages while its
-  // Experimental switch is on (machine-links.ts). Absent where the backend links none, as a
-  // runner before revision 35.
+  // Optional. The runners this one is linked to, which Preferences > Machines manages
+  // (machine-links.ts). Absent where the backend links none, as a runner before revision 35.
   readonly machineLinks?: MachineLinks
   // Optional. Updating a Novadeck server from the app (server-update.ts): this app's own runner
   // where it's a server, and the linked machines that are. Absent where the backend can't, as a
@@ -592,6 +611,9 @@ export type BackendFields = {
   // Optional. What agents ask the person to allow (closing a terminal they don't lead,
   // leading a terminal), for the app to confirm. Absent where agents can't ask.
   readonly approvals?: Approvals
+  // Optional. The agents the last stop cut short, which the person is asked whether to wake.
+  // Absent where the backend wakes them by itself, or never stops.
+  readonly wakes?: OwedWakes
   // Optional. The person ends a terminal's lead: the terminal stays, its agent no longer
   // answers to the one that led it, and the backend reports `ledBy: null`. Absent where
   // agents can't lead.

@@ -74,6 +74,8 @@ export type PullRequest = {
   // The branch it targets (a stacked pull request targets another's branch), whatever its state,
   // where the forge says.
   readonly base?: string | undefined
+  // The last commit of a merged one, where the forge says: what its branch held as it merged.
+  readonly head?: string | undefined
   // The checks of an open one on its latest commit, finished or not, in the forge's order, where
   // the forge could list them; absent where it couldn't, which says nothing of whether any ran.
   // A check that was skipped, or waits for a person to start it by hand, is not one.

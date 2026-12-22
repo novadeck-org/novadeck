@@ -429,6 +429,11 @@ impl Layout {
     }
 }
 
+pub enum Phase {
+    Pressed,
+    Released,
+}
+
 pub trait Keyboard {
     fn emit(&mut self, code: u32, down: bool) -> Result<()>;
     fn held(&mut self) -> &mut Vec<u32>;
@@ -458,15 +463,25 @@ pub trait Keyboard {
         result
     }
 
-    fn type_text(&mut self, layout: &Layout, text: &str) -> Result<()> {
+    fn type_text(
+        &mut self,
+        layout: &Layout,
+        text: &str,
+        mut pace: impl FnMut(&mut Self, Phase) -> Result<()>,
+    ) -> Result<()>
+    where
+        Self: Sized,
+    {
         for stroke in layout.text(text)? {
             let result = stroke
                 .modifiers
                 .iter()
                 .chain([&stroke.key])
-                .try_for_each(|&key| self.press(key));
+                .try_for_each(|&key| self.press(key))
+                .and_then(|()| pace(self, Phase::Pressed));
             let released = self.release_to(0);
             result.and(released)?;
+            pace(self, Phase::Released)?;
         }
         Ok(())
     }
@@ -494,6 +509,7 @@ mod tests {
     struct Fake {
         held: Vec<u32>,
         events: Vec<(u32, bool)>,
+        fail: Option<u32>,
     }
     impl Keyboard for Fake {
         fn held(&mut self) -> &mut Vec<u32> {
@@ -501,7 +517,7 @@ mod tests {
         }
         fn emit(&mut self, code: u32, down: bool) -> Result<()> {
             self.events.push((code, down));
-            if code == 30 && down {
+            if self.fail == Some(code) && down {
                 return Err(Error::failed("Disconnected."));
             }
             Ok(())
@@ -521,25 +537,116 @@ mod tests {
         assert!(Layout::build(None, false, None, false).is_err());
     }
 
-    #[test]
-    fn preflights_the_whole_string_and_cleans_up_after_transport_failure() {
-        let mut keys = Fake::default();
-        let layout = Layout {
+    fn layout() -> Layout {
+        let stroke = |key, modifiers| Stroke { key, modifiers };
+        Layout {
             keymap: Vec::new(),
             shortcuts: HashMap::new(),
-            strokes: HashMap::from([(
-                'A',
-                Stroke {
-                    key: 30,
-                    modifiers: &[SHIFT],
-                },
-            )]),
+            strokes: HashMap::from([
+                ('a', stroke(30, &[])),
+                ('A', stroke(30, &[SHIFT])),
+                ('B', stroke(48, &[SHIFT])),
+                ('C', stroke(46, &[SHIFT])),
+                ('Ą', stroke(30, &[SHIFT, ALT_GR])),
+            ]),
+        }
+    }
+
+    #[test]
+    fn repeated_letters_have_distinct_holds_and_pauses() {
+        let mut keys = Fake::default();
+        let mut holds = vec![];
+        let mut pauses = vec![];
+        keys.type_text(&layout(), "aaa", |keyboard, phase| {
+            match phase {
+                Phase::Pressed => holds.push(keyboard.events.len()),
+                Phase::Released => pauses.push(keyboard.events.len()),
+            }
+            Ok(())
+        })
+        .unwrap();
+        assert_eq!(holds, [1, 3, 5]);
+        assert_eq!(pauses, [2, 4, 6]);
+        assert_eq!(keys.events, [(30, true), (30, false)].repeat(3));
+    }
+
+    #[test]
+    fn shift_and_altgr_surround_the_layout_key() {
+        let mut keys = Fake::default();
+        keys.type_text(&layout(), "ABCĄ", |_, _| Ok(())).unwrap();
+        let mut expected = vec![];
+        for code in [30, 48, 46] {
+            expected.extend([(SHIFT, true), (code, true), (code, false), (SHIFT, false)]);
+        }
+        expected.extend([
+            (SHIFT, true),
+            (ALT_GR, true),
+            (30, true),
+            (30, false),
+            (ALT_GR, false),
+            (SHIFT, false),
+        ]);
+        assert_eq!(keys.events, expected);
+    }
+
+    #[test]
+    fn interruption_during_a_hold_releases_every_key_before_stopping() {
+        let mut keys = Fake::default();
+        let error = keys
+            .type_text(&layout(), "Ąa", |keyboard, phase| {
+                assert!(matches!(phase, Phase::Pressed));
+                assert_eq!(keyboard.held, [SHIFT, ALT_GR, 30]);
+                Err(Error::unavailable("Desktop control stopped."))
+            })
+            .unwrap_err();
+        assert_eq!(error.code, "unavailable");
+        assert_eq!(
+            keys.events,
+            [
+                (SHIFT, true),
+                (ALT_GR, true),
+                (30, true),
+                (30, false),
+                (ALT_GR, false),
+                (SHIFT, false)
+            ]
+        );
+        assert!(keys.held.is_empty());
+    }
+
+    #[test]
+    fn reports_each_stroke_only_after_releasing_its_modifiers() {
+        let layout = layout();
+        let mut keys = Fake::default();
+        let mut strokes = vec![];
+        keys.type_text(&layout, "BB", |keyboard, phase| {
+            match phase {
+                Phase::Pressed => assert_eq!(keyboard.held, [SHIFT, 48]),
+                Phase::Released => {
+                    assert!(keyboard.held.is_empty());
+                    strokes.push(keyboard.events.len());
+                }
+            }
+            Ok(())
+        })
+        .unwrap();
+        assert_eq!(strokes, [4, 8]);
+    }
+
+    #[test]
+    fn preflights_the_whole_string_and_cleans_up_after_transport_failure() {
+        let mut keys = Fake {
+            fail: Some(30),
+            ..Default::default()
         };
-        let error = keys.type_text(&layout, "Aą👍ą").unwrap_err();
+        let layout = layout();
+        let error = keys
+            .type_text(&layout, "Aą👍ą", |_, _| unreachable!())
+            .unwrap_err();
         assert_eq!(error.message.matches('ą').count(), 1);
         assert!(error.message.contains("👍"));
         assert!(keys.events.is_empty());
-        assert!(keys.type_text(&layout, "A").is_err());
+        assert!(keys.type_text(&layout, "A", |_, _| unreachable!()).is_err());
         assert_eq!(
             keys.events,
             [(SHIFT, true), (30, true), (30, false), (SHIFT, false)]

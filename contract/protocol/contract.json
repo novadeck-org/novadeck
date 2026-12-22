@@ -1,5 +1,5 @@
 {
-  "revision": 58,
+  "revision": 64,
   "oldestClient": 11,
   "oldestRunner": 12,
   "errors": {
@@ -2043,6 +2043,49 @@
         "type": "object",
         "properties": {"requestId":{"type":"string","format":"uuid"},"approved":{"type":"boolean"}},
         "required": ["requestId","approved"],
+        "additionalProperties": false
+      },
+      "output": {"x-optional":true}
+    },
+    "terminals.wakes": {
+      "since": 64,
+      "input": {"x-optional":true},
+      "yields": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "terminalId": {"type":"string","format":"uuid"},
+            "agent": {
+              "type": "string",
+              "enum": ["claude","codex","agy","opencode","pi","newer"],
+              "x-open": {"since":3,"unknown":"placeholder"}
+            },
+            "why": {
+              "type": "string",
+              "enum": ["running","waking","messages","newer"],
+              "x-open": {"since":64,"unknown":"placeholder"}
+            }
+          },
+          "required": ["terminalId","agent","why"],
+          "additionalProperties": false
+        }
+      }
+    },
+    "terminals.answerWakes": {
+      "since": 64,
+      "input": {
+        "type": "object",
+        "properties": {
+          "terminalIds": {
+            "minItems": 1,
+            "maxItems": 1000,
+            "type": "array",
+            "items": {"type":"string","format":"uuid"}
+          },
+          "wake": {"type":"boolean"}
+        },
+        "required": ["terminalIds","wake"],
         "additionalProperties": false
       },
       "output": {"x-optional":true}
@@ -5662,6 +5705,58 @@
         }
       }
     },
+    "works.leaving": {
+      "since": 63,
+      "input": {
+        "type": "object",
+        "properties": {
+          "terminalIds": {"maxItems":256,"type":"array","items":{"type":"string","format":"uuid"}}
+        },
+        "required": ["terminalIds"],
+        "additionalProperties": false
+      },
+      "output": {
+        "maxItems": 256,
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "root": {"type":"string","minLength":1,"maxLength":4096},
+            "terminalId": {"type":"string","format":"uuid"},
+            "branch": {"anyOf":[{"type":"string","minLength":1,"maxLength":256},{"type":"null"}]},
+            "title": {"type":"string","minLength":1,"maxLength":80},
+            "holds": {"type":"string","minLength":1,"maxLength":512}
+          },
+          "required": ["root","terminalId","branch","holds"],
+          "additionalProperties": false
+        }
+      }
+    },
+    "works.answerLeaving": {
+      "since": 63,
+      "input": {
+        "type": "object",
+        "properties": {
+          "answers": {
+            "maxItems": 256,
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "root": {"type":"string","minLength":1,"maxLength":4096},
+                "terminalId": {"type":"string","format":"uuid"},
+                "trash": {"type":"boolean"}
+              },
+              "required": ["root","terminalId","trash"],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": ["answers"],
+        "additionalProperties": false
+      },
+      "output": {"x-optional":true}
+    },
     "companions.list": {
       "input": {
         "type": "object",
@@ -6483,6 +6578,16 @@
                       }
                     },
                     "required": ["kind","format","size","files","refused"],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "kind": {"type":"string","const":"image-parts"},
+                      "mime": {"type":"string","enum":["image/png","image/jxr"]},
+                      "size": {"type":"integer","minimum":0,"maximum":134217728}
+                    },
+                    "required": ["kind","mime","size"],
                     "additionalProperties": false
                   },
                   {
@@ -9807,6 +9912,17 @@
         "required": ["settable","settings","state"],
         "additionalProperties": false
       }
+    },
+    "tunnel.pairing": {
+      "since": 60,
+      "scope": "owner",
+      "input": {
+        "type": "object",
+        "properties": {"active":{"type":"boolean"}},
+        "required": ["active"],
+        "additionalProperties": false
+      },
+      "output": {"x-optional":true}
     },
     "tunnel.get": {
       "since": 46,
@@ -15283,6 +15399,13 @@
                   }
                 ]
               },
+              "screenshotLongest": {
+                "anyOf": [
+                  {"type":"number","const":1024},
+                  {"type":"number","const":1280},
+                  {"type":"number","const":1536}
+                ]
+              },
               "deadline": {"type":"integer","exclusiveMinimum":0,"maximum":9007199254740991}
             },
             "required": ["type","lease","requestId","action","deadline"],
@@ -15345,6 +15468,31 @@
             "properties": {
               "type": {"type":"string","const":"done"},
               "requestId": {"type":"string","format":"uuid"},
+              "inputMs": {"type":"number","minimum":0},
+              "captureMs": {"type":"number","minimum":0},
+              "stabilizeMs": {"type":"number","minimum":0},
+              "encodeMs": {"type":"number","minimum":0},
+              "totalMs": {"type":"number","minimum":0},
+              "pointer": {
+                "type": "object",
+                "properties": {
+                  "frames": {"type":"integer","exclusiveMinimum":0,"maximum":9007199254740991},
+                  "displacement": {"type":"number","minimum":0},
+                  "minIntervalMs": {"type":"number","minimum":0},
+                  "maxIntervalMs": {"type":"number","minimum":0},
+                  "meanIntervalMs": {"type":"number","minimum":0},
+                  "endpointReached": {"type":"boolean"}
+                },
+                "required": [
+                  "frames",
+                  "displacement",
+                  "minIntervalMs",
+                  "maxIntervalMs",
+                  "meanIntervalMs",
+                  "endpointReached"
+                ],
+                "additionalProperties": false
+              },
               "mime": {"type":"string","enum":["image/png","image/jpeg"]},
               "screen": {
                 "type": "object",

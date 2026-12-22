@@ -574,7 +574,7 @@ as its bare handle does.
 - **Threads** keep both terminals' projects (`first_project`, `second_project`), one project
   twice within one. Removing either project removes the thread and its messages.
 
-**On linked runners** (Experimental, `machines`; architecture/multi-runner.md, step 2), the
+**On linked runners** (architecture/multi-runner.md, step 2), the
 same address reaches a terminal of another runner's project: `moth@api` finds `api` among this
 runner's projects and those the linked runners' rosters name, one project once by its id, a
 word two share going to this runner's own. Each runner is the only authority over its own
@@ -2297,6 +2297,26 @@ at once; a later report of the same session carries it over (`observe`). `Termin
 saves every changed terminal while the shells still run, then stops saving, so the idle flips
 the dying shells cause never erase it.
 
+**The person says who wakes.** As a runner starts, the sleepers owed a wake are those with a flag
+and those that agents' messages wait for. Nothing wakes them by itself (`terminals/wake-asks.ts`).
+Where Novadeck was gone 45 minutes or less (`askWithinMs`), the app asks in a dialog which of them
+wake (`terminals.wakes`, `terminals.answerWakes`); gone longer, none is asked about and all rest.
+One left asleep, either way, forgets its flag, so opening it later resumes its session with no
+notice, and the messages from before wait in it and wake it no more (`Wakes.quiet`), nor does the end
+of a pause. While the question is open, other agents' messages wake no one either. A message sent
+after the answer wakes it as any sleeper's does; one the person sent, or released, always does. How long Novadeck was
+gone is read from `runner.aliveAt` in the settings table, marked at the start, each minute and at
+the close; before the first mark, from the newest saved terminal. The rule is the same after a
+quit, an update's restart and a crash. A runner that stops before an answer keeps the flags of
+those still asleep, so the next asks again; one opened meanwhile was seen, and isn't asked about. One opened before the answer resumes and is told nothing until the person
+wakes it.
+
+Antigravity from 1.5.17 goes on by itself with the conversations of its home that a process left
+mid-turn (`Harness.resumesInterrupted`), which would be a wake nobody agreed to. So the runner's
+shutdown, once every flag is saved, presses Escape in its working terminals and waits up to 0.8 s
+for their turns to end (`stopBeforeQuit`). A runner that crashes presses nothing: there,
+Antigravity goes on with the turn once one of its terminals opens.
+
 When a runner restores a terminal, every saved flag is dropped from the live sessions (and
 saved so), and the resumed agent's alone is kept in memory (`Record.resumeTurn`). The first
 time that agent shows itself, as a bound root session (Claude Code's start hook, Antigravity's
@@ -3865,8 +3885,8 @@ nothing when exactly one page is on the bar. The rules:
 
 ### Computer use
 
-The desktop app offers `computer({ actions, why? })` through the same relay as `look`
-when the person turns on Computer use in Experimental and the app follows `host.computer`.
+The desktop app offers `computer({ actions, screenshotLongest?, why? })` through the same relay as `look`
+when the person turns on Computer use in Preferences > Agents > Running and the app follows `host.computer`.
 A standalone runner never offers it. Every call checks both conditions again because a
 harness can keep its list of tools. Claude Code, Codex, Antigravity, opencode and pi get
 the same MCP text and image blocks. The picture can include anything on the selected screen.
@@ -3894,15 +3914,56 @@ counted from the last answer. Neither ends a pending picker. A refusal in the pi
 lost connection, timeout or crashed helper ends the hold and leaves the session's approval
 in place. Ending an active share in the system's indicator takes permission back too.
 
+While a local agent holds the desktop, a focused Novadeck window shows the Stop
+widget in the workspace. Minimize it or switch to another app and a single floating
+copy appears near the bottom of the display with the pointer. Drag the label to
+move it. Stop interrupts the current action and revokes that hold's permission,
+like the global shortcut shown when available. The floating window can appear in
+screenshots and receive clicks. On Wayland only the widget uses XWayland. Without
+XWayland, use Stop in Novadeck or end the system share.
+
 Each call takes 1 to 20 actions in order. A position is a pixel in the last picture of
 this hold, measured from its top left. Before a picture comes back, only actions without
 positions can run. `click`, `move` and `scroll` take `x` and `y`, and `drag` also takes
 `toX` and `toY`. `type` writes `text` at the focus, `key` presses a chord in `keys`, and
 `wait` takes up to 3000 `ms`. A `screenshot` alone takes a look. The first failure ends
 the list and the answer says how far it got. While the desktop is still open, one picture
-comes back at the end even on failure, at most 1536 pixels on its longer side. The runner
+comes back at the end even on failure. `screenshotLongest` caps its longer side at 1024,
+1280 or 1536 pixels (the default). Changing the limit affects the picture returned by
+this call. Positions in the call still use the previous picture. The runner
 allows 18 seconds for actions and four more for the picture, leaving the relay time to
 answer within `openCallMs` (24 seconds).
+
+The pointer glides to its target, pauses before a click and stays still between
+repeated clicks. A drag follows the same path with the button down. It pauses
+briefly after the grab because the path itself starts slowly. X11 and Windows
+report the current pointer position. On Wayland the helper starts at its last known
+position, going straight to the first target when it has none. Scrolling proceeds
+one notch at a time. Typing validates the whole text before the
+first stroke and releases every key before pausing. Windows sends both UTF-16
+units of a surrogate pair together.
+
+The runner reserves time for later waits. When pacing a typing action it also
+reserves 2 ms per UTF-16 unit of later text in the batch. The current action
+keeps room for delivery even when those reservations won't all fit.
+The app tells the helper how much time remains
+until the action deadline. The helper sets aside two seconds and normally
+uses up to one eighth of the rest for pacing. For typing, the runner allows
+at least five seconds plus 2 ms per UTF-16 unit for delivery, up to the batch
+deadline. That allowance can overlap later waits. For short inputs the helper
+caps the usual budget at 54 ms between presses plus 8 ms for the final key.
+It can spend more when there is time to spare. It takes the largest of that
+budget, one third of the time above the delivery allowance and the time left
+after setting aside twice the allowance.
+
+With enough time, the helper types ordinary prose at about seven keys per
+second. The interval between presses shortens gradually through a word and
+grows at word and sentence breaks. The same text and time budget give the
+same schedule. Each key is due for release two thirds through the interval,
+with any extra pause for punctuation after release. The last stroke ends at key-up.
+Time spent delivering events counts toward the schedule, so long actions
+speed up and late ones skip the pauses. Stop interrupts a glide or typing,
+even during a key hold, and releases held input.
 
 ### When murmur titles a terminal
 

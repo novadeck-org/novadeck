@@ -1,6 +1,6 @@
 // Launches the unpacked packaged app and runs a real shell through its bundled runner.
 // Usage (after `pnpm run package:<target>`): node scripts/smoke.mjs
-import { execFileSync, spawn } from "node:child_process"
+import { execFileSync, spawn, spawnSync } from "node:child_process"
 import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { createRequire } from "node:module"
 import { tmpdir } from "node:os"
@@ -178,11 +178,14 @@ try {
 
 // This package check never opens a desktop or asks the system for permission.
 const computer = join(resources, "computer-use")
-const shipsComputer = process.platform === "linux"
+const shipsComputer = ["linux", "win32", "darwin"].includes(process.platform)
 if (shipsComputer) {
   if (!existsSync(join(computer, "RUST_LIBRARY_NOTICES.html")))
     fail("The Rust standard library's notices are missing beside the desktop control helper.")
-  const helper = join(computer, "novadeck-computer-use")
+  const helper = join(
+    computer,
+    process.platform === "win32" ? "novadeck-computer-use.exe" : "novadeck-computer-use",
+  )
   try {
     const version = execFileSync(helper, ["--version"], {
       timeout: 10_000,
@@ -330,7 +333,15 @@ process.stdout.write(readFileSync(process.argv[2], "utf8"))
           [
             "desktop control helper",
             join(computer, "THIRD_PARTY_NOTICES.txt"),
-            ["image", "png", "Rust standard library"],
+            [
+              "image",
+              "png",
+              "Rust standard library",
+              ...(process.platform === "darwin"
+                ? ["objc2-screen-capture-kit", "objc2-security"]
+                : []),
+              ...(process.platform === "win32" ? ["windows-sys"] : []),
+            ],
           ],
         ]
       : []),
@@ -516,6 +527,23 @@ try {
   })
   if (library !== "present") fail(`The tunnel's channel library is ${library ?? "not known"}.`)
   console.log("The packaged runner finds the tunnel's channel library.")
+
+  // `novadeck`, as the app's terminals have it: the shim the runner wrote starts its copy of the
+  // relay, which reaches the runner. Machines is off on a new data folder, so it says so.
+  {
+    const windows = process.platform === "win32"
+    const shim = join(userData, "shell", "command", windows ? "novadeck.cmd" : "novadeck")
+    const asked = spawnSync(windows ? `"${shim}"` : shim, ["invite"], {
+      shell: windows,
+      timeout: 20_000,
+      encoding: "utf8",
+    })
+    if (asked.status !== 1 || !asked.stdout?.includes("Machines is off."))
+      fail(
+        `novadeck invite didn't reach the packaged runner: ${JSON.stringify({ status: asked.status, stdout: asked.stdout, stderr: asked.stderr, error: String(asked.error ?? "") })}`,
+      )
+    console.log("The novadeck command reached the packaged runner.")
+  }
 
   if (process.platform === "win32") {
     const tasks = execFileSync("tasklist", ["/FI", "IMAGENAME eq OpenConsole.exe", "/NH"], {

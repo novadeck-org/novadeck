@@ -1,0 +1,42 @@
+/* The agents the wake dialog asks about (WakeDialog.tsx), in the same well as the close dialog's
+   lists (close-team.css): a row each, its box, its terminal as the dialog's strip names one, then
+   what it was doing, wrapping under it where both don't fit. */
+.wake-list {
+  display: flex;
+  flex-direction: column;
+  margin: 6px 0 0;
+  padding: 4px 12px;
+  list-style: none;
+  border: var(--border-width) solid var(--color-line);
+  border-radius: var(--radius-control);
+  background: var(--color-shell);
+  font-size: var(--text-caption);
+  line-height: 20px;
+  max-height: min(320px, 45vh);
+  overflow-y: auto;
+}
+.wake-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 4px 0;
+  cursor: pointer;
+}
+.wake-agent {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  column-gap: 12px;
+}
+.wake-row .modal-subject-side {
+  white-space: nowrap;
+}
+.wake-row svg {
+  flex-shrink: 0;
+}
+.wake-row .modal-subject-side > svg,
+.wake-why {
+  color: var(--color-muted);
+}

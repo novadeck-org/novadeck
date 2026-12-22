@@ -125,8 +125,17 @@ const scripted = (
     readonly signed?: boolean
   } = {},
 ) => {
+  let automatic = false
   let record: TunnelRecord | undefined
   const records = {
+    automatic: () => automatic,
+    manual: () => false,
+    control: () => {
+      automatic = false
+    },
+    manage: (value: boolean) => {
+      automatic = value
+    },
     get: () => record,
     started: () => {},
     admitted: () => "A".repeat(22),
@@ -352,6 +361,157 @@ describe("the tunnel against its relay", () => {
     vi.useRealTimers()
   })
 
+  it("holds automatic access for each pairing session and stops when the last closes", async ({
+    resources,
+  }) => {
+    const store = new WorkspaceStore()
+    resources.defer(() => store.close())
+    const { tunnel, controls } = scripted(undefined, { records: store.tunnel })
+    resources.defer(() => tunnel.close())
+    const first = { closed: false } as Session
+    const second = { closed: false } as Session
+    tunnel.pairing(first, true)
+    tunnel.pairing(first, true)
+    tunnel.pairing(second, true)
+    await settle()
+    expect(store.tunnel.automatic()).toBe(true)
+    expect(() => tunnel.set({ enabled: true, relay: "ftp://relay.example.com" })).toThrow()
+    expect(store.tunnel.automatic()).toBe(true)
+    expect(tunnel.settings().enabled).toBe(true)
+    expect(controls()).toHaveLength(1)
+    controls()[0]!.admit()
+    tunnel.pairing(first, false)
+    await settle()
+    expect(tunnel.status().connected).toBe(true)
+    tunnel.release(second)
+    await settle()
+    expect(tunnel.settings().enabled).toBe(false)
+    expect(tunnel.status().connected).toBe(false)
+    await expect(tunnel.invite()).rejects.toThrow()
+    tunnel.pairing(first, true)
+    await settle()
+    expect(tunnel.settings().enabled).toBe(true)
+    expect(controls()).toHaveLength(2)
+  })
+
+  it("does not keep a hold or automatic setting after activation is refused", async ({
+    resources,
+  }) => {
+    const store = new WorkspaceStore()
+    resources.defer(() => store.close())
+    const { tunnel } = scripted(undefined, { records: store.tunnel })
+    resources.defer(() => tunnel.close())
+    tunnel.attachPool({ canHost: () => false } as PoolHost)
+    const session = { closed: false } as Session
+    expect(() => tunnel.pairing(session, true)).toThrow("changed meanwhile")
+    expect(store.tunnel.automatic()).toBe(false)
+    tunnel.attachPool({
+      canHost: () => true,
+      hostingChanged: () => {},
+      edited: () => {},
+    } as unknown as PoolHost)
+    const next = { closed: false } as Session
+    tunnel.pairing(next, true)
+    tunnel.release(next)
+    await settle()
+    expect(tunnel.settings().enabled).toBe(false)
+    expect(() => tunnel.pairing({ closed: true } as Session, true)).toThrow("session ended")
+  })
+
+  it("keeps paired access after closing and stops when the last key device signs out", async ({
+    resources,
+  }) => {
+    const store = new WorkspaceStore()
+    resources.defer(() => store.close())
+    const { tunnel, controls, people } = scripted(undefined, { records: store.tunnel })
+    resources.defer(() => tunnel.close())
+    const session = { closed: false } as Session
+    tunnel.pairing(session, true)
+    await settle()
+    controls()[0]!.admit()
+    people.key = new Uint8Array(65)
+    people.list = [{ id: "phone", origin: "https://another-member.example" }]
+    tunnel.pairing(session, false)
+    await settle()
+    expect(tunnel.status().connected).toBe(true)
+    people.list = []
+    people.ended!("phone", "signed-out")
+    await settle()
+    expect(tunnel.settings().enabled).toBe(false)
+    expect(tunnel.status().connected).toBe(false)
+  })
+
+  it("keeps an explicit CLI on setting after pairing and a restart", async ({ resources }) => {
+    const store = new WorkspaceStore()
+    resources.defer(() => store.close())
+    const { tunnel, controls } = scripted(undefined, { records: store.tunnel })
+    resources.defer(() => tunnel.close())
+    const session = { closed: false } as Session
+    tunnel.pairing(session, true)
+    await settle()
+    controls()[0]!.admit()
+    tunnel.set({ enabled: true })
+    tunnel.release(session)
+    await settle()
+    expect(store.tunnel.automatic()).toBe(false)
+    expect(tunnel.status().connected).toBe(true)
+  })
+
+  it("does not reconnect after an abandoned automatic pairing survives a crash", async ({
+    resources,
+  }) => {
+    const store = new WorkspaceStore()
+    resources.defer(() => store.close())
+    store.tunnel.keys(newKeys(), Date.now(), "5fb9425c-19a7-42d2-b8b5-4588d3a893a8")
+    store.tunnel.set({ enabled: true })
+    store.tunnel.manage(true)
+    const { tunnel, controls } = scripted(undefined, { records: store.tunnel })
+    resources.defer(() => tunnel.close())
+    tunnel.start()
+    await settle()
+    expect(controls()).toHaveLength(0)
+    expect(tunnel.settings().enabled).toBe(false)
+  })
+
+  it("stops an unused shared member without broadcasting off to other pairing members", async ({
+    resources,
+  }) => {
+    const store = new WorkspaceStore()
+    resources.defer(() => store.close())
+    const { tunnel, controls } = scripted(undefined, { records: store.tunnel })
+    resources.defer(() => tunnel.close())
+    const pool = {
+      multiple: () => true,
+      canHost: () => true,
+      hostingChanged: () => {},
+      edited: () => {},
+      updateRequired: () => undefined,
+      removal: () => undefined,
+      admitted: () => {},
+    } as unknown as PoolHost
+    tunnel.attachPool(pool)
+    const session = { closed: false } as Session
+    tunnel.pairing(session, true)
+    await settle()
+    controls()[0]!.admit()
+    tunnel.release(session)
+    await settle()
+    expect(tunnel.settings().enabled).toBe(true)
+    expect(tunnel.status().connected).toBe(false)
+    const before = controls().length
+    tunnel.pairing(session, true)
+    await settle()
+    expect(controls()).toHaveLength(before + 1)
+    tunnel.release(session)
+    await settle()
+    tunnel.set({ enabled: true })
+    await settle()
+    expect(store.tunnel.automatic()).toBe(false)
+    expect(controls()).toHaveLength(before + 2)
+    controls().at(-1)!.admit()
+    expect(tunnel.status().connected).toBe(true)
+  })
+
   it("shares fresh discovery with the active host without closing phone channels", async ({
     resources,
   }) => {
@@ -492,7 +652,7 @@ describe("the tunnel against its relay", () => {
           ? "Change the relay's secret before reconnecting the other machines."
           : "Change the relay's secret before reconnecting this computer.",
       })
-      update = "Run Forget every phone again to finish leaving the old pool."
+      update = "Run Forget paired devices again to finish leaving the old pool."
       expect(tunnel.status().problem).toBe(update)
       expect(() => tunnel.forget()).not.toThrow()
     })
@@ -1639,7 +1799,7 @@ describe("the tunnel against its relay", () => {
     expect(closed.all).toHaveLength(1)
     expect(tunnel.status()).toMatchObject({
       connected: false,
-      problem: "Turn on Machines in Preferences > Experimental.",
+      problem: "Machines is off. Turn it on in Preferences > Machines.",
     })
     // Started while it's still off: nothing dials.
     tunnel.start()
@@ -2034,7 +2194,7 @@ describe("the tunnel against its relay", () => {
 
   it("takes nothing over on a relay that gives each computer its own address, nor while off", async () => {
     const { tunnel, controls } = scripted()
-    expect(() => tunnel.set({ rebind: true })).toThrow(/Turn on/)
+    expect(() => tunnel.set({ rebind: true })).toThrow(/Start pairing/)
     tunnel.set({ enabled: true })
     await settle()
     controls()[0]!.admit()
@@ -2476,7 +2636,7 @@ describe("what the UI follows (revision 47)", () => {
       enabled: true,
       connected: false,
       reason: "machines-off",
-      problem: "Turn on Machines in Preferences > Experimental.",
+      problem: "Machines is off. Turn it on in Preferences > Machines.",
     })
     tunnel.close()
   })

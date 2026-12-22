@@ -6,17 +6,12 @@ import { newTerminalButton } from "../support/terminals"
 import { openWorkspace, sidebar } from "../support/workspace"
 import { context, describe, expect, it } from "../test"
 
-// Terminals on other machines (machines.ts): no runner lists any yet, so the demo lists them as a
-// spec asks, by their runners' ids. With Experimental and its Machines switch on, "+ Terminal"
-// then gets a menu of them, and a terminal that runs on one carries a server in its icon's corner
-// and says "on <machine>" in its header.
-
+// With Machines on, "+ Terminal" offers every machine the demo lists.
 const vps = demoVpsMachine
 
-// The workspace with Experimental and its Machines switch on, or with the switch off.
 const openWithMachines = async (on = true) => {
   localStorage.setItem("novadeck.preferences", JSON.stringify({ machines: on }))
-  await openWorkspace("/?channel=experimental")
+  await openWorkspace()
 }
 const switcher = () => page.getByRole("button", { name: "Switch workspace" })
 const awayRow = (id: string) => document.querySelector<HTMLElement>(`[data-away-project="${id}"]`)

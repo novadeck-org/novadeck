@@ -239,11 +239,11 @@ export class Computer {
         if (holder.ended) return no(holder.ended)
       }
       const result = await perform(
-        parsed.data.actions,
+        parsed.data,
         {
           seen: holder.seen,
           ended: () => holder.ended,
-          act: (action, deadline) => this.desktop.act(holder.lease, action, deadline),
+          act: (act) => this.desktop.act(holder.lease, act),
         },
         end,
       )

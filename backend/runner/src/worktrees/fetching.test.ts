@@ -379,9 +379,14 @@ describe("fetching for real", () => {
     sh(f.other, "push", "--quiet", "origin", "main")
     owners.delete("t1")
     // Not merged as far as this clone knows.
+    worktrees.ownerClosed("t1")
     await worktrees.tidy()
     expect(existsSync(opened.path)).toBe(true)
     await worktrees.tidy(true)
+    expect(existsSync(opened.path)).toBe(true)
+    // It goes as a terminal closes, now that main holds it.
+    worktrees.ownerClosed("t1")
+    await worktrees.tidy()
     expect(existsSync(opened.path)).toBe(false)
     expect(sh(f.clone, "branch", "--list", "feature")).toBe("")
     expect(worktrees.fetchedAt(common)).toBeTypeOf("number")

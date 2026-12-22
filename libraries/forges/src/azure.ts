@@ -145,6 +145,7 @@ const candidate = (item: unknown, pageOf: (id: number) => string): Candidate | u
     return undefined
   const target = pr["targetRefName"]
   const base = typeof target === "string" ? target.replace(/^refs\/heads\//, "") : ""
+  const head = record(pr["lastMergeSourceCommit"])?.["commitId"]
   return {
     pull: {
       number,
@@ -152,6 +153,7 @@ const candidate = (item: unknown, pageOf: (id: number) => string): Candidate | u
       title,
       state: state === "open" && pr["isDraft"] === true ? "draft" : state,
       ...(base !== "" && { base }),
+      ...(state === "merged" && typeof head === "string" && { head }),
       ...(state === "open" && { review: votesOf(pr["reviewers"]) }),
     },
     at: time(pr["closedDate"]) || time(pr["creationDate"]),

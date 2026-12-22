@@ -185,7 +185,7 @@ const unavailable = (error: unknown): Error => {
 }
 
 // How the page follows the other machines its own runner links to (runners/follow.ts): how each
-// is reached, whether following starts on (the Experimental `machines` switch, as this device
+// is reached, whether following starts on (the Machines switch, as this device
 // keeps it), and what the desktop app knows of its credentials.
 export type MachinesOptions = {
   readonly transport: (machine: string, url: string) => Transport

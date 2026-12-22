@@ -115,6 +115,10 @@ type Opened = {
   readonly led?: boolean
   /** The session id a resume continued. */
   readonly resumed?: string
+  /** The model the agent started on, as resolved from policy, the request, and the caller's default. */
+  readonly model?: string
+  /** The effort level the agent started at, as resolved from policy, the request, and the caller's default. */
+  readonly effort?: string
 }
 type Gone = {
   readonly id: string
@@ -205,7 +209,7 @@ const show: Tool<Shown> = {
       file: {
         type: "object",
         description:
-          "A file: an image (PNG, APNG, JPEG, JPEG XL, GIF, WebP, AVIF, BMP, ICO, SVG), a video (MP4, " +
+          "A file: an image (PNG, APNG, JPEG, JPEG XL, JPEG XR, GIF, WebP, AVIF, BMP, ICO, SVG), a video (MP4, " +
           "M4V, WebM, MOV) or an audio recording (MP3, M4A, AAC, WAV, OGG, Opus, FLAC), which " +
           "Novadeck plays, a PDF, which it shows page by page, a 3D model (GLB or glTF, STL, OBJ with " +
           "its MTL, PLY, 3MF), which it draws to turn and look at along with the files beside " +
@@ -470,6 +474,12 @@ const computer: Tool<Listing & { readonly picture?: Picture }> = {
           additionalProperties: false,
         },
       },
+      screenshotLongest: {
+        type: "integer",
+        enum: [1024, 1280, 1536],
+        description:
+          "Maximum pixels on the longer side of the returned screenshot. Defaults to 1536.",
+      },
       why: {
         type: "string",
         maxLength: 1024,
@@ -585,21 +595,36 @@ const askedText = (what: string, confirming: true | "allowed" | undefined): stri
         "Novadeck then asks them to confirm."
 
 // What an opened terminal's answer says, which an agent's opening adds its task to.
-const openedText = (answer: Opened): string =>
-  answer.asked
-    ? askedText(
+const openedText = (answer: Opened): string => {
+  if (answer.asked) {
+    return (
+      askedText(
         "run " + answer.command + " in a new terminal in " + answer.cwd,
         answer.confirming,
       ) +
       (answer.confirming === "allowed"
         ? ""
         : " Nothing opened yet; their answer names the new terminal's handle.")
-    : "Opened a new terminal" +
-      (answer.handle ? ", " + mention(answer.handle) + titled(answer.title) + "," : "") +
-      (answer.command ? " running " + answer.command : "") +
-      " in " +
-      answer.cwd +
-      "."
+    )
+  }
+  const modelNote =
+    answer.model && answer.effort
+      ? ` It runs on ${answer.model} at ${answer.effort} effort.`
+      : answer.model
+        ? ` It runs on ${answer.model}.`
+        : answer.effort
+          ? ` It runs at ${answer.effort} effort.`
+          : ""
+  return (
+    "Opened a new terminal" +
+    (answer.handle ? ", " + mention(answer.handle) + titled(answer.title) + "," : "") +
+    (answer.command ? " running " + answer.command : "") +
+    " in " +
+    answer.cwd +
+    "." +
+    modelNote
+  )
+}
 
 const cwdProperty = {
   type: "string",
@@ -2309,21 +2334,27 @@ const closeWorktree: Tool<Worktree> = {
   },
   call: "closeWorktree",
   request: (args) => picked(args, ["path", "force"]),
-  said: (answer) =>
-    "Closed the worktree " +
-    answer.path +
-    ". " +
-    (answer.kept
-      ? "Its uncommitted and untracked files are kept on " +
-        answer.kept +
-        "; ignored files were not kept. "
-      : "") +
-    (answer.keptHead ? "Commits only its HEAD reached are kept on " + answer.keptHead + ". " : "") +
-    (answer.branchDeleted
-      ? "Its branch " +
-        answer.branch +
-        " is deleted, as its home or the main branch holds all of it."
-      : "Its branch " + answer.branch + " stays."),
+  said: (answer) => {
+    if (answer.already) return "The worktree " + answer.path + " is closed already."
+    return (
+      "Closed the worktree " +
+      answer.path +
+      ". " +
+      (answer.kept
+        ? "Its uncommitted and untracked files are kept on " +
+          answer.kept +
+          "; ignored files were not kept. "
+        : "") +
+      (answer.keptHead
+        ? "Commits only its HEAD reached are kept on " + answer.keptHead + ". "
+        : "") +
+      (answer.branchDeleted
+        ? "Its branch " +
+          answer.branch +
+          " is deleted, as its home or the main branch holds all of it."
+        : "Its branch " + answer.branch + " stays.")
+    )
+  },
   failed: "Novadeck couldn't close the worktree.",
 }
 

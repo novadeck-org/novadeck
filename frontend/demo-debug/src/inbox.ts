@@ -214,7 +214,7 @@ export const inboxGroups = (
         })),
         {
           label: "Browser signed in",
-          hint: "Update of no terminal, as the runner tells of a browser that signed in through a machine (Experimental Machines): no handle, no Show terminal",
+          hint: "Update of no terminal, as the runner tells of a browser that signed in through a machine: no handle, no Show terminal",
           run: () => {
             const at = Date.now()
             inbox.add({

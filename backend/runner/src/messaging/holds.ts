@@ -62,6 +62,8 @@ export type HoldsHost = {
   readonly now: () => number
   /** Whether the agent's activity says a turn or subagents run there (`MessagingOptions.busy`). */
   readonly busy: (terminalId: string) => boolean
+  /** The person releases a message held for the terminal: it may wake it, however old. */
+  readonly released: (terminalId: string) => void
 }
 
 /**
@@ -289,7 +291,9 @@ export class Holds {
       if (!ids.has(message.thread)) continue
       if (message.from.kind === "agent") terminals.add(message.from.terminalId)
       terminals.add(message.to.terminalId)
-      if (message.state === "held") store.wait(message)
+      if (message.state !== "held") continue
+      this.host.released(message.to.terminalId)
+      store.wait(message)
     }
     // Its hold ended, whether or not any message waited.
     for (const terminalId of terminals) store.changed(terminalId)

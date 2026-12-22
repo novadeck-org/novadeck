@@ -4,6 +4,7 @@ import {
   type Companions,
   type Item,
   type ItemContent,
+  type OpenInFileManager,
 } from "@novadeck/core/items"
 import { emptyBar, messagesKey, type BarKey } from "@novadeck/core/items/companion-bar"
 import {
@@ -62,6 +63,19 @@ vi.hoisted(() => {
   }
 })
 
+// As if the pane's container had resized, for each thing that watches one.
+const resizes = new Set<() => void>()
+const watchResizes = () =>
+  vi.stubGlobal(
+    "ResizeObserver",
+    class {
+      constructor(private readonly told: () => void) {}
+      observe = () => void resizes.add(this.told)
+      unobserve = () => {}
+      disconnect = () => void resizes.delete(this.told)
+    },
+  )
+
 const unmounts: (() => void)[] = []
 afterEach(() => unmounts.splice(0).forEach((unmount) => unmount()))
 
@@ -103,11 +117,13 @@ const Terminal = ({
   messages,
   screen,
   shells,
+  onCover,
 }: {
   workspace: WorkspaceStore
   itemStore: ItemStore
   messages: Messages | undefined
   shells: ComponentProps<typeof TerminalCompanion>["shells"]
+  onCover: ComponentProps<typeof TerminalCompanion>["onCover"]
   // Whether its window is on screen, as its view tells.
   screen: Store<boolean>
 }) => {
@@ -128,6 +144,7 @@ const Terminal = ({
     fresh: state.fresh,
     commands: commandsOf(workspace),
     shells,
+    onCover,
     children: createElement("textarea", { "data-terminal-input": "" }),
   }
   return createElement(TerminalCompanion, props)
@@ -146,12 +163,14 @@ const renderTerminal = (
     onScreen = true,
     pictures,
     shells,
+    onCover,
   }: {
     turns?: PaneTurns
     onScreen?: boolean
     pictures?: PanePictures
     // The background shells of the agents the shells items are from, by terminal id.
     shells?: ComponentProps<typeof TerminalCompanion>["shells"]
+    onCover?: (covers: boolean) => void
   } = {},
 ): {
   container: HTMLElement
@@ -163,7 +182,14 @@ const renderTerminal = (
   const workspace = createWorkspaceStore(initial)
   const itemStore = createItemStore({ companions, workspace })
   const screen = createStore(onScreen)
-  const terminal = createElement(Terminal, { workspace, itemStore, messages, screen, shells })
+  const terminal = createElement(Terminal, {
+    workspace,
+    itemStore,
+    messages,
+    screen,
+    shells,
+    onCover,
+  })
   const { container, unmount } = render(
     createElement(
       DragSessionContext,
@@ -535,6 +561,34 @@ describe("a pane covering its terminal", () => {
     return keys
   }
 
+  it("tells its window as it covers the terminal, stops, and closes", async () => {
+    watchResizes()
+    const told: boolean[] = []
+    const { container, workspace } = renderTerminal(
+      workspaceReducer(workspaceFixture(), shown()),
+      undefined,
+      undefined,
+      { onCover: (covers) => void told.push(covers) },
+    )
+    expect(told).toEqual([])
+    act(() => void workspace.dispatch({ type: "bar/open", target, terminalId: "01", key: hero.id }))
+    // The pane mounts a moment after it opens.
+    await vi.waitFor(() => expect(told.at(-1)).toBe(false))
+    const split = container.querySelector<HTMLElement>(".pane-split")!
+    const resizeTo = (cover: "0" | "1") => {
+      split.style.setProperty("--_pane-cover", cover)
+      for (const tell of resizes) tell()
+    }
+    resizeTo("1")
+    expect(told.at(-1)).toBe(true)
+    resizeTo("0")
+    expect(told.at(-1)).toBe(false)
+    resizeTo("1")
+    act(() => void workspace.dispatch({ type: "bar/close", target, terminalId: "01" }))
+    await vi.waitFor(() => expect(told.at(-1)).toBe(false))
+    vi.unstubAllGlobals()
+  })
+
   it("minimizes on Escape, which never reaches the terminal", async () => {
     const { container, input } = covered()
     const keys = heard(input)
@@ -848,6 +902,27 @@ describe("a terminal's taskbar", () => {
       [...container.querySelectorAll<HTMLButtonElement>(".pane-tabs [role='tab']")].find(
         (each) => each.textContent === name,
       )
+
+    it("reveals the file of the tab clicked without switching to it", async () => {
+      const open = vi.fn<OpenInFileManager>(async () => true)
+      const { container } = renderTerminal(opening(hero), undefined, {
+        ...emptyCompanions(),
+        fileManager: () => open,
+      })
+      await act(async () =>
+        tab(container, "about.png")!.dispatchEvent(
+          new MouseEvent("contextmenu", { bubbles: true, cancelable: true }),
+        ),
+      )
+      const action = document.querySelector<HTMLElement>(
+        '[role="menu"][data-state="open"] [data-value="file-manager"]',
+      )
+      await act(async () => action!.click())
+      await act(async () => {
+        await vi.waitFor(() => expect(open).toHaveBeenCalledWith("/p/about.png", "file"))
+      })
+      expect(tabs(container)).toEqual(["hero.png *", "about.png"])
+    })
 
     it("shows each of the stack as a tab, the one shown selected", () => {
       const { container } = renderTerminal(opening(hero))
@@ -1296,7 +1371,7 @@ describe("a terminal's taskbar", () => {
       await act(async () =>
         container.querySelector<HTMLElement>("[aria-label='Close First']")!.click(),
       )
-      expect(dialog()?.textContent).toContain("couldn't be saved, and closing it loses them")
+      expect(dialog()?.textContent).toContain("Closing this plan loses them")
       await answer("Copy my edits and close")
       expect(copied).toEqual([edited("first.md")])
       expect(onBar(workspace)).toEqual([])
@@ -1315,7 +1390,7 @@ describe("a terminal's taskbar", () => {
       await answer("Copy my edits and close")
       expect(writeText).toHaveBeenCalledOnce()
       expect(onBar(workspace)).toEqual(["first.md"])
-      expect(dialog()?.textContent).toContain("Your edits couldn't be copied")
+      expect(dialog()?.textContent).toContain("Novadeck couldn't copy your edits")
       // The dialog still cancels, though it was confirmed.
       await act(async () =>
         dialog()!.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })),
@@ -1333,7 +1408,7 @@ describe("a terminal's taskbar", () => {
       )
       await answer("Copy my edits and close")
       expect(onBar(workspace)).toEqual(["first.md"])
-      expect(dialog()?.textContent).toContain("Your edits couldn't be copied")
+      expect(dialog()?.textContent).toContain("Novadeck couldn't copy your edits")
     })
 
     // The plan's close asked for and confirmed, with a clipboard whose write waits to be
@@ -1367,7 +1442,7 @@ describe("a terminal's taskbar", () => {
       expect(onBar(workspace)).toEqual(["first.md"])
       await vi.waitFor(() => expect(dialog()).toBeNull())
       await close()
-      expect(dialog()?.textContent).toContain("couldn't be saved, and closing it loses them")
+      expect(dialog()?.textContent).toContain("Closing this plan loses them")
     })
 
     it("doesn't ask about a stuck plan that left the bar while it waited its turn", async () => {

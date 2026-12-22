@@ -287,6 +287,32 @@ describe("relay sessions", () => {
     expect(text(2)).toContain("Novadeck couldn't open the worktree.")
   })
 
+  it("tells a close_worktree it waited out that it may yet close, and one that broke what went wrong", async ({
+    resources,
+  }) => {
+    const reports = await listenForReports(
+      handlers({
+        call: (asked) =>
+          asked.request.path === "/broken"
+            ? Promise.reject(new Error("git worktree list:\n  timed out"))
+            : new Promise(() => {}),
+      }),
+      { answerMs: 50, worktreeMs: 50 },
+    )
+    resources.defer(() => reports.close())
+    const answers = await session(reports.endpoint, [
+      hello(),
+      tool(1, "close_worktree", { path: "/slow" }),
+      tool(2, "close_worktree", { path: "/broken" }),
+      end,
+    ])
+    const text = (id: number) =>
+      JSON.stringify(answers.find((answer) => (answer as { id?: number }).id === id))
+    expect(text(1)).toContain("Novadeck is still closing the worktree")
+    expect(text(1)).not.toContain("couldn't close")
+    expect(text(2)).toContain("Novadeck couldn't close the worktree: git worktree list: timed out.")
+  })
+
   // What a failure of Novadeck's own adds to its tool's words.
   const nudge =
     "\nIf this looks like a bug in Novadeck, you can draft feedback with the feedback tool."

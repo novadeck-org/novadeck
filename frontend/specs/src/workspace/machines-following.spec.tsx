@@ -15,7 +15,7 @@ import { context, describe, expect, it } from "../test"
 // this computer's runner links to vps, whose runner the page reaches beside its own, each over its
 // own connection, as the desktop app's main process relays it. vps runs a terminal of each
 // harness; the page shows vps's project beside this computer's, its terminals marked as on vps,
-// and what the person types reaches vps's runner. With the Experimental `machines` switch off, the
+// and what the person types reaches vps's runner. With the Machines switch off, the
 // page reaches only its own runner, as with one.
 
 const laptopId = "0b9d6c43-6d2e-4b8a-9f51-3c2a7e1d5f60"
@@ -33,7 +33,7 @@ const vpsLink: Machine = {
 }
 
 // This computer's runner (project "Laptop work", one terminal) linked to vps's (project "Web", a
-// terminal of each harness), the page open over them in an app that follows experimental builds,
+// terminal of each harness), the page open over them on the stable channel,
 // its Machines switch as `machines` says.
 const openTwo = async ({ machines }: { readonly machines: boolean }) => {
   localStorage.setItem(preferencesKey, JSON.stringify({ machines }))
@@ -60,7 +60,7 @@ const openTwo = async ({ machines }: { readonly machines: boolean }) => {
     follow: async () => machines,
   })
   const controls = createDemoUpdates(() => {})
-  controls.updates?.channel?.set("experimental")
+  controls.updates?.channel?.set("stable")
   onTestFinished(async () => {
     await cleanup()
     connection.close()

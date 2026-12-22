@@ -4,7 +4,7 @@ import { context, describe, expect, it } from "../test"
 import { scriptedRunner } from "../testing/scripted-server"
 
 // How the app starts over a runner linked to another machine (architecture/multi-runner-frontend.md,
-// step 3.5): with the Experimental Machines switch off, as on a build before machines; with it on,
+// step 3.5): with the Machines switch off, as on a build before machines; with it on,
 // following them.
 
 const vpsId = "6f0d8a1e-0c1b-4c55-9a3e-0d5f2f1f3b7a"

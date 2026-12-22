@@ -22,6 +22,8 @@ export type LinkKeyProof = {
   readonly deviceId: string
   readonly publicKey: Uint8Array
   readonly replaces?: Uint8Array
+  /** Another computer's, not a phone's: it gets no pins, and no fence holds it. */
+  readonly peer?: true
 }
 
 /** A wire connection, Noise done and its mode read. */
@@ -176,6 +178,8 @@ export type Link = {
     readonly nonce?: Uint8Array
   }): string
   createHost(options: LinkHostOptions): LinkHost
+  /** The peer role's check of another computer's proof (the library from 0.6.0). */
+  readonly checkPeer?: (proof: string, handshakeHash: Uint8Array) => LinkKeyProof | null
 }
 
 /**
@@ -187,8 +191,14 @@ export const loadLink = async (folder?: string): Promise<Link | undefined> => {
   try {
     // The package by its literal name, so the desktop app's and the server's bundles carry it.
     // The host role carries the channel versions it speaks.
-    if (folder === undefined) return (await import("@novadeck/link-client/host")) as Link
-    return (await import(pathToFileURL(join(folder, "dist", "host", "index.js")).href)) as Link
+    const role = (name: "host" | "peer") =>
+      import(pathToFileURL(join(folder!, "dist", name, "index.js")).href)
+    const [host, peer] = await Promise.all(
+      folder === undefined
+        ? [import("@novadeck/link-client/host"), import("@novadeck/link-client/peer")]
+        : [role("host"), role("peer").catch(() => ({}))],
+    )
+    return { ...(host as Link), ...(peer as Pick<Link, "checkPeer">) }
   } catch (error) {
     // A release carries the library: say why it didn't load.
     logs.for("tunnel").warn("tunnel.library", "The channel library didn't load.", { err: error })

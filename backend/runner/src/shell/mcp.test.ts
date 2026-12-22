@@ -190,12 +190,17 @@ describe("Novadeck's MCP server in a Novadeck terminal", () => {
         reason: "Novadeck blocked the click.",
         picture: { mimeType: "image/png", data: "YWJj" },
       }
-      const args = { actions: [{ action: "click", x: 1, y: 2 }] }
+      const args = { actions: [{ action: "click", x: 1, y: 2 }], screenshotLongest: 1024 }
       const [tools, outcome] = await session(terminal(), [
         list,
         { id: 3, method: "tools/call", params: { name: "computer", arguments: args } },
       ])
-      expect(tools?.result?.tools?.map((tool) => tool.name)).toContain("computer")
+      expect(
+        tools?.result?.tools?.find((tool) => tool.name === "computer")?.inputSchema,
+      ).toMatchObject({
+        properties: { screenshotLongest: { type: "integer", enum: [1024, 1280, 1536] } },
+      })
+      expect(calls).toContainEqual(expect.objectContaining({ type: "computer", request: args }))
       expect(outcome?.result).toEqual({
         isError: true,
         content: [
@@ -740,6 +745,27 @@ describe("Novadeck's MCP server in a Novadeck terminal", () => {
       expect(text(give)).toContain("@fox")
     })
 
+    it("says a worktree closed before is closed already, and nothing of its branch", async () => {
+      answersBy.closeWorktree = {
+        ok: true,
+        path: "/w",
+        branch: "b",
+        already: true,
+        branchDeleted: false,
+      }
+      const [, close] = await session(terminal(), [
+        initialize,
+        {
+          id: 3,
+          method: "tools/call",
+          params: { name: "close_worktree", arguments: { path: "/w" } },
+        },
+      ])
+      expect(close?.result).toMatchObject({
+        content: [{ type: "text", text: "The worktree /w is closed already." }],
+      })
+    })
+
     it("tells where a branch only origin had came from, and whether origin could say", async () => {
       const said = async (origin: "current" | "unchecked" | "gone", tracking?: boolean) => {
         answersBy.openWorktree = {
@@ -1172,7 +1198,18 @@ describe("Novadeck's MCP server in a Novadeck terminal", () => {
       inputSchema: { properties: { file: { description: string } } }
     }
     const { description } = show.inputSchema.properties.file
-    for (const format of ["PNG", "APNG", "JPEG", "JPEG XL", "GIF", "WebP", "AVIF", "BMP", "ICO"])
+    for (const format of [
+      "PNG",
+      "APNG",
+      "JPEG",
+      "JPEG XL",
+      "JPEG XR",
+      "GIF",
+      "WebP",
+      "AVIF",
+      "BMP",
+      "ICO",
+    ])
       expect(description).toContain(format)
   })
 

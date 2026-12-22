@@ -238,6 +238,7 @@ export const claudeVocabulary: readonly Written[] = [
         ],
         ["ListAgents", {}, "reviewer"],
         ["TaskStop", { task_id: "b1x" }, "Stopped"],
+        ["McpTaskCheck", { task_id: "m1" }, "Running"],
         [
           "ScheduleWakeup",
           { delaySeconds: 270, prompt: "Check CI", reason: "Waiting on CI" },

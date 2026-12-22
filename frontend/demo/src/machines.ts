@@ -70,6 +70,48 @@ export const demoPhone: DemoBrowser = {
   origin: demoTunnelOn.origin,
 }
 
+// The debug panel can pair devices without a real relay. Keep its browser list and
+// the pairing count in sync, leaving direct browser sessions alone.
+export const connectDemoPairing = (machines: DemoMachines, tunnel: DemoTunnel): void => {
+  const list = machines.browsers!.list
+  let origin: string | null = null
+  let phones = 0
+  tunnel.view.subscribe(() => {
+    const next = tunnel.view.getSnapshot()
+    if (!next || next === "none" || (next.origin === origin && next.phones === phones)) return
+    const rows = list.getSnapshot() ?? []
+    const direct = rows.filter((row) => !row.origin || row.origin !== origin)
+    const kept = rows.filter((row) => row.origin && row.origin === next.origin)
+    origin = next.origin
+    phones = next.phones
+    if (!phones && rows.length === direct.length) return
+    machines.setBrowsers([
+      ...Array.from(
+        { length: phones },
+        (_, i) =>
+          kept[i] ?? {
+            ...demoPhone,
+            origin,
+            connected: true,
+            id: crypto.randomUUID(),
+            name: i === 0 ? demoPhone.name : "Chrome on laptop " + i,
+          },
+      ),
+      ...direct,
+    ])
+  })
+  list.subscribe(() => {
+    const rows = list.getSnapshot()
+    const current = tunnel.view.getSnapshot()
+    if (!origin || !rows || !current || current === "none") return
+    const count = rows.filter((row) => row.origin === origin).length
+    if (count >= phones) return
+    phones = count
+    tunnel.setTunnel({ ...current, phones })
+    if (!phones) void tunnel.pairing(false)
+  })
+}
+
 // This computer is a desktop app, which a browser can't open; vps has a page at its address.
 export const demoDoors: Readonly<Record<string, Door>> = {
   "0b9d6c43-6d2e-4b8a-9f51-3c2a7e1d5f60": { reason: "desktop" },
@@ -196,8 +238,8 @@ export const createDemoMachines = (): DemoMachines => {
 export const isDemoMachines = (machines: Machines | undefined): machines is DemoMachines =>
   machines !== undefined && "set" in machines
 
-// The demo's linked machines (Preferences > Machines, Experimental): none until the debug panel
-// links some. An invite is one made-up line; a join links "vps" whatever the code, and is refused
+// The demo's linked machines (Preferences > Machines): none until the debug panel
+// links some. A join links "vps" whatever the code, and is refused
 // while vps is linked, as the runner refuses a machine linked already. This computer's listener
 // is off until turned on; the debug panel sets how it stands, and makes the next turn-on fail.
 export type DemoMachineLinks = MachineLinks & {
@@ -326,11 +368,6 @@ export const createDemoMachineLinks = (
       forgetPlan: sharing.forgetPlan,
       forgetPool: sharing.forgetPool,
     },
-    invite: async () => ({
-      code: "wss://laptop.example/api/link#ndi_demo",
-      runnerName: "laptop",
-      expiresAt: Date.now() + 10 * 60_000,
-    }),
     join: async () => {
       const known = list.getSnapshot().find((each) => each.id === demoVps.id)
       if (known)

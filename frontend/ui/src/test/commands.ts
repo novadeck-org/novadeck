@@ -46,6 +46,8 @@ export type CommandsOptions = {
   readonly murmur?: CommandContext["murmur"]
   // The backend's closed terminals, when it keeps them.
   readonly history?: CommandContext["history"]
+  // The agents' worktrees, when the backend has them.
+  readonly works?: CommandContext["works"]
   // The backend's move of a terminal to another session, when it has one.
   readonly moveTerminal?: CommandContext["moveTerminal"]
   // The other machines the backend lists, when it lists any.
@@ -89,6 +91,7 @@ export const openCommands = ({
   conversations,
   murmur,
   history,
+  works,
   moveTerminal,
   machines,
   windows,
@@ -198,6 +201,7 @@ export const openCommands = ({
     conversations,
     murmur,
     history,
+    works,
     moveTerminal,
     machines,
     windows,

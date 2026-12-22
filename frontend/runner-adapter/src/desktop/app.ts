@@ -420,6 +420,7 @@ export const desktopOptions = (
   app: DesktopApp | undefined,
 ): Omit<RunnerBackendOptions, "theme"> => {
   const pick = app?.pickDirectory
+  const openInFileManager = app?.openInFileManager
   const beforeQuit = app?.beforeQuit
   const showAppearance = app?.showAppearance
   const showScale = app?.showScale
@@ -447,6 +448,7 @@ export const desktopOptions = (
   const uninstall = desktopUninstall(app)
   return {
     ...(pick ? { pickDirectory: () => pick() } : {}),
+    ...(openInFileManager && { openInFileManager }),
     ...(beforeQuit ? { beforeQuit: (save) => beforeQuit(save) } : {}),
     ...(showAppearance ? { showAppearance: (look) => showAppearance(look) } : {}),
     ...(showScale ? { showScale: (scale) => showScale(scale) } : {}),

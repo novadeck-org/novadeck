@@ -3,7 +3,15 @@ import type { PortableInstall } from "@novadeck/core/desktop/portable"
 import type { SandboxState } from "@novadeck/core/desktop/sandbox"
 import type { InboxEntry, InboxSource } from "@novadeck/core/inbox"
 import type { Machine } from "@novadeck/core/machines"
-import type { Approval, Approvals, Backend, BackendSink, Notice } from "@novadeck/core/port"
+import type {
+  Approval,
+  Approvals,
+  Backend,
+  BackendSink,
+  Notice,
+  OwedWake,
+  OwedWakes,
+} from "@novadeck/core/port"
 import { createStore, type Store } from "@novadeck/core/store"
 import { terminalKeyOfPath } from "@novadeck/core/types"
 import { closeDemoScreens, createDemoBackend } from "@novadeck/demo"
@@ -512,7 +520,10 @@ export const createSpecBackend = (): ReturnType<typeof createDemoBackend> => {
   const plain = desktop
     ? { ...source, computer: desktop.computer, computerUse: desktop.computerUse }
     : source
-  const demo = nestedRequested() ? withNestedTeam(plain) : plain
+  const demo = {
+    ...(nestedRequested() ? withNestedTeam(plain) : plain),
+    wakes: specWakes(),
+  }
   // The Inbox lists them first, as the app's does, and says how each ended.
   const withApprovals = approvalsRequested()
     ? {
@@ -723,6 +734,35 @@ export const approvals = {
     approvalBackends.flatMap((each) => each.answered),
 }
 
+// The agents a stop cut short, in every app a spec opens: the spec says which with `wakes.ask`,
+// and reads the person's answers with `wakes.answers`.
+type SpecWakes = OwedWakes & {
+  readonly pending: ReturnType<typeof createStore<readonly OwedWake[]>>
+  readonly answered: { readonly terminalIds: readonly string[]; readonly wake: boolean }[]
+}
+const wakeBackends: SpecWakes[] = []
+const specWakes = (): OwedWakes => {
+  const pending = createStore<readonly OwedWake[]>([])
+  const answered: SpecWakes["answered"] = []
+  const asked: SpecWakes = {
+    pending,
+    answered,
+    answer: (terminalIds, wake) => {
+      answered.push({ terminalIds, wake })
+      pending.update((before) => before.filter((each) => !terminalIds.includes(each.terminalId)))
+    },
+  }
+  wakeBackends.push(asked)
+  return asked
+}
+
+/** The agents Novadeck cut short as it stopped, which it asks the person about. */
+export const wakes = {
+  ask: (agents: readonly OwedWake[]): void =>
+    wakeBackends.forEach((each) => each.pending.update(() => agents)),
+  answers: (): SpecWakes["answered"] => wakeBackends.flatMap((each) => each.answered),
+}
+
 // Specs open the demo as a backend that takes no feedback with `&feedback=off`, so the footer
 // has no feedback button.
 const withoutFeedback = (
@@ -798,6 +838,7 @@ export const forgetEarlierPages = (): void => {
   scalesShown.length = 0
   computers.length = 0
   approvalBackends.length = 0
+  wakeBackends.length = 0
   made.length = 0
   desktops.length = 0
   babciaCues.length = 0

@@ -10,9 +10,13 @@ const stop = () => page.getByRole("button", { name: "Stop", exact: true })
 const active = () => page.getByRole("status").filter({ hasText: "@moth is using your computer" })
 
 describe("computer use", () => {
-  it("offers an off switch only while the computer is available, and turns it off with Experimental", async () => {
-    await openWorkspace("/?computer=on&channel=experimental")
-    await openPreferencesOn("Experimental")
+  it("starts off under Agents on stable builds and can still be turned off when unavailable", async () => {
+    await openWorkspace("/?computer=on&update=ready")
+    await openPreferencesOn("Agents")
+    await expect.element(toggle()).toBeVisible()
+    await expect
+      .element(toggle())
+      .toHaveAccessibleDescription(/screenshots of your whole screen go to its model provider/)
     await expect.element(toggle()).not.toBeChecked()
     offerComputer(false)
     await expect.element(toggle()).not.toBeInTheDocument()
@@ -23,15 +27,23 @@ describe("computer use", () => {
     await expect.element(toggle()).toBeChecked()
     await toggle().click()
     await expect.element(toggle()).not.toBeInTheDocument()
-    offerComputer(true)
+  })
+
+  it("keeps the choice under Agents when Experimental builds are turned off", async () => {
+    await openWorkspace("/?computer=on&channel=experimental")
+    await openPreferencesOn("Experimental")
+    await expect.element(toggle()).not.toBeInTheDocument()
+    await preferencesDialog().getByRole("tab", { name: "Agents" }).click()
     await toggle().click()
+    await expect.element(toggle()).toBeChecked()
     await closePreferences()
     await openPreferencesOn("About")
     const builds = preferencesDialog().getByRole("switch", { name: "Experimental builds" })
     await builds.click()
-    await builds.click()
-    await preferencesDialog().getByRole("tab", { name: "Experimental" }).click()
-    await expect.element(toggle()).not.toBeChecked()
+    await expect.element(builds).not.toBeChecked()
+    await closePreferences()
+    await openPreferencesOn("Agents")
+    await expect.element(toggle()).toBeChecked()
   })
 
   it("keeps Stop within reach across views and in Zen", async () => {

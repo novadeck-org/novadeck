@@ -8,7 +8,7 @@ import { durationText, kindText, modifiedText } from "./model"
 import { hasNoThumb, holdThumb, keptThumb, loadThumb, type Thumb } from "./thumbs"
 
 // The box a quick look's picture is drawn in: larger than a tile's, as far as a kind's renderer
-// takes it (an image is itself; a video's frame is drawn this wide).
+// takes it (a video's frame is drawn this wide).
 const lookBox = { width: 960, height: 540 }
 
 // The picture of an entry for the quick look, read as a tile's is (through the same reader, kept
@@ -22,8 +22,8 @@ const useLook = (
 ): Thumb | undefined => {
   const kind = reader && hasPicture(entry) ? entry.kind : undefined
   const base = `${itemId}:${path}:${entry.stamp}`
-  // An image is itself whatever the box, so the tile's picture serves; another kind's renderer
-  // fits its picture to the box it is given, so the look has its own.
+  // An image's tile already holds a picture big enough for a look. Another kind's
+  // renderer fits its picture to the box it is given, so the look has its own.
   const key = entry.kind === "image" ? base : `${base}:look`
   const [made, setMade] = useState<{ readonly key: string; readonly thumb: Thumb }>()
   useEffect(() => {
@@ -33,6 +33,7 @@ const useLook = (
       key,
       kind,
       name: entry.name,
+      linked: entry.linked,
       size: entry.size,
       read: (offset) => reader(path, entry.stamp, offset),
       signal: stop.signal,
@@ -41,7 +42,7 @@ const useLook = (
       if (thumb && !stop.signal.aborted) setMade({ key, thumb })
     })
     return () => stop.abort()
-  }, [kind, key, reader, path, entry.name, entry.size, entry.stamp])
+  }, [kind, key, reader, path, entry.name, entry.linked, entry.size, entry.stamp])
   const thumb = kind ? (keptThumb(key) ?? (made?.key === key ? made.thumb : undefined)) : undefined
   const url = thumb?.url
   // Shown, a picture isn't revoked when the cache lets go of it.
@@ -164,7 +165,8 @@ export const QuickLook = ({
             draggable={false}
             onError={() => setBroken(drawn.url)}
             onLoad={(event) => {
-              const { naturalWidth: width, naturalHeight: height } = event.currentTarget
+              const width = drawn.dimensions?.width ?? event.currentTarget.naturalWidth
+              const height = drawn.dimensions?.height ?? event.currentTarget.naturalHeight
               // A video's frame is drawn smaller than the video: only an image knows its size.
               if (entry.kind === "image" && width > 0)
                 setMeasured({ url: drawn.url, text: `${width} × ${height}` })

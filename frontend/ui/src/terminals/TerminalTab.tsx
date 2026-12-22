@@ -109,6 +109,7 @@ export const TerminalTab = ({
   foldTeam,
   moveTo,
   foldedRows,
+  modelWords,
   folder,
 }: {
   // A terminal, or a window undocked from a companion, which runs nothing.
@@ -126,6 +127,8 @@ export const TerminalTab = ({
   team?: "lead" | "worker" | undefined
   // Who leads it and whom it leads, in words, for its description: the wire only draws it.
   teamWords?: string | undefined
+  // The model and effort its agent runs at, in words, for its description.
+  modelWords?: string | undefined
   hidden: boolean
   // Its agent ended a turn while the person looked elsewhere: on its own, which brightens
   // its program until they look, or on an error, which marks it failed, and still does once
@@ -240,6 +243,7 @@ export const TerminalTab = ({
     machineWords(machine),
     teamWords,
     folded,
+    modelWords,
   ]
     .filter(Boolean)
     .map((part) => capital(part!))

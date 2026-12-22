@@ -470,12 +470,16 @@ export type Merge =
   // This git can't merge without a checkout (before 2.38), or it failed: nothing is known.
   | { readonly state: "unknown" }
 
-/** Merges `theirs` into `ours` in memory (`merge-tree`): clean, or the files that conflict. */
+/**
+ * Merges `theirs` into `ours` in memory (`merge-tree`): clean, or the files that conflict. What each
+ * changed is told from `base` where given (git 2.40 on), else from where the two parted.
+ */
 export const mergeTrees = async (
   root: string,
   ours: string,
   theirs: string,
   env?: NodeJS.ProcessEnv,
+  base?: string,
 ): Promise<Merge> => {
   const run = await git(
     root,
@@ -485,6 +489,7 @@ export const mergeTrees = async (
       "--name-only",
       "--no-messages",
       "--allow-unrelated-histories",
+      ...(base === undefined ? [] : [`--merge-base=${base}`]),
       "-z",
       ours,
       theirs,

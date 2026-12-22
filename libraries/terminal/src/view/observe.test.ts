@@ -52,7 +52,12 @@ const observed = () => {
       listeners.forEach((listener) => listener(mode))
     },
   }
-  return { ...base, attached }
+  // Another client takes it.
+  const lose = () => {
+    mode = "observe"
+    listeners.forEach((listener) => listener(mode))
+  }
+  return { ...base, attached, lose }
 }
 
 describe("a screen of a terminal this client only observes", () => {
@@ -68,6 +73,31 @@ describe("a screen of a terminal this client only observes", () => {
     expect(opened[0]!.rows).toBe(24)
     expect(stream.resized).toEqual([])
     expect(element.isConnected).toBe(true)
+  })
+
+  it.each([
+    ["as it is first held", true],
+    ["once a hold says so", false],
+  ])("takes control where the person uses it, %s", async (_name, first) => {
+    const stream = observed()
+    const screens = screensOf(optionsOf({ attach: async () => stream.attached }))
+    const { hold } = shown(screens, "a", { used: first })
+    await vi.waitFor(() => expect(hold.state.getSnapshot().live).toBe(true))
+    expect(screens.observing("a")).toBe(!first)
+    if (!first) hold.update({ used: true })
+    await vi.waitFor(() => expect(screens.observing("a")).toBe(false))
+  })
+
+  it("counts a screen let go of as no longer used, so showing it again takes control", async () => {
+    const stream = observed()
+    const screens = screensOf(optionsOf({ attach: async () => stream.attached }))
+    const { hold } = shown(screens, "a", { used: true })
+    await vi.waitFor(() => expect(stream.attached.mode).toBe("control"))
+    hold.release()
+    stream.lose()
+    expect(screens.observing("a")).toBe(true)
+    shown(screens, "a", { used: true })
+    await vi.waitFor(() => expect(screens.observing("a")).toBe(false))
   })
 
   it("takes control with the button, and the strip goes", async () => {

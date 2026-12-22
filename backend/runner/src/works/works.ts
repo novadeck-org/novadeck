@@ -1,3 +1,4 @@
+import { existsSync } from "node:fs"
 import { basename, dirname, join } from "node:path"
 import { setTimeout as sleep } from "node:timers/promises"
 
@@ -10,6 +11,8 @@ import {
   type PullRequest,
   type Work,
   type WorkChange,
+  type WorkAnswer,
+  type WorkLeft,
   type WorkMade,
   type WorkPreview,
   type WorkPreviewWork,
@@ -108,6 +111,14 @@ export type WorksOptions = {
    * lives elsewhere too (see `safeOf`), so what main lacks is no reason to ask first.
    */
   readonly remove: (root: string, force: boolean, safe?: boolean) => Promise<Removal>
+  /** What the person said of worktrees whose terminals they close (`Worktrees.answerLeaving`). */
+  readonly answerLeaving?: (answers: readonly WorkAnswer[]) => void
+  /** Looks these branches' pull requests up now, waiting a moment at most (`Forges.lookNow`). */
+  readonly lookUp?: (
+    asked: readonly { readonly commonDir: string; readonly branch: string }[],
+  ) => Promise<void>
+  /** What the worktree holds that main lacks, in words; undefined for nothing (`Worktrees.holds`). */
+  readonly holds?: (root: string) => Promise<string | undefined>
   /** Fetches the origins of these repositories (git common dirs) now; resolves once each has ended. */
   readonly fetch?: (commonDirs: readonly string[]) => Promise<void>
   /**
@@ -120,6 +131,8 @@ export type WorksOptions = {
   }
   /** Calls the listener each time a worktree starts being tracked; returns what stops it. */
   readonly onMade?: (listener: (made: WorkMade) => void) => () => void
+  /** Calls the listener each time a worktree stops being tracked (closed, by whoever); returns what stops it. */
+  readonly onClosed?: (listener: (root: string) => void) => () => void
   /** What takes the checkouts' working trees as trees, shared with the changes items. */
   readonly snapshots: Snapshots
   /**
@@ -161,6 +174,8 @@ export type WorksOptions = {
  */
 type Read = {
   readonly key: string
+  /** The commit HEAD is at. */
+  readonly head: string
   readonly commit: string
   readonly tree: string
   readonly branch: string | null
@@ -279,6 +294,20 @@ type RootState = {
   misses?: number
 }
 
+/** A worktree nothing has read yet. */
+const unreadRoot = (): RootState => ({
+  remembered: undefined,
+  read: undefined,
+  stamps: new Map(),
+  nextAt: 0,
+})
+
+/** What a worktree that isn't safe to close was read as. */
+type Standing = { readonly read: Read; readonly pullRequest: FoundPullRequest | undefined }
+
+const isOpen = (pull: FoundPullRequest | undefined): boolean =>
+  pull?.state === "open" || pull?.state === "draft"
+
 // The reads a checkout with none yet gets before a watch says synced without it: one that git
 // fails on every time comes later, if ever, and holds no watch up past this.
 const firstReads = 3
@@ -295,6 +324,10 @@ export const nextWake = (now: number, every: number, dues: readonly number[]): n
 
 /** How many checkouts that are no tracked worktree are remembered (those a changes item read). */
 const keptAbandoned = 32
+/** How many closed works are remembered, to tell a client that comes back. */
+const keptDropped = 256
+/** For each root, the others it conflicts with and the files. */
+type Conflicting = ReadonlyMap<string, ReadonlyMap<string, ReadonlySet<string>>>
 /** How many new pairs of works are merged in one pass. */
 const pairsPerPass = 24
 
@@ -321,6 +354,11 @@ export class Works {
   private readonly every: number
   private readonly first: number
   private readonly cold: number
+  /** The conflicts between works as the last pass found them, for a row told before its pass ends. */
+  private conflicting: Conflicting = new Map()
+  /** The works closed lately, each with its project, for a client that comes back still showing them. */
+  private readonly dropped = new Map<string, string>()
+  private readonly unhear: (() => void) | undefined
   /** Whether a pass has told the works once: until then `published` is empty, not the works. */
   private passed = false
   private readonly now: () => number
@@ -345,6 +383,7 @@ export class Works {
               this.roots.set(root, { remembered, read: undefined, stamps: new Map(), nextAt: 0 })
             this.saved = this.serialized()
           })
+    this.unhear = options.onClosed?.((root) => this.forget(root))
     // A rebuilt object folder keeps the trees the works were last read as.
     options.snapshots.keep((root) => {
       const watermark = this.roots.get(root)?.remembered?.watermark
@@ -355,6 +394,8 @@ export class Works {
   /** Every work, `synced`, then each later change, until `signal` aborts or the owner leaves. */
   async *watch(ownerId: string, signal?: AbortSignal): AsyncGenerator<WorkChange> {
     if (this.stopped) throw new DomainError("CLOSING")
+    // What was closed while this client didn't watch goes at once, not after the read below.
+    for (const [root, projectId] of this.dropped) yield { type: "removed", root, projectId }
     // A fresh read of every checkout may take a while; what is not in by then follows. The
     // first one ever is waited for, as nothing read before stands in for it.
     // With others already watching the works are as new as the last poll; else read afresh.
@@ -626,17 +667,15 @@ export class Works {
         "Its agent is working in that worktree. Wait for its turn to end.",
       )
     // Not what was told a moment ago: read again, as a worktree safe then may not be now.
-    const safe = force ? false : await this.safeNow(work)
+    const safe = force ? false : await this.safeAt(work.root)
     const closed = await this.options.remove(root, force, safe)
     if (!closed.ok) {
       if (closed.holds !== undefined && !force) return { closed: false, holds: closed.holds }
       throw new DomainError("CONFLICT", closed.reason)
     }
-    await this.exclusive(async () => {
-      this.roots.delete(root)
-      this.options.snapshots.forget(root)
-      await this.pass(new Set())
-    })
+    this.forget(root)
+    // The conflicts others had with it follow: the close doesn't wait for them.
+    void this.exclusive(() => this.pass(new Set())).catch(() => {})
     return {
       closed: true,
       ...(closed.kept !== undefined && { kept: closed.kept }),
@@ -645,20 +684,95 @@ export class Works {
     }
   }
 
-  /** Whether the work is safe to close as it stands now, from fresh reads of its checkout. */
-  private safeNow(work: Work): Promise<boolean> {
-    return this.exclusive(async () => {
-      const row = this.options.tracked().find((each) => each.root === work.root)
-      const state = this.roots.get(work.root)
-      if (!row || !state) return false
-      const read = await this.read(work.root, state, row.base, true)
-      if (read === null || read === "keep") return false
-      const found =
-        row.commonDir !== undefined && read.branch !== null
-          ? this.validPullRequest(this.options.pullRequest?.(row.commonDir, read.branch))
-          : undefined
-      return safeOf({ ...read, pullRequest: found }) === true
-    }).catch(() => false)
+  /**
+   * Whether the work is safe to close as it stands now, from fresh reads of its checkout. Not behind
+   * a pass under way, which may take seconds: reads of one checkout wait for each other anyway. False
+   * for one that isn't tracked, or couldn't be read. What the panel's Trash N picks, and what cleanup
+   * removes once its owner closes.
+   */
+  async safeAt(root: string): Promise<boolean> {
+    const row = this.options.tracked().find((each) => each.root === root)
+    return row !== undefined && (await this.standingNow(row)) === "safe"
+  }
+
+  /** What the worktree is now for closing it: safe, or read and not, or undefined where it wasn't. */
+  private async standingNow(row: Tracked): Promise<"safe" | Standing | undefined> {
+    try {
+      const state = this.roots.get(row.root) ?? unreadRoot()
+      const read = await this.read(row.root, state, row.base, true)
+      if (read === null || read === "keep") return undefined
+      const found = this.pullRequestOf(row.commonDir, read.branch)
+      if (safeOf({ ...read, pullRequest: found }) === true) return "safe"
+      return { read, pullRequest: found }
+    } catch (error) {
+      log.warn("works.standing-failed", "Reading a worktree before a close failed", { err: error })
+      return undefined
+    }
+  }
+
+  /**
+   * The worktrees of these terminals that would stay once they close, with what each holds: those
+   * neither safe to close (`safeAt`) nor empty, which cleanup would remove. Read afresh, for the
+   * person to say what becomes of them before the terminals close.
+   */
+  async leaving(terminalIds: readonly string[]): Promise<WorkLeft[]> {
+    const ids = new Set(terminalIds)
+    const rows = this.options
+      .tracked()
+      .flatMap((row) =>
+        row.terminalId !== null && ids.has(row.terminalId) && existsSync(row.root)
+          ? [{ ...row, terminalId: row.terminalId }]
+          : [],
+      )
+      .slice(0, workLimits.left)
+    if (rows.length === 0) return []
+    const asked = await Promise.all(
+      rows.map(async ({ root, commonDir: repository }) => {
+        const branch = await branchOf(root).catch(() => null)
+        return repository !== undefined && branch !== null
+          ? [{ commonDir: repository, branch }]
+          : []
+      }),
+    )
+    await this.options.lookUp?.(asked.flat())
+    const left = await Promise.all(
+      rows.map(async (row): Promise<WorkLeft | undefined> => {
+        const standing = await this.standingNow(row)
+        if (standing === "safe") return undefined
+        const pull = standing?.pullRequest
+        const held = await this.options.holds?.(row.root)
+        const holds = [
+          ...(held === undefined ? [] : [held]),
+          ...(isOpen(pull) ? [`an open pull request (#${pull!.number})`] : []),
+        ].join(" and ")
+        if (holds === "") return undefined
+        const branch = standing?.read.branch ?? (await branchOf(row.root).catch(() => null))
+        const title =
+          branch === null ? undefined : shownTitle((await keysOfBranch(row.root, branch)).title)
+        return {
+          root: row.root,
+          terminalId: row.terminalId,
+          branch,
+          ...(title !== undefined && { title }),
+          holds,
+        }
+      }),
+    )
+    return left.filter((each) => each !== undefined)
+  }
+
+  /** What the person said of the worktrees `leaving` named: each goes with its terminal, or stays. */
+  answerLeaving(answers: readonly WorkAnswer[]): void {
+    this.options.answerLeaving?.(answers)
+  }
+
+  private pullRequestOf(
+    repository: string | undefined,
+    branch: string | null,
+  ): FoundPullRequest | undefined {
+    return repository === undefined || branch === null
+      ? undefined
+      : this.options.pullRequest?.(repository, branch)
   }
 
   /**
@@ -687,6 +801,7 @@ export class Works {
   /** Ends every stream, once what is being read and saved is done. */
   async close(): Promise<void> {
     this.stopped = true
+    this.unhear?.()
     this.loop?.abort()
     for (const watcher of this.watchers.keys()) watcher.finish()
     for (const end of this.makers.keys()) end()
@@ -837,9 +952,16 @@ export class Works {
       return force === "all" || force.has(root) || !state || by >= state.nextAt
     })
     // A few at a time: a repository of many files takes a while, and the others wait on it.
-    for (let at = 0; at < due.length; at += 4)
+    for (let at = 0; at < due.length; at += 4) {
+      const few = due.slice(at, at + 4)
       // eslint-disable-next-line no-await-in-loop -- A few checkouts at once.
-      await Promise.all(due.slice(at, at + 4).map(({ root, base }) => this.readRoot(root, base)))
+      await Promise.all(few.map(({ root, base }) => this.readRoot(root, base)))
+      // Told as they are read, not once the last one is; the last few are told with the rest below.
+      // The first pass tells all at once: a client waits for it.
+      if (this.passed && at + 4 < due.length)
+        // eslint-disable-next-line no-await-in-loop -- As above.
+        this.tell((await this.compose(few, presences, this.conflicting)).found)
+    }
     const tracking = new Set(tracked.map(({ root }) => root))
     // A worktree closed (by the person, an agent's close, or cleanup) takes its memory with it.
     for (const root of this.lastTracked)
@@ -849,7 +971,9 @@ export class Works {
       }
     this.lastTracked = tracking
     this.forgetAbandoned(tracking, new Set(presences.map((each) => each.root)))
-    const found = await this.compose(tracked, presences)
+    const { found, conflicting, branches } = await this.compose(tracked, presences)
+    this.conflicting = conflicting
+    this.onBranches = branches
     this.publish(found)
     this.passed = true
     this.remember()
@@ -974,6 +1098,7 @@ export class Works {
     // Differs from nothing: merged, squashed in or just made.
     const quiet = async (merged: boolean): Promise<Read> => ({
       key,
+      head: snapshot.head,
       commit,
       tree: snapshot.tree,
       branch,
@@ -992,24 +1117,23 @@ export class Works {
       common: await commonDir(root),
       env: snapshot.env,
     })
+    // Landed by git itself: a merge of this branch into a holder, in its reflog. A fast-forward
+    // one leaves history looking as if the branch only caught up, which `mergedWork` can't tell.
+    const byReflog = async (): Promise<boolean> =>
+      landedByReflog(
+        root,
+        await commonOf(root),
+        target.holders.map((each) => each.name),
+        branch,
+        snapshot.head,
+        start,
+      )
     const nothing = async (): Promise<Read | "keep"> => {
       const merged = await mergedWork(root, main, snapshot.head, start)
       // Git failing is not an answer: what was told stands, and the next pass reads it again.
       if (merged === undefined) return "keep"
       if (merged) return quiet(true)
-      // Landed by git itself: a merge of this branch into a holder, in its reflog. A fast-forward
-      // one leaves history looking as if the branch only caught up, which `mergedWork` can't tell.
-      if (
-        await landedByReflog(
-          root,
-          await commonOf(root),
-          target.holders.map((each) => each.name),
-          branch,
-          snapshot.head,
-          start,
-        )
-      )
-        return quiet(true)
+      if (await byReflog()) return quiet(true)
       // Another holder counts only where merging into it changes nothing too: a worktree that
       // just caught up with home has commits main lacks, which are home's, not its own.
       for (const holder of others) {
@@ -1041,8 +1165,15 @@ export class Works {
     )
       return quiet(true)
     // It differs from home, but another holder has all of it: the repository's main, where it
-    // reached main some other way (a stacked pull request retargeted to main), or home's other side.
-    if (await heldByAny(root, others, commit, snapshot.env)) return quiet(true)
+    // reached main some other way (a stacked pull request retargeted to main), home's other side, or
+    // the local main ahead of origin's. Merged only where it has work of its own: a worktree just
+    // made from that local main has none.
+    const holder = await holderOf(root, others, commit, snapshot.env)
+    if (holder) {
+      const own = await mergedWork(root, holder, snapshot.head, start)
+      if (own === undefined) return "keep"
+      return quiet(own || (await byReflog()))
+    }
     let unread: ReadonlyMap<string, Lines> | undefined
     if (watermark !== null) {
       const since = await listChanges(root, watermark, snapshot.tree, snapshot.env)
@@ -1056,6 +1187,7 @@ export class Works {
     }
     return {
       key,
+      head: snapshot.head,
       commit,
       tree: snapshot.tree,
       branch,
@@ -1077,11 +1209,19 @@ export class Works {
     }
   }
 
-  /** The works as they stand: each tracked worktree's last read, and conflicts among them. */
+  /**
+   * The works of these worktrees as they stand: each one's last read, and the conflicts among them,
+   * or `known` ones where only some are composed.
+   */
   private async compose(
     tracked: readonly Tracked[],
     presences: readonly Presence[],
-  ): Promise<Map<string, Work>> {
+    known?: Conflicting,
+  ): Promise<{
+    readonly found: Map<string, Work>
+    readonly conflicting: Conflicting
+    readonly branches: readonly { readonly commonDir: string; readonly branch: string }[]
+  }> {
     const reads = tracked
       .map((row) => ({
         ...row,
@@ -1090,8 +1230,10 @@ export class Works {
         remembered: this.roots.get(row.root)?.remembered,
       }))
       .filter((each): each is typeof each & { read: Read } => each.read !== undefined)
-    const between = await this.between(reads)
-    const owners = new Map(reads.map(({ root, terminalId }) => [root, terminalId]))
+    const between = known ?? (await this.between(reads))
+    const owners = new Map(
+      this.options.tracked().map(({ root, terminalId }) => [root, terminalId] as const),
+    )
     const folders = new Map(
       await Promise.all(
         reads.map(
@@ -1114,7 +1256,7 @@ export class Works {
         ),
       ),
     )
-    this.onBranches = reads.flatMap((each) =>
+    const branches = reads.flatMap((each) =>
       each.commonDir !== undefined && each.read.branch !== null
         ? [{ commonDir: each.commonDir, branch: each.read.branch }]
         : [],
@@ -1132,7 +1274,10 @@ export class Works {
       remembered,
       stamps,
     } of reads) {
-      const mine = between.get(root) ?? new Map<string, Set<string>>()
+      // A worktree that differs from nothing conflicts with nothing, also before its pass ends.
+      const mine =
+        (read.changed.size === 0 ? undefined : between.get(root)) ??
+        new Map<string, ReadonlySet<string>>()
       const conflicting = new Set([
         ...(read.conflicts ?? []),
         ...[...mine.values()].flatMap((f) => [...f]),
@@ -1149,11 +1294,9 @@ export class Works {
       )
       const listed = listFiles(read.changed, read.unread, conflicting, details)
       const folder = folders.get(root)
-      const request =
-        repository !== undefined && read.branch !== null
-          ? this.validPullRequest(this.options.pullRequest?.(repository, read.branch))
-          : undefined
-      const safe = safeOf({ ...read, pullRequest: request })
+      const pull = this.pullRequestOf(repository, read.branch)
+      const request = this.validPullRequest(pull)
+      const safe = safeOf({ ...read, pullRequest: request && pull })
       const title = titles.get(root)
       found.set(root, {
         root,
@@ -1195,7 +1338,7 @@ export class Works {
         ),
       })
     }
-    return found
+    return { found, conflicting: between, branches }
   }
 
   /**
@@ -1256,15 +1399,43 @@ export class Works {
     return result
   }
 
-  /** Tells the watchers what differs from the works told before. */
+  /**
+   * A worktree was closed: its work goes at once, whatever pass is under way, with what was
+   * remembered of it, so one opened at its path again starts afresh.
+   */
+  private forget(root: string): void {
+    this.roots.delete(root)
+    this.options.snapshots.forget(root)
+    this.drop(root)
+  }
+
+  /** Takes a work off the list. One still tracked keeps its memory: git may just not have said. */
+  private drop(root: string): void {
+    const old = this.published.get(root)
+    if (!old) return
+    this.published.delete(root)
+    this.dropped.delete(root)
+    this.dropped.set(root, old.projectId)
+    if (this.dropped.size > keptDropped) this.dropped.delete(this.dropped.keys().next().value!)
+    for (const watcher of this.watchers.keys())
+      watcher.removed(root, { type: "removed", root, projectId: old.projectId })
+  }
+
+  /** Tells the watchers what differs from the works told before: `found` is all of them. */
   private publish(found: ReadonlyMap<string, Work>): void {
-    for (const [root, old] of this.published)
-      if (!found.has(root)) {
-        this.published.delete(root)
-        for (const watcher of this.watchers.keys())
-          watcher.removed(root, { type: "removed", root, projectId: old.projectId })
-      }
+    for (const root of this.published.keys()) if (!found.has(root)) this.drop(root)
+    this.tell(found)
+  }
+
+  /**
+   * Tells the watchers which of these works differ from what was told before. Not one whose worktree
+   * was closed since the pass began: it would come back for a moment.
+   */
+  private tell(found: ReadonlyMap<string, Work>): void {
+    const tracked = new Set(this.options.tracked().map(({ root }) => root))
     for (const [root, work] of found) {
+      if (!tracked.has(root)) continue
+      this.dropped.delete(root)
       const old = this.published.get(root)
       if (old && JSON.stringify(old) === JSON.stringify(work)) continue
       this.published.set(root, work)
@@ -1312,22 +1483,22 @@ export class Works {
 }
 
 /**
- * Whether one of `holders` already has all of `commit`: merging it in changes nothing, or it
+ * The first of `holders` that already has all of `commit`: merging it in changes nothing, or it
  * conflicts only because the holder changed the same lines again after the work landed in it.
  */
-const heldByAny = async (
+const holderOf = async (
   root: string,
   holders: readonly Main[],
   commit: string,
   env: NodeJS.ProcessEnv | undefined,
-): Promise<boolean> => {
+): Promise<Main | undefined> => {
   for (const holder of holders) {
     // eslint-disable-next-line no-await-in-loop -- Few holders, the first that holds it.
     const merge = await mergeTrees(root, holder.commit, commit, env)
-    if (merge.state === "clean" && merge.tree === holder.tree) return true
+    if (merge.state === "clean" && merge.tree === holder.tree) return holder
     // eslint-disable-next-line no-await-in-loop -- As above.
     if (merge.state === "conflict" && (await landedIn(root, holder, commit, env)) !== undefined)
-      return true
+      return holder
   }
-  return false
+  return undefined
 }
