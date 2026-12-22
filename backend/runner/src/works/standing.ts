@@ -91,8 +91,10 @@ export const unpushedOf = async (root: string): Promise<number | undefined> => {
 
 /**
  * Whether closing a work leaves nothing that lives only there: its work is merged with nothing
- * uncommitted, or its pull request was closed with nothing uncommitted or unpushed. Never while
- * its pull request is open (or a draft). A merged work ignores `unpushed`: its branch was often
+ * uncommitted, or its pull request was closed with nothing uncommitted or unpushed. Merged is what
+ * git finds, or the forge's word where the pull request merged at the very commit the worktree is
+ * on (`head`): main may have changed the same lines too often since for git to tell. Never while its
+ * pull request is open (or a draft). A merged work ignores `unpushed`: its branch was often
  * deleted on the remote after a squash merge, which leaves its own commits unpushed. Undefined
  * where what it needs couldn't be read.
  */
@@ -100,13 +102,20 @@ export const safeOf = (work: {
   readonly merged: boolean
   readonly uncommitted: number | undefined
   readonly unpushed: number | undefined
-  readonly pullRequest: { readonly state: "draft" | "open" | "merged" | "closed" } | undefined
+  readonly head?: string | undefined
+  readonly pullRequest:
+    | {
+        readonly state: "draft" | "open" | "merged" | "closed"
+        readonly head?: string | undefined
+      }
+    | undefined
 }): boolean | undefined => {
-  const { merged, uncommitted, unpushed, pullRequest } = work
+  const { merged, uncommitted, unpushed, head, pullRequest } = work
   if (uncommitted === undefined) return undefined
   if (pullRequest?.state === "open" || pullRequest?.state === "draft") return false
   if (uncommitted > 0) return false
   if (merged) return true
+  if (pullRequest?.state === "merged") return head !== undefined && pullRequest.head === head
   if (pullRequest?.state === "closed") return unpushed === undefined ? undefined : unpushed === 0
   return false
 }

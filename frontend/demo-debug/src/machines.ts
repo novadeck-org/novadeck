@@ -22,8 +22,7 @@ import type { DemoActionContext, DemoActionGroup } from "./types"
 
 const vps = demoVpsMachine
 const gpuBox = demoGpuBox
-// Machines are Experimental: what the group shows needs Experimental and its Machines switch on.
-const shown = "With Experimental and Machines on, "
+const shown = "With Machines on, "
 
 // The panel's groups for other machines: those a terminal can run on, and the linked runners.
 export const machinesGroups = (
@@ -53,7 +52,7 @@ const sharingGroups = (
     {
       scene: "join-here",
       label: "Join: this machine has phones",
-      hint: "Acting as vps, paste any invite into Link a machine and press Join: review laptop, server and home-pc, and the 2 phones that pair again",
+      hint: "Acting as vps, paste any invite into Link a remote runner and press Join: review laptop, server and home-pc, and the 2 phones that pair again",
     },
     {
       scene: "join-there",
@@ -88,7 +87,7 @@ const sharingGroups = (
     {
       scene: "forget",
       label: "Forget: Leave out and away",
-      hint: "Press Forget every phone: home-pc is away; check Leave out on vps, review who stays and who is unlinked, then forget to rotate and remove those rows",
+      hint: "Press Forget paired devices: home-pc is away; check Leave out on vps, review who stays and who is unlinked, then forget to rotate and remove those rows",
     },
   ]
   return [
@@ -272,11 +271,11 @@ const serverGroups = (
   ]
 }
 
-// Where the hints point: the tunnel's section, behind Experimental Machines.
-const anywhere = "Preferences > Machines > From anywhere"
+// Where the hints point: the tunnel's section.
+const anywhere = "Preferences > Machines > Connect a device"
 const ownRelay = "https://relay.example.com"
 
-// The panel's From anywhere group: this computer's tunnel, a phone reaching it through a relay
+// The panel's Connect a device group: this computer's tunnel, a phone reaching it through a relay
 // (architecture/tunnel-phase4.md), in each state the runner tells.
 const tunnelGroups = (
   backend: Partial<Pick<Backend, "machines" | "machineLinks">>,
@@ -298,16 +297,16 @@ const tunnelGroups = (
   return [
     {
       section: "App",
-      title: "From anywhere",
+      title: "Connect a device",
       actions: [
         {
           label: "Tunnel: off",
-          hint: `${anywhere}: the switch is off, Relay offers Novadeck's ("at novadeck.link") or My own; no Forget every phone until it was first on`,
+          hint: `${anywhere}: Show QR code and link starts pairing. Close the dialog to stop.`,
           run: () => tunnel.setTunnel(demoTunnelOff),
         },
         {
           label: "Tunnel: connected, 2 phones",
-          hint: `${anywhere}: "Connected. Your phones reach this computer through Novadeck's relay.", Pair a phone, and Forget every phone (its confirm counts 2 phones)`,
+          hint: `${anywhere}: The relay menu next to the device count offers My own relay and Forget paired devices.`,
           run: () => {
             tunnel.setTunnelFailure(null)
             tunnel.setTunnel(demoTunnelOn)
@@ -315,13 +314,13 @@ const tunnelGroups = (
         },
         {
           label: "Tunnel: library missing",
-          hint: `${anywhere}: the switch is greyed, and the line under it says this build can't open the tunnel; no relay choice`,
+          hint: `${anywhere}: Pairing is unavailable on this build.`,
           run: () =>
             tunnel.setTunnel({ ...demoTunnelOff, library: "missing", reason: "no-library" }),
         },
         {
           label: "Tunnel: reconnecting",
-          hint: `${anywhere}: "Reconnecting to the relay.", no Pair a phone`,
+          hint: `${anywhere}: "Reconnecting to the relay.", no pairing code`,
           run: () => tunnel.setTunnel({ ...off, reason: "reconnecting" }),
         },
         {
@@ -331,17 +330,17 @@ const tunnelGroups = (
         },
         {
           label: "Tunnel: relay paused",
-          hint: `${anywhere}: connected, but "The relay is paused: phones can't reach this computer through it for now." in the warning ink, and no Pair a phone`,
+          hint: `${anywhere}: connected, but "The relay is paused. Phones can't connect." in the warning ink, and no pairing code`,
           run: () => tunnel.setTunnel({ ...demoTunnelOn, relayState: "paused", reason: "paused" }),
         },
         {
           label: "Tunnel: relay takes no new addresses",
-          hint: `${anywhere}: "The relay takes no new addresses for now. Novadeck tries again in an hour.", no Pair a phone`,
+          hint: `${anywhere}: "The relay is full. Novadeck tries again in an hour.", no pairing code`,
           run: () => tunnel.setTunnel({ ...off, reason: "full" }),
         },
         {
           label: "Tunnel: address full",
-          hint: `${anywhere}: "This address has no room for another computer. Novadeck tries again in an hour.", no Pair a phone`,
+          hint: `${anywhere}: "This address has no room for another computer. Novadeck tries again in an hour.", no pairing code`,
           run: () => tunnel.setTunnel({ ...off, reason: "slot-full" }),
         },
         {
@@ -356,12 +355,12 @@ const tunnelGroups = (
         },
         {
           label: "Tunnel: unknown relay protocol",
-          hint: `${anywhere}: says the relay needs an update, no Pair a phone`,
+          hint: `${anywhere}: says the relay needs an update, no pairing code`,
           run: () => tunnel.setTunnel({ ...off, relayProtocol: "unknown" }),
         },
         {
           label: "Tunnel: relay needs an update",
-          hint: `${anywhere}: "Novadeck's relay needs an update. Phones pair again once it has one."`,
+          hint: `${anywhere}: "Novadeck's relay needs an update. Try pairing later."`,
           run: () => tunnel.setTunnel({ ...off, reason: "update-relay" }),
         },
         {
@@ -376,12 +375,12 @@ const tunnelGroups = (
         },
         {
           label: "Tunnel: own relay, connected",
-          hint: `${anywhere}: My own is picked, with relay.example.com and "Kept" in the secret field; the promise beside a code says the relay is yours`,
+          hint: `${anywhere}: Choose Edit relay from the relay menu to replace the saved secret.`,
           run: () => tunnel.setTunnel(own),
         },
         {
           label: "Tunnel: own relay, finish setting up",
-          hint: `${anywhere}: My own with no secret kept: "Your relay isn't set up yet. Set its secret there, then the same one below."`,
+          hint: `${anywhere}: My own with no secret kept: "Set the same secret on your relay and here."`,
           run: () =>
             tunnel.setTunnel({
               ...own,
@@ -404,19 +403,19 @@ const tunnelGroups = (
         },
         {
           label: "Tunnel: a phone pairs",
-          hint: `With a code shown (Pair a phone), the code goes away and the section says "Paired. It's with your browsers below."; Forget every phone's confirm counts one more`,
+          hint: `With a code open, pairing closes the dialog and updates the device count and relay menu.`,
           run: () => tunnel.pairPhone(),
         },
         {
           label: "Tunnel: next call fails",
-          hint: `The next switch, code, relay change or forget fails, saying "Novadeck can't reach the relay." under the section`,
+          hint: `The next pairing, code, relay change or forget fails, saying "Novadeck can't reach the relay." under the section`,
           run: () => tunnel.setTunnelFailure("Novadeck can't reach the relay."),
         },
         ...(machines
           ? [
               {
                 label: "Browsers: a phone paired over the relay",
-                hint: 'Browsers lists "Safari on iPhone" with a phone icon, "paired with … over the relay", beside the browsers signed in elsewhere',
+                hint: 'Signed-in devices lists "Safari on iPhone" with a phone icon, "paired with … over the relay", beside the browsers signed in elsewhere',
                 run: () => {
                   tunnel.setTunnel(demoTunnelOn)
                   machines.setBrowsers([...demoBrowsers, demoPhone])
@@ -430,7 +429,7 @@ const tunnelGroups = (
 }
 
 // The panel's Linked machines group: the runners this one is linked to, as Preferences >
-// Machines lists them once Experimental and its Machines switch are on.
+// Machines lists them with Machines on.
 const linkedMachinesGroups = (
   backend: Partial<Pick<Backend, "machines" | "machineLinks">>,
 ): readonly DemoActionGroup[] => {
@@ -447,22 +446,33 @@ const linkedMachinesGroups = (
       actions: [
         {
           label: "vps linked",
-          hint: 'Preferences > Machines (Experimental, Machines on) lists vps: "Connected · Dialled at wss://vps.example/api/link"',
+          hint: 'Preferences > Machines (Machines on) lists vps: "Connected · wss://vps.example/api/link"',
           run: () => links.set([demoVps]),
         },
         {
           label: "vps can't be reached, 3 messages waiting",
-          hint: "vps's row says \"Can't be reached · 3 messages waiting · Dialled at …\": messages this runner's agents sent its agents, kept until it accepts them",
+          hint: "vps's row says \"Can't be reached · 3 messages waiting · …\": messages this runner's agents sent its agents, kept until it accepts them",
           run: () => links.set([{ ...demoVps, state: "unreachable", waiting: 3 }]),
         },
         {
+          label: "vps linked through a relay",
+          hint: 'vps\'s row says "Connected · Through a relay", not its address there',
+          run: () =>
+            links.set([
+              {
+                ...demoVps,
+                url: `wss://relay.example/api/link?slot=${"a".repeat(26)}&host=${"k".repeat(43)}`,
+              },
+            ]),
+        },
+        {
           label: "No linked machines",
-          hint: 'Preferences > Machines says "No machine is linked yet."',
+          hint: "Linked machines shows only the invite form.",
           run: () => links.set([]),
         },
         {
           label: "This computer: reachable",
-          hint: 'Preferences > Machines > This computer is on: "On. Others open https://laptop.tailnet.ts.net/", and Sign in a browser can go through laptop',
+          hint: 'Preferences > Machines > Advanced > Direct access is on: "Available at https://laptop.tailnet.ts.net/", and Direct browser sign-in can go through laptop',
           run: () => {
             links.setListenFailure(null)
             links.setListener({
@@ -491,7 +501,7 @@ const linkedMachinesGroups = (
         },
         {
           label: "This computer: off",
-          hint: "This computer's switch is off and nothing listens; Sign in a browser can't go through laptop",
+          hint: "Direct access is off and nothing listens; Direct browser sign-in can't go through laptop",
           run: () => {
             links.setListenFailure(null)
             links.setListener({ settable: true, settings: null, state: "off" })
@@ -501,7 +511,7 @@ const linkedMachinesGroups = (
           ? [
               {
                 label: "vps signed this app out",
-                hint: 'vps\'s row adds "It signed this app out" and a Sign in again button, which signs in and says "This app is connected to it"',
+                hint: 'vps\'s row adds "App signed out" and a Sign in again button, which signs in and clears that status',
                 run: () => {
                   links.set([demoVps])
                   machines.set([demoLaptop, { ...demoVpsMachine, state: "signed-out" }])
@@ -528,7 +538,7 @@ const linkedMachinesGroups = (
               },
               {
                 label: "Browsers: one never seen",
-                hint: 'Browsers lists "Safari on iPhone", "Not seen yet", unlit, beside the two',
+                hint: 'Signed-in devices lists "Safari on iPhone", "Not seen yet", unlit, beside the two',
                 run: () =>
                   machines.setBrowsers([
                     ...demoBrowsers,
@@ -549,7 +559,7 @@ const linkedMachinesGroups = (
               },
               {
                 label: "Browsers: actions fail",
-                hint: "Rename, Sign out and Sign in a browser fail as an unreachable runner's do, each saying so under its row (This browser stays signed in); press again to make them work",
+                hint: "Rename, Sign out and Direct browser sign-in fail as an unreachable runner's do, each saying so under its row (This browser stays signed in); press again to make them work",
                 run: (context: DemoActionContext) => {
                   failing = !failing
                   machines.setFailing(failing)
@@ -560,7 +570,7 @@ const linkedMachinesGroups = (
               },
               {
                 label: "Sign-in codes: run out at once",
-                hint: 'The next code Sign in a browser makes says "This code ran out at …"; press again for codes that last',
+                hint: 'The next code Direct browser sign-in makes says "Code expired at …"; press again for codes that last',
                 run: (context: DemoActionContext) => {
                   spent = !spent
                   machines.setSpent(spent)
@@ -569,17 +579,17 @@ const linkedMachinesGroups = (
               },
               {
                 label: "Browsers: none",
-                hint: 'Browsers says "No browser is signed in yet." under Sign in a browser',
+                hint: 'Signed-in devices says "No devices signed in."',
                 run: () => machines.setBrowsers([]),
               },
               {
                 label: "Doors: through vps",
-                hint: "Sign in a browser makes its link through vps, the one machine a browser can open (this computer is a desktop app)",
+                hint: "Direct browser sign-in makes its link through vps, the one machine a browser can open (this computer is a desktop app)",
                 run: () => machines.setDoors(demoDoors),
               },
               {
                 label: "Doors: two",
-                hint: 'Sign in a browser offers vps or gpu-box in a "through" picker',
+                hint: 'Direct browser sign-in offers vps or gpu-box in a "through" picker',
                 run: () =>
                   machines.setDoors({
                     ...demoDoors,
@@ -588,12 +598,12 @@ const linkedMachinesGroups = (
               },
               {
                 label: "Doors: still asking",
-                hint: 'Sign in a browser is greyed, saying "Checking which servers can let a browser in."',
+                hint: "Direct browser sign-in stays hidden while checking available servers.",
                 run: () => machines.setDoors({}),
               },
               {
                 label: "Doors: none open",
-                hint: 'Sign in a browser is greyed, saying "vps has no public address. Set NOVADECK_PUBLIC_URL there."',
+                hint: "Direct browser sign-in stays hidden when no machine has a public address.",
                 run: () =>
                   machines.setDoors({
                     [demoLaptop.id]: { reason: "desktop" },
@@ -607,7 +617,7 @@ const linkedMachinesGroups = (
   ]
 }
 
-// The panel's Machines group: the machines this frontend follows, which no runner offers yet, by
+// The panel's Machines group: the machines this frontend follows, by
 // their runners' ids. Listing more than this one gives "+ Terminal" its menu of them; a terminal
 // opened from it, or one the panel moves there, carries a server in its icon's corner and says so
 // in its header; a machine's kept projects list greyed in the switcher while it can't be reached.

@@ -27,7 +27,7 @@ export type KeptListener = ListenerSettings & { readonly on: boolean }
 
 export type ListeningOptions = {
   readonly store: ListenerStore
-  /** Whether the person's Experimental Machines switch is on here, read at each change. */
+  /** Whether the person's Machines switch is on here, read at each change. */
   readonly machines: () => boolean
   /** Starts the listener on 127.0.0.1 at `port`; it fails as the port is taken. */
   readonly open: (port: number) => Promise<HttpServer>

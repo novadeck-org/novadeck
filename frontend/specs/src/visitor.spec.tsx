@@ -285,14 +285,14 @@ describe("the visitor build", () => {
           .toContain("read the checkout layout")
         expect(terminalText("Checkout implementation")).not.toContain(planAsked)
         expect(tabDescription("Checkout implementation")).not.toBe(
-          "Plan ready for review: Checkout flow",
+          "Plan ready for review: Checkout flow. Runs on Opus 5.5",
         )
         await expect
           .poll(() => terminalText("Checkout implementation"), { timeout: 12_000 })
           .toContain(planAsked)
         await expect
           .poll(() => tabDescription("Checkout implementation"))
-          .toBe("Plan ready for review: Checkout flow")
+          .toBe("Plan ready for review: Checkout flow. Runs on Opus 5.5")
         await nextFrames(10)
         expect(document.activeElement).toBe(document.body)
       } finally {
@@ -306,7 +306,7 @@ describe("the visitor build", () => {
       await expect.poll(() => terminalText("Checkout implementation")).toContain(planAsked)
       await expect
         .poll(() => tabDescription("Checkout implementation"))
-        .toBe("Plan ready for review: Checkout flow")
+        .toBe("Plan ready for review: Checkout flow. Runs on Opus 5.5")
     })
 
     // True of the app anywhere; framed, it leaves the page around it its focus.
@@ -341,7 +341,7 @@ describe("the visitor build", () => {
       await expect.element(terminalCount(4)).toBeVisible()
       await expect
         .poll(() => tabDescription("Checkout implementation"))
-        .toBe("Plan ready for review: Checkout flow")
+        .toBe("Plan ready for review: Checkout flow. Runs on Opus 5.5")
       // The visitor looks at the asking terminal: its Inbox entry lands on the bell at once, quietly.
       await expect.element(bell()).toHaveAccessibleName("Inbox, 1 waiting")
       await expect.element(workspaceSwitcher()).not.toHaveAttribute("data-project-status")
@@ -357,7 +357,7 @@ describe("the visitor build", () => {
       // whose Inbox entry lands on the bell, quietly.
       await expect
         .poll(() => tabDescription("Checkout implementation"))
-        .toBe("Plan ready for review: Checkout flow")
+        .toBe("Plan ready for review: Checkout flow. Runs on Opus 5.5")
       await expect.element(waiting(1)).toBeInTheDocument()
       expect(tabDescription("Checkout review")).toBeNull()
 

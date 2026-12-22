@@ -12,7 +12,7 @@ import {
 import { tmpdir } from "node:os"
 import { basename, join } from "node:path"
 
-import { createScreen } from "@novadeck/emulator/headless"
+import { createScreen, type ScreenText } from "@novadeck/emulator/headless"
 import type { ActivityEvent } from "@novadeck/harness-core/events"
 import { screen as screenWith } from "@novadeck/harness-core/testing/screens"
 import type { TerminalChange, TerminalEvent } from "@novadeck/protocol"
@@ -519,7 +519,7 @@ describe("terminal interrupts", () => {
       string,
       {
         bound: unknown
-        terminal: { pty: { write: (data: string) => void }; resizedAt: number }
+        terminal: Record["terminal"]
       }
     >
   }
@@ -527,21 +527,22 @@ describe("terminal interrupts", () => {
   const agent = async (
     terminals: ReturnType<typeof fixture>,
     state: "working" | "idle",
+    name: "claude" | "agy" = "claude",
   ): Promise<{
     manager: Terminals
     id: string
     writes: string[]
     record: Inside["records"] extends Map<string, infer R> ? R : never
   }> => {
-    const manager = terminals.manager(ptyOptions)
+    const manager = terminals.manager({ ...ptyOptions, prompts: { emptyMs: 600 } })
     const terminal = await manager.create(
-      { id: randomUUID(), sessionId: "session", cwd, cols: 80, rows: 24 },
+      { id: randomUUID(), sessionId: "session", cwd, cols: 120, rows: 40 },
       "creator",
     )
     const record = (manager as unknown as Inside).records.get(terminal.id)
     if (!record) throw new Error("No record")
     record.bound = {
-      binding: { agent: "claude" },
+      binding: { agent: name },
       activity: { state, pending: [], plans: [], background: null },
     }
     const writes: string[] = []
@@ -553,6 +554,101 @@ describe("terminal interrupts", () => {
     })
     return { manager, id: terminal.id, writes, record }
   }
+
+  // Windows, 1.5.30, run 49823531812, artifact 17015406599 at +2971 ms. The rows from
+  // the first rule through the footer are recorded. The trace didn't capture the cursor.
+  const border = "─".repeat(120)
+  const damaged = screenWith({
+    columns: 120,
+    rows: [
+      ...Array<string>(7).fill(""),
+      "─".repeat(60),
+      "> Ask me about the button",
+      "",
+      "? Which color should the button be?",
+      "(skipped)",
+      "⡿  Working...",
+      "",
+      "  ⎿  Interrupted · What should Antigravity CLI do instead?" + "─".repeat(62),
+      "> 2026/12/16 14:58:35 FetchAvailableModels failed: context canceled",
+      border,
+      "esc to cancel".padEnd(100) + "Gemini 3.1 Pro · low",
+      "? for shortcuts",
+      ...Array<string>(21).fill(""),
+    ],
+  })
+
+  const shown = (text: string) =>
+    screenWith({
+      columns: 120,
+      rows: ["", border, `> ${text}`, border, "? for shortcuts", ...Array<string>(35).fill("")],
+      cursor: { row: 2, column: text.length + 2 },
+    })
+
+  const afterStop = async (
+    terminals: ReturnType<typeof fixture>,
+    after: ScreenText,
+    first = damaged,
+  ) => {
+    const { manager, id, writes, record } = await agent(terminals, "idle", "agy")
+    const resize = vi.spyOn(record.terminal, "resize")
+    let reads = 0
+    record.terminal = Object.create(record.terminal, {
+      readScreen: {
+        value: () => {
+          if (resize.mock.calls.length < 2) return Promise.resolve(first)
+          if (writes.length === 0) reads++
+          return Promise.resolve(writes.length ? shown("Carry on") : after)
+        },
+      },
+    })
+    const prompt = () => manager.prompt({ terminalId: id, text: "Carry on", along: true })
+    return { prompt, writes, resize, reads: () => reads }
+  }
+
+  it("waits for two empty reads after Antigravity redraws the box damaged by Stop", async ({
+    terminals,
+  }) => {
+    const { prompt, writes, resize, reads } = await afterStop(terminals, shown(""))
+    await prompt()
+    expect(resize.mock.calls).toEqual([
+      [119, 40],
+      [120, 40],
+    ])
+    expect(reads()).toBeGreaterThanOrEqual(2)
+    expect(writes).toEqual(["\x1b[200~Carry on\x1b[201~", "\r"])
+  })
+
+  it("asks for only one redraw and types nothing if the frame stays damaged", async ({
+    terminals,
+  }) => {
+    const { prompt, writes, resize } = await afterStop(terminals, damaged)
+    await expect(prompt()).rejects.toMatchObject({ reason: "no-box" })
+    expect(resize).toHaveBeenCalledTimes(2)
+    expect(writes).toEqual([])
+  })
+
+  it("leaves a draft that the redraw reveals, even when asked to free the box", async ({
+    terminals,
+  }) => {
+    const { prompt, writes } = await afterStop(terminals, shown("My draft"))
+    await expect(prompt()).rejects.toMatchObject({ reason: "draft" })
+    expect(writes).toEqual([])
+  })
+
+  it("leaves an unrelated unreadable screen alone", async ({ terminals }) => {
+    const other = screenWith({ rows: ["A view over the box"] })
+    const { prompt, writes, resize } = await afterStop(terminals, other, other)
+    await expect(prompt()).rejects.toMatchObject({ reason: "no-box" })
+    expect(resize).not.toHaveBeenCalled()
+    expect(writes).toEqual([])
+  })
+
+  it("doesn't read the diagnostic as a draft even with the cursor on it", () => {
+    expect(harnesses.agy.box.read({ ...damaged, cursor: { row: 15, column: 2 } })).toBeUndefined()
+    const draft = shown(damaged.rows[15]!.slice(2))
+    expect(harnesses.agy.box.read(draft)?.text).toBe(damaged.rows[15]!.slice(2))
+  })
 
   it("hands the resizes a lapsed hold left held to the next hold, and applies them once it settles", async ({
     terminals,
@@ -1350,6 +1446,24 @@ const isRunning = (id: number): boolean => {
 }
 
 describe("terminal closing", () => {
+  it("tells the worktrees of a close once, though a client that lost the answer closes again", async ({
+    terminals,
+  }) => {
+    const closed: string[] = []
+    const service = { ownedRows: () => [], ownerClosed: (id: string) => void closed.push(id) }
+    const worktrees = { service, enabled: () => false } as never
+    const manager = terminals.manager({ ...ptyOptions, worktrees })
+    const { id } = await manager.create(
+      { id: randomUUID(), sessionId: "session", cwd, cols: 80, rows: 24 },
+      "owner",
+    )
+    await manager.close({ terminalId: id })
+    await expect(manager.close({ terminalId: id })).rejects.toMatchObject({
+      code: "TERMINAL_NOT_FOUND",
+    })
+    expect(closed).toEqual([id])
+  })
+
   it("forgets a closed terminal after its viewers read the exit, but retains unrequested exits", async ({
     terminals,
   }) => {

@@ -118,3 +118,14 @@ describe("the runner's id", () => {
     expect(Object.values(store.settings.runner())).not.toContain(id)
   })
 })
+
+describe("when a runner last ran", () => {
+  it("is unknown until one says, then the last time it said", ({ resources }) => {
+    const store = new WorkspaceStore()
+    resources.defer(() => store.close())
+    expect(store.settings.aliveAt()).toBeNull()
+    store.settings.markAlive(1_000)
+    store.settings.markAlive(2_000)
+    expect(store.settings.aliveAt()).toBe(2_000)
+  })
+})

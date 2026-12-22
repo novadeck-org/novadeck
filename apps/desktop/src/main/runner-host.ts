@@ -3,9 +3,9 @@ import type { Runner } from "@novadeck/runner-client"
 import type { Transport } from "@novadeck/wire/client"
 
 /** What the main process asks of its runner over its own connection (`host.*`). */
-export type Control = (host: Runner["host"], signal: AbortSignal) => Promise<void>
+export type Control = (runner: HostRunner, signal: AbortSignal) => Promise<void>
 
-export type HostRunner = Pick<Runner, "host" | "close">
+export type HostRunner = Pick<Runner, "host" | "close" | "computer">
 
 /** The main process's connection to one start of the runner, as `followHost` makes it. */
 export type HostConnection = {
@@ -60,9 +60,7 @@ export const followHost = (options: {
     }
   })()
   const follow = async (runner: HostRunner) => {
-    void options
-      .computer?.(runner.host, controller.signal)
-      .catch(quietly("Desktop control stopped."))
+    void options.computer?.(runner, controller.signal).catch(quietly("Desktop control stopped."))
     void options.transcriptKey
       .then((key) => (ended ? undefined : runner.host.transcriptKey(key)))
       .catch(quietly("The runner did not take the transcript key."))

@@ -48,6 +48,23 @@ export type Checkout = {
   readonly working: boolean
 }
 
+/** Where a terminal and its agent are, in a checkout or not: what keeps a worktree from being removed. */
+export type Whereabouts = Omit<Checkout, "root"> & {
+  readonly root: string | null
+  /** Its own folder, and those its agents' sessions were started in, where each wakes. */
+  readonly folders: readonly string[]
+  /** The folders of its agent's latest tool calls (`Work.places`), the latest first. */
+  readonly recent: readonly string[]
+  /** Whether a background shell its agent started still runs. */
+  readonly shells: boolean
+}
+
+/** The terminals that work in a git checkout, and which. */
+export const checkoutsOf = (all: readonly Whereabouts[]): Checkout[] =>
+  all.flatMap(({ terminalId, sessionId, root, working }) =>
+    root === null ? [] : [{ terminalId, sessionId, root, working }],
+  )
+
 // What a terminal's agent session wrote outside the folder the terminal works in, and which
 // harness it is, as a place tells it; nothing for a session that wrote none.
 // A work kept before it held any, or by a build that knew another shape, has none that is
@@ -276,22 +293,33 @@ export class Companion {
   }
 
   /**
-   * The git checkout each of these terminals works in now (see `TerminalPeers.workingCheckout`),
-   * running or kept only as saved; none for one in no checkout.
+   * Where each of these terminals and its agent are, running or kept only as saved, with the git
+   * checkout it works in now (see `TerminalPeers.workingCheckout`), those in no checkout too.
    */
-  async checkouts(terminals: readonly TerminalSummary[]): Promise<Checkout[]> {
-    const found = await Promise.all(
+  whereabouts(terminals: readonly TerminalSummary[]): Promise<Whereabouts[]> {
+    return Promise.all(
       terminals.map(async ({ id, sessionId, cwd, activity, shellCommand }) => {
         const live = this.host.records().get(id)
-        const work = live ? live.work : (this.host.saved(id)?.work ?? null)
+        const saved = live ? undefined : this.host.saved(id)
+        const work = live ? live.work : (saved?.work ?? null)
         // A kept terminal's agent is asleep or awaiting restore, where its work was left.
         const agent = live ? live.bound != null : work !== null
         const root = await this.host.peers().workingCheckout(cwd, work, agent)
         const working = activity?.state === "working" || shellCommand != null
-        return root === null ? [] : [{ terminalId: id, sessionId, root, working }]
+        const reports = Object.values((live ?? saved)?.agents ?? {})
+        const folders = [cwd, ...reports.flatMap((report) => report.cwd ?? [])]
+        const shells = live?.bound?.activity.shells.some(({ exit }) => exit === null) ?? false
+        return {
+          terminalId: id,
+          sessionId,
+          root,
+          working,
+          folders,
+          recent: agent ? (work?.places ?? []) : [],
+          shells,
+        }
       }),
     )
-    return found.flat()
   }
 
   /**

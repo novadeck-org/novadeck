@@ -90,7 +90,7 @@ describe("an agent that is not installed, in the welcome dialog", () => {
     show({ onInstall: () => {}, installing: new Set(["agy"]), onDone: done })
     expect(install()?.getAttribute("aria-disabled")).toBe("true")
     expect(install()?.textContent).toBe("Installing…")
-    expect(document.body.textContent).toContain("Installing in a terminal of its own…")
+    expect(document.body.textContent).toContain("Installing in its own terminal…")
     const start = [...document.querySelectorAll("button")].find((each) =>
       each.textContent?.includes("Let’s build something"),
     )!

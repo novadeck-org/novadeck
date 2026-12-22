@@ -279,6 +279,10 @@ export class PoolState {
         JSON.stringify(value),
       ) !== undefined
     const enabled = wins(input.enabledAt, meta.enabledAt, input.enabled, record.enabled)
+    // A new shared enable does not create permanent local background access. A local
+    // CLI decision and an existing enabled installation keep their manual ownership.
+    if (enabled && input.enabled && !record.enabled && !this.store.tunnel.manual())
+      this.store.tunnel.manage(true)
     if (enabled)
       void this.store.queries
         .run`UPDATE tunnel SET enabled=${Number(input.enabled)},enabled_at=${input.enabledAt} WHERE id=1`

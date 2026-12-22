@@ -389,6 +389,36 @@ describe("Codex's async question", () => {
     expect(read(screen("exec-approve"), one)).toBeUndefined()
   })
 
+  it("reads in a later turn as the prompt that answers once that turn ends", () => {
+    // A turn a message started after its own had ended: Codex draws nothing of it.
+    const idle = screen("rui-async-offered", "wide", newest)
+    const running = [...idle.slice(0, 7), "• Working (3s • esc to interrupt)", ...idle.slice(7)]
+    const later = { ...one, laterTurn: true as const }
+    const found = read(running, later)!
+    expect(found.keys(reply({ question: "1", options: ["1"] }))).toBeUndefined()
+    expect(found.prompt!(reply({ question: "1", options: ["1"] }))).toBe(
+      "> Which color should the button be?\n\nBlue",
+    )
+    // That turn's own question's panel or picker is not this one's.
+    expect(read(panel("rui-async-panel-two-questions"), later)?.prompt).toBeDefined()
+    const other = replaced(
+      step("rui-async-panel-digit-2", "shift+left"),
+      "Which color",
+      "Which size",
+    )
+    expect(read(other, later)?.prompt).toBeDefined()
+    // Its own still answers by its keys, as Codex's turn runs on past a prompt of the
+    // person's that Novadeck counts a turn of its own.
+    expect(read(panel("rui-async-panel-digit-2"), later)?.prompt).toBeUndefined()
+    expect(
+      read(panel("rui-async-panel-digit-2"), later)?.keys(
+        reply({ question: "1", options: ["1"] }),
+      )?.[0],
+    ).toEqual({ press: "\x1b[1;2D" })
+    // A question over several lines can't be quoted as one.
+    expect(read(running, { ...free("Which color,\nreally?"), laterTurn: true })).toBeUndefined()
+  })
+
   it("is answered once its last answer is queued, or no panel of Codex's is left", () => {
     const found = read(panel("rui-async-panel-digit-2"), one)!
     const queued = step("rui-async-panel-digit-2", "2")

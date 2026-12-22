@@ -17,6 +17,7 @@ import { addRustTargets, installRust } from "@novadeck/build-kit/rustup"
 import { noticesFile, noticesText, unlicensed } from "@novadeck/build-kit/third-party-notices"
 
 import { computerUseName } from "../index.js"
+import { macBundle } from "./mac-bundle.ts"
 
 // The helper's build, with Rust as rust-toolchain.toml names it:
 //
@@ -169,6 +170,9 @@ export const main = async (args: readonly string[]): Promise<void> => {
   if (mode === "--format") return run("cargo", ["fmt"])
   if (mode === "--format-check") return run("cargo", ["fmt", "--check"])
   await place(computerUseName, compile())
+  if (process.platform === "darwin") {
+    await macBundle(join(root, "dist"), process.env.NOVADECK_COMPUTER_USE_BUNDLE === "1")
+  }
   notices(targets())
 }
 

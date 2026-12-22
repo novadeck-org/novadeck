@@ -605,6 +605,8 @@ export class TerminalPeers {
             running: terminal.summary.busy,
             command: terminal.summary.busy ? shownCommand(terminal.summary.process?.argv) : null,
           },
+          model: terminal.summary.telemetry?.model ?? null,
+          effort: terminal.summary.telemetry?.effort ?? null,
         }
         return [terminal.summary.id, where] as const
       }),

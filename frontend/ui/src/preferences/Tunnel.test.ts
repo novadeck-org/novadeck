@@ -15,7 +15,6 @@ import { Tunnel, useTunnel } from "./Tunnel"
 import {
   canPair,
   forgetDescription,
-  forgetRowText,
   forgotText,
   promiseText,
   leftText,
@@ -28,9 +27,11 @@ import {
 } from "./tunnel-words"
 import { qrPath } from "./TunnelQr"
 
-// Preferences > Machines > From anywhere: a phone reaching this computer through a relay.
+// Preferences > Machines > Connect a device: a phone reaching this computer through a relay.
 
 vi.hoisted(() => {
+  HTMLElement.prototype.scrollTo ??= () => {}
+  HTMLElement.prototype.scrollIntoView ??= () => {}
   globalThis.ResizeObserver ??= class {
     observe(): void {}
     unobserve(): void {}
@@ -41,7 +42,7 @@ vi.hoisted(() => {
 const mounted: Rendered[] = []
 afterEach(() => {
   mounted.splice(0).forEach((page) => page.unmount())
-  vi.useRealTimers()
+  vi.restoreAllMocks()
 })
 
 const off: TunnelView = {
@@ -87,8 +88,15 @@ const fakeTunnel = (first: TunnelView, refused?: string) => {
   const view = createStore<TunnelView | "none" | null>(first)
   const current = (): TunnelView => view.getSnapshot() as TunnelView
   let follows = 0
+  const holds: boolean[] = []
   const tunnel: MachineTunnel = {
     view,
+    pairing: async (active) => {
+      holds.push(active)
+      const now = current()
+      if (active && !now.enabled) view.update(() => ({ ...on, phones: now.phones }))
+      if (!active && !now.phones) view.update(() => off)
+    },
     follow: () => {
       follows += 1
       return () => (follows -= 1)
@@ -121,7 +129,7 @@ const fakeTunnel = (first: TunnelView, refused?: string) => {
       return { phones }
     },
   }
-  return { tunnel, view, changes, calls, follows: () => follows }
+  return { tunnel, view, changes, calls, holds, follows: () => follows }
 }
 
 // The section as Preferences shows it: following the tunnel while it shows.
@@ -159,20 +167,27 @@ const type = (label: string, value: string): void =>
     Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, value)
     input.dispatchEvent(new Event("input", { bubbles: true }))
   })
-const toggle = (): HTMLElement => document.querySelector<HTMLElement>('[role="switch"]')!
-// A relay choice the person clicks: its hidden input's label. The group tells of a pick a moment
-// after the click.
-const radio = (name: string): HTMLElement =>
-  document.querySelector(`input[aria-label="${name}"]`)!.closest("label")!
+const picker = (): HTMLButtonElement | null => document.querySelector('[role="combobox"]')
+const select = async (label: string): Promise<void> => {
+  act(() => picker()!.click())
+  const item = () =>
+    [...document.querySelectorAll<HTMLElement>('[role="option"]')].find(
+      (el) => el.textContent?.trim() === label,
+    )
+  await eventually(() => expect(item()).toBeDefined())
+  await act(async () => {
+    item()!.click()
+    await Promise.resolve()
+  })
+}
+const pair = (): void => press("Show QR code and link")
+const close = (): void =>
+  act(() => document.querySelector<HTMLButtonElement>('[aria-label="Close pairing"]')!.click())
 
-describe("From anywhere: its words", () => {
+describe("Connect a device: its words", () => {
   it("says connected, through the relay in use", () => {
-    expect(tunnelStatusText(on)).toBe(
-      "Connected. Your phones reach your machines through Novadeck's relay.",
-    )
-    expect(tunnelStatusText(own)).toBe(
-      "Connected. Your phones reach your machines through relay.example.com.",
-    )
+    expect(tunnelStatusText(on)).toBe("Connected through Novadeck's relay.")
+    expect(tunnelStatusText(own)).toBe("Connected through relay.example.com.")
     expect(tunnelStatusText(off)).toBeNull()
     // With no phone yet, it claims none.
     expect(tunnelStatusText({ ...on, phones: 0 })).toBe("Connected through Novadeck's relay.")
@@ -180,18 +195,17 @@ describe("From anywhere: its words", () => {
 
   it("says whose relay isn't set up", () => {
     expect(tunnelStatusText({ ...own, reason: "unconfigured" })).toBe(
-      "Your relay isn't set up yet. Set its secret there, then the same one below.",
+      "Set the same secret on your relay and here.",
     )
     expect(tunnelStatusText({ ...on, reason: "unconfigured" })).toBe(
-      "Novadeck's relay isn't set up right now. Phones pair again once it is.",
+      "Novadeck's relay is unavailable. Try pairing later.",
     )
   })
 
   it("names the relay's host in the promise, and claims nothing of who runs it", () => {
-    expect(promiseText(null)).toContain("whoever runs the relay could change that page")
-    expect(promiseText(null)).toContain("run your own relay.")
+    expect(promiseText(null)).toContain("You can run your own relay.")
     expect(promiseText("https://relay.example.com")).toContain(
-      "whoever runs relay.example.com could change that page and use your phone's access to your machines, terminals included. If that's you, it's only you.",
+      "relay.example.com serves the page you open.",
     )
   })
 
@@ -214,15 +228,13 @@ describe("From anywhere: its words", () => {
 
   it("says a paused relay from a runner at 46 by its state alone", () => {
     const paused = { ...on, relayState: "paused" as const }
-    expect(tunnelStatusText(paused)).toBe(
-      "The relay is paused: phones can't reach this computer through it for now.",
-    )
+    expect(tunnelStatusText(paused)).toBe("The relay is paused. Paired devices can't connect.")
     expect(canPair(paused)).toBe(false)
   })
 
   it("distinguishes an address at its host limit from a relay taking no new addresses", () => {
     expect(tunnelStatusText({ ...on, reason: "full" })).toBe(
-      "The relay takes no new addresses for now. Novadeck tries again in an hour.",
+      "The relay is full. Novadeck tries again in an hour.",
     )
     expect(tunnelStatusText({ ...on, reason: "slot-full" })).toBe(
       "This address has no room for another computer. Novadeck tries again in an hour.",
@@ -239,10 +251,10 @@ describe("From anywhere: its words", () => {
 
   it("says the library is missing whether the tunnel is on or off", () => {
     const missing = { ...off, library: "missing" as const, reason: "no-library" as const }
-    expect(tunnelStatusText(missing)).toContain(
-      "This build of Novadeck doesn't have the tunnel's library",
+    expect(tunnelStatusText(missing)).toContain("This build lacks the tunnel library")
+    expect(tunnelStatusText({ ...missing, enabled: true })).toContain(
+      "Install a release of Novadeck",
     )
-    expect(tunnelStatusText({ ...missing, enabled: true })).toContain("can't open the tunnel")
     expect(tunnelTrouble(missing)).toBe(true)
   })
 
@@ -250,7 +262,7 @@ describe("From anywhere: its words", () => {
     expect(tunnelStatusText({ ...on, reason: "update-relay" })).toContain("Novadeck's relay")
     expect(tunnelStatusText({ ...own, reason: "update-relay" })).toContain("Your relay")
     expect(tunnelStatusText({ ...on, reason: "update-novadeck" })).toBe(
-      "Update Novadeck to pair phones through this relay.",
+      "Update Novadeck to pair devices through this relay.",
     )
   })
 
@@ -267,38 +279,31 @@ describe("From anywhere: its words", () => {
 
   it("counts the phones a change signs out", () => {
     expect(relayChangeQuestion(1, "relay.example.com")).toBe(
-      "Your 1 phone is signed out once relay.example.com takes this computer. Pair it again after.",
+      "1 device signs out once this computer connects to relay.example.com. Pair it again with a new code.",
     )
-    expect(relayChangeQuestion(3, "Novadeck's relay")).toContain("Your 3 phones are signed out")
-    expect(forgetDescription(0)).toContain("No phone is paired now")
-    expect(forgetDescription(1)).toContain("Your phone is signed out")
-    expect(forgetDescription(4)).toContain("All 4 phones are signed out")
-    expect(forgetDescription(4)).toContain("new keys and a new address")
-    // A one-computer relay keeps its own address.
-    expect(forgetDescription(4, false)).toContain("with new keys. All 4 phones")
-    // A one-computer relay keeps its address: after a break-in, that goes too.
-    expect(forgetDescription(4, false)).toContain(
-      "If you think a computer that used this relay was hacked, also serve the relay at a new address.",
-    )
-    expect(forgetDescription(4)).not.toContain("hacked")
-    expect(forgetRowText(true)).toMatch(/^New keys and a new address on the relay/)
-    expect(forgetRowText(false)).toMatch(/^New keys on the relay/)
+    expect(relayChangeQuestion(3, "Novadeck's relay")).toContain("3 devices sign out")
+    expect(forgetDescription(0)).toContain("No devices paired")
+    expect(forgetDescription(1)).toContain("1 device")
+    expect(forgetDescription(4)).toContain("4 devices")
+    expect(forgetDescription(4)).toContain("new keys and a new relay address")
+    expect(forgetDescription(4, false)).toContain("move the relay to a new address")
+    expect(forgetDescription(4)).not.toContain("move the relay")
   })
 
   it("describes shared Forget across all machines while preserving the standalone result", () => {
     expect(forgotText(2, true)).toBe(
-      "Done. 2 phones signed out on all your machines. Pair them again with a new code.",
+      "2 devices signed out on all your machines. Pair them again with a new code.",
     )
     expect(forgotText(1, true)).toBe(
-      "Done. 1 phone signed out on all your machines. Pair it again with a new code.",
+      "1 device signed out on all your machines. Pair it again with a new code.",
     )
-    expect(forgotText(0, true)).toBe("Done. New keys on all your machines, no phone to sign out.")
-    expect(forgotText(2)).toBe("Done. 2 phones signed out. Pair them again with a new code.")
+    expect(forgotText(0, true)).toBe("Keys replaced on all your machines. No devices were paired.")
+    expect(forgotText(2)).toBe("2 devices signed out. Pair them again with a new code.")
   })
 
   it("checks a relay's address and secret as the relay takes them", () => {
     expect(relayProblem("https://relay.example.com")).toBeNull()
-    expect(relayProblem("http://relay.example.com")).toBe("A relay's address starts with https://.")
+    expect(relayProblem("http://relay.example.com")).toBe("Start the relay address with https://.")
     expect(relayProblem("relay")).toContain("isn't an address")
     expect(secretProblem("x".repeat(31))).toContain("at least 32")
     expect(secretProblem("x".repeat(32))).toBeNull()
@@ -311,7 +316,7 @@ describe("From anywhere: its words", () => {
   it("says a new secret is on its way while the relay still admits this computer", () => {
     const pending = { ...own, reason: "secret" as const }
     expect(tunnelStatusText(pending)).toBe(
-      "The relay doesn't take the new secret yet. A redeploy can take a few minutes.",
+      "The new secret isn't active yet. This can take a few minutes.",
     )
     expect(tunnelTrouble(pending)).toBe(false)
     expect(canPair(pending)).toBe(false)
@@ -344,7 +349,7 @@ describe("From anywhere: its words", () => {
   })
 })
 
-describe("From anywhere", () => {
+describe("Connect a device", () => {
   it("follows the tunnel while it shows, and stops after", () => {
     const { tunnel, follows } = fakeTunnel(off)
     show(tunnel)
@@ -353,93 +358,140 @@ describe("From anywhere", () => {
     expect(follows()).toBe(0)
   })
 
-  it("turns on, and says the host's limits only on a desktop app's own computer", async () => {
-    const { tunnel, changes } = fakeTunnel(off)
+  it("opens without a switch or relay, and releases a temporary connection on dismissal", async () => {
+    const { tunnel, holds, view } = fakeTunnel(off)
     show(tunnel, true)
-    expect(text()).toContain("Reach your machines from anywhere")
-    expect(text()).toContain("Each one only while its Novadeck is open and it's awake")
-    expect(text()).toContain("A server you keep running is the steadier host")
-    act(() => toggle().click())
-    await eventually(() => expect(changes).toEqual([{ enabled: true }]))
-    mounted.splice(0).forEach((page) => page.unmount())
-    show(fakeTunnel(off).tunnel, false)
-    expect(text()).not.toContain("A server you keep running is the steadier host")
+    expect(text()).toContain("Pair a phone or laptop")
+    expect(picker()).toBeNull()
+    expect(document.querySelector('[role="switch"]')).toBeNull()
+    expect(holds).toEqual([])
+    pair()
+    await eventually(() => expect(text()).toContain(link))
+    expect(holds).toEqual([true])
+    expect(text()).toContain("Keep Novadeck open")
+    expect(hasButton("Use my own relay")).toBe(true)
+    close()
+    await eventually(() => expect(holds).toEqual([true, false]))
+    expect(view.getSnapshot()).toEqual(off)
+    expect(picker()).toBeNull()
+  })
+
+  it("waits for admission before generating a code and releases it on unmount", async () => {
+    const { tunnel, view, calls } = fakeTunnel({ ...on, phones: 0, connected: false })
+    const pairing = vi.fn<MachineTunnel["pairing"]>(tunnel.pairing)
+    show({ ...tunnel, pairing })
+    pair()
+    await eventually(() => expect(pairing).toHaveBeenCalledWith(true))
+    expect(calls).toEqual([])
+    act(() => view.update(() => ({ ...on, phones: 0 })))
+    await eventually(() => expect(text()).toContain(link))
+    mounted.pop()!.unmount()
+    expect(pairing).toHaveBeenLastCalledWith(false)
+  })
+
+  it("offers a relay inline only while a device is paired", async () => {
+    const { tunnel, view, holds } = fakeTunnel(off)
+    show(tunnel)
+    pair()
+    await eventually(() => expect(text()).toContain(link))
+    act(() => view.update(() => ({ ...on, phones: 1 })))
+    await eventually(() => expect(text()).not.toContain(link))
+    expect(holds).toEqual([true, false])
+    expect(picker()?.closest(".settings-row")?.textContent).toContain("1 device paired via")
+    expect(picker()?.textContent).toContain("Novadeck's relay")
+    expect(document.querySelectorAll(".settings-row")).toHaveLength(1)
+    act(() => view.update(() => off))
+    expect(picker()).toBeNull()
   })
 
   it("can't be turned on by a build with no library, and says why", () => {
-    const { tunnel } = fakeTunnel({ ...off, library: "missing", reason: "no-library" })
-    show(tunnel)
-    expect(toggle().getAttribute("aria-disabled") ?? toggle().hasAttribute("disabled")).toBeTruthy()
-    expect(text()).toContain("doesn't have the tunnel's library, so it can't open the tunnel")
-    expect(text()).not.toContain("Relay")
+    show(fakeTunnel({ ...off, library: "missing", reason: "no-library" }).tunnel)
+    expect(button("Show QR code and link").disabled).toBe(true)
+    expect(text()).toContain("lacks the tunnel library")
+    expect(picker()).toBeNull()
   })
 
-  it("shows relay metadata privacy before turning the tunnel on", () => {
+  it("keeps the relay privacy details available in the pairing dialog", async () => {
     show(fakeTunnel(off).tunnel)
-    expect(text()).toContain("IP addresses, timing, data sizes, slot and computer fingerprints")
-    expect(text()).toContain("reconnects in one run, and the order of computers your phone offers")
-    expect(text()).toContain("even while they're offline")
-    expect(text()).toContain("Reused keys, the previous slot sent when taking over a relay")
-    expect(text()).toContain("encrypted membership update sizes can link visits")
-    const note = [...document.querySelectorAll("p")].find((item) =>
-      item.textContent?.startsWith("The relay sees IP addresses"),
-    )!
-    expect(note.classList.contains("px-4")).toBe(true)
-    expect(note.classList.contains("pb-3")).toBe(true)
+    pair()
+    await eventually(() => expect(text()).toContain(link))
+    const details = document.querySelector("details")!
+    expect(details.open).toBe(false)
+    act(() => details.querySelector("summary")!.click())
+    expect(details.open).toBe(true)
+    expect(details.textContent).toContain("IP addresses, traffic sizes and timing")
+    expect(details.textContent).toContain("even when they're offline")
+    expect(details.textContent).toContain("which machines share access")
   })
 
   it("removes a shown code when this address fills, and preserves the capacity warning", async () => {
     const { tunnel, view } = fakeTunnel(on)
     show(tunnel)
-    press("Pair a phone")
+    pair()
     await eventually(() => expect(text()).toContain(link))
     act(() => view.update(() => ({ ...on, reason: "slot-full" })))
     await eventually(() => expect(text()).not.toContain(link))
-    expect(hasButton("Pair a phone")).toBe(false)
+    expect(text()).not.toContain(link)
     expect(text()).toContain("This address has no room for another computer")
   })
 
   it("pairs a phone: a QR code, its link, its time left, the promise; gone once a phone pairs", async () => {
-    vi.useFakeTimers({ shouldAdvanceTime: true })
+    const now = Date.now()
+    const clock = vi.spyOn(Date, "now").mockReturnValue(now)
     const { tunnel, view, calls } = fakeTunnel(on)
     show(tunnel)
-    expect(text()).toContain("Connected. Your phones reach your machines through")
-    press("Pair a phone")
-    await eventually(() => expect(text()).toContain("Works once, for 10:00 more"))
+    expect(text()).toContain("2 devices paired via")
+    pair()
+    await eventually(() => expect(text()).toContain("One use. Expires in 10:00"))
     expect(calls).toEqual(["invite"])
     expect(text()).toContain(link)
     // The link is read whole: broken anywhere, not scrolled.
     expect(document.querySelector('[aria-label="Pairing link"]')!.hasAttribute("data-wrap")).toBe(
       true,
     )
-    expect(text()).toContain("it can't read your work")
-    expect(text()).toContain("use your phone's access to your machines, terminals included.")
-    expect(text()).toContain("If you'd rather not trust us with that, run your own relay.")
-    expect(text()).toContain(
-      "Whoever uses it first gets the terminals on all your machines. Treat it like a password.",
-    )
+    expect(text()).toContain("Its operator could change that page")
+    expect(text()).toContain("access to your machines and terminals")
+    expect(text()).toContain("You can run your own relay.")
+    expect(text()).toContain("Keep this link private.")
     await eventually(() =>
       expect(
-        document.querySelector('[role="img"][aria-label="QR code to pair a phone"]'),
+        document.querySelector('[role="img"][aria-label="QR code to pair a device"]'),
       ).not.toBeNull(),
     )
-    await act(async () => vi.advanceTimersByTime(61_000))
-    expect(text()).toContain("Works once, for 8:59 more")
+    clock.mockReturnValue(now + 61_000)
+    await eventually(() => expect(text()).toContain("One use. Expires in 8:59"))
     // The ticking line isn't announced each second.
     expect(
       [...document.querySelectorAll('[role="status"]')].some((each) =>
-        each.textContent?.includes("Works once"),
+        each.textContent?.includes("One use"),
       ),
     ).toBe(false)
     act(() => view.update(() => ({ ...on, phones: 3 })))
-    await eventually(() => expect(text()).toContain("Paired. It's with your browsers below."))
+    await eventually(() => expect(text()).toContain("3 devices paired via"))
     expect(text()).not.toContain(link)
+  })
+
+  it("replaces a revoked pairing code on readmission at the same address", async () => {
+    const { tunnel, view, holds } = fakeTunnel(on)
+    const invite = vi.fn<MachineTunnel["invite"]>(tunnel.invite).mockResolvedValueOnce({
+      url: "https://relay.example/old-code",
+      expiresAt: Date.now() + 600_000,
+    })
+    show({ ...tunnel, invite })
+    pair()
+    await eventually(() => expect(text()).toContain("old-code"))
+    act(() => view.update(() => ({ ...on, connected: false, reason: "reconnecting" })))
+    expect(text()).not.toContain("old-code")
+    act(() => view.update(() => on))
+    await eventually(() => expect(text()).toContain(link))
+    expect(invite).toHaveBeenCalledTimes(2)
+    expect(holds).toEqual([true])
   })
 
   it("puts a code away once this computer has a new address", async () => {
     const { tunnel, view } = fakeTunnel(on)
     show(tunnel)
-    press("Pair a phone")
+    pair()
     await eventually(() => expect(text()).toContain(link))
     act(() =>
       view.update(() => ({
@@ -449,74 +501,82 @@ describe("From anywhere", () => {
       })),
     )
     await eventually(() => expect(text()).not.toContain(link))
-    expect(hasButton("Pair a phone")).toBe(true)
+    expect(hasButton("Show QR code and link")).toBe(true)
+  })
+
+  it("keeps the same relay connection while replacing an unused code", async () => {
+    const { tunnel, calls, holds } = fakeTunnel(off)
+    show(tunnel)
+    pair()
+    await eventually(() => expect(text()).toContain(link))
+    press("New code")
+    await eventually(() => expect(calls).toEqual(["invite", "invite"]))
+    expect(holds).toEqual([true])
+    close()
+    expect(holds).toEqual([true, false])
   })
 
   it("says a code ran out, and makes a new one", async () => {
-    vi.useFakeTimers({ shouldAdvanceTime: true })
+    const now = Date.now()
+    const clock = vi.spyOn(Date, "now").mockReturnValue(now)
     const { tunnel, calls } = fakeTunnel(on)
     show(tunnel)
-    press("Pair a phone")
-    await eventually(() => expect(text()).toContain("Works once"))
-    await act(async () => vi.advanceTimersByTime(10 * 60_000 + 1000))
-    expect(text()).toContain("This code ran out.")
+    pair()
+    await eventually(() => expect(text()).toContain("One use"))
+    clock.mockReturnValue(now + 601_000)
+    await eventually(() => expect(text()).toContain("This code expired."))
     expect(text()).not.toContain(link)
     press("New code")
     await eventually(() => expect(calls).toEqual(["invite", "invite"]))
-    await eventually(() => expect(text()).toContain("Works once, for 10:00 more"))
+    await eventually(() => expect(text()).toContain("One use. Expires in 10:00"))
   })
 
-  it("says the relay is yours in the promise beside a code from your own relay", async () => {
+  it("names the custom relay beside the pairing code", async () => {
     const { tunnel } = fakeTunnel(own)
     show(tunnel)
-    press("Pair a phone")
-    await eventually(() =>
-      expect(text()).toContain(
-        "whoever runs relay.example.com could change that page and use your phone's access to your machines, terminals included. If that's you, it's only you.",
-      ),
-    )
+    pair()
+    await eventually(() => expect(text()).toContain("relay.example.com serves the page you open."))
     expect(text()).not.toContain("run your own relay")
   })
 
   it("offers no pairing while the relay is paused", () => {
     const { tunnel } = fakeTunnel({ ...on, relayState: "paused", reason: "paused" })
     show(tunnel)
-    expect(hasButton("Pair a phone")).toBe(false)
+    expect(text()).not.toContain(link)
     expect(text()).toContain("The relay is paused")
   })
 
-  it("asks before a relay change signs phones out, and keeps the relay on cancel", async () => {
+  it("asks before a relay change signs devices out, and keeps the relay on cancel", async () => {
     const { tunnel, changes } = fakeTunnel(own)
     show(tunnel)
-    act(() => radio("Novadeck's").click())
+    await select("Novadeck's relay")
     await eventually(() => expect(text()).toContain("Switch relays?"))
-    expect(text()).toContain(
-      "Your 2 phones are signed out once Novadeck's relay takes this computer",
-    )
+    expect(text()).toContain("2 devices sign out once this computer connects to Novadeck's relay")
     press("Cancel")
     await eventually(() => expect(text()).not.toContain("Switch relays?"))
     expect(changes).toEqual([])
-    act(() => radio("Novadeck's").click())
+    await select("Novadeck's relay")
     await eventually(() => expect(text()).toContain("Switch relays?"))
     press("Switch")
     // Your relay's secret goes with it: Novadeck's relay never gets it.
     await eventually(() => expect(changes).toEqual([{ relay: null, secret: null }]))
   })
 
-  it("shows the relay kept again where a change failed, so the same pick can be tried again", async () => {
-    const { tunnel, changes } = fakeTunnel({ ...own, phones: 0 }, "Novadeck can't reach the relay.")
+  it("leaves the previous relay selected if switching fails", async () => {
+    const { tunnel, changes } = fakeTunnel(own, "Novadeck can't reach the relay.")
     show(tunnel)
-    expect(text()).toContain("One you deployed yourself")
-    act(() => radio("Novadeck's").click())
+    await select("Novadeck's relay")
+    await eventually(() => expect(hasButton("Switch")).toBe(true))
+    press("Switch")
     await eventually(() => expect(text()).toContain("Novadeck can't reach the relay."))
-    await eventually(() => expect(text()).toContain("One you deployed yourself"))
-    act(() => radio("Novadeck's").click())
-    await eventually(() => expect(changes).toHaveLength(2))
+    expect(picker()?.textContent).toContain("relay.example.com")
+    expect(changes).toHaveLength(1)
   })
 
   it("asks nothing where the address typed is the relay kept, written otherwise", async () => {
     const { tunnel, changes } = fakeTunnel(own)
     show(tunnel)
+    await select("Edit relay")
     type("Your relay's address", "https://Relay.example.com/")
     expect(hasButton("Save")).toBe(false)
     expect(changes).toEqual([])
@@ -525,14 +585,16 @@ describe("From anywhere", () => {
   it("sets your own relay with its secret, and asks nothing where no phone is paired", async () => {
     const { tunnel, changes } = fakeTunnel({ ...on, phones: 0 })
     show(tunnel)
-    act(() => radio("My own").click())
+    pair()
+    await eventually(() => expect(hasButton("Use my own relay")).toBe(true))
+    press("Use my own relay")
     await eventually(() => expect(field("Your relay's address")).not.toBeNull())
     // Nothing typed yet, nothing to save.
     expect(hasButton("Save")).toBe(false)
     type("Your relay's address", "https://relay.example.com")
     type("Your relay's secret", "short")
     press("Save")
-    expect(text()).toContain("The secret is at least 32 characters")
+    expect(text()).toContain("at least 32 bytes")
     expect(changes).toEqual([])
     type("Your relay's secret", "s".repeat(40))
     press("Save")
@@ -545,9 +607,10 @@ describe("From anywhere", () => {
   it("keeps a kept secret where only the address is the same, and never shows it", async () => {
     const { tunnel, changes } = fakeTunnel(own)
     show(tunnel)
+    await select("Edit relay")
     expect(field("Your relay's secret").value).toBe("")
     expect(field("Your relay's secret").type).toBe("password")
-    expect(field("Your relay's secret").placeholder).toContain("Kept")
+    expect(field("Your relay's secret").placeholder).toContain("Saved")
     type("Your relay's secret", "n".repeat(33))
     press("Save")
     await eventually(() => expect(changes).toEqual([{ secret: "n".repeat(33) }]))
@@ -556,29 +619,29 @@ describe("From anywhere", () => {
   it("forgets every phone after asking, with how many, and says what it did", async () => {
     const { tunnel, calls } = fakeTunnel(on)
     show(tunnel)
-    press("Forget every phone")
-    await eventually(() => expect(text()).toContain("Forget every phone?"))
-    expect(text()).toContain("All 2 phones are signed out, and every code you made stops working")
+    await select("Forget paired devices")
+    await eventually(() => expect(text()).toContain("Forget paired devices?"))
+    expect(text()).toContain("This signs out 2 devices. Pairing codes expire")
     expect(text()).not.toContain("hacked")
     const confirm = [
       ...document.querySelectorAll<HTMLButtonElement>('[role="alertdialog"] button'),
-    ].findLast((each) => each.textContent === "Forget every phone")!
+    ].findLast((each) => each.textContent === "Forget paired devices")!
     act(() => confirm.click())
     await eventually(() => expect(calls).toEqual(["forget"]))
-    await eventually(() => expect(text()).toContain("Done. 2 phones signed out."))
+    await eventually(() => expect(text()).toContain("2 devices signed out."))
   })
 
   it("says, on a one-computer relay only, that a hacked computer calls for a new address too", async () => {
     show(fakeTunnel(own).tunnel)
-    press("Forget every phone")
-    await eventually(() => expect(text()).toContain("Forget every phone?"))
-    expect(text()).toContain("with new keys. All 2 phones")
-    expect(text()).toContain("also serve the relay at a new address")
+    await select("Forget paired devices")
+    await eventually(() => expect(text()).toContain("Forget paired devices?"))
+    expect(text()).toContain("This signs out 2 devices. Pairing codes expire")
+    expect(text()).toContain("move the relay to a new address")
   })
 
   it("offers no forgetting before the tunnel was ever on", () => {
     show(fakeTunnel(off).tunnel)
-    expect(hasButton("Forget every phone")).toBe(false)
+    expect(hasButton("Forget paired devices")).toBe(false)
   })
 
   it("takes a relay over from another computer after asking, with no phone count", async () => {
@@ -592,12 +655,9 @@ describe("From anywhere", () => {
     expect(text()).toContain("This relay serves another computer")
     press("Take over")
     await eventually(() => expect(text()).toContain("Take this relay over?"))
-    expect(text()).toContain("That computer's phones stop reaching it")
-    expect(text()).toContain("a relay of its own, or takes this one back")
-    expect(text()).toContain(
-      "If you think that computer was hacked, set a new secret on the relay and serve it at a new address, then take it over there.",
-    )
-    expect(document.querySelector('[role="alertdialog"]')?.textContent).not.toMatch(/\d phones?/)
+    expect(text()).toContain("Paired devices lose access to the other computer")
+    expect(text()).toContain("change the relay secret and address before taking over")
+    expect(document.querySelector('[role="alertdialog"]')?.textContent).not.toMatch(/\d devices?/)
     const confirm = [
       ...document.querySelectorAll<HTMLButtonElement>('[role="alertdialog"] button'),
     ].findLast((each) => each.textContent === "Take over")!
@@ -608,7 +668,7 @@ describe("From anywhere", () => {
   it("says what failed, in the runner's words", async () => {
     const { tunnel } = fakeTunnel(on, "Novadeck can't reach the relay.")
     show(tunnel)
-    press("Pair a phone")
+    pair()
     await eventually(() => expect(text()).toContain("Novadeck can't reach the relay."))
     expect(document.querySelector('[role="alert"]')).not.toBeNull()
   })
@@ -649,25 +709,25 @@ const leaveOut = (name: string): HTMLInputElement =>
     `input[type="checkbox"][aria-label^="Leave out ${name} ("]`,
   )!
 
-describe("Forget every phone on the shared machines", () => {
+describe("Forget paired devices on the shared machines", () => {
   it("previews every affected machine, keeps away machines visible and submits only the displayed transaction", async () => {
     const app = groupTunnel()
     const stop = vi.fn<() => void>()
     const follow = vi.fn<() => () => void>(() => stop)
     show({ ...app.tunnel, pool: { ...app.pool, follow } })
     expect(follow).not.toHaveBeenCalled()
-    press("Forget every phone")
+    await select("Forget paired devices")
     expect(follow).toHaveBeenCalledOnce()
     await eventually(() => expect(button("Forget").disabled).toBe(false))
     expect(app.forgetPlan).toHaveBeenCalledWith([])
-    expect(text()).toContain("Your machines get a new address on the relay")
+    expect(text()).toContain("Your machines get a new relay address")
     expect(text()).toContain("This computer")
     expect(text()).toContain("Away · gets unlinked")
     expect(text()).toContain("home-pc")
     expect(leaveOut("home-pc")).toBeNull()
     expect(leaveOut("laptop")).toBeNull()
-    expect(text()).toContain("To bring one back, link it again.")
-    expect(text()).not.toContain("Phones can stay signed in on machines left out")
+    expect(text()).toContain("You can link them again later.")
+    expect(text()).not.toContain("Paired devices can stay signed in on machines left out")
     act(() => leaveOut("vps").click())
     await eventually(() => expect(app.forgetPlan).toHaveBeenLastCalledWith([refs[2]!.id]))
     await eventually(() => expect(button("Forget").disabled).toBe(false))
@@ -675,7 +735,7 @@ describe("Forget every phone on the shared machines", () => {
     press("Forget")
     await eventually(() => expect(app.forgetPool).toHaveBeenCalledWith("shown-preview"))
     expect(app.calls).toEqual([])
-    await eventually(() => expect(text()).toContain("2 phones signed out on all your machines"))
+    await eventually(() => expect(text()).toContain("2 devices signed out on all your machines"))
     expect(stop).toHaveBeenCalledOnce()
   })
 
@@ -686,7 +746,7 @@ describe("Forget every phone on the shared machines", () => {
       (exclude) => new Promise((resolve) => waiting.push({ exclude, resolve })),
     )
     show(app.tunnel)
-    press("Forget every phone")
+    await select("Forget paired devices")
     await eventually(() => expect(waiting).toHaveLength(1))
     await act(async () => waiting[0]!.resolve(app.preview([], "initial")))
     act(() => leaveOut("vps").click())
@@ -712,7 +772,7 @@ describe("Forget every phone on the shared machines", () => {
         }),
     )
     show(app.tunnel)
-    press("Forget every phone")
+    await select("Forget paired devices")
     await eventually(() => expect(app.forgetPlan).toHaveBeenCalledOnce())
     press("Cancel")
     await act(async () => finish(app.preview([])))
@@ -725,7 +785,7 @@ describe("Forget every phone on the shared machines", () => {
     const app = groupTunnel()
     app.forgetPlan.mockRejectedValueOnce(new Error("The route changed. Review it again."))
     show(app.tunnel)
-    press("Forget every phone")
+    await select("Forget paired devices")
     await eventually(() => expect(text()).toContain("The route changed. Review it again."))
     expect(button("Forget").disabled).toBe(true)
     expect(app.calls).toEqual([])
@@ -735,7 +795,7 @@ describe("Forget every phone on the shared machines", () => {
     mounted.splice(0).forEach((page) => page.unmount())
     const { forgetPool: _forgetPool, ...unsupported } = app.tunnel
     show(unsupported)
-    press("Forget every phone")
+    await select("Forget paired devices")
     await eventually(() => expect(text()).toContain("Update Novadeck here"))
     expect(button("Forget").disabled).toBe(true)
     expect(app.calls).toEqual([])
@@ -745,7 +805,7 @@ describe("Forget every phone on the shared machines", () => {
     const app = groupTunnel()
     app.forgetPool.mockRejectedValueOnce(new Error("This preview expired."))
     show(app.tunnel)
-    press("Forget every phone")
+    await select("Forget paired devices")
     await eventually(() => expect(button("Forget").disabled).toBe(false))
     press("Forget")
     await eventually(() => expect(text()).toContain("This preview expired."))
@@ -766,17 +826,15 @@ describe("Forget every phone on the shared machines", () => {
       ...app.tunnel,
       forget: async () => ({ ...(await app.tunnel.forget()), shared: true as const }),
     })
-    expect(button("Forget every phone").disabled).toBe(false)
-    press("Forget every phone")
-    await eventually(() => expect(text()).toContain("All 2 phones are signed out"))
+    expect(picker()?.disabled).toBe(false)
+    await select("Forget paired devices")
+    await eventually(() => expect(text()).toContain("This signs out 2 devices"))
     const confirm = [
       ...document.querySelectorAll<HTMLButtonElement>('[role="alertdialog"] button'),
-    ].findLast((each) => each.textContent === "Forget every phone")!
+    ].findLast((each) => each.textContent === "Forget paired devices")!
     act(() => confirm.click())
     await eventually(() => expect(app.calls).toEqual(["forget"]))
-    await eventually(() =>
-      expect(text()).toContain("Done. 2 phones signed out on all your machines."),
-    )
+    await eventually(() => expect(text()).toContain("2 devices signed out on all your machines."))
     expect(app.forgetPlan).not.toHaveBeenCalled()
     expect(app.forgetPool).not.toHaveBeenCalled()
   })
@@ -792,7 +850,7 @@ describe("Forget every phone on the shared machines", () => {
       ),
     }))
     show(app.tunnel)
-    press("Forget every phone")
+    await select("Forget paired devices")
     await eventually(() => expect(text()).toContain("Needs an update · gets unlinked"))
     expect(text()).not.toContain("Away · gets unlinked")
     expect(leaveOut("home-pc")).toBeNull()
@@ -810,7 +868,7 @@ describe("Forget every phone on the shared machines", () => {
       ),
     }))
     show(app.tunnel)
-    press("Forget every phone")
+    await select("Forget paired devices")
     await eventually(() => expect(text()).toContain("Away · gets unlinked"))
     expect(text()).not.toContain("Needs an update · gets unlinked")
   })
@@ -819,13 +877,13 @@ describe("Forget every phone on the shared machines", () => {
     const app = groupTunnel()
     app.pool.update(() => null)
     show(app.tunnel)
-    expect(button("Forget every phone").disabled).toBe(false)
-    press("Forget every phone")
-    await eventually(() => expect(text()).toContain("All 2 phones are signed out"))
+    expect(picker()?.disabled).toBe(false)
+    await select("Forget paired devices")
+    await eventually(() => expect(text()).toContain("This signs out 2 devices"))
     act(() => app.pool.update(() => machines))
     const confirm = [
       ...document.querySelectorAll<HTMLButtonElement>('[role="alertdialog"] button'),
-    ].findLast((each) => each.textContent === "Forget every phone")!
+    ].findLast((each) => each.textContent === "Forget paired devices")!
     act(() => confirm.click())
     await eventually(() => expect(button("Forget").disabled).toBe(false))
     expect(app.calls).toEqual([])

@@ -17,6 +17,7 @@ import {
   switchProject,
   workspaceSwitcher,
 } from "../support/sessions"
+import { confirmClose } from "../support/terminals"
 import {
   chooseView,
   clickInto,
@@ -246,6 +247,8 @@ describe("projects", () => {
       await sidebar()
         .getByRole("button", { name: labelled("Close ", "Build") })
         .click()
+      // Its worktree holds work, so closing it asks first.
+      await confirmClose()
       await expect.element(terminalTab("Build")).not.toBeInTheDocument()
 
       await switchProject("api-service")

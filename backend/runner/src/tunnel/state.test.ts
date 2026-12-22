@@ -133,6 +133,30 @@ describe("the local end of a shared slot", () => {
     expect(() => a.state.receive(state)).toThrow()
   })
 
+  it("marks incoming access automatic until the local owner explicitly takes control", ({
+    resources,
+  }) => {
+    const { a, b, tx, output } = setup(resources)
+    a.journal.install(output)
+    b.journal.install(output)
+    const first = a.state.state(tx)!
+    b.state.receive(first)
+    expect(b.store.tunnel.automatic()).toBe(true)
+    const off = {
+      kind: "switch" as const,
+      tx,
+      slot: first.head.slot,
+      version: first.version,
+      enabled: false,
+      enabledAt: first.enabledAt + 1,
+    }
+    b.state.receive(off)
+    b.store.tunnel.control()
+    b.state.receive({ ...off, enabled: true, enabledAt: off.enabledAt + 1 })
+    expect(b.store.tunnel.automatic()).toBe(false)
+    expect(b.store.tunnel.manual()).toBe(true)
+  })
+
   it("stamps local edits monotonically, keeps carried stamps and never accepts a stale pair", ({
     resources,
   }) => {

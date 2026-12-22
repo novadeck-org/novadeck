@@ -13,6 +13,7 @@ type Asked = {
   readonly webgl?: boolean
   readonly selected?: boolean
   readonly visible?: boolean
+  readonly used?: boolean
 }
 
 const opening: ViewState = { live: false, resuming: false, waits: false, lock: null, notice: null }
@@ -71,9 +72,33 @@ describe("a terminal's mount", () => {
     const mount = createTerminalMount(screens)(document.createElement("div"), key, props("grid"))
     mount.update(props("canvas"))
     expect(asked).toEqual([
-      { label: "Input for zsh", phase: "running", webgl: true, selected: true, visible: true },
-      { label: "Input for zsh", phase: "running", webgl: false, selected: true, visible: true },
+      {
+        label: "Input for zsh",
+        phase: "running",
+        webgl: true,
+        selected: true,
+        visible: true,
+        used: false,
+      },
+      {
+        label: "Input for zsh",
+        phase: "running",
+        webgl: false,
+        selected: true,
+        visible: true,
+        used: false,
+      },
     ])
+  })
+
+  it("tells its screen when the person uses it, and when they no longer do", () => {
+    const { asked, screens } = recorded()
+    const mount = createTerminalMount(screens)(document.createElement("div"), key, {
+      ...props("focus"),
+      used: true,
+    })
+    mount.update(props("focus"))
+    expect(asked.map(({ used }) => used)).toEqual([true, false])
   })
 
   it("tells its screen whether it is selected and seen, the same in every view", () => {

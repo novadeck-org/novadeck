@@ -195,17 +195,23 @@ export const resumeFlags = (
   choice: Choice,
   flags: Pick<KeptFlags, "bare" | "sets" | "forgets">,
   given: readonly string[] = [],
-): readonly string[] =>
-  forgottenUnits(kept, flags)
-    .filter(([flag, value]) => {
-      const sets = flags.sets(flag!, value)
-      return !(
-        (sets === "model" && choice.model !== undefined) ||
-        (sets === "effort" && choice.effort) ||
-        gives(given, flag!, value)
-      )
-    })
-    .flat()
+): readonly string[] => resumeUnits(kept, choice, flags, given).flat()
+
+/** The words `resumeFlags` gives, as units: a flag with its value, if it takes one. */
+export const resumeUnits = (
+  kept: readonly string[],
+  choice: Choice,
+  flags: Pick<KeptFlags, "bare" | "sets" | "forgets">,
+  given: readonly string[] = [],
+): readonly (readonly string[])[] =>
+  forgottenUnits(kept, flags).filter(([flag, value]) => {
+    const sets = flags.sets(flag!, value)
+    return !(
+      (sets === "model" && choice.model !== undefined) ||
+      (sets === "effort" && choice.effort) ||
+      gives(given, flag!, value)
+    )
+  })
 
 /**
  * The model and effort the kept words of a launch set, as a new agent of the same harness would

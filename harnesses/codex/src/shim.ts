@@ -3,6 +3,7 @@ import { header } from "@novadeck/harness-core/header"
 import { cmdLaunch, posixLaunch } from "@novadeck/harness-core/launch-mark"
 import { cmdValue, shQuote } from "@novadeck/harness-core/shim-root"
 
+import { takesMany, takesValue } from "./options.js"
 import { rootsFile } from "./plugin.js"
 import { titleSetting } from "./title.js"
 
@@ -27,6 +28,9 @@ import { titleSetting } from "./title.js"
 // session starts, with or without --no-daemon, it tells Novadeck so (`posixLaunch`, `cmdLaunch`).
 // Where the person's Codex sets its commands' environment itself, the POSIX shim has it give them
 // the terminal's name again (`posixTerminal`), which macOS ends what an agent left detached by.
+// From Codex 0.178.0 a thread keeps its own permissions and folders, which a resume's or a fork's
+// launch roots would replace or have refused, so for a `resume` or a `fork` the shim asks the real
+// codex its version first, and gives such a Codex none (`keepsFrom`, `posixThreads`).
 
 /**
  * What lets a session run Novadeck's own tools without asking, a word for `-c`: its plugin's
@@ -39,6 +43,96 @@ import { titleSetting } from "./title.js"
  */
 export const approveNovadeck =
   "plugins.novadeck@novadeck.mcp_servers.novadeck.default_tools_approval_mode=approve"
+
+/**
+ * The word that ends what Novadeck's resume of a session gives as its own (`launch.resume` in
+ * `index.ts`): the value of its `-c` that keeps the working-directory question away. What follows
+ * it but the session, the last word, are the flags given back from the launch that a thread keeps
+ * itself from 0.178.0 (`threadKeeps`). An agent's own flags can't hold it (`owned`).
+ */
+export const resumeMark = "tui.resume_cwd=session"
+
+/**
+ * The first minor release of Codex 0 whose threads keep their permissions and folders: a resume
+ * that gives `--add-dir` with launch roots or permissions is refused ("Cannot confirm --add-dir in
+ * the current workspace before resuming."), launch roots on a resume replace the thread's own, and
+ * a fork with any (`-c sandbox_workspace_write…`, `--add-dir`) is refused ("Cannot verify custom
+ * rules or additional directories when forking a saved thread."). Probed 2026-12-17 on 0.178.0
+ * (e2e/probes/codex-fork-roots.e2e.ts), against 0.177.3, which forgets them on a bare resume.
+ */
+export const keepsFrom = 178
+
+/**
+ * What the POSIX shim does for a `resume` or a `fork` (`novadeck_thread`), once the real codex
+ * says it is 0.178.0 or later (`keepsFrom`): it gives no roots of its own, which would replace
+ * the thread's, or be refused at a fork; and on Novadeck's own resume (`resumeMark`) it leaves
+ * out the words after that mark but the session, the flags a thread of such a Codex keeps.
+ * A fork then has the roots its parent saved but those its launch gave with `-c`, the worktrees
+ * folder and the person's own among them, which a fork of 0.178.0 doesn't carry (probed
+ * 2026-12-17: a bare `codex fork` of a session launched with roots couldn't write them). An older
+ * Codex, or one whose version can't be read, runs as before.
+ */
+const posixThreads = `
+# From 0.178.0 a thread keeps its own permissions and folders, which a resume's or a fork's
+# launch roots would replace, or have refused: such a Codex is given none.
+novadeck_keeps=
+if [ -n "$novadeck_thread" ]; then
+  novadeck_version=$("$novadeck_real" --version 2>/dev/null | head -n 1)
+  novadeck_version=\${novadeck_version##* }
+  case \${novadeck_version#v} in
+    0.*)
+      novadeck_minor=\${novadeck_version#*0.}
+      novadeck_minor=\${novadeck_minor%%[!0-9]*}
+      [ -n "$novadeck_minor" ] && [ "$novadeck_minor" -ge ${keepsFrom} ] && novadeck_keeps=1
+      ;;
+    [1-9]*) novadeck_keeps=1 ;;
+  esac
+fi
+if [ -n "$novadeck_keeps" ]; then
+  novadeck_roots=
+  # Novadeck's own resume: the flags it gave back after its mark, but the session, are the
+  # thread's own now.
+  if [ "$novadeck_thread" = resume ] && [ -n "$novadeck_mark" ]; then
+    novadeck_count=$#
+    novadeck_past=
+    while [ "$novadeck_count" -gt 0 ]; do
+      novadeck_arg=$1
+      shift
+      novadeck_count=$((novadeck_count - 1))
+      if [ -z "$novadeck_past" ] || [ "$novadeck_count" -eq 0 ]; then
+        set -- "$@" "$novadeck_arg"
+      fi
+      [ "$novadeck_arg" = ${resumeMark} ] && novadeck_past=1
+    done
+  fi
+fi`
+
+// Codex's options that take one value, and those that take a list, as its shims read them.
+const takesOne = takesValue.filter((flag) => !takesMany.includes(flag))
+
+/**
+ * How the POSIX shim finds the subcommand (`novadeck_thread`): the first word that is neither an
+ * option nor an option's value (`takesValue`; every word after one that `takesMany`, up to the
+ * next option), as Codex reads its line: 0.178.0 took `codex -C resume` and `codex --add-dir fork`
+ * for a fresh session, `codex -i x.png fork` for one with two images, and `codex -c model=o3
+ * resume` for a resume (probed 2026-12-17, its `--help` after each). After `--` comes a prompt.
+ */
+const posixCommand = `
+  [ -z "$novadeck_first" ] || continue
+  case $novadeck_arg in
+    --) novadeck_first=1 ;;
+    ${takesOne.join(" | ")}) novadeck_value=one ;;
+    ${takesMany.join(" | ")}) novadeck_value=many ;;
+    -?*) novadeck_value= ;;
+    *)
+      if [ "$novadeck_value" = one ]; then
+        novadeck_value=
+      elif [ "$novadeck_value" != many ]; then
+        novadeck_first=1
+        case $novadeck_arg in resume | fork) novadeck_thread=$novadeck_arg ;; esac
+      fi
+      ;;
+  esac`
 
 /** The setting giving Codex's commands `name` as `value`, a word for `-c`. */
 const commandsGet = (name: string, value: string): string =>
@@ -113,6 +207,10 @@ case " \${NOVADECK_SHIMS:-} " in *" codex "*) ;; *) exec "$novadeck_real" "$@" ;
 novadeck_daemon=--no-daemon
 novadeck_roots=
 novadeck_policy=
+novadeck_thread=
+novadeck_mark=
+novadeck_value=
+novadeck_first=
 novadeck_file=$(dirname "$0")/../plugins/codex/${rootsFile}
 [ -n "$novadeck_root" ] && [ -d "$novadeck_root" ] && [ -f "$novadeck_file" ] &&
   novadeck_roots=$(cat "$novadeck_file")
@@ -127,8 +225,11 @@ for novadeck_arg in "$@"; do
     -p* | --profile | --profile=*) novadeck_roots= ;;
     # The person's own setting of its commands' environment (\`posixTerminal\`).
     *shell_environment_policy*) novadeck_policy=1 ;;
+    # Novadeck's own resume (\`posixThreads\`).
+    ${resumeMark}) novadeck_mark=1 ;;
   esac
-done${capture ? posixCapture(capture) : ""}${posixTerminal}
+  # What continues a saved thread (\`posixThreads\`): its subcommand.${posixCommand}
+done${posixThreads}${capture ? posixCapture(capture) : ""}${posixTerminal}
 ${posixLaunch("codex")}
 exec "$novadeck_real" \${novadeck_daemon:+"$novadeck_daemon"} \${novadeck_roots:+-c} \${novadeck_roots:+"$novadeck_roots"} -c "${titleSetting}" -c ${approveNovadeck} "$@"
 `
@@ -146,15 +247,118 @@ exec "$novadeck_real" \${novadeck_daemon:+"$novadeck_daemon"} \${novadeck_roots:
 // on CI: Codex ran Microsoft's pwsh). `%%*` hands its words on only at call's second reading,
 // after call has doubled the carets of the line, so they arrive as typed. A codex.exe runs as
 // before, while this file still holds PATH.
-const launchLine = (args: string, pwshShimDir: string | undefined, label: string): string =>
-  pwshShimDir === undefined
-    ? `"%novadeck_real%" ${args} %*`
+// Novadeck's own resume trimmed for a Codex of 0.178.0 or later (`cmdThreads`) runs with its
+// words as `novadeck_words` holds them, in place of `%*`, read at call's second reading as
+// `%%*` is.
+const launchLine = (
+  args: string,
+  pwshShimDir: string | undefined,
+  label: string,
+  trimmed = false,
+): string => {
+  const words = trimmed ? "%novadeck_words%" : "%*"
+  const called = trimmed ? "%%novadeck_words%%" : "%%*"
+  return pwshShimDir === undefined
+    ? `"%novadeck_real%" ${args} ${words}`
     : `set "PATH=${pwshShimDir};%PATH%"
 if /i "%novadeck_real:~-4%"==".exe" goto ${label}_exe
-call "%novadeck_real%" ${args} %%*
+call "%novadeck_real%" ${args} ${called}
 exit /b %ERRORLEVEL%
 :${label}_exe
-"%novadeck_real%" ${args} %*`
+"%novadeck_real%" ${args} ${words}`
+}
+
+/** The launch, whole or as Novadeck's resume trimmed for its Codex (`cmdThreads`). */
+const cmdLaunchLines = (args: string, pwshShimDir: string | undefined, label: string): string =>
+  `${cmdLaunch("codex")}
+if defined novadeck_words goto ${label}_trimmed
+${launchLine(args, pwshShimDir, label)}
+exit /b %ERRORLEVEL%
+:${label}_trimmed
+${launchLine(args, pwshShimDir, `${label}_trimmed`, true)}
+exit /b %ERRORLEVEL%`
+
+// The same as `posixThreads`, on Windows. Its version is read with the command in quotes of its
+// own (`^"…^"`), which the `cmd /c` under `for /f` strips, leaving the program's quoted whole,
+// a codex.exe's or a codex.cmd's: without them it would strip the program's first quote, and with
+// `call` a `^` in its folder would come doubled. cmd splits a word at `=`, so Novadeck's mark
+// arrives as `tui.resume_cwd` and `session`; the trim cuts the line as typed instead, read delayed
+// so that no quote in it can expose a command separator: up to the mark, and its session, the last
+// word. The cut's length is counted, as `:~0,-n` takes it, since a search can hold no `=`, and the
+// flags after the mark do. The length's test reads each character through a variable, where a
+// quote in an `if "…"` would end it. The words go back past `endlocal` as a `for /f` variable,
+// read after cmd has found its quotes, redirections and separators, so none in them acts; set
+// from `%novadeck_words%`, their own quotes would turn cmd's, and a `<` or `>` in a quoted word
+// before the mark redirect. A line `for /f` reads no words of (one starting with `;`) runs whole.
+const cmdThreads = `rem From 0.178.0 a thread keeps its own permissions and folders, which a resume's or
+rem a fork's launch roots would replace, or have refused: such a Codex is given none.
+if not defined novadeck_thread goto threads_done
+set "novadeck_version="
+for /f "tokens=2" %%v in ('^""%novadeck_real%" --version 2^>nul^"') do if not defined novadeck_version set "novadeck_version=%%v"
+if not defined novadeck_version goto threads_done
+set "novadeck_major=0"
+set "novadeck_minor=0"
+for /f "tokens=1,2 delims=.-v" %%a in ("%novadeck_version%") do set /a "novadeck_major=%%a, novadeck_minor=%%b" 2>nul
+set "novadeck_keeps="
+if %novadeck_major% GTR 0 set "novadeck_keeps=1"
+if %novadeck_minor% GEQ ${keepsFrom} set "novadeck_keeps=1"
+if not defined novadeck_keeps goto threads_done
+set "novadeck_add="
+rem Novadeck's own resume: the flags it gave back after its mark, but the session, are the
+rem thread's own now.
+if not "%novadeck_thread%"=="resume" goto threads_done
+if not defined novadeck_mark goto threads_done
+>nul set novadeck_line=""%*
+setlocal enabledelayedexpansion
+set "novadeck_tail=!novadeck_line:*tui.resume_cwd=!"
+set "novadeck_session="
+for %%w in (!novadeck_tail!) do set "novadeck_session=%%w"
+set "novadeck_rest=!novadeck_tail!#"
+set "novadeck_cut=0"
+for %%n in (4096 2048 1024 512 256 128 64 32 16 8 4 2 1) do (
+  set "novadeck_char=!novadeck_rest:~%%n,1!"
+  if defined novadeck_char (
+    set /a "novadeck_cut+=%%n"
+    set "novadeck_rest=!novadeck_rest:~%%n!"
+  )
+)
+set "novadeck_head=!novadeck_line:~2,-%novadeck_cut%!"
+set "novadeck_words=!novadeck_head!=session !novadeck_session!"
+for /f "delims=" %%l in ("!novadeck_words!") do endlocal & set "novadeck_words=%%l" & goto threads_line
+endlocal
+set "novadeck_words="
+:threads_line
+set "novadeck_line="
+:threads_done`
+
+// `posixCommand` on Windows, where cmd splits each word at `=`: an option written with its value
+// joined on (`--cd=resume`) arrives as the option and its value, and a setting (`-c`, `--config`,
+// `-ck=v`) not in quotes of its own as its key and its value, both read as the setting's. A
+// setting's value with a second `=` not in quotes is read as one word short.
+const cmdCommand = `rem What continues a saved thread (\`cmdThreads\`): its subcommand, the first word that is
+rem neither an option nor an option's value.
+if defined novadeck_first goto words_mark
+if "%novadeck_arg%"=="--" (set "novadeck_first=1" & goto words_mark)
+if not "%novadeck_arg%"=="-" if "%novadeck_arg:~0,1%"=="-" goto words_option
+if "%novadeck_value%"=="config" goto words_config
+if "%novadeck_value%"=="one" (set "novadeck_value=" & goto words_mark)
+if "%novadeck_value%"=="many" goto words_mark
+set "novadeck_first=1"
+if "%novadeck_arg%"=="resume" set "novadeck_thread=resume"
+if "%novadeck_arg%"=="fork" set "novadeck_thread=fork"
+goto words_mark
+:words_option
+set "novadeck_value="
+for %%o in (${takesOne.join(" ")}) do if "%novadeck_arg%"=="%%o" set "novadeck_value=one"
+for %%o in (${takesMany.join(" ")}) do if "%novadeck_arg%"=="%%o" set "novadeck_value=many"
+for %%o in (-c --config) do if "%novadeck_arg%"=="%%o" set "novadeck_value=config"
+if "%novadeck_arg:~0,2%"=="-c" if not "%novadeck_arg%"=="-c" goto words_config
+goto words_mark
+:words_config
+rem A setting's key: one with no = in it had its value split off, the next word.
+set "novadeck_value=one"
+for /f "delims==" %%k in ("%novadeck_arg%") do if not "%%k"=="%novadeck_arg%" set "novadeck_value="
+goto words_mark`
 
 export const cmdShim = (root?: string, pwshShimDir?: string): string => {
   return `@echo off
@@ -175,6 +379,11 @@ echo " %NOVADECK_SHIMS% " | findstr /c:" codex " >nul || goto plain
 set "novadeck_add="
 set "novadeck_roots="
 set "novadeck_titled="
+set "novadeck_thread="
+set "novadeck_mark="
+set "novadeck_words="
+set "novadeck_value="
+set "novadeck_first="
 ${
   root === undefined
     ? ""
@@ -198,18 +407,19 @@ rem A profile's own roots stand, which the setting would replace, wherever it is
 if "%novadeck_arg:~0,2%"=="-p" set "novadeck_add="
 if /i "%novadeck_arg%"=="--profile" set "novadeck_add="
 if /i "%novadeck_arg%"=="--no-daemon" set "novadeck_titled=1"
+${cmdCommand}
+:words_mark
+rem Novadeck's own resume (\`cmdThreads\`), its mark split at =.
+if "%novadeck_arg%"=="tui.resume_cwd" set "novadeck_mark=1"
 goto words
 :session
 set "novadeck_arg="
+${cmdThreads}
 if defined novadeck_titled goto titled
-${cmdLaunch("codex")}
-${launchLine(`--no-daemon %novadeck_add% -c "${titleSetting}" -c ${approveNovadeck}`, pwshShimDir, "session")}
-exit /b %ERRORLEVEL%
+${cmdLaunchLines(`--no-daemon %novadeck_add% -c "${titleSetting}" -c ${approveNovadeck}`, pwshShimDir, "session")}
 rem Already without the shared server: only the title is added.
 :titled
-${cmdLaunch("codex")}
-${launchLine(`%novadeck_add% -c "${titleSetting}" -c ${approveNovadeck}`, pwshShimDir, "titled")}
-exit /b %ERRORLEVEL%
+${cmdLaunchLines(`%novadeck_add% -c "${titleSetting}" -c ${approveNovadeck}`, pwshShimDir, "titled")}
 :plain
 "%novadeck_real%" %*
 exit /b %ERRORLEVEL%

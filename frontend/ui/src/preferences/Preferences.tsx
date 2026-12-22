@@ -31,6 +31,7 @@ import {
   Accessibility,
   ALargeSmall,
   BellRing,
+  ChevronRight,
   CircleCheck,
   CircleHelp,
   Coffee,
@@ -81,13 +82,13 @@ import { themes, type ThemeEntry, type ThemeId } from "../theme/themes"
 import { agentsExplanation, type AgentSwitch } from "./agent-switches"
 import { AgentModePicker } from "./AgentModePicker"
 import { AgentSwitches } from "./AgentSwitches"
-import { BrowsersList, ThisBrowser, useThisBrowser } from "./Browsers"
+import { BrowsersList, DirectSignIn, ThisBrowser, useThisBrowser } from "./Browsers"
 import { builtInFont, fontChoices, isBundled } from "./font-choices"
 import { forgesExplanation, type ForgeRow } from "./forge-rows"
 import { ForgeRows } from "./ForgeRows"
 import { MachineAgentSwitches, machineAgentsNote, type MachineAgents } from "./MachineAgents"
 import { MachineIcons } from "./MachineRoster"
-import { LinkedMachines, MachineLinking, ReloadToFollow } from "./MachinesPage"
+import { LinkedMachines, ReloadToFollow } from "./MachinesPage"
 import { murmurDescription } from "./murmur-addon"
 import { MurmurAddon, type MurmurAddonValue } from "./MurmurAddon"
 import { matchRows, rowsOf, type PreferenceRow } from "./preferences-search"
@@ -432,27 +433,48 @@ const Section = ({
   )
 }
 
-// Preferences > Machines' first section, on a desktop app: letting other devices reach this
-// computer. Absent until read, and wherever the app can't set it (a browser, a server's page).
-const ThisComputerSection = ({
+// Keep the direct settings mounted so a Preferences search can still find and reveal them.
+const DirectAccess = ({
   listener,
+  machines,
 }: {
-  readonly listener: MachineListener
+  readonly listener: MachineListener | undefined
+  readonly machines: Machines | undefined
 }): React.JSX.Element | null => {
   const view = useListener(listener)
-  if (!view?.settable) return null
+  const doors = useSyncExternalStore(
+    machines?.browsers?.doors.subscribe ?? noStore.subscribe,
+    machines?.browsers?.doors.getSnapshot ?? noStore.getSnapshot,
+  )
+  const setup = listener && view?.settable
+  const signIn = doors && Object.values(doors).some((door) => "url" in door)
+  if (!setup && !signIn) return null
   return (
-    <Section
-      title="This computer"
-      description="Reach your Novadeck here from a phone, a browser or another computer."
-    >
-      {/* The fields start from what is kept, again whenever it changes (in another window too). */}
-      <ThisComputer
-        key={`${view.state} ${view.settings?.url ?? ""} ${view.settings?.port ?? ""}`}
-        listener={listener}
-        view={view}
-      />
-    </Section>
+    <details className="machine-advanced group">
+      <summary className="flex cursor-pointer items-center gap-2 px-0.5">
+        <ChevronRight className="settings-description group-open:rotate-90" size={16} aria-hidden />
+        <span className="flex flex-col gap-1">
+          <span className={sectionTitleClasses}>Advanced</span>
+          <span className="settings-description text-control group-open:hidden">
+            {setup && signIn
+              ? "Direct access and browser sign-in"
+              : setup
+                ? "Direct access"
+                : "Direct browser sign-in"}
+          </span>
+        </span>
+      </summary>
+      <div className={`${settingsStackClasses} mt-2.5`}>
+        {setup && (
+          <ThisComputer
+            key={`${view.state} ${view.settings?.url ?? ""} ${view.settings?.port ?? ""}`}
+            listener={listener}
+            view={view}
+          />
+        )}
+        {machines && signIn && <DirectSignIn machines={machines} />}
+      </div>
+    </details>
   )
 }
 
@@ -478,19 +500,26 @@ const noStore = { subscribe: () => () => {}, getSnapshot: () => null }
 // Preferences > Machines' tunnel: a phone reaching this computer from anywhere through a relay.
 // Absent until read, and wherever the runner has no tunnel or this app isn't its owner. The note
 // on the host shows where the app sets this computer's listener: a desktop app's own runner.
-const FromAnywhereSection = ({
+const ConnectDeviceSection = ({
+  portalContainer,
   tunnel,
   listener,
 }: {
   readonly tunnel: MachineTunnel
+  readonly portalContainer: RefObject<HTMLElement | null>
   readonly listener: MachineListener | undefined
 }): React.JSX.Element | null => {
   const view = useTunnel(tunnel)
   const listening = useListener(listener)
   if (view === null || view === "none") return null
   return (
-    <Section title="From anywhere">
-      <Tunnel tunnel={tunnel} view={view} host={listening?.settable === true} />
+    <Section title="Connect a device">
+      <Tunnel
+        portalContainer={portalContainer}
+        tunnel={tunnel}
+        view={view}
+        host={listening?.settable === true}
+      />
     </Section>
   )
 }
@@ -518,10 +547,7 @@ const BrowserSections = ({
           <ThisBrowser browser={own.browser} word={own.word} />
         </Section>
       )}
-      <Section
-        title="Browsers"
-        description="Use your Novadeck from a browser on any computer. It comes in through this computer or one of your servers, and shows every machine linked to it."
-      >
+      <Section title="Signed-in devices">
         <BrowsersList machines={machines} phoneOrigin={phoneOrigin} />
       </Section>
     </>
@@ -829,8 +855,7 @@ export const Preferences = ({
   logs?: () => void
   // Removing the desktop app; absent where the backend offers none, as for a portable copy.
   uninstall?: UninstallValue
-  // The runners the backend's runner is linked to, which the Machines page manages while its
-  // Experimental switch is on; absent where the backend links none.
+  // The Machines page is available wherever the runner can link machines.
   machineLinks?: MachineLinks
   // Updating Novadeck servers: this app's own runner where it's one, and the linked ones; absent
   // where the backend can't.
@@ -929,6 +954,8 @@ export const Preferences = ({
     changeTab(target.page, false)
     requestAnimationFrame(() => {
       const { row } = target
+      const advanced = row.closest<HTMLDetailsElement>("details.machine-advanced")
+      if (advanced) advanced.open = true
       row.scrollIntoView?.({ block: "center" })
       // A row with no control, as a shortcut's, leaves focus on its page.
       const control = rowControl(row) ?? row.closest<HTMLElement>('[role="tabpanel"], [data-page]')
@@ -1008,29 +1035,27 @@ export const Preferences = ({
   const hasAgentExperiments = hasExperimental
   // The forges' rows say how the Worktrees panel reads pull requests, so they go with it.
   const showForges = forges !== undefined && worktrees?.enabled !== false
+  const runningSettings = hibernation !== undefined || awake || computerUse !== undefined
+  const agentsRunning = showAgentMode || runningSettings
   const hasAgentsTab =
     hasAgents ||
-    hibernation !== undefined ||
-    awake ||
+    agentsRunning ||
     worktrees !== undefined ||
     keepMain !== undefined ||
     showForges ||
-    showAgentMode ||
     hasAgentExperiments
-  // Machines shows while its Experimental switch is on, where the backend's runner links.
-  const hasMachines = hasExperimental && value.machines === true && machineLinks !== undefined
   const hidden = (id: PreferencesTab): boolean =>
     (id === "agents" && !hasAgentsTab) ||
     (id === "addons" && !hasAddons) ||
     (id === "about" && !hasAbout) ||
     (id === "experimental" && !hasExperimental) ||
-    (id === "machines" && !hasMachines)
+    (id === "machines" && !machineLinks)
   // Where no page is named, Agents opens where there is one, else Appearance.
   const shown =
     tab === null ? (hasAgentsTab ? "agents" : fallbackTab) : hidden(tab) ? fallbackTab : tab
   // Whether a page's controls are on screen to open: its tab's, or every page in the one scroll.
   const onPage = (page: PreferencesTab): boolean => flowing || shown === page
-  const visiblePool = open && hasMachines && onPage("machines") ? machineLinks.pool : undefined
+  const visiblePool = open && value.machines && onPage("machines") ? machineLinks?.pool : undefined
   useEffect(() => visiblePool?.follow?.(), [visiblePool])
   // The menu marks the page being read as the one scroll moves, and the address follows it.
   const markedRef = useRef(shown)
@@ -1103,19 +1128,6 @@ export const Preferences = ({
       disabled: !shippingGate,
     },
     {
-      id: "computer-use",
-      icon: MonitorCog,
-      page: "experimental",
-      onPage: false,
-      label: "Computer use",
-      description:
-        "Agents can ask to see your screen and use your mouse and keyboard. Each agent needs your OK for its session. Screenshots go to its model provider.",
-      checked: computerUse?.enabled ?? false,
-      onToggle: (enabled) => computerUse?.onChange(enabled),
-      disabled: !computerUse,
-      hidden: !computerUse,
-    },
-    {
       id: "tour-help",
       icon: CircleHelp,
       page: "about",
@@ -1142,20 +1154,6 @@ export const Preferences = ({
       // Only where the backend has Murmur and a runner with its switch (revision 20).
       hidden: !murmurSwitch,
     },
-    {
-      id: "machines",
-      icon: Network,
-      page: "machines",
-      onPage: false,
-      label: "Machines",
-      description:
-        "For work across computers, such as a server. Link another computer's Novadeck in Preferences → Machines, and after a restart the desktop app shows its projects and terminals beside yours.",
-      checked: value.machines === true,
-      onToggle: (on: boolean) => onChange({ ...value, machines: on }),
-      disabled: !machineLinks,
-      // Only where the backend's runner links (revision 35).
-      hidden: !machineLinks,
-    },
   ]
   const toggles = experimentalToggles.filter((toggle) => !toggle.hidden)
   // A page's own Experimental rows, while Experimental is on.
@@ -1179,8 +1177,6 @@ export const Preferences = ({
   const { soundChoice } = value
   // The shipping gate goes with the worktrees and pull requests it guards.
   const gitToggles = pageToggles("agents", ["shipping-gate"])
-  // Keep awake stands only where the app can keep the computer awake: a browser has no say in it.
-  const agentsRunning = hibernation !== undefined || showAgentMode || awake
   const agentsGit =
     worktrees !== undefined || keepMain !== undefined || showForges || gitToggles.length > 0
   const pageTitle = pageLabel(shown) ?? ""
@@ -1374,7 +1370,7 @@ export const Preferences = ({
                   {showAgentMode && (
                     <AgentModePicker mode={agentMode.mode} onChange={agentMode.onChange} />
                   )}
-                  {(hibernation || awake) && (
+                  {runningSettings && (
                     <div className={settingsStackClasses}>
                       {hibernation && (
                         // Always on: only the wait is a choice.
@@ -1414,6 +1410,23 @@ export const Preferences = ({
                             }
                             labelledBy="awake-label"
                             describedBy="awake-description"
+                          />
+                        </div>
+                      )}
+                      {computerUse && (
+                        <div className={`preference-row ${settingRowClasses}`}>
+                          <SettingText
+                            id="computer-use-label"
+                            icon={MonitorCog}
+                            label="Computer use"
+                            description="Each agent needs your OK for its session. If you say yes, screenshots of your whole screen go to its model provider. Private messages and notifications in view go with them. The agent can use your mouse and keyboard in any app. Press Stop to take back control."
+                            descriptionId="computer-use-description"
+                          />
+                          <Switch
+                            checked={computerUse.enabled}
+                            onChange={computerUse.onChange}
+                            labelledBy="computer-use-label"
+                            describedBy="computer-use-description"
                           />
                         </div>
                       )}
@@ -2040,42 +2053,54 @@ export const Preferences = ({
                 )}
               </Page>
             )}
-            {hasMachines && machineLinks && (
-              <MachineIcons links={machineLinks} servers={serverUpdates}>
-                <Page id="machines" flowing={flowing} hidden={hidden("machines")}>
-                  {serverUpdates && <ThisServerSection updates={serverUpdates} />}
-                  {machines?.follow === undefined && (
-                    <Section title="This window">
-                      <ReloadToFollow reload={reload} />
+            {machineLinks && (
+              <Page id="machines" flowing={flowing}>
+                <div className={settingsCardClasses}>
+                  <div className={`preference-row ${settingRowClasses}`}>
+                    <SettingText
+                      id="machines-label"
+                      icon={Network}
+                      label="Use Machines"
+                      description="Link computers to see their projects and terminals together. Pair a phone or browser to work from there."
+                      descriptionId="machines-description"
+                    />
+                    <Switch
+                      checked={value.machines === true}
+                      onChange={(enabled) => onChange({ ...value, machines: enabled })}
+                      labelledBy="machines-label"
+                      describedBy="machines-description"
+                    />
+                  </div>
+                </div>
+                {value.machines && (
+                  <MachineIcons links={machineLinks} servers={serverUpdates}>
+                    {serverUpdates && <ThisServerSection updates={serverUpdates} />}
+                    {machines?.follow === undefined && (
+                      <Section title="This window">
+                        <ReloadToFollow reload={reload} />
+                      </Section>
+                    )}
+                    {machineLinks.tunnel && (
+                      <ConnectDeviceSection
+                        portalContainer={dialog}
+                        tunnel={machineLinks.tunnel}
+                        listener={machineLinks.listener}
+                      />
+                    )}
+                    <Section title="Linked machines">
+                      <LinkedMachines
+                        links={machineLinks}
+                        {...(machines && { machines })}
+                        {...(serverUpdates && { servers: serverUpdates })}
+                      />
                     </Section>
-                  )}
-                  {machineLinks.tunnel && (
-                    <FromAnywhereSection
-                      tunnel={machineLinks.tunnel}
-                      listener={machineLinks.listener}
-                    />
-                  )}
-                  {machineLinks.listener && (
-                    <ThisComputerSection listener={machineLinks.listener} />
-                  )}
-                  {machines?.browsers && (
-                    <BrowserSections machines={machines} tunnel={machineLinks.tunnel} />
-                  )}
-                  <Section
-                    title="Link a machine"
-                    description="One runner others can reach makes an invite; the other joins with it. This app then shows the projects and terminals of every machine this computer links to."
-                  >
-                    <MachineLinking links={machineLinks} {...(machines && { machines })} />
-                  </Section>
-                  <Section title="Linked machines">
-                    <LinkedMachines
-                      links={machineLinks}
-                      {...(machines && { machines })}
-                      {...(serverUpdates && { servers: serverUpdates })}
-                    />
-                  </Section>
-                </Page>
-              </MachineIcons>
+                    {machines?.browsers && (
+                      <BrowserSections machines={machines} tunnel={machineLinks.tunnel} />
+                    )}
+                    <DirectAccess machines={machines} listener={machineLinks.listener} />
+                  </MachineIcons>
+                )}
+              </Page>
             )}
             <Page id="shortcuts" flowing={flowing} hidden={hidden("shortcuts")}>
               {shortcutGroups(currentPlatform()).map(({ title, description, items }) => (

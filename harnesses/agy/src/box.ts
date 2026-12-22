@@ -103,6 +103,20 @@ const still = (rows: readonly string[]): readonly string[] => {
 // space aside, as a narrow screen wraps it.
 const interruption = "⎿Interrupted·WhatshouldAntigravityCLIdoinstead?"
 
+// On Stop, 1.5.30 sometimes prints a diagnostic over the prompt, with the interruption
+// over its top rule (Windows run 49823531812). The rule above the history could then
+// stand in for the missing one. Neither the diagnostic nor the history is a draft.
+const damaged = ({ rows }: ScreenText): boolean => {
+  const bottom = rows.findLastIndex(rule)
+  return (
+    bottom >= 2 &&
+    /^> \d{4}\/\d\d\/\d\d \d\d:\d\d:\d\d FetchAvailableModels failed: context canceled$/.test(
+      rows[bottom - 1]!,
+    ) &&
+    rows[bottom - 2]!.replaceAll(/\s+/g, "").startsWith(interruption + "─")
+  )
+}
+
 /**
  * Whether the rows last above its box's top rule, blank rows aside, end in its word that
  * the person's Escape stopped the turn, which it draws under a reply it kept as well: on
@@ -112,7 +126,7 @@ const interruption = "⎿Interrupted·WhatshouldAntigravityCLIdoinstead?"
  * no box is found to read above, as mid-redraw or under a dialog: no telling then.
  */
 const interruptedShown = (screen: ScreenText): boolean | undefined => {
-  const box = ruledBox(boxScreen(screen), markers)
+  const box = read(screen)
   if (!box) return undefined
   const top = screen.rows.slice(0, box.first).findLastIndex(rule)
   if (top < 0) return undefined
@@ -241,10 +255,12 @@ const unhinted = (found: InputBox | undefined, screen: ScreenText): InputBox | u
 
 /** How its box reads off a screen. */
 const read = (screen: ScreenText): InputBox | undefined =>
-  unhinted(
-    marked(agreeing(ruledBox(boxScreen(screen), markers), shellFooter(screen.rows)), screen),
-    screen,
-  )
+  damaged(screen)
+    ? undefined
+    : unhinted(
+        marked(agreeing(ruledBox(boxScreen(screen), markers), shellFooter(screen.rows)), screen),
+        screen,
+      )
 
 /**
  * Antigravity's input box: between two `─` rules, `> ` leading its first row and the rest
@@ -257,6 +273,7 @@ const read = (screen: ScreenText): InputBox | undefined =>
  */
 export const box: BoxProfile = {
   read,
+  damaged,
   images,
   // Enter would run a command shown as a placeholder as the placeholder's own text (probed
   // 2026-10-07). A `!` command creates the conversation and binds the session (`starts`;

@@ -17,6 +17,7 @@ export type FolderEntryKind = FolderEntry["kind"]
 // function that gives back once its turn comes: the deadline doesn't run in between.
 export type EntryThumbFile = {
   readonly name: string
+  readonly linked?: boolean | undefined
   readonly size: number
   readonly read: (offset: number, signal: AbortSignal) => Promise<FilePart>
   readonly queued: () => () => void
@@ -26,7 +27,11 @@ export type EntryThumbFile = {
 // denser screen, and is cut to fit it.
 export type EntryThumbBox = { readonly width: number; readonly height: number }
 
-export type EntryThumb = { readonly blob: Blob; readonly duration?: number }
+export type EntryThumb = {
+  readonly blob: Blob
+  readonly duration?: number
+  readonly dimensions?: { readonly width: number; readonly height: number }
+}
 
 // Draws a file's picture, or answers null where it can't (too large, not what it says it is): the
 // folder then shows the kind's icon. It stops at once when `signal` aborts, which it also does

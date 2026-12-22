@@ -226,6 +226,7 @@ const candidate = (node: unknown, blind = false): Candidate | undefined => {
     state: open && pr["isDraft"] === true ? "draft" : state,
     ...(open && ci !== undefined && { ci }),
     ...(typeof base === "string" && base !== "" && { base }),
+    ...(state === "merged" && oid !== undefined && { head: oid }),
     ...(checks && checks.length > 0 && { checks }),
     ...(open && { review: reviewOf(pr) }),
   }

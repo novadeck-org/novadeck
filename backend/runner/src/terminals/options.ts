@@ -123,6 +123,11 @@ export type TerminalOptions = {
    * asked each time it looks; null for never, as when omitted.
    */
   hibernateAfterMinutes?: () => number | null
+  /**
+   * How long Novadeck was gone before this runner, in milliseconds, which decides whether the
+   * person is asked to wake the agents it cut short (`WakeAsks`); as if long when omitted.
+   */
+  away?: number | null
   /** The shipping gate, answering shell commands agents are about to run; none where it isn't offered. */
   shipping?: Shipping
   /** How agents work with each other, asked each time an agent's tools are listed: Herd when omitted. */

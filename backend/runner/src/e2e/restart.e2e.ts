@@ -378,6 +378,55 @@ for (const setup of setups) {
       expect(resumed.summary().reported ?? null).toBeNull()
     })
 
+    for (const wake of [true, false])
+      it(`${wake ? "carries on a turn the restart cut once the person wakes it" : "carries on no turn the restart cut when the person leaves it asleep, nor as they open it"}`, async ({
+        e2e: run,
+      }) => {
+        const held = gate()
+        // The cut turn asked of the model again, as a harness resuming it by itself would.
+        const goesOn = (call: Call) => !call.side && /Novadeck · Restart/.test(latest(call))
+        run.model.use(
+          replies("Remember the word heron", "Remembered."),
+          own((call) => (goesOn(call) ? { text: "Carrying on." } : undefined)),
+          // Before the cut prompt's rule, as that prompt stays unanswered in the conversation.
+          replies("Say hello", "Hello again."),
+          own(async (call) => {
+            if (!asked(call, "Take your time")) return undefined
+            await held.opened
+            return { text: "Too late." }
+          }),
+        )
+        const t1 = await start(run, setup)
+        await turn(t1, "Remember the word heron", "Remembered.")
+        const mark = t1.mark()
+        await t1.submit("Take your time")
+        await run.model.waitFor((call) => !call.side && asked(call, "Take your time"))
+        await t1.reached("working", { after: mark })
+
+        await run.deck.restart()
+        held.open()
+        const after = run.model.mark()
+
+        // Nothing wakes by itself: it sleeps, and the person is asked.
+        expect(run.deck.terminals.wakes.list()).toEqual([
+          { terminalId: t1.id, agent: setup.agent, why: "running" },
+        ])
+        expect(run.deck.terminals.list(run.deck.sessionId)[0]).toMatchObject({ sleeping: true })
+        run.deck.terminals.wakes.answer([t1.id], wake)
+        expect(run.deck.terminals.wakes.list()).toEqual([])
+        if (wake) {
+          await run.model.waitFor(goesOn, { after, timeoutMs: 120_000 })
+          return
+        }
+        const opened = await run.deck.restore(t1, { resume: setup.agent })
+        await opened.reached("ready", { timeoutMs: 60_000 })
+        await prompted(opened, setup)
+        // Long enough for a notice, or a turn the harness resumes, to reach the model.
+        await sleep(5_000)
+        expect(run.model.calls.slice(after).filter((call) => !call.side)).toEqual([])
+        await turn(opened, "Say hello", "Hello again.")
+      })
+
     it("returns a message leased to its hook to queued when the runner restarts", async ({
       e2e: run,
     }) => {

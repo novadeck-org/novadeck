@@ -43,8 +43,9 @@ describe("Novadeck's launchers in a shell", () => {
       NOVADECK_SHIMS: "codex",
     })
     const without = shellLaunch("bash", posix, { PATH: "/usr/bin" }).env
-    expect(without.PATH).toBe("/usr/bin")
-    expect(without).not.toHaveProperty("NOVADECK_BIN")
+    // Novadeck's own command still goes first, from a folder with no harness's shim in it.
+    expect(without.PATH).toBe(`${posix.command}${delimiter}/usr/bin`)
+    expect(without.NOVADECK_BIN).toBe(posix.command)
     expect(without).not.toHaveProperty("NOVADECK_SHIMS")
     // While Nova is on (its file is there), its `nova` is in that folder: it goes first with
     // no harness's shims, which all run their programs unchanged, as NOVADECK_SHIMS names none.
@@ -79,12 +80,12 @@ describe("Novadeck's launchers in a shell", () => {
     writeFileSync(join(real, "xdg-open"), "#!/bin/sh\n", { mode: 0o755 })
     const scoped = shellLaunch("bash", posix, { PATH: real }, { scoped: true }, "linux").env
     expect(scoped).toMatchObject({
-      PATH: `${posix.open}${delimiter}${real}`,
+      PATH: `${posix.command}${delimiter}${posix.open}${delimiter}${real}`,
       NOVADECK_OPEN: posix.open,
       BROWSER: join(posix.open, "xdg-open"),
     })
     // Not the harnesses' shims, which go first only while one that has them is connected.
-    expect(scoped).not.toHaveProperty("NOVADECK_BIN")
+    expect(scoped.NOVADECK_BIN).toBe(posix.command)
     // The person's own browser stands, and none is named where no xdg-open is there.
     expect(
       shellLaunch("bash", posix, { PATH: real, BROWSER: "firefox" }, { scoped: true }, "linux").env
@@ -100,7 +101,7 @@ describe("Novadeck's launchers in a shell", () => {
     const unscoped = shellLaunch("bash", posix, { PATH: "/usr/bin" }, { scoped: false }).env
     expect(unscoped).not.toHaveProperty("NOVADECK_OPEN")
     expect(unscoped).not.toHaveProperty("BROWSER")
-    expect(unscoped.PATH).toBe("/usr/bin")
+    expect(unscoped.PATH).toBe(`${posix.command}${delimiter}/usr/bin`)
   })
 
   it("leaves out the MCP server's on Windows, whose plugins start the relay itself", () => {

@@ -6,6 +6,7 @@ import { orderedIds } from "@novadeck/core/roster"
 import { activeProject } from "@novadeck/core/state"
 import { createStore } from "@novadeck/core/store"
 import type { Work, WorksState } from "@novadeck/core/works"
+import { pathMenu } from "@novadeck/toolkit/path-menu"
 import { memo, useCallback, useContext, useMemo, useSyncExternalStore } from "react"
 
 import { useDesktop } from "../shell/desktop"
@@ -13,7 +14,9 @@ import { sidebarVisible } from "../shell/shell-state"
 import { WorkspaceSidebar } from "../shell/WorkspaceSidebar"
 import { syncFeedOf } from "../sidebar/files-sync"
 import { filesOfWorks } from "../sidebar/files-works"
+import type { PathActions } from "../sidebar/FilesTreeRows"
 import type { WorktreesWire } from "../sidebar/WorktreesPanel"
+import { absolutePath } from "./commands/files"
 import { useUiState, useWorkspaceServices, useWorkspaceState } from "./controller/context"
 import { useStoreSelector } from "./controller/useStoreSelector"
 import {
@@ -144,6 +147,17 @@ export const SidebarSection = memo((): React.JSX.Element => {
   const onOpenFolder = useMemo(
     () => (backend.companions?.attach ? commands.openFolderInPane : undefined),
     [backend.companions, commands],
+  )
+  const directory = useWorkspaceState((workspace) => activeProject(workspace)!.directory)
+  const fileManager = backend.companions?.fileManager?.(target)
+  const pathActions = useCallback<PathActions>(
+    ({ path, folder, listed, kind }) => {
+      const type = folder ? "folder" : "file"
+      const copy = listed ? undefined : copyOf(projectWorks, projectId, path, type)
+      const gone = !listed && !copy && kind === "deleted"
+      return pathMenu(copy ?? absolutePath(directory, path), type, gone ? undefined : fileManager)
+    },
+    [directory, fileManager, projectId, projectWorks],
   )
   const onLit = useCallback(
     (lit: ReadonlySet<string>) =>
@@ -340,6 +354,7 @@ export const SidebarSection = memo((): React.JSX.Element => {
             watch={watchWorks}
             onOpenFile={onOpenFile}
             onOpenFolder={onOpenFolder}
+            pathActions={pathActions}
             onLit={onLit}
             roster={roster}
             squads={squads}

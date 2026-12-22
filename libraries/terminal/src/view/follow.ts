@@ -100,6 +100,13 @@ export type FollowedTerminal = {
   // at once unless the stream observes, and once control is here; rejects with the host's refusal,
   // which the strip then shows as busy.
   readonly take: (options?: { readonly ifIdleMs?: number }) => Promise<void>
+  // Whether the person uses the terminal here now. Starting to brings control with no click, where
+  // the controller has been quiet for `takeIdleMs`: asked once, and once more after that long where
+  // it was typing. Control lost later to another client's use is not asked back for, so two
+  // clients left open never pull it to and fro; control held when the link dropped is.
+  readonly use: (used: boolean) => void
+  // Whether the stream only observes now, whatever the strip says meanwhile.
+  readonly observing: () => boolean
   // Lets go of the stream while no view shows the terminal, so its output costs nothing
   // here while the screen keeps what it last drew; `unpark` attaches again, and the
   // host's fresh screen brings it up to date. A fresh shell started meanwhile waits
@@ -122,6 +129,9 @@ export const busyToldMs = 4_000
 // How long a client that just became the controller waits for its frame to settle (the strip
 // unmounting resizes it, which fits again after the screens' own settle of 120 ms).
 const becomingMs = 200
+
+// How long a claim waits to ask again where the stream was still taking up.
+const reaskMs = 200
 
 const redrawMs = { first: 250, most: 5_000, apart: 60_000 }
 
@@ -160,6 +170,61 @@ export const followTerminal = <K>(
   // A take was refused, and the strip says so, until the mode changes or a take lands.
   let busy = false
   const observing = (): boolean => attachment?.mode === "observe"
+  // The person uses the terminal here, and that has yet to bring control (`use`).
+  let used = false
+  let claiming = false
+  // The claim's take is on its way, and the first one was refused; the second waits its turn.
+  let asking = false
+  let refused = false
+  let again: ReturnType<typeof setTimeout> | undefined
+  // The stream takes up again after a reconnection: its mode may be the one it had before.
+  let resuming = false
+  // Says who has the keyboard. Not until the first claim is answered, as control most often comes at
+  // once and the strip would only flash.
+  const tellStrip = (): void => {
+    const quiet = !observing() || (claiming && !refused)
+    screen.strip?.(quiet ? null : busy ? "busy" : "observing")
+  }
+  const claim = (): void => {
+    const stream = attachment
+    if (!claiming || asking || !stream) return
+    // Asked once the stream has taken up again.
+    if (resuming || connection.getSnapshot() !== "connected") return
+    if (stream.mode !== "observe" || !stream.take) {
+      claiming = false
+      return
+    }
+    asking = true
+    void stream.take({ ifIdleMs: takeIdleMs }).then(
+      () => {
+        asking = false
+        claiming = false
+        tellStrip()
+      },
+      (error: unknown) => {
+        asking = false
+        // The person left meanwhile, or control came another way.
+        if (!claiming) return tellStrip()
+        clearTimeout(again)
+        // A stream still taking up again has answered nothing: the claim stands, and is asked
+        // again soon, or once the link is back.
+        if (options.classify(error) === "offline") again = setTimeout(claim, reaskMs)
+        else if (refused) claiming = false
+        else {
+          refused = true
+          // By then it has been quiet for long enough, unless someone really types there.
+          again = setTimeout(claim, takeIdleMs)
+        }
+        tellStrip()
+      },
+    )
+  }
+  // Claims control from now on, as a first time.
+  const startClaim = (): void => {
+    clearTimeout(again)
+    refused = false
+    claiming = true
+  }
   // Draws at the pty's size; an observer scales it into the frame.
   const drawAt = (size: { readonly cols: number; readonly rows: number }): void => {
     screen.resize(size)
@@ -258,15 +323,18 @@ export const followTerminal = <K>(
     attachment = attached
     ptySize = undefined
     busy = false
+    resuming = false
     // The stream's mode is live: control passes between clients while it is followed.
     const syncMode = (): void => {
       if (attachment !== attached) return
       clearTimeout(becoming)
       if (attached.mode === "observe") {
-        screen.strip?.(busy ? "busy" : "observing")
+        tellStrip()
         if (ptySize) drawAt(ptySize)
         return
       }
+      // Control came, however it did: a claim still waiting must not take it back later.
+      claiming = false
       screen.strip?.(null)
       screen.observe?.(null)
       // The new controller fits the frame and says so, whatever size it last sent: once the
@@ -282,7 +350,8 @@ export const followTerminal = <K>(
       busy = false
       syncMode()
     })
-    if (attached.mode === "observe") screen.strip?.("observing")
+    claim()
+    if (observing()) tellStrip()
     const release = on?.attached?.(key, attached)
     let failed = false
     try {
@@ -409,20 +478,23 @@ export const followTerminal = <K>(
   let resumes = 0
   const resume = async (attached: AttachStream): Promise<void> => {
     const turn = (resumes += 1)
+    resuming = true
+    const resumed = (): void => {
+      resuming = false
+      screen.live(true)
+      claim()
+    }
     screen.live(false, true)
     const current = (): boolean =>
       !stopped && !unparked && attachment === attached && turn === resumes
     while (current()) {
       // An observer can't send a size: its stream is as live as its events say.
-      if (attached.mode === "observe") {
-        screen.live(true)
-        return
-      }
+      if (attached.mode === "observe") return resumed()
       const size = lifecycle(key)?.size ?? screen.fit()
       try {
         // eslint-disable-next-line no-await-in-loop -- One probe at a time.
         if (size) await attached.resize(size.cols, size.rows)
-        if (current()) screen.live(true)
+        if (current()) resumed()
         return
       } catch {
         // eslint-disable-next-line no-await-in-loop -- Still reattaching; look again soon.
@@ -434,6 +506,9 @@ export const followTerminal = <K>(
   const unsubscribe = connection.subscribe(() => {
     const state = connection.getSnapshot()
     const back = previous !== "connected" && state === "connected"
+    // Another client may be handed control while the link is down, though the person never left.
+    if (previous === "connected" && state !== "connected" && used && attachment?.mode === "control")
+      startClaim()
     previous = state
     if (back && attachment) void resume(attachment)
   })
@@ -491,6 +566,19 @@ export const followTerminal = <K>(
         throw error
       }
     },
+    use: (next) => {
+      if (next === used) return
+      used = next
+      if (next) {
+        startClaim()
+        claim()
+      } else {
+        clearTimeout(again)
+        claiming = false
+      }
+      tellStrip()
+    },
+    observing,
     refit,
     park: () => {
       if (stopped || unparked) return
@@ -511,6 +599,8 @@ export const followTerminal = <K>(
     stop: () => {
       unsubscribe()
       clearTimeout(becoming)
+      clearTimeout(again)
+      claiming = false
       stopped = true
       stop?.()
       const attached = attachment

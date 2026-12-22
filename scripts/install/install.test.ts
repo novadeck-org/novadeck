@@ -24,6 +24,18 @@ import { context, describe, expect, it } from "../test"
 
 const script = readFileSync(fileURLToPath(new URL("./install.sh", import.meta.url)), "utf8")
 
+// The `novadeck` command for the AppImage at `target`, as the script's own function writes it;
+// what it does when run is the app's test (apps/desktop, install/linux.test.ts), which holds its
+// copy of the text to this one.
+const commandScript = (target: string): string => {
+  const functions = /^sh_quote\(\) \{$[\s\S]*?^command_script\(\) \{$[\s\S]*?^\}$/mu.exec(
+    script,
+  )![0]
+  return spawnSync("sh", ["-c", `${functions}\ncommand_script "$1"`, "sh", target], {
+    encoding: "utf8",
+  }).stdout
+}
+
 // The script is for Linux, and the tests stand in for the machine with a PATH of shims
 // and the few real tools it needs, so which tools exist is theirs to choose.
 const linux = process.platform === "linux"
@@ -43,6 +55,7 @@ const tools = [
   "rm",
   "rmdir",
   "sed",
+  "tail",
   "sha256sum",
 ]
 
@@ -481,7 +494,9 @@ describe.skipIf(!linux)("install.sh", () => {
       expect(result.lines).toContain(`curl http://mirror.test/dl/${download}`)
       expect(result.commands).toEqual([])
       expect(lstatSync(target).mode & 0o111).not.toBe(0)
-      expect(readlinkSync(join(result.home, ".local/bin/novadeck"))).toBe(target)
+      const command = join(result.home, ".local/bin/novadeck")
+      expect(readFileSync(command, "utf8")).toBe(commandScript(target))
+      expect(lstatSync(command).mode & 0o111).not.toBe(0)
       expect(
         readFileSync(join(result.data, "icons/hicolor/512x512/apps/novadeck.png"), "utf8"),
       ).toBe("png")
@@ -859,6 +874,23 @@ profile novadeck-appimage-1000-brew "${join(result.home, "Applications/novadeck.
       expect(again.stdout).toContain("claude plugin uninstall novadeck@novadeck")
       expect(again.stdout).toContain("codex plugin remove novadeck@novadeck")
       expect(again.stdout).toContain("agy plugin uninstall novadeck")
+    })
+
+    it("removes the link to the AppImage that an earlier install made", () => {
+      const result = run()
+      const link = join(result.home, ".local/bin/novadeck")
+      rmSync(link)
+      symlinkSync(join(result.data, "novadeck", image), link)
+      expect(result.again(uninstall).status).toBe(0)
+      expect(() => lstatSync(link)).toThrow()
+    })
+
+    it("leaves a command that starts another copy alone", () => {
+      const result = run()
+      const command = join(result.home, ".local/bin/novadeck")
+      writeFileSync(command, commandScript("/opt/novadeck.AppImage"))
+      expect(result.again(uninstall).status).toBe(0)
+      expect(readFileSync(command, "utf8")).toBe(commandScript("/opt/novadeck.AppImage"))
     })
 
     it("leaves a command that points elsewhere alone", () => {

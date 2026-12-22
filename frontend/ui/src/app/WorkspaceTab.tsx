@@ -1,12 +1,13 @@
+import { agentStats } from "@novadeck/core/agents/stats"
 import { critterLive, teamText, treeRole } from "@novadeck/core/derivations"
 import { markEntry, type MarkKind } from "@novadeck/core/inbox/marks"
 import { isWindow, tileOf } from "@novadeck/core/roster"
 import { activeProject } from "@novadeck/core/state"
-import type { Tile } from "@novadeck/core/types"
+import type { AgentUsage, Tile } from "@novadeck/core/types"
 import { barMembers, composeBar } from "@novadeck/items/bar"
 import { useHasMessages, useMessageBadge } from "@novadeck/items/messages"
 import { TabKinds } from "@novadeck/items/TabKinds"
-import { memo, useCallback, useEffect, useMemo } from "react"
+import { memo, useCallback, useEffect, useMemo, useSyncExternalStore } from "react"
 
 import { useInboxBeside } from "../inbox/InboxProvider"
 import { terminalProfile, windowProfile } from "../terminals/processes/profiles"
@@ -28,6 +29,19 @@ import { useTerminalBar } from "./terminal-bar"
 import { agentAvatarsOn } from "./ui-store"
 import { useMachineOf } from "./useMachines"
 import { useTerminalInbox } from "./useTerminalMarks"
+
+// The model and effort an agent runs at, in words for its tab's description, or undefined
+// where its harness hasn't said.
+const modelWordsOf = (usage: AgentUsage | undefined): string | undefined => {
+  const stats = agentStats(usage)
+  if (stats?.model && stats.effort) return `runs on ${stats.model} at ${stats.effort} effort`
+  if (stats?.model) return `runs on ${stats.model}`
+  if (stats?.effort) return `runs at ${stats.effort} effort`
+  return undefined
+}
+
+const noSubscribe = () => () => undefined
+const noWords = () => undefined
 
 // One terminal's or window's sidebar tab. It selects only what concerns its own tile, so
 // a rename keystroke re-renders the tab being renamed and no other.
@@ -108,6 +122,18 @@ const TabOfTile = memo(
     const level = useTeamLevel(id)
     const foldTeam = useFoldTeam(terminal)
     const machine = useMachineOf(terminal)
+    // Only the words, so its context filling up re-renders the window's stats, not the tab.
+    const { telemetry } = backend
+    const windowOnly = isWindow(terminal)
+    const usage = useMemo(
+      () => (windowOnly ? undefined : telemetry.entry({ context, terminalId: id })),
+      [telemetry, context, id, windowOnly],
+    )
+    const words = useCallback(() => modelWordsOf(usage?.getSnapshot() ?? undefined), [usage])
+    const modelWords = useSyncExternalStore(
+      usage?.subscribe ?? noSubscribe,
+      usage ? words : noWords,
+    )
     return (
       <TerminalTab
         terminal={terminal}
@@ -152,6 +178,7 @@ const TabOfTile = memo(
         moveTo={moveTo}
         foldedRows={foldTeam?.folded ? <FoldedTeamRows lead={id} /> : undefined}
         folder={folder}
+        {...(modelWords !== undefined ? { modelWords } : {})}
       />
     )
   },

@@ -7,6 +7,7 @@ import {
   detailLine,
   flat,
   headLine,
+  modelLine,
   relationOf,
   rosterLines,
   type Happening,
@@ -207,9 +208,11 @@ export const renderTeam = (input: {
     const shown = entries.slice(-shownEntries)
     const earlier = entries.length - shown.length
     const detail = detailLine(peer)
+    const model = modelLine(peer)
     return [
       head,
       ...(detail ? [detail] : []),
+      ...(model ? [model] : []),
       ...(shown.length > 0
         ? [
             `  ${before ? "since you last looked" : "latest"}${earlier > 0 ? ` (and ${earlier} earlier)` : ""}:`,

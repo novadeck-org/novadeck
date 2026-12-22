@@ -11,7 +11,8 @@
   "exports": {
     ".": "./src/index.ts",
     "./server": "./src/server.ts",
-    "./http": "./src/http.ts"
+    "./http": "./src/http.ts",
+    "./peer": "./src/tunnel/peer.ts"
   },
   "scripts": {
     "dev": "tsx watch --conditions=development src/cli.ts",
@@ -33,7 +34,7 @@
     "@novadeck/harness-nova": "workspace:*",
     "@novadeck/harness-opencode": "workspace:*",
     "@novadeck/harness-pi": "workspace:*",
-    "@novadeck/link-client": "https://github.com/novadeck-org/novadeck-link/releases/download/client-v0.5.0/novadeck-link-client-0.5.0.tgz",
+    "@novadeck/link-client": "https://github.com/novadeck-org/novadeck-link/releases/download/client-v0.6.0/novadeck-link-client-0.6.0.tgz",
     "@novadeck/log": "workspace:*",
     "@novadeck/murmur": "workspace:*",
     "@novadeck/protocol": "workspace:*",

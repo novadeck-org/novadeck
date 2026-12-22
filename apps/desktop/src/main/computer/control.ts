@@ -3,13 +3,14 @@ import { setTimeout as delay } from "node:timers/promises"
 import { maxUploadPartLength, type ComputerReply, type ComputerRequest } from "@novadeck/protocol"
 import type { Runner } from "@novadeck/runner-client"
 
-import { Helper } from "./helper.js"
+import { ActionError, Helper } from "./helper.js"
 
 type Act = Extract<ComputerRequest, { type: "act" }>
 type Host = Pick<Runner["host"], "computer" | "computerReply">
 type Options = {
   path: string
   shortcut: (stop: () => void) => { stopKey: string; unregister: () => void } | undefined
+  widget?: (stop: () => void, stopKey: string | undefined, signal: AbortSignal) => void
   args?: string[]
 }
 
@@ -27,7 +28,9 @@ class Hold {
     private readonly options: Options,
     private readonly stop: (reason: string, revoked?: boolean) => void,
   ) {
-    this.shortcut = options.shortcut(() => stop("Computer use stopped.", true))
+    const revoke = () => stop("Computer use stopped.", true)
+    this.shortcut = options.shortcut(revoke)
+    options.widget?.(revoke, this.stopKey, this.cancel.signal)
   }
 
   get stopKey() {
@@ -45,7 +48,7 @@ class Hold {
   }
 
   async act(
-    { requestId, action, deadline }: Act,
+    { requestId, action, deadline, screenshotLongest }: Act,
     reply: (message: ComputerReply) => Promise<void>,
   ) {
     const { signal } = this.cancel
@@ -59,23 +62,32 @@ class Hold {
     try {
       check()
       if (action.action === "screenshot") {
-        const { png, mime, screen } = await this.helper.screenshot()
+        const { png, mime, screen, diagnostics } = await this.helper.screenshot(screenshotLongest)
         for (let i = 0; i < png.length; i += maxUploadPartLength) {
           check()
           // eslint-disable-next-line no-await-in-loop -- Keep a single ordered frame in flight.
           await reply({ type: "part", requestId, data: png.slice(i, i + maxUploadPartLength) })
         }
         check()
-        await reply({ ...done, mime, screen })
+        await reply({ ...done, mime, screen, ...diagnostics })
         return
       }
-      if (action.action === "wait") await delay(action.ms, undefined, { signal })
-      else await this.helper.input(action)
+      let diagnostics
+      if (action.action === "wait") {
+        const start = performance.now()
+        await delay(action.ms, undefined, { signal })
+        diagnostics = { inputMs: performance.now() - start }
+      } else diagnostics = await this.helper.input(action, Math.max(0, deadline - Date.now()))
       check()
-      await reply(done)
+      await reply({ ...done, ...diagnostics })
     } catch (error) {
       if (!signal.aborted && Date.now() >= deadline) timeout()
-      else if (!signal.aborted) await reply({ ...done, error: reasonOf(error) })
+      else if (!signal.aborted)
+        await reply({
+          ...done,
+          error: reasonOf(error),
+          ...(error instanceof ActionError && error.diagnostics),
+        })
     } finally {
       clearTimeout(timer)
     }

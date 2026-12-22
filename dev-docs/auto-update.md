@@ -547,7 +547,9 @@ does nothing either. On Linux:
   (a quit in the middle of the copy can leave `<image>.new` behind, which the next install
   overwrites)
   and nothing else changed. Only then is the icon extracted with `--appimage-extract` (no FUSE
-  needed); `~/.local/bin/novadeck` linked to the image; and the menu entry
+  needed); the `novadeck` command written at `~/.local/bin/novadeck` (`commandScript`), which
+  hands `invite`, `join` and `help` to the running app and otherwise starts the image; and the
+  menu entry
   `dev.mzpk.novadeck.desktop` written, as `scripts/install/install.sh` does, with the same
   `Exec` quoting. Over an installed copy elsewhere, such as Homebrew's, it writes the file
   alone; when that place is a symlink, as Homebrew's into the Caskroom is, it replaces the file

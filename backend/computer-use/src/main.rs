@@ -1,4 +1,5 @@
 mod keys;
+mod motion;
 mod picture;
 pub mod platform;
 mod session;
@@ -26,7 +27,15 @@ extern "C" fn stop(_: libc::c_int) {
     STOP.store(true, Ordering::Release);
 }
 
-fn parse(line: &str) -> (Value, Result<Action>) {
+#[derive(serde::Deserialize)]
+struct Request {
+    #[serde(rename = "remainingMs")]
+    remaining_ms: Option<u64>,
+    #[serde(flatten)]
+    action: Action,
+}
+
+fn parse(line: &str) -> (Value, Result<Request>) {
     let bad = || Error::invalid("Expected a numeric id and a valid desktop action.");
     let Ok(Value::Object(mut object)) = serde_json::from_str(line) else {
         return (Value::Null, Err(bad()));
@@ -42,7 +51,10 @@ fn parse(line: &str) -> (Value, Result<Action>) {
 
 fn dispatch(
     session: &mut Option<Session>,
-    action: Action,
+    Request {
+        action,
+        remaining_ms,
+    }: Request,
     open: &mut impl FnMut() -> Result<Opened>,
 ) -> Result<Value> {
     match action {
@@ -62,7 +74,7 @@ fn dispatch(
         _ => session
             .as_mut()
             .ok_or_else(|| Error::invalid("Open the desktop first."))?
-            .run(action),
+            .run(action, remaining_ms.unwrap_or(18_000)),
     }
 }
 
@@ -72,6 +84,11 @@ fn main() -> io::Result<()> {
             "novadeck-computer-use {} (protocol 1)",
             env!("CARGO_PKG_VERSION")
         );
+        return Ok(());
+    }
+
+    #[cfg(target_os = "macos")]
+    if !platform::macos::start()? {
         return Ok(());
     }
 
@@ -101,7 +118,7 @@ fn main() -> io::Result<()> {
 }
 
 fn serve(
-    rx: mpsc::Receiver<(Value, Result<Action>)>,
+    rx: mpsc::Receiver<(Value, Result<Request>)>,
     mut out: impl Write,
     mut open: impl FnMut() -> Result<Opened>,
 ) -> io::Result<()> {
@@ -117,7 +134,13 @@ fn serve(
             }
             Err(_) => break,
         };
-        let close = matches!(action, Ok(Action::Close));
+        let close = matches!(
+            action,
+            Ok(Request {
+                action: Action::Close,
+                ..
+            })
+        );
         let result = action.and_then(|op| dispatch(&mut session, op, &mut open));
         // A terminal event also settles the in-flight action. Don't send
         // a second reply that could be mistaken for the next hold's answer.
@@ -132,7 +155,13 @@ fn serve(
                 info["ok"] = json!(true);
                 info
             }
-            Err(error) => json!({"ok":false,"code":error.code,"message":error.message}),
+            Err(error) => {
+                let mut reply = json!({"ok":false,"code":error.code,"message":error.message});
+                if let Some(ms) = error.input_ms {
+                    reply["inputMs"] = json!(ms);
+                }
+                reply
+            }
         };
         if close {
             session.take();

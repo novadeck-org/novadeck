@@ -1320,7 +1320,7 @@ describe("membership recovery through real pool participants", () => {
     expect(await failed).toMatchObject({ code: "CONFLICT" })
     expect(voter.pool.canHost()).toBe(false)
     expect(voter.pool.updateRequired()).toBe(
-      "Run Forget every phone again to finish leaving the old pool.",
+      "Run Forget paired devices again to finish leaving the old pool.",
     )
     await tick(60_000)
     expect(await first).toMatchObject({ code: "CONFLICT" })

@@ -49,6 +49,7 @@ const tab = (
     | "Terminal"
     | "Notifications"
     | "Addons"
+    | "Machines"
     | "Shortcuts"
     | "About"
     | "Experimental",
@@ -391,6 +392,27 @@ describe("Preferences", () => {
         .map((element) => element.textContent)
       expect(names.slice(0, 3)).toEqual(["Agents", "Appearance", "Terminal"])
     })
+  })
+
+  it("lets you use Machines on the stable channel and keeps the choice after a reload", async () => {
+    await openWorkspace()
+    await openPreferences()
+    await expect.element(tab("Experimental")).not.toBeInTheDocument()
+    await tab("Machines").click()
+    const toggle = () => preferencesDialog().getByRole("switch", { name: "Use Machines" })
+    const link = () => preferencesDialog().getByText("Link a remote runner", { exact: true })
+    await expect.element(toggle()).toHaveAttribute("aria-checked", "false")
+    await expect.element(link()).not.toBeInTheDocument()
+    await toggle().click()
+    await expect.element(link()).toBeVisible()
+    await closePreferences()
+    await reloadWorkspace()
+    await openPreferences()
+    await tab("Machines").click()
+    await expect.element(toggle()).toHaveAttribute("aria-checked", "true")
+    await toggle().click()
+    await expect.element(link()).not.toBeInTheDocument()
+    await expect.element(tab("Machines")).toBeVisible()
   })
 
   context("when linked to an old General section", () => {

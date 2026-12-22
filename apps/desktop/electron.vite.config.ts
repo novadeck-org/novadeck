@@ -28,6 +28,7 @@ export default defineConfig({
     build: {
       rollupOptions: {
         input: {
+          boot: resolve("src/main/boot.ts"),
           index: resolve("src/main/index.ts"),
           // The runner runs in its own utility process.
           runner: resolve("src/runner/index.ts"),
@@ -50,7 +51,10 @@ export default defineConfig({
     ssr: { resolve: { conditions: ["node"] } },
     build: {
       rollupOptions: {
-        input: { index: resolve("src/preload/index.ts") },
+        input: {
+          index: resolve("src/preload/index.ts"),
+          computer: resolve("src/preload/computer.ts"),
+        },
         output: {
           entryFileNames: "[name].cjs",
           format: "cjs",

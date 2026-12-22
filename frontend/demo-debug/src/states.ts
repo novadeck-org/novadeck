@@ -696,12 +696,12 @@ export const createDemoStates = (
         ),
         onSelected(
           "Another window has the keyboard",
-          "The screen shows the other window's size under a “Typing in another window · Take over” strip; plain typing takes the keyboard and goes through, Enter or a Ctrl key takes it and says so",
+          "The screen shows the other window's size under a “Typing in another window · Take over” strip, as when it is taken there while you look; a click on the screen, or leaving the terminal and coming back, takes the keyboard, plain typing takes it and goes through, Enter or a Ctrl key takes it and says so",
           (key) => observe(key, "idle"),
         ),
         onSelected(
           "Another window is typing",
-          "As above while the other window types: a key shows the strip's busy form and goes nowhere, and only Take over takes the keyboard",
+          "As above while the other window types: a click or a key shows the strip's busy form and goes nowhere, and only Take over takes the keyboard",
           (key) => observe(key, "typing"),
         ),
         setting(

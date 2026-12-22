@@ -78,6 +78,16 @@ released, a report you read all stay in the list in gray, saying how they ended,
 and open as read-only cards. The list keeps the last ten of those; only a question an agent
 withdrew itself leaves.
 
+## Computer use
+
+In the desktop app, turn on **Computer use** in Preferences > Agents > Running to let agents
+ask to see your screen and use your mouse and keyboard. It’s off by default.
+
+Each agent needs your OK for its session. If you say yes, screenshots of your whole screen
+go to its model provider. Private messages and notifications in view go with them.
+The agent can use your mouse and keyboard in any app, including Novadeck.
+Press **Stop** to take back control and revoke that session’s permission.
+
 ## Teams
 
 ![A lead, Orders API, wired to its three teammates.](assets/team-canvas.webp)
@@ -113,6 +123,10 @@ tracked files, and no merge or rebase is half done. If you're on another branch,
 branch alone (nothing in your folder changes) unless `main` has commits origin doesn't, or another
 worktree has it checked out.
 
+On a Mac, a project on your home folder leaves out what's in `Library`, `Desktop`, `Documents`,
+`Downloads`, `Pictures`, `Music` and `Movies`, so macOS doesn't ask you about them. To keep a
+repository in one of those current, open it as its own project.
+
 To move `main` yourself, turn off **Keep main current** in Preferences > Agents. Novadeck still
 fetches, and the Files panel puts a dot on the repository, whose card has the git command that moves it and a **Run** button. It's separate from **Agent worktrees**.
 
@@ -146,7 +160,9 @@ An agent can open a page, an image, a plan or its changes in a pane right next t
 
 ![Novadeck starts again and its terminals come back as they were, Claude Code's session where it left off.](assets/highlights/restore.webp)
 
-Terminals reopen where they were, and agents pick up their sessions. Closed terminals stay in
+Terminals reopen where they were, and agents pick up their sessions when you open them. If an agent
+was still working when Novadeck stopped and you're back within 45 minutes, Novadeck asks whether to
+wake it. After longer, it stays asleep until you open it or message it. Closed terminals stay in
 History for 7 days.
 
 ## Shortcuts

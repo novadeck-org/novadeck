@@ -169,7 +169,9 @@ export class Messaging {
       ...(options.stopped && { stopped: options.stopped }),
     })
     this.withdrawals = new Withdrawals({ sessions, closed: () => store.closed })
-    this.holds = new Holds({ sessions, store, loops, now, busy: options.busy ?? (() => false) })
+    const released = (terminalId: string): void => this.wakes.unquiet(terminalId)
+    const busy = options.busy ?? (() => false)
+    this.holds = new Holds({ sessions, store, loops, now, busy, released })
     this.leading = new Leading({
       sessions,
       store,
@@ -327,6 +329,15 @@ export class Messaging {
   /** Every terminal `wakeWanted` holds for, found in one pass over the messages. */
   wakesWanted(): ReadonlySet<string> {
     return this.wakes.allWanted()
+  }
+
+  /** No message from before `since` wakes the sleeper, until `unquiet` (see `Wakes.quiet`). */
+  quiet(terminalId: string, since: number): void {
+    this.wakes.quiet(terminalId, since)
+  }
+
+  unquiet(terminalId: string): void {
+    this.wakes.unquiet(terminalId)
   }
 
   /** The sleeper can't be woken now, for `why` (its messages wait), or can again for null. */

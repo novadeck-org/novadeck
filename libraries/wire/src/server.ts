@@ -4,12 +4,17 @@ export { Latest } from "./latest.js"
 export { split, type Halves } from "./duplex.js"
 export {
   dial,
+  dialOver,
   inbound,
   otherServer,
+  serveLink,
   serveLinks,
   type DialOptions,
+  type DialOverOptions,
   type Inbound,
+  type LinkChannelOptions,
   type LinksOptions,
+  type Opened,
 } from "./link.js"
 export { servePort, type ServedPort } from "./port.js"
 export { serveChannel, type ServeChannelOptions } from "./serve.js"
@@ -41,4 +46,10 @@ export {
   type Upgrade,
   type WebSocketOptions,
 } from "./websocket.js"
-export { relaySocket, type RelayOutcome, type RelaySocketOptions } from "./relay-socket.js"
+export {
+  relayChannel,
+  relaySocket,
+  type RelayChannelOptions,
+  type RelayOutcome,
+  type RelaySocketOptions,
+} from "./relay-socket.js"

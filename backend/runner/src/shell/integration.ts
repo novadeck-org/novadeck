@@ -44,7 +44,8 @@ export const shellLaunch = (
   // there after the person's startup files. NOVADECK_SHIMS names the harnesses whose shims
   // apply; any other shim there runs its program unchanged. While Nova is switched on (its
   // `on` file is there) its command, `nova`, is in that folder too, so it goes first then with
-  // no shims as well.
+  // no shims as well. Novadeck's own command, `novadeck`, is in that folder and in one of its
+  // own, which goes first where this one doesn't.
   // In a scope of its own, as on Linux with the user's systemd, what `xdg-open`, `gio open` and
   // `BROWSER` open gets one of its own too (`openShims`): their folder goes first on PATH,
   // NOVADECK_OPEN names it, and BROWSER names its `xdg-open` where the person names no browser
@@ -61,7 +62,7 @@ export const shellLaunch = (
       ...(shims.length > 0 && { NOVADECK_SHIMS: shims.join(" ") }),
       ...(scoped === true && platform === "linux" && opening(paths.open, env)),
     },
-    pathFirst: shims.length > 0 || existsSync(paths.nova.on) ? paths.bin : undefined,
+    pathFirst: shims.length > 0 || existsSync(paths.nova.on) ? paths.bin : paths.command,
     startup,
     scoped,
     // On Windows cmd waits for its job through the relay, which waits for the scope's file.

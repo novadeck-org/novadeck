@@ -49,7 +49,7 @@ export const MoveTeammateDialog = ({
       bar={moveBar}
       title={(shown) => `Move ${named(shown.terminal)} out of ${handleText(shown.lead)}'s team?`}
       description={(shown) =>
-        `${shown.terminal.name} goes to ${shown.session} on its own, and ${handleText(shown.lead)} can't send to it there.`
+        `If you move ${shown.terminal.name} alone to ${shown.session}, ${handleText(shown.lead)} can't message it there. Move the whole team to keep them together.`
       }
       alternative={{
         label: kept ? `Move all ${kept.team}` : "Move the whole team",

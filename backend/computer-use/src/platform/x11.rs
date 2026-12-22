@@ -111,7 +111,7 @@ impl X11 {
             .map)
     }
 
-    fn stroke(&self, codes: &[u8]) -> Result<()> {
+    fn stroke(&self, codes: &[u8], pace: &crate::motion::Typing) -> Result<()> {
         let mut result = Ok(());
         let mut pressed = 0;
         for &code in codes {
@@ -120,6 +120,9 @@ impl X11 {
                 break;
             }
             pressed += 1;
+        }
+        if result.is_ok() {
+            pace.hold();
         }
         for &code in codes[..pressed].iter().rev() {
             result = result.and(self.input(KEY_RELEASE_EVENT, code, 0, 0));
@@ -149,7 +152,7 @@ impl Desktop for X11 {
         )
     }
 
-    fn capture(&mut self) -> Result<Picture> {
+    fn capture(&mut self, _longest: u32) -> Result<Picture> {
         let monitor = self.monitor()?;
         let (image, _) = Image::get(
             &self.connection,
@@ -162,6 +165,22 @@ impl Desktop for X11 {
         .map_err(failed)?;
         self.last = Some(monitor);
         Ok(picture(&image, self.colors))
+    }
+
+    fn pointer(&self) -> Option<(f64, f64)> {
+        let monitor = self.last.as_ref()?;
+        let pointer = self
+            .connection
+            .query_pointer(self.root)
+            .ok()?
+            .reply()
+            .ok()?;
+        pointer.same_screen.then(|| {
+            (
+                f64::from(pointer.root_x) - f64::from(monitor.x),
+                f64::from(pointer.root_y) - f64::from(monitor.y),
+            )
+        })
     }
 
     fn move_to(&mut self, x: f64, y: f64) -> Result<()> {
@@ -250,14 +269,15 @@ impl Desktop for X11 {
         Ok(())
     }
 
-    fn type_text(&mut self, text: &str) -> Result<()> {
+    fn type_text(&mut self, text: &str, pace: &mut crate::motion::Typing) -> Result<()> {
         let keyboard = Keyboard::read(&self.connection)?;
         let strokes = keyboard.plan(text)?;
         for ch in text.chars() {
             if crate::stopping() {
                 return Err(Error::unavailable("Desktop control stopped."));
             }
-            self.stroke(&strokes[&ch])?;
+            self.stroke(&strokes[&ch], pace)?;
+            pace.pause();
         }
         Ok(())
     }

@@ -208,6 +208,17 @@ describe("the words of a queued message, from 2.1.328 on, which Up brings back a
     expect(read(before, taken)).toEqual(["Queued beta", "second", "third", "fourth", "fifth"])
   })
 
+  it("reads it under 2.1.353's still mark on macOS, while the prompt hook runs", () => {
+    const still = "● Sock-hopping… (running UserPromptSubmit hooks… 1/2 · 3s · ↓ 1 tokens)"
+    expect(read(frame(above, undefined, still), frame(blank, paste, still))).toEqual([
+      "Queued beta",
+      "second",
+      "third",
+      "fourth",
+      "fifth",
+    ])
+  })
+
   it("allows a background agent's timer to tick above the message Up removed", () => {
     const first = frame(above.with(1, "  ◯ Searching 5s"), undefined, hook)
     const next = frame(blank.with(1, "  ◯ Searching 6s"), paste, hook)
@@ -344,6 +355,23 @@ describe("its status row, as a turn ends and one its queue starts begins", () =>
     expect(newTurn(box.status!(running), box.status!(next))).toBe(true)
     expect(box.status!(done)).toBeUndefined()
     expect(newTurn(box.status!(ending), box.status!(done))).toBe(false)
+  })
+
+  it("reads 2.1.353's still mark as a status row with its clock or one word, not a reply's mark", () => {
+    const still = frame({
+      ...head,
+      33: "● Sock-hopping… (running UserPromptSubmit hooks… 1/2 · 3s · ↓ 1 tokens)",
+    })
+    expect(box.status!(still)).toEqual({ words: "Sock-hopping", ending: false, seconds: 3 })
+    // A turn just started, before its clock shows.
+    expect(box.status!(frame({ ...head, 33: "● Forging…" }))).toEqual({
+      words: "Forging",
+      ending: false,
+    })
+    const reply = frame({ ...head, 33: "● Let me check the tests… (they take 5s or so)" })
+    expect(box.status!(reply)).toBeUndefined()
+    expect(box.status!(frame({ ...head, 33: "● Let me check…" }))).toBeUndefined()
+    expect(box.status!(frame({ ...head, 33: "● Checking… then more" }))).toBeUndefined()
   })
 
   it("reads it over the effort row, which may stand between it and the box", () => {
