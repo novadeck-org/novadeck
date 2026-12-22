@@ -254,7 +254,7 @@ export const RestartToUpdate = ({
               <p className="restart-verdict">{headline}</p>
               <p className="restart-line">
                 {count !== "" && <span className="restart-count">{count}</span>}
-                Agents carry on where they were, terminals reopen in their folders.
+                Novadeck asks which working agents carry on. Terminals reopen in their folders.
               </p>
               {(risks.length > 0 || answer === "unavailable") && (
                 <div className="restart-well">

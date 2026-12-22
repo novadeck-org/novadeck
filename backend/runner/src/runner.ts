@@ -361,6 +361,38 @@ type Started = { close(): Promise<void> }
 /** How often the person's Codex config is looked at for a change. */
 const codexConfigPollMs = 3_000
 
+// How often the runner keeps that it runs, in milliseconds: what a crash may add to the time
+// Novadeck counts as gone.
+const aliveMs = 60_000
+
+/**
+ * How long Novadeck was gone before this runner, and the marks that tell the next one. The first
+ * runner to mark goes by when a terminal was last saved; null where nothing was.
+ */
+const keepAlive = (store: WorkspaceStore) => {
+  const now = Date.now()
+  const saved = store.terminals().map(({ savedAt }) => savedAt)
+  const last = store.settings.aliveAt() ?? (saved.length > 0 ? Math.max(...saved) : null)
+  // A mark that can't be kept only makes the gap read longer.
+  const mark = () => {
+    try {
+      store.settings.markAlive(Date.now())
+    } catch (error) {
+      log.warn("alive.failed", "Novadeck could not keep that it runs.", { err: error })
+    }
+  }
+  mark()
+  const timer = setInterval(mark, aliveMs)
+  timer.unref()
+  return {
+    away: last === null ? null : Math.max(0, now - last),
+    close: async () => {
+      clearInterval(timer)
+      mark()
+    },
+  }
+}
+
 // The runner's parts over its store (see `wire`); each that starts work joins `started`.
 const assemble = (store: WorkspaceStore, options: RunnerOptions, started: Started[]) => {
   // Written once, for the shells and for the agents that install Novadeck's plugin.
@@ -662,8 +694,11 @@ const assemble = (store: WorkspaceStore, options: RunnerOptions, started: Starte
           },
         })
   void nova?.begin()
+  const alive = keepAlive(store)
+  started.push(alive)
   const terminals = new Terminals({
     shipping,
+    away: alive.away,
     ...(nova && { nova }),
     records: store,
     closed: store,
@@ -915,6 +950,7 @@ const assemble = (store: WorkspaceStore, options: RunnerOptions, started: Starte
     shellFiles,
     rewriteShellFiles,
     agents,
+    alive,
     terminals,
     shipping,
     nova,
@@ -1122,6 +1158,7 @@ export const serveWired = (options: RunnerOptions, parts: ReturnType<typeof wire
     store,
     shellFiles,
     rewriteShellFiles,
+    alive,
     terminals,
     shipping,
     nova,
@@ -1486,6 +1523,7 @@ export const serveWired = (options: RunnerOptions, parts: ReturnType<typeof wire
         linkMessages.close()
         linkDevices.close()
         links.close()
+        await alive.close()
         // No new removal starts once the runner closes; one under way ends before the store.
         const tidying = worktrees.stop()
         try {

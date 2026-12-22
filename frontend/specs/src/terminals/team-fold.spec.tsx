@@ -84,7 +84,9 @@ describe("Folding a lead's teammates out of the list", () => {
     // Its wire fades out; the cursor stays.
     expect(shape()?.hasAttribute("data-faded")).toBe(true)
     await expect.poll(segmentFaded).toBe(true)
-    expect(tabDescription(lead)).toMatch(/Its teammate is folded out of this list$/)
+    expect(tabDescription(lead)).toMatch(
+      /Its teammate is folded out of this list\. Runs on Opus 5\.5$/,
+    )
   })
 
   it("shows them again from the gutter, which ties a ghost wire to the lead's rows, and fades the wire in", async () => {

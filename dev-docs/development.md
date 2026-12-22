@@ -254,6 +254,11 @@ http://127.0.0.1:5181 and click the Debug handle in the middle of the footer to 
 it up or back down; Escape closes it too. The runner has no panel. Its header shows the
 connection state, the crash-loop count and the terminal count, over the demo switcher.
 
+The Agents section's **Cut short by a stop** group shows the question Novadeck opens with soon after
+it stopped: **Ask to wake selected** asks about one agent, **Ask to wake several** about up to three,
+each with its box. **Wake agent** or **Wake all** starts them; **Leave asleep** and Escape leave
+them asleep.
+
 `?demo=` in the address's hash picks the variant: `showcase` (the default, with the
 sample agents' plans and artifacts), `plain`, `agents` (its seven projects each with
 an agent in a state of its own: waiting, asking, working, and two that finish done and
@@ -1813,8 +1818,20 @@ pty from `snapshot` and `resized`, never refits to its frame and never sends a s
 scaled down to fit the frame, never above 1:1, anchored top left (`scale.ts`; the layout size is
 measured, so Canvas's zoom doesn't change it), and the 120-column cap doesn't apply. A slim strip
 above it (`TerminalControlStrip`) reads "Typing in another window" with a Take over button. Becoming
-the controller fits the frame and sends the size as before. Focus, clicks, selection and scrolling
-(arrow keys the emulator makes of the wheel included) never take control; input does, by its class
+the controller fits the frame and sends the size as before.
+
+Using a terminal takes control with no click, so a phone or another window the person comes to is
+typed in at once. `MountedTerminal` tells its mount `used`: the terminal Focus displays, or Grid and
+Canvas have selected, with its screen showing (not behind its chat, nor a phone's sidebar) in the window that has the
+person's focus. As that starts, `follow.ts` claims control with `ifIdleMs: 2000`, shows the strip
+only where it is refused, and asks once more 2 s later; a controller still typing then keeps it.
+Control lost afterwards is never claimed back by a client left open, so two of them don't pull it to
+and fro: the person's next use is what counts (the window or page gaining focus, the terminal shown
+again, a click on its screen, or typing). A client whose link drops while it controls the terminal
+in use claims it again once back.
+
+Dragging a selection and scrolling (arrow keys the emulator makes of the wheel included) never take
+control; input does, by its class
 (`takeover.ts`, applied in `follow.ts`): typed text and a paste take control (`take` with
 `ifIdleMs: 2000`) and are delivered, while Enter, Esc, Tab, Backspace, arrows and Ctrl or Alt chords take
 control but aren't delivered, and the screen says "You have the keyboard now". Ctrl+C with a selection

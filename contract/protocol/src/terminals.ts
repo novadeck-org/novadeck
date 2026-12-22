@@ -335,6 +335,26 @@ export const approval = z.discriminatedUnion("type", [
 // kept things as they are.
 export const approvalAnswer = z.strictObject({ requestId: id, approved: z.boolean() })
 
+// `terminals.wakes` items: the sleeping agents Novadeck cut short as it stopped, which the person
+// is asked about before any is woken (since revision 64). `why`: its turn was running, it waited on
+// a background command or wake-up of its own (`waking`), or only messages from before wait for it.
+// Asked only where Novadeck was gone briefly; agents cut short longer ago rest, unasked.
+export const owedWakes = z.array(
+  z.strictObject({
+    terminalId: id,
+    agent: agentNameRead,
+    why: openEnum(["running", "waking", "messages"], { since: 64, unknown: "placeholder" }),
+  }),
+)
+export type OwedWakes = z.infer<typeof owedWakes>
+
+// The person's answer for the terminals it names: `wake` them to carry on, or leave them asleep.
+export const wakesAnswer = z.strictObject({
+  terminalIds: z.array(id).min(1).max(1000),
+  wake: z.boolean(),
+})
+export type WakesAnswer = z.infer<typeof wakesAnswer>
+
 // `terminals.watch` events: every terminal's summary, then each later change.
 export const terminalChange = z.discriminatedUnion("type", [
   z.strictObject({ type: z.literal("changed"), terminal: terminalSummary }),

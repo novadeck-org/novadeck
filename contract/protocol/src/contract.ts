@@ -116,6 +116,8 @@ import { sliceChange } from "./slices.js"
 import {
   approval,
   approvalAnswer,
+  owedWakes,
+  wakesAnswer,
   maxPromptImages,
   maxUploadBytes,
   maxUploadPartLength,
@@ -394,6 +396,12 @@ export const contract = {
     // The person's answer to an approval. One the runner no longer waits for, or sent to
     // another client, is NOT_FOUND.
     answerApproval: procedure.input(approvalAnswer).output(z.void()),
+    // The agents Novadeck cut short as it stopped, for the client to ask the person whether to
+    // wake: the whole list, then again with each change, empty once none is left to ask about.
+    // Every client hears the same, and the first answer for a terminal stands.
+    wakes: procedure.meta({ since: 64 }).input(z.void()).output(eventIterator(owedWakes)),
+    // The person's answer. A terminal no longer asked about is ignored.
+    answerWakes: procedure.meta({ since: 64 }).input(wakesAnswer).output(z.void()),
     // The person ends a terminal's lead: its agent's messages are a peer's from then on,
     // and the teammate and the former lead are told. A terminal with no lead is a no-op;
     // one not there is TERMINAL_NOT_FOUND.

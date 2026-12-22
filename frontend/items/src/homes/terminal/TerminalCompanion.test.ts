@@ -63,6 +63,19 @@ vi.hoisted(() => {
   }
 })
 
+// As if the pane's container had resized, for each thing that watches one.
+const resizes = new Set<() => void>()
+const watchResizes = () =>
+  vi.stubGlobal(
+    "ResizeObserver",
+    class {
+      constructor(private readonly told: () => void) {}
+      observe = () => void resizes.add(this.told)
+      unobserve = () => {}
+      disconnect = () => void resizes.delete(this.told)
+    },
+  )
+
 const unmounts: (() => void)[] = []
 afterEach(() => unmounts.splice(0).forEach((unmount) => unmount()))
 
@@ -104,11 +117,13 @@ const Terminal = ({
   messages,
   screen,
   shells,
+  onCover,
 }: {
   workspace: WorkspaceStore
   itemStore: ItemStore
   messages: Messages | undefined
   shells: ComponentProps<typeof TerminalCompanion>["shells"]
+  onCover: ComponentProps<typeof TerminalCompanion>["onCover"]
   // Whether its window is on screen, as its view tells.
   screen: Store<boolean>
 }) => {
@@ -129,6 +144,7 @@ const Terminal = ({
     fresh: state.fresh,
     commands: commandsOf(workspace),
     shells,
+    onCover,
     children: createElement("textarea", { "data-terminal-input": "" }),
   }
   return createElement(TerminalCompanion, props)
@@ -147,12 +163,14 @@ const renderTerminal = (
     onScreen = true,
     pictures,
     shells,
+    onCover,
   }: {
     turns?: PaneTurns
     onScreen?: boolean
     pictures?: PanePictures
     // The background shells of the agents the shells items are from, by terminal id.
     shells?: ComponentProps<typeof TerminalCompanion>["shells"]
+    onCover?: (covers: boolean) => void
   } = {},
 ): {
   container: HTMLElement
@@ -164,7 +182,14 @@ const renderTerminal = (
   const workspace = createWorkspaceStore(initial)
   const itemStore = createItemStore({ companions, workspace })
   const screen = createStore(onScreen)
-  const terminal = createElement(Terminal, { workspace, itemStore, messages, screen, shells })
+  const terminal = createElement(Terminal, {
+    workspace,
+    itemStore,
+    messages,
+    screen,
+    shells,
+    onCover,
+  })
   const { container, unmount } = render(
     createElement(
       DragSessionContext,
@@ -535,6 +560,34 @@ describe("a pane covering its terminal", () => {
     input.addEventListener("keydown", (event) => keys.push((event as KeyboardEvent).key))
     return keys
   }
+
+  it("tells its window as it covers the terminal, stops, and closes", async () => {
+    watchResizes()
+    const told: boolean[] = []
+    const { container, workspace } = renderTerminal(
+      workspaceReducer(workspaceFixture(), shown()),
+      undefined,
+      undefined,
+      { onCover: (covers) => void told.push(covers) },
+    )
+    expect(told).toEqual([])
+    act(() => void workspace.dispatch({ type: "bar/open", target, terminalId: "01", key: hero.id }))
+    // The pane mounts a moment after it opens.
+    await vi.waitFor(() => expect(told.at(-1)).toBe(false))
+    const split = container.querySelector<HTMLElement>(".pane-split")!
+    const resizeTo = (cover: "0" | "1") => {
+      split.style.setProperty("--_pane-cover", cover)
+      for (const tell of resizes) tell()
+    }
+    resizeTo("1")
+    expect(told.at(-1)).toBe(true)
+    resizeTo("0")
+    expect(told.at(-1)).toBe(false)
+    resizeTo("1")
+    act(() => void workspace.dispatch({ type: "bar/close", target, terminalId: "01" }))
+    await vi.waitFor(() => expect(told.at(-1)).toBe(false))
+    vi.unstubAllGlobals()
+  })
 
   it("minimizes on Escape, which never reaches the terminal", async () => {
     const { container, input } = covered()

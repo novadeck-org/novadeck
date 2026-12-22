@@ -68,6 +68,7 @@ import {
   shutdownTreeGraceMs,
   shutdownTreesMs,
   stopBeforeClose,
+  stopBeforeQuit,
   treeGraceMs,
 } from "./ending.js"
 import { failed } from "./failures.js"
@@ -116,6 +117,7 @@ import { openedWith, renamed as renamedTo, summaryTitle, unnamed, type Naming } 
 import { transcriptImage, type ImageAsk, type OwnImage } from "./transcript-images.js"
 import { followTranscript } from "./transcripts.js"
 import { Typing, type InterruptInput, type Prompted, type PromptInput } from "./typing.js"
+import type { WakeAsks } from "./wake-asks.js"
 
 type Create = {
   id: string
@@ -258,6 +260,7 @@ export class Terminals {
       | "murmurTimes"
       | "pty"
       | "hibernateAfterMinutes"
+      | "away"
       | "agentMode"
       | "shipping"
       | "hibernation"
@@ -604,6 +607,7 @@ export class Terminals {
       closed: (id) => this.closedIds.has(id),
       record: (id) => this.records.get(id),
       stopping: () => this.stopping,
+      away: () => options.away ?? null,
       create: async (row, resume) => {
         const owner = `wake:${row.id}`
         const { id, sessionId, cwd } = row
@@ -1731,6 +1735,11 @@ export class Terminals {
     this.confirms.answer(answer, ownerId)
   }
 
+  /** The agents the last stop cut short, which the person is asked about (see `WakeAsks`). */
+  get wakes(): WakeAsks {
+    return this.sleepers.asks
+  }
+
   /** The person ends a terminal's lead (see `Leads.releaseByPerson`). */
   releaseLead(terminalId: string): void {
     this.calls.leads.releaseByPerson(terminalId)
@@ -1815,6 +1824,7 @@ export class Terminals {
 
   private async stop(): Promise<void> {
     this.murmur?.stop()
+    await stopBeforeQuit(this.records.values())
     await this.host.shutdown()
     this.records.clear()
     this.pendingOwners.clear()

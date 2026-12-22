@@ -157,8 +157,12 @@ export const ConfirmDialog = <Subject,>({
             ref={confirm}
             type="button"
             className={quietActions ? "button ghost font-medium" : "button primary"}
-            disabled={confirmDisabled || !armed}
+            // Focused first, it must take focus before it is armed: it waits without being
+            // disabled, or focus would go to another answer.
+            disabled={confirmDisabled || (!armed && focus !== "confirm")}
+            aria-disabled={!armed || undefined}
             onClick={() => {
+              if (!armed) return
               confirmed.current = true
               onConfirm?.()
             }}

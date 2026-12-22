@@ -145,6 +145,23 @@ describe("a client's control of a terminal", () => {
     ).toThrow(expect.objectContaining({ code: "CONTROL_BUSY" }))
   })
 
+  it("is taken back at once from one that took it only if idle and hasn't typed", async ({
+    resources,
+  }) => {
+    const app = await fixture(resources)
+    await app.attach("first", "control")
+    app.follow("first")
+    await app.attach("second")
+    app.follow("second")
+    app.manager.controls.take({ terminalId: app.id, ifIdleMs: 60_000 }, "second")
+    app.manager.controls.take({ terminalId: app.id, ifIdleMs: 60_000 }, "first")
+    expect(() => app.write("first")).not.toThrow()
+    // Typing there is what keeps it.
+    expect(() =>
+      app.manager.controls.take({ terminalId: app.id, ifIdleMs: 60_000 }, "second"),
+    ).toThrow(expect.objectContaining({ code: "CONTROL_BUSY" }))
+  })
+
   it("is taken from a creator that never attached, whether or not it follows", async ({
     resources,
   }) => {

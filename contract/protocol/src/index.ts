@@ -497,6 +497,10 @@ export {
 } from "./preferences.js"
 export { tourPrepared, type TourPrepared } from "./tour.js"
 export {
+  owedWakes,
+  wakesAnswer,
+  type OwedWakes,
+  type WakesAnswer,
   type Approval,
   type ApprovalAction,
   type ApprovalAnswer,

@@ -106,6 +106,34 @@ export const stopBeforeClose = async (
   }
 }
 
+// The most a quit waits for working agents' turns to end after their Stop, in milliseconds: the
+// end is told within 0.3 s (`stopTurnMs`), and the app gives the runner five seconds in all.
+export const quitTurnMs = 800
+
+/**
+ * Stops the turns of the agents whose harness would resume them by itself
+ * (`Harness.resumesInterrupted`) as the runner shuts down, with the person's Escape, so none
+ * carries on before the person says so when Novadeck is back. What each was doing is saved
+ * before. Never throws, nor waits past the limit.
+ */
+export const stopBeforeQuit = async (
+  records: Iterable<Pick<Record, "bound" | "terminal">>,
+  limit: number = quitTurnMs,
+): Promise<void> => {
+  const working = Array.from(records).filter(stopsBeforeClose)
+  if (working.length === 0) return
+  for (const { terminal } of working)
+    try {
+      terminal.type("\u001b")
+    } catch {
+      // Its shell ended meanwhile.
+    }
+  const until = Date.now() + limit
+  while (working.some(stopsBeforeClose) && Date.now() < until)
+    // eslint-disable-next-line no-await-in-loop -- Looked at in turn.
+    await sleep(25)
+}
+
 /**
  * What the harnesses of a terminal's agents run apart from it (`Harness.apart`), found by
  * each session's own transcript: the bound session's, and with none bound, each harness's

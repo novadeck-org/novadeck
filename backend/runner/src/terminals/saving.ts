@@ -2,6 +2,7 @@ import { transcript as transcriptOf } from "@novadeck/emulator/headless"
 import type { AgentName } from "@novadeck/protocol"
 
 import { logs } from "../log.js"
+import { withoutTurns } from "./interrupted.js"
 import type { Record } from "./record.js"
 import type { TranscriptRedactor } from "./redaction.js"
 import type {
@@ -180,9 +181,15 @@ export class Saves {
     void this.finish()
   }
 
+  /** Each terminal's agents as the shutdown saved them. */
+  private readonly parting = new Map<SavedRecord, SavedRecord["agents"]>()
+
   /** Saves what `persist` does, and ends once the transcripts have had their time; then closes the redactor. */
   async shutdown(): Promise<void> {
     this.flush()
+    // What each agent was doing as the runner stopped is what the next one asks about: a turn
+    // that ends as the runner stops it (`stopBeforeQuit`) must not reach the last pass's rows.
+    for (const record of this.host.records()) this.parting.set(record, record.agents)
     await this.finish()
     await this.options.redactor?.close()
   }
@@ -633,7 +640,7 @@ export class Saves {
       command: record.summary.command,
       lastProgram: record.summary.lastProgram,
       cwd: record.summary.cwd,
-      agents: record.agents,
+      agents: this.parting.get(record) ?? record.agents,
       promptedAt: record.promptedAt,
       interruptions: record.interruptions ?? [],
       ran: record.ran,
@@ -749,6 +756,16 @@ export class Saves {
     if (!saved) return
     const { transcript: _transcript, savedAt: _savedAt, ...row } = saved
     this.persisting(() => this.options.records?.saveTerminal({ ...row, ledBy: null }))
+  }
+
+  /** Forgets what a kept terminal's agents were doing as the runner stopped: nothing carries on. */
+  forgetTurns(terminalId: string): void {
+    const saved = this.saved(terminalId)
+    if (!saved) return
+    const { transcript: _transcript, savedAt: _savedAt, ...row } = saved
+    const agents = withoutTurns(row.agents)
+    if (agents !== row.agents)
+      this.persisting(() => this.options.records?.saveTerminal({ ...row, agents }))
   }
 
   /** Gives a kept terminal a lead, its screen and the rest as they were. */

@@ -115,6 +115,10 @@ type Opened = {
   readonly led?: boolean
   /** The session id a resume continued. */
   readonly resumed?: string
+  /** The model the agent started on, as resolved from policy, the request, and the caller's default. */
+  readonly model?: string
+  /** The effort level the agent started at, as resolved from policy, the request, and the caller's default. */
+  readonly effort?: string
 }
 type Gone = {
   readonly id: string
@@ -591,21 +595,36 @@ const askedText = (what: string, confirming: true | "allowed" | undefined): stri
         "Novadeck then asks them to confirm."
 
 // What an opened terminal's answer says, which an agent's opening adds its task to.
-const openedText = (answer: Opened): string =>
-  answer.asked
-    ? askedText(
+const openedText = (answer: Opened): string => {
+  if (answer.asked) {
+    return (
+      askedText(
         "run " + answer.command + " in a new terminal in " + answer.cwd,
         answer.confirming,
       ) +
       (answer.confirming === "allowed"
         ? ""
         : " Nothing opened yet; their answer names the new terminal's handle.")
-    : "Opened a new terminal" +
-      (answer.handle ? ", " + mention(answer.handle) + titled(answer.title) + "," : "") +
-      (answer.command ? " running " + answer.command : "") +
-      " in " +
-      answer.cwd +
-      "."
+    )
+  }
+  const modelNote =
+    answer.model && answer.effort
+      ? ` It runs on ${answer.model} at ${answer.effort} effort.`
+      : answer.model
+        ? ` It runs on ${answer.model}.`
+        : answer.effort
+          ? ` It runs at ${answer.effort} effort.`
+          : ""
+  return (
+    "Opened a new terminal" +
+    (answer.handle ? ", " + mention(answer.handle) + titled(answer.title) + "," : "") +
+    (answer.command ? " running " + answer.command : "") +
+    " in " +
+    answer.cwd +
+    "." +
+    modelNote
+  )
+}
 
 const cwdProperty = {
   type: "string",
