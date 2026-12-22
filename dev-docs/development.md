@@ -5,7 +5,7 @@ the relay in `backend/relay`; its `rust-toolchain.toml` names the version, which
 rustup installs. Run commands from the repository root.
 
 The runner ships on another Node than the tools': the desktop app runs it in Electron's
-utility process, on the Node Electron bundles (24.22.2 with Electron 45.2.2), and the
+utility process, on the Node Electron bundles (24.23.0 with Electron 45.7.0), and the
 headless server ships the official build of that Node. `backend/runner/node.json` pins it
 with the server's checksums, `apps/desktop`'s tests fail while it differs from the pinned
 Electron's own (`src/runner/node.test.ts`), and CI runs the runner's tests and E2E on it
