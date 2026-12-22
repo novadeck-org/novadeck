@@ -10,7 +10,7 @@
    pins or unpins across the rule. Under a rule, `.workspace-switcher-new` opens a folder: a
    `.button.quiet`.
    Under the projects, `.workspace-switcher-away` lists the projects of machines that can't be
-   reached (Experimental), each a `.workspace-switcher-away-project` greyed and never chosen,
+   reached, each a `.workspace-switcher-away-project` greyed and never chosen,
    with where it is ("on vps · can't be reached") as its detail.
 
    Each row marks what its project's terminals show, the most pressing of them, with

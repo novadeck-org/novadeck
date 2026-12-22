@@ -68,6 +68,7 @@ import { computerWidget } from "./computer/widget.js"
 import { xwaylandOverlay } from "./computer/xwayland.js"
 import { dataFolderName, logsFolder } from "./data-folder.js"
 import { feedbackAbout, feedbackOrigin, registerFeedbackIpc, sendFeedback } from "./feedback.js"
+import { registerFileManagerIpc } from "./file-manager.js"
 import { detectSoftwareGraphics } from "./graphics/software.js"
 import { raiseWebglContexts, webglContextsArgument } from "./graphics/webgl.js"
 import {
@@ -376,6 +377,8 @@ const offered = (): string | undefined => {
 // The copies of the app on this machine: the installed ones, and starting one in this one's
 // place.
 const copies = machineCopies({ appId, exitApp, offered, log: warnings("install") })
+// An update replaces the app alone; its `novadeck` command follows here.
+void copies.refreshCommand()
 // What decides how this build updates, and the updates themselves.
 const build = buildFacts(copies.windowsInstalled)
 const updates = updating({
@@ -1022,6 +1025,18 @@ const launch = async (): Promise<void> => {
     const picked = result.canceled ? undefined : result.filePaths[0]
     // The runner stores real paths, so a folder opened through a symlink still matches.
     return picked === undefined ? null : realpath(picked).catch(() => picked)
+  })
+  registerFileManagerIpc(ipcMain, {
+    window: appWindow,
+    open: (path) => shell.openPath(path),
+    reveal: (path) => shell.showItemInFolder(path),
+    failed: (window) =>
+      dialog.showMessageBox(window, {
+        type: "error",
+        message: "Couldn't open this location.",
+        detail: "Check that it still exists or use Copy path.",
+        buttons: ["OK"],
+      }),
   })
   const started = await startHttpServer({
     port: 0,

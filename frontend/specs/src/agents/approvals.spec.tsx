@@ -49,12 +49,13 @@ describe("An agent's ask for the person's approval", () => {
     const question = asking(/^Let @moth use your computer/)
     await expect.element(question.getByText("Checkout implementation")).toBeVisible()
     await expect.element(question.getByText(why)).toBeVisible()
-    await expect.element(question.getByText(/one whole screen.*every app/)).toBeVisible()
+    const warning = /Screenshots of the whole screen go to the agent’s model provider/
+    await expect.element(question).toHaveAccessibleDescription(warning)
+    await expect.element(question.getByText(warning)).toBeVisible()
+    await expect.element(question.getByText(/Private messages and notifications/)).toBeVisible()
+    await expect.element(question.getByText(/mouse and keyboard in any app/)).toBeVisible()
     await expect
-      .element(question.getByText(/Screenshots go to the agent’s model provider/))
-      .toBeVisible()
-    await expect
-      .element(question.getByText(/Access lasts until this agent’s session ends/))
+      .element(question.getByText(/Your OK lasts until the agent’s session ends/))
       .toBeVisible()
     await expect.element(question.getByRole("button", { name: "Don't allow" })).toHaveFocus()
     const allow = question.getByRole("button", { name: "Allow access", exact: true })
@@ -64,7 +65,7 @@ describe("An agent's ask for the person's approval", () => {
     await sidebarPanel("Inbox").click()
     await inboxRow(/Let @moth use your computer/).click()
     await expect.element(inboxSheet().getByText(why)).toBeVisible()
-    await expect.element(inboxSheet().getByText(/model provider/)).toBeVisible()
+    await expect.element(inboxSheet().getByText(warning)).toBeVisible()
   })
 
   it("names the linked computer and says where Stop is in the dialog and Inbox", async () => {
@@ -309,7 +310,7 @@ describe("An agent's ask for the person's approval", () => {
       action: { type: "newer" },
       ...dialog,
     })
-    const newer = asking(/^@moth asks for something this Novadeck can't show$/)
+    const newer = asking(/^This version of Novadeck can't show @moth’s request$/)
 
     await expect.element(newer).toBeVisible()
     await expect.element(newer.getByRole("button", { name: "Not now" })).toHaveFocus()

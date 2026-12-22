@@ -1,6 +1,6 @@
-import type { Door, SignedInBrowser } from "@novadeck/core/page"
+import type { SignedInBrowser } from "@novadeck/core/page"
 
-// What Preferences > Machines > Browsers says of browsers and doors: pure, so each line can be
+// What Preferences > Machines > Signed-in devices says of browsers: pure, so each line can be
 // read beside its case.
 
 const time = (ms: number): string =>
@@ -35,38 +35,3 @@ export const seenText = (
 
 // Until when a sign-in code works.
 export const untilText = (expiresAt: number): string => time(expiresAt)
-
-// Why no machine can let a browser in, from each machine's door and its name. A desktop app that
-// doesn't let other devices in isn't named: with only those, the way in is to let them in, or a
-// server.
-export const closedText = (
-  doors: Readonly<Record<string, Door>>,
-  wordOf: (id: string) => string,
-): string => {
-  const shut = Object.entries(doors).flatMap(([id, door]) =>
-    "reason" in door && door.reason !== "desktop"
-      ? [{ word: wordOf(id), reason: door.reason }]
-      : [],
-  )
-  if (Object.keys(doors).length === 0) return "Checking which servers can let a browser in."
-  if (shut.length === 0)
-    return "A browser comes in through a machine with a public address. Let other devices reach this computer above, or link a server with NOVADECK_PUBLIC_URL set."
-  if (shut.every(({ reason }) => reason === "no-address"))
-    return shut.length === 1
-      ? `${shut[0]!.word} has no public address. Set NOVADECK_PUBLIC_URL there.`
-      : "None of your servers has a public address. Set NOVADECK_PUBLIC_URL on one."
-  return shut
-    .map(({ word, reason }) => {
-      switch (reason) {
-        case "no-address":
-          return `${word} has no public address.`
-        case "no-page":
-          return `${word} has no web UI to serve. Update Novadeck there.`
-        case "off":
-          return `Machines is off on ${word}.`
-        case "unreachable":
-          return `Can't reach ${word} now.`
-      }
-    })
-    .join(" ")
-}

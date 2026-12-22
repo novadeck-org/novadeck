@@ -57,7 +57,7 @@ export const ForgetPhones = ({
     const request = async (): Promise<void> => {
       try {
         if (!tunnel.forgetPlan || !tunnel.forgetPool)
-          throw new Error("Update Novadeck here to forget phones on your machines.")
+          throw new Error("Update Novadeck here to forget devices on your machines.")
         const next = await tunnel.forgetPlan(selected)
         const all = [...next.keep, ...next.excluded, ...next.away]
         if (
@@ -140,7 +140,7 @@ export const ForgetPhones = ({
           <SubjectDetail end>{phonesText(view.phones)}</SubjectDetail>
         </SubjectBar>
       }
-      title="Forget every phone?"
+      title="Forget paired devices?"
       confirm="Forget"
       onConfirm={confirm}
       onCancel={onCancel}
@@ -151,7 +151,7 @@ export const ForgetPhones = ({
       <div className="flex flex-col gap-3">
         <p className="modal-description m-0 text-control leading-5">{forgetPoolDescription}</p>
         <p className="modal-description m-0 text-caption leading-5">
-          Leave out a machine you no longer trust: it's unlinked from the rest.
+          Leave out any machine you no longer trust. It gets unlinked from the rest.
         </p>
         <MachineRoster
           rows={rows.map((runner) => ({
@@ -183,12 +183,12 @@ export const ForgetPhones = ({
           }))}
         />
         <p className="modal-description m-0 text-caption leading-5">
-          To bring one back, link it again.
+          You can link them again later.
         </p>
         {failure && !planning && !busy && (
           <button
             type="button"
-            className="button min-h-8 self-start px-3 text-control"
+            className="button link self-start text-control"
             onClick={() => {
               setPreparedFor(null)
               setAttempt((previous) => previous + 1)

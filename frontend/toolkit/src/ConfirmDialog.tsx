@@ -26,9 +26,15 @@ export type ConfirmDialogProps<Subject> = {
   readonly confirmLabel?: string | undefined
   // A third answer, between cancelling and confirming: a narrower way to go ahead. With
   // it, cancelling moves to the start of the row.
-  readonly alternative?: { readonly label: string; readonly onSelect: () => void }
+  readonly alternative?: {
+    readonly label: string
+    readonly onSelect: () => void
+    readonly disabled?: boolean
+  }
   // Whether confirming is not yet possible; the button is disabled, cancelling stays.
   readonly confirmDisabled?: boolean
+  // Use a link for cancellation and ghost buttons for the other answers.
+  readonly quietActions?: boolean
   readonly cancelLabel: string
   readonly onConfirm?: (() => void) | undefined
   // Also on Escape and a click outside.
@@ -58,6 +64,7 @@ export const ConfirmDialog = <Subject,>({
   confirmLabel,
   alternative,
   confirmDisabled = false,
+  quietActions = false,
   cancelLabel,
   onConfirm,
   onCancel,
@@ -127,7 +134,7 @@ export const ConfirmDialog = <Subject,>({
         <button
           ref={cancel}
           type="button"
-          className={`button${alternative ? " mr-auto" : ""}`}
+          className={`button${quietActions ? " link" : ""}${alternative ? " mr-auto" : ""}`}
           onClick={onCancel}
         >
           {cancelLabel}
@@ -135,8 +142,8 @@ export const ConfirmDialog = <Subject,>({
         {alternative && (
           <button
             type="button"
-            className="button"
-            disabled={!armed}
+            className={quietActions ? "button ghost" : "button"}
+            disabled={alternative.disabled === true || !armed}
             onClick={() => {
               confirmed.current = true
               alternative.onSelect()
@@ -149,9 +156,13 @@ export const ConfirmDialog = <Subject,>({
           <button
             ref={confirm}
             type="button"
-            className="button primary"
-            disabled={confirmDisabled || !armed}
+            className={quietActions ? "button ghost font-medium" : "button primary"}
+            // Focused first, it must take focus before it is armed: it waits without being
+            // disabled, or focus would go to another answer.
+            disabled={confirmDisabled || (!armed && focus !== "confirm")}
+            aria-disabled={!armed || undefined}
             onClick={() => {
+              if (!armed) return
               confirmed.current = true
               onConfirm?.()
             }}

@@ -5,6 +5,7 @@ import { join } from "node:path"
 import type { AgentName } from "@novadeck/protocol"
 import { vi } from "vitest"
 
+import type { Terminals } from "../terminals/index.js"
 import { describe, expect } from "../test.js"
 import { bash, create, fakeAgent, it, type Fixture } from "./integration.test-support.js"
 
@@ -45,6 +46,13 @@ const sleeper = (
   return id
 }
 
+/** The person wakes every agent the last stop cut short, as the app asks them. */
+const wakeAll = (manager: Terminals): void =>
+  manager.wakes.answer(
+    manager.wakes.list().map(({ terminalId }) => terminalId),
+    true,
+  )
+
 // Where closed terminals are kept, as the runner is given them.
 const history = (shell: Fixture) => ({
   closed: shell.store,
@@ -76,7 +84,8 @@ describe.skipIf(process.platform === "win32" || !existsSync(bash))(
 
     it("leaves no wake timer behind once the manager shuts down", async ({ shell }) => {
       sleeper(shell, "claude", "abc-1", { turn: "running" })
-      const manager = shell.manager()
+      const manager = shell.manager({ away: 0 })
+      wakeAll(manager)
       const sleepers = (manager as unknown as { sleepers: { timers: Map<string, unknown> } })
         .sleepers
       // The turn the stop cut short owes a wake, which waits out its grace for a client.
@@ -189,13 +198,14 @@ describe.skipIf(process.platform === "win32" || !existsSync(bash))(
       expect(shell.store.terminal(id)?.lastProgram).toBe("claude")
     })
 
-    it("wakes by itself, after a short grace, a turn the stop cut short, with no client", async ({
+    it("wakes by itself, after a short grace, a turn the person said carries on, with no client", async ({
       shell,
     }) => {
       writeFileSync(join(shell.home, ".bashrc"), 'export PATH="$HOME/bin:$PATH"\n')
       fakeAgent(shell.home, "claude")
       const id = sleeper(shell, "claude", "abc-1", { turn: "running" })
-      const manager = shell.manager()
+      const manager = shell.manager({ away: 0 })
+      wakeAll(manager)
       // Asked for at start, judged, and after the grace created by the runner itself.
       await vi.waitFor(
         () =>
@@ -375,7 +385,8 @@ describe.skipIf(process.platform === "win32" || !existsSync(bash))(
 
     it("takes the person's feedback request for a terminal that is waking", async ({ shell }) => {
       const id = sleeper(shell, "claude", "abc-1", { turn: "running" })
-      const manager = shell.manager()
+      const manager = shell.manager({ away: 0 })
+      wakeAll(manager)
       await vi.waitFor(() =>
         expect(manager.list().find((each) => each.id === id)).toMatchObject({
           sleeping: false,

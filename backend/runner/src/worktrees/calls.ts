@@ -214,7 +214,7 @@ export type WorktreeAnswer =
       readonly titleKept?: true
       /** take_worktree, asked: the title given is set on a yes, as the worktree has none. */
       readonly titleOnYes?: true
-      /** take_worktree: it was yours already. */
+      /** take_worktree: it was yours already; close_worktree: it was closed already. */
       readonly already?: true
       /** take_worktree: the person was asked; the worktree isn't yours yet. */
       readonly asked?: true
@@ -560,6 +560,7 @@ export class WorktreeCalls {
       branchDeleted: closed.branchDeleted,
       ...(closed.kept !== undefined && { kept: closed.kept }),
       ...(closed.keptHead !== undefined && { keptHead: closed.keptHead }),
+      ...(closed.already && { already: true }),
     }
   }
 

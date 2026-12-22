@@ -4,7 +4,7 @@ import { tmpdir } from "node:os"
 import { dirname, join } from "node:path"
 
 import { noFreeModel, NovaTickets } from "@novadeck/harness-nova/ticket"
-import { compatibility, errors, forgeName } from "@novadeck/protocol"
+import { compatibility, errors, forgeName, type MachineInvite } from "@novadeck/protocol"
 import { relayPath } from "@novadeck/relay"
 import { TerminalError } from "@novadeck/terminal"
 import { taggedScopes, terminalPriorities, userScopes, windowsJobs } from "@novadeck/terminal/pty"
@@ -23,6 +23,8 @@ import { ORPCError } from "@orpc/server"
 
 import { git } from "./checkouts/git.js"
 import { Snapshots } from "./checkouts/snapshots.js"
+import { runCommand, type InviteWay } from "./command-line/commands.js"
+import { listenForCommands, type CommandListener } from "./command-line/listen.js"
 import { CompanionItems } from "./companions/items.js"
 import { secrets } from "./companions/secrets.js"
 import { Devices } from "./devices/devices.js"
@@ -51,13 +53,16 @@ import { Shipping } from "./shipping/service.js"
 import { ActiveTerminals } from "./terminals/active.js"
 import { watchAgentRan } from "./terminals/agent-ran.js"
 import { ClientWindows } from "./terminals/client-windows.js"
+import { checkoutsOf } from "./terminals/companion.js"
 import { Terminals, type TerminalOptions } from "./terminals/index.js"
 import { createTranscriptSealer, transcriptsAvailable } from "./terminals/sealing.js"
 import { SeenTerminals } from "./terminals/seen.js"
 import { Uploads } from "./terminals/uploads.js"
 import { watchWorking } from "./terminals/working.js"
 import { PoolJournal } from "./tunnel/journal.js"
+import { LinkRelays } from "./tunnel/link-relays.js"
 import { loadLink, type Link } from "./tunnel/link.js"
+import { relayDialler } from "./tunnel/peer.js"
 import { Pool } from "./tunnel/pool.js"
 import { Tunnel } from "./tunnel/tunnel.js"
 import { Voice } from "./voice/service.js"
@@ -74,6 +79,7 @@ import { keepWorktreeChanges } from "./worktrees/changes-shown.js"
 import { MainCheckouts } from "./worktrees/main-checkout.js"
 import { mainNotice, terminalsToTell } from "./worktrees/main-notice.js"
 import { MainSync } from "./worktrees/main-sync.js"
+import { occupancy, programFolders } from "./worktrees/occupied.js"
 import { repositoryKnown } from "./worktrees/repo.js"
 import { RootFolder } from "./worktrees/root-folder.js"
 import { Worktrees } from "./worktrees/worktrees.js"
@@ -122,7 +128,7 @@ export type RunnerOptions = {
     readonly relay?: string
     readonly link?: string
     readonly web?: string
-    /** Pool admission follows Machines Experimental unless explicitly disabled. */
+    /** Pool admission follows the Machines switch unless explicitly disabled. */
     readonly adoption?: boolean
   }
   /**
@@ -277,15 +283,21 @@ export type Runner = {
    */
   allows(origin: string): boolean
   /**
-   * Whether the person's Experimental Machines switch is on here, read now: the runner's own
+   * Whether the person's Machines switch is on here, read now: the runner's own
    * page is served, and a phone or browser signs in, only while it is.
    */
   machines(): boolean
   /**
    * The runners this one is linked to: what a token on the link path proves (`verify`), and
-   * whom a dialler that proved itself there is (`arrived`), for the listener to hand over.
+   * whom a dialler that proved itself there is (`arrived`), for the listener to hand over; and
+   * an invite to link made or taken (`invite`, `join`), for the `novadeck` command.
    */
-  readonly links: Pick<Links, "verify" | "arrived">
+  readonly links: Pick<Links, "verify" | "arrived" | "invite" | "join">
+  /**
+   * An invite to link, for the `novadeck` command: at this runner's own address where it has one,
+   * else at its place on the relay, or as `way` says.
+   */
+  invite(way?: InviteWay): Promise<MachineInvite>
   /** The largest initial snapshot, which transports allow for in their send buffers. */
   readonly snapshotBytes: number
   /** Saves every terminal's restore state now, as when the system is shutting down. */
@@ -348,6 +360,38 @@ type Started = { close(): Promise<void> }
 
 /** How often the person's Codex config is looked at for a change. */
 const codexConfigPollMs = 3_000
+
+// How often the runner keeps that it runs, in milliseconds: what a crash may add to the time
+// Novadeck counts as gone.
+const aliveMs = 60_000
+
+/**
+ * How long Novadeck was gone before this runner, and the marks that tell the next one. The first
+ * runner to mark goes by when a terminal was last saved; null where nothing was.
+ */
+const keepAlive = (store: WorkspaceStore) => {
+  const now = Date.now()
+  const saved = store.terminals().map(({ savedAt }) => savedAt)
+  const last = store.settings.aliveAt() ?? (saved.length > 0 ? Math.max(...saved) : null)
+  // A mark that can't be kept only makes the gap read longer.
+  const mark = () => {
+    try {
+      store.settings.markAlive(Date.now())
+    } catch (error) {
+      log.warn("alive.failed", "Novadeck could not keep that it runs.", { err: error })
+    }
+  }
+  mark()
+  const timer = setInterval(mark, aliveMs)
+  timer.unref()
+  return {
+    away: last === null ? null : Math.max(0, now - last),
+    close: async () => {
+      clearInterval(timer)
+      mark()
+    },
+  }
+}
 
 // The runner's parts over its store (see `wire`); each that starts work joins `started`.
 const assemble = (store: WorkspaceStore, options: RunnerOptions, started: Started[]) => {
@@ -556,12 +600,26 @@ const assemble = (store: WorkspaceStore, options: RunnerOptions, started: Starte
   // have started since. A shell command or agent whose current checkout is the worktree counts,
   // whoever's it is. (A command run elsewhere with `git -C` into it can't be seen.)
   const workingIn = async (row: { readonly path: string }): Promise<string | undefined> =>
-    (await terminals.checkouts()).some((each) => each.root === row.path && each.working)
+    (await terminals.whereabouts()).some((each) => each.root === row.path && each.working)
       ? "An agent is working in that worktree right now: wait for its turn to end."
       : undefined
   // What owns a worktree is a terminal, live or closed but still in History.
   const worktrees = new Worktrees(store, {
     busy: workingIn,
+    occupied: async () => {
+      const [places, programs] = await Promise.all([terminals.whereabouts(), programFolders()])
+      return occupancy(places, programs)
+    },
+    // Read afresh as the panel's Trash N does, whether or not the panel is watched.
+    safe: ({ path }) => works.safeAt(path),
+    lookUp: async ({ commonDir }, branch) => {
+      if (branch !== null) await forges.lookNow([{ commonDir, branch }], 10_000)
+    },
+    // As just looked up; one no forge told of holds nothing back.
+    openPull: ({ commonDir }, branch) => {
+      const state = branch === null ? undefined : forges.pullRequest(commonDir, branch)?.state
+      return state === "open" || state === "draft"
+    },
     owner: (terminalId) =>
       terminals.place(terminalId) !== undefined
         ? "open"
@@ -636,8 +694,11 @@ const assemble = (store: WorkspaceStore, options: RunnerOptions, started: Starte
           },
         })
   void nova?.begin()
+  const alive = keepAlive(store)
+  started.push(alive)
   const terminals = new Terminals({
     shipping,
+    away: alive.away,
     ...(nova && { nova }),
     records: store,
     closed: store,
@@ -796,7 +857,7 @@ const assemble = (store: WorkspaceStore, options: RunnerOptions, started: Starte
           fetchedAt: worktrees.fetchedAt(commonDir),
         })),
     presences: async () =>
-      (await terminals.checkouts()).map(({ terminalId, root, working }) => ({
+      checkoutsOf(await terminals.whereabouts()).map(({ terminalId, root, working }) => ({
         terminalId,
         root,
         working,
@@ -815,7 +876,15 @@ const assemble = (store: WorkspaceStore, options: RunnerOptions, started: Starte
     // The person is the actor: whoever owns the worktree, it closes on their say, in the
     // service's own queue, so it can't race an agent's take, give or close.
     remove: (root, force, safe) => worktrees.closeAt(root, force, workingIn, safe),
+    answerLeaving: (answers) => worktrees.answerLeaving(answers),
+    // The person waits for the answer.
+    lookUp: (asked) => forges.lookNow(asked, 1_500),
+    holds: (root) => worktrees.holds(root),
     onMade: (listener) => worktrees.onMade(listener),
+    onClosed: (listener) =>
+      worktrees.onChanged((change) => {
+        if (change.type === "removed") listener(change.root)
+      }),
     fetch: (commonDirs) => worktrees.fetchNow(commonDirs),
     origin: (commonDir) => worktrees.originStatus(commonDir),
     projectFolder: (projectId) => {
@@ -862,9 +931,9 @@ const assemble = (store: WorkspaceStore, options: RunnerOptions, started: Starte
       if (ref) return
       const text = mainNotice(name, landing)
       void terminals
-        .checkouts()
+        .whereabouts()
         .then((all) => {
-          for (const terminalId of terminalsToTell(all, home))
+          for (const terminalId of terminalsToTell(checkoutsOf(all), home))
             terminals.messaging.notice(terminalId, text)
         })
         .catch((error: unknown) =>
@@ -881,6 +950,7 @@ const assemble = (store: WorkspaceStore, options: RunnerOptions, started: Starte
     shellFiles,
     rewriteShellFiles,
     agents,
+    alive,
     terminals,
     shipping,
     nova,
@@ -906,6 +976,9 @@ const assemble = (store: WorkspaceStore, options: RunnerOptions, started: Starte
   }
 }
 
+const tooNew = (): DomainError =>
+  new DomainError("CONFLICT", "A newer Novadeck wrote this workspace. Update Novadeck to open it.")
+
 /**
  * What stands in for a runner whose workspace a newer Novadeck wrote: it owns nothing, and
  * tells every client that proves itself why (`WORKSPACE_TOO_NEW`).
@@ -924,7 +997,15 @@ const refusingRunner = (): Runner => ({
     },
   }),
   // Its devices are in the workspace it can't open: only the owner is told why.
-  links: { verify: () => false, arrived: () => {} },
+  links: {
+    verify: () => false,
+    arrived: () => {},
+    invite: () => {
+      throw tooNew()
+    },
+    join: () => Promise.reject(tooNew()),
+  },
+  invite: () => Promise.reject(tooNew()),
   device: () => undefined,
   allows: () => false,
   machines: () => false,
@@ -973,8 +1054,12 @@ export const createRunner = (options: RunnerOptions = {}): Runner => {
 // `runner` as the holder of its folder's lock: its `runner.json` says who it is, and goes
 // with the lock once it has closed.
 const holding = (runner: Runner, lock: RunnerLock, version: string | null): Runner => {
+  let port: number | null = null
+  let commands: CommandListener | undefined
+  let closing: Promise<void> | undefined
   // A file that can't be written (a full disk) leaves the runner running, unnamed there.
-  const announce = (port: number | null) => {
+  const announce = () => {
+    if (closing) return
     try {
       lock.announce({
         pid: process.pid,
@@ -982,6 +1067,7 @@ const holding = (runner: Runner, lock: RunnerLock, version: string | null): Runn
         version,
         revision: compatibility.revision,
         id: runner.id,
+        ...(commands !== undefined && { commands: commands.endpoint }),
       })
     } catch (error) {
       log.warn("runner-file.failed", "Novadeck could not write the runner's file.", {
@@ -990,16 +1076,46 @@ const holding = (runner: Runner, lock: RunnerLock, version: string | null): Runn
       })
     }
   }
-  announce(null)
-  let closing: Promise<void> | undefined
+  announce()
+  // The `novadeck` command finds it by that file. Without it, the runner runs all the same.
+  // A runner refusing every client has Machines off, but its links say the real reason.
+  const commanded = {
+    machines: () => runner.id === null || runner.machines(),
+    links: {
+      invite: (way?: InviteWay) => runner.invite(way),
+      join: (address: string, invite: string) => runner.links.join(address, invite),
+    },
+  }
+  const listened = listenForCommands((args, out) => runCommand(args, commanded, out)).then(
+    (listener) => {
+      commands = listener
+      announce()
+    },
+    (error: unknown) =>
+      log.warn("command.unavailable", "The novadeck command can't reach this runner.", {
+        err: error,
+      }),
+  )
   return {
     ...runner,
-    listening(port) {
-      runner.listening(port)
-      if (!closing) announce(port)
+    listening(taken) {
+      runner.listening(taken)
+      port = taken
+      announce()
     },
     close() {
-      closing ??= runner.close().finally(() => lock.release())
+      closing ??= (async () => {
+        // The runner at once, as it saves every terminal before anything else.
+        const ended = runner.close()
+        // A failure is thrown below, once the command's listener has closed.
+        ended.catch(() => {})
+        try {
+          await listened
+          await commands?.close().catch(() => {})
+        } finally {
+          await ended.finally(() => lock.release())
+        }
+      })()
       return closing
     },
   }
@@ -1042,6 +1158,7 @@ export const serveWired = (options: RunnerOptions, parts: ReturnType<typeof wire
     store,
     shellFiles,
     rewriteShellFiles,
+    alive,
     terminals,
     shipping,
     nova,
@@ -1117,7 +1234,7 @@ export const serveWired = (options: RunnerOptions, parts: ReturnType<typeof wire
   // that runs before the app's connection asks is counted; any other from the first to ask.
   if (options.host || options.working || options.agentsFound || options.agentRan) host.follow()
   // Signing in a phone or browser, and the runner's own page, wait for the person's
-  // Experimental Machines switch, a preference every frontend of theirs carries here (the UI's
+  // Machines switch, a preference every frontend of theirs carries here (the UI's
   // `machines`), read at each call.
   const machinesOn = (): boolean => store.settings.preferences().values.machines === "true"
   const identity = runnerIdentity(store.settings.runnerId(), options.name)
@@ -1147,7 +1264,7 @@ export const serveWired = (options: RunnerOptions, parts: ReturnType<typeof wire
   const listenerPage = { pageBuilt: () => pageIn(listen?.web) }
   const address = listening ? () => listening.address() : options.publicUrl
   const noAddress = listening
-    ? 'Turn on "Let other devices reach this computer" in Preferences > Machines.'
+    ? 'Set up "Direct access to this computer" in Preferences > Machines > Advanced.'
     : undefined
   const journal = new PoolJournal(store.queries)
   let pool: Pool | undefined
@@ -1186,13 +1303,32 @@ export const serveWired = (options: RunnerOptions, parts: ReturnType<typeof wire
     }),
     snapshotBytes: options.terminals?.snapshotBytes ?? 32 * 1024 * 1024,
     ...(listen !== undefined && { allowed: machinesOn }),
+    links: () => relays.onMain(),
   })
-  const links = new Links({
+  const relays: LinkRelays = new LinkRelays({
+    queries: store.queries,
+    main: tunnel,
+    links: () => links,
+    tunnel: {
+      runnerId: identity.id.toLowerCase(),
+      devices: { verify: (credential) => devices.verify(credential) },
+      sessions: () => served?.sessions,
+      link: () => (linkLoaded ??= loadLink(options.tunnel?.link)),
+      snapshotBytes: options.terminals?.snapshotBytes ?? 32 * 1024 * 1024,
+    },
+    ...(listen !== undefined && { allowed: machinesOn }),
+  })
+  const links: Links = new Links({
     records: store.links,
     self: identity,
     ...(address !== undefined && { publicUrl: address }),
     ...(noAddress !== undefined && { noAddress }),
     ...(options.linkSocket !== undefined && { socket: options.linkSocket }),
+    relay: {
+      open: relayDialler(options.tunnel?.link),
+      paired: (id, session) => relays.paired(id, session),
+      changed: () => relays.settle(),
+    },
   })
   pool = new Pool({
     self: identity,
@@ -1322,6 +1458,7 @@ export const serveWired = (options: RunnerOptions, parts: ReturnType<typeof wire
       links.ended(session)
       activity.release(session.id)
       clients.release(session.id)
+      tunnel.release(session)
       seen.release(session.id)
       terminals.release(session.id)
       works.release(session.id)
@@ -1350,6 +1487,7 @@ export const serveWired = (options: RunnerOptions, parts: ReturnType<typeof wire
       void listening.sync().catch(() => {})
       if (machinesOn()) tunnel.start()
       else tunnel.suspend()
+      relays.settle()
     }
   })
   served = {
@@ -1361,6 +1499,10 @@ export const serveWired = (options: RunnerOptions, parts: ReturnType<typeof wire
     allows: (origin) => devices.allows(origin),
     machines: machinesOn,
     links,
+    invite: async (way) =>
+      (way ?? (links.direct() ? "direct" : "relay")) === "direct"
+        ? links.invite()
+        : links.invite(await relays.address()),
     snapshotBytes: options.terminals?.snapshotBytes ?? 32 * 1024 * 1024,
     persist: () => {
       if (!closing) terminals.persist()
@@ -1375,11 +1517,13 @@ export const serveWired = (options: RunnerOptions, parts: ReturnType<typeof wire
             new Promise((resolve) => setTimeout(resolve, 2_000).unref()),
           ])
         pool?.close()
+        relays.close()
         tunnel.close()
         serverUpdates?.close()
         linkMessages.close()
         linkDevices.close()
         links.close()
+        await alive.close()
         // No new removal starts once the runner closes; one under way ends before the store.
         const tidying = worktrees.stop()
         try {
@@ -1412,6 +1556,7 @@ export const serveWired = (options: RunnerOptions, parts: ReturnType<typeof wire
   if (listening !== undefined) void listening.sync().catch(() => {})
   // The tunnel comes up where the person left it on.
   tunnel.start()
+  relays.start()
   serverUpdates?.start()
   return served
 }

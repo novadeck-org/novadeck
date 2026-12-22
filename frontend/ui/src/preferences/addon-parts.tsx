@@ -12,29 +12,43 @@ export const addonNoteClasses = "settings-description text-control leading-5"
 // description get ids no other card's row has.
 export const AddonRow = ({
   scope,
+  icon,
   id,
   label,
   description,
   note,
   children,
 }: {
+  readonly icon?: React.ReactNode
   readonly scope: string
   readonly id: string
   readonly label: string
-  readonly description?: string
+  readonly description?: React.ReactNode
   readonly note?: React.ReactNode
   readonly children?: React.ReactNode
 }): React.JSX.Element => (
-  <div className={addonRowClasses}>
-    <span className="flex min-w-0 flex-col gap-1">
-      <span id={`${scope}-${id}`}>{label}</span>
-      {description && (
-        <span id={`${scope}-${id}-description`} className={addonNoteClasses}>
-          {description}
+  <div className={icon ? `${addonRowClasses} gap-y-1` : addonRowClasses}>
+    <div className={icon ? "flex min-w-0 flex-[1_1_15rem] items-center gap-3" : "min-w-0"}>
+      {icon && (
+        <span
+          aria-hidden="true"
+          className="choice-card-tile settings-row-tile flex size-7 flex-none items-center justify-center"
+        >
+          {icon}
         </span>
       )}
-      {note}
-    </span>
+      <div className="flex min-w-0 flex-col gap-1">
+        <span className={icon ? "settings-label" : undefined} id={`${scope}-${id}`}>
+          {label}
+        </span>
+        {description && (
+          <div id={`${scope}-${id}-description`} className={addonNoteClasses}>
+            {description}
+          </div>
+        )}
+        {note}
+      </div>
+    </div>
     {children}
   </div>
 )

@@ -41,6 +41,20 @@ reports retire the local store. A URL alone confers no authority. The app record
 loading that view. Interruption leaves the old store inaccessible and a warning
 to sign the phone out from a machine. See [the mobile app](apps/mobile/README.md).
 
+## Desktop File Manager
+
+The desktop page can open a folder or reveal a file through `openInFileManager`,
+on `novadeck:open-in-file-manager`. Main accepts requests only from the main frame
+of an app window showing its own UI, through the same `appWindow` check as other
+desktop actions. A path must be absolute, bounded and free of control characters,
+and cannot use a Windows device namespace. The kind must be `file` or `folder`.
+Main resolves symlinks and checks the current file type before acting. Files are
+revealed with Electron's `showItemInFolder`. Folders go to `openPath` with a
+trailing separator, so a path replaced by a file cannot open that file's application.
+On macOS, application and other package folders are revealed instead of opened
+through their default handler. No shell command is constructed. A failed operation
+shows a dialog in the requesting app window only.
+
 ## Desktop Appearance
 
 The desktop host takes one report from its page about how it looks, on the
@@ -331,7 +345,7 @@ A phone or browser signs in by a link instead (`devices.invite`, then `POST /sig
 runner's listener): a one-use code of 80 random bits, good for ten minutes, kept in memory only
 as its SHA-256, and carried in the link's fragment so it reaches no server log. It is traded
 only from the runner's own page or a `CORS_ORIGINS` one, and only while the person's
-Experimental Machines switch is on. The device it mints is bound to the page's origin, and its
+Machines switch is on. The device it mints is bound to the page's origin, and its
 credential is answered as a cookie, never to page script: `HttpOnly`, `SameSite=Strict`,
 `Path=/`, named per runner. An XSS in the page can drive its open session, but can't carry the
 credential away. The cookie is `Secure` on an `https:` page and on loopback; a page served over
@@ -380,8 +394,8 @@ still require authentication. CORS and origin checks do not replace the token.
 An allowed web UI is trusted with shell access: compromise of that UI can
 compromise the runner account.
 
-A desktop app's runner has no network listener until the person turns on "Let other devices
-reach this computer" (Preferences > Machines, behind Experimental Machines; off by default).
+A desktop app's runner has no network listener until the person turns on "Direct access to
+this computer" (Preferences > Machines > Advanced, off by default).
 It then listens on `127.0.0.1` alone, at the port the person gave, and only while that setting
 and Machines are on: turning either off closes it and ends the sessions that came in through it.
 It never binds another interface; another device reaches it only through what the person puts

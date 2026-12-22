@@ -206,6 +206,8 @@ export const scriptedRunner = ({
       answerRequest: api.terminals.answerRequest.handler(unplayed("terminals.answerRequest")),
       approvals: api.terminals.approvals.handler(idle),
       answerApproval: api.terminals.answerApproval.handler(unplayed("terminals.answerApproval")),
+      wakes: api.terminals.wakes.handler(idle),
+      answerWakes: api.terminals.answerWakes.handler(unplayed("terminals.answerWakes")),
       release: api.terminals.release.handler(unplayed("terminals.release")),
       move: api.terminals.move.handler(unplayed("terminals.move")),
       active: api.terminals.active.handler(() => {}),
@@ -346,6 +348,8 @@ export const scriptedRunner = ({
       preview: api.works.preview.handler(unplayed("works.preview")),
       fetch: api.works.fetch.handler(unplayed("works.fetch")),
       origins: api.works.origins.handler(unplayed("works.origins")),
+      leaving: api.works.leaving.handler(unplayed("works.leaving")),
+      answerLeaving: api.works.answerLeaving.handler(unplayed("works.answerLeaving")),
     },
     companions: {
       list: api.companions.list.handler(() => ({ items: [], windows: [] })),
@@ -423,6 +427,7 @@ export const scriptedRunner = ({
       readSignIns: api.devices.readSignIns.handler(unplayed("devices.readSignIns")),
     },
     tunnel: {
+      pairing: api.tunnel.pairing.handler(unplayed("tunnel.pairing")),
       get: api.tunnel.get.handler(unplayed("tunnel.get")),
       set: api.tunnel.set.handler(unplayed("tunnel.set")),
       invite: api.tunnel.invite.handler(unplayed("tunnel.invite")),

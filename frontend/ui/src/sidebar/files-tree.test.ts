@@ -55,6 +55,8 @@ describe("The Files tree", () => {
         "zeta.ts",
       ])
       expect(tree[1]!.children.map((node) => node.path)).toEqual(["src/a.ts", "src/b.ts"])
+      expect(tree[1]!.listed).toBe(true)
+      expect(tree[1]!.children.map((node) => node.listed)).toEqual([false, true])
     })
 
     it("includes a file an agent added although no listing has it", () => {
@@ -73,6 +75,30 @@ describe("The Files tree", () => {
       )
 
       expect(tree[0]!.children).toMatchObject([{ path: "src/a.ts", kind: "modified" }])
+    })
+
+    it("only marks names actually listed in a partial folder as present in the checkout", () => {
+      const tree = buildTree(
+        new Map([
+          [
+            "",
+            { entries: [{ name: "existing.png", folder: false, ignored: false }], truncated: true },
+          ],
+        ]),
+        project({
+          changes: {
+            "existing.png": { kind: "modified", touched: { moth: 1 } },
+            "new.png": { kind: "added", touched: { moth: 1 } },
+            "tiles/1.jxr": { kind: "added", touched: { moth: 1 } },
+          },
+        }),
+      )
+
+      expect(tree).toMatchObject([
+        { path: "tiles", listed: false },
+        { path: "existing.png", listed: true },
+        { path: "new.png", listed: false },
+      ])
     })
 
     it("marks ignored entries and everything inside them", () => {

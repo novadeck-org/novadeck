@@ -512,10 +512,14 @@ with every safety check again at that time:
   item on the agent's own bar: any file the person can read, as a viewer would, or an
   http(s) page. Showing a file puts it on their screen and sends it nowhere, and the
   agent could read it anyway. `show` refuses only what can't be an item: a missing
-  path, a folder, a pipe or a device, and a page address that isn't http(s), carries a
+  path, a pipe or a device, and a page address that isn't http(s), carries a
   user name or password, or is too long. Binary files are accepted and load as
-  `binary`; an image over 8 MB is accepted and loads as too large to preview, which the
-  answer says. A video (`.mp4`, `.m4v`, `.webm`, `.mov`, kind `video`) or an audio recording
+  `binary`. Image previews accept PNG up to 128 MiB, JPEG XR (`.jxr`, `.wdp`, `.hdp`) up
+  to 32 MiB and other images up to 8 MiB. JPEG XR and PNG over 8 MiB use stamped parts.
+  The page decodes JPEG XR in a dedicated worker with [@discourse/jxr](https://www.npmjs.com/package/@discourse/jxr)
+  and displays the result as PNG. Before decoding, the page limits streamed PNGs to 128 × 2²⁰
+  pixels and JPEG XR to 32 × 2²⁰ pixels, with at most 32,768 pixels per side. Larger files
+  still have a tab and their original path. A video (`.mp4`, `.m4v`, `.webm`, `.mov`, kind `video`) or an audio recording
   (`.mp3`, `.m4a`, `.aac`, `.wav`, `.ogg`, `.oga`, `.opus`, `.flac`, kind `audio`, played as the
   whole pane with its name and a waveform, not a picture) is played with the pane's own controls: its content is its format and size, never its bytes, which the UI
   reads with `companions.part`, 2 MiB at a time while the file is as its stamp names it,
@@ -549,9 +553,9 @@ with every safety check again at that time:
   makes its taskbar icon new. Double-clicking a folder goes into it in the same tab, never above
   the one that was opened (the crumbs start there); double-clicking a file opens it as an item
   of its own kind on the terminal's bar (`companions.attach`), as if shown, so it goes to that
-  kind's group. An entry's menu (right-click, the menu key or Shift+F10) offers Open,
-  Open as text, Quick look and Copy path; a folder's has Open and Copy path, and a secret or a link
-  out only Copy path. Open as text, and Alt+double-click, open a file on its source (the file
+  kind's group. An entry's menu (right-click, the menu key or Shift+F10) offers Copy path.
+  An ordinary folder also offers Open, and a file offers Open, Quick look and, where available,
+  Open as text. Open as text and Alt+double-click open a file on its source (the file
   preview's "Show source" switch, kept per file as that switch keeps it): only a file whose type
   has a preview with a source, by its name (Markdown `.md` and `.markdown`, tables `.csv` and `.tsv`, and
   data `.json`, `.jsonl` and YAML), has it, and any other opens as usual. Space
@@ -566,7 +570,17 @@ with every safety check again at that time:
   typed there still uncovers the pane and goes to the terminal, Backspace and the arrows were never
   characters, and Escape hides the pane unless a look is up, which keeps all its keys (`data-pane-keys`
   in `homes/terminal/cover-keys.ts`; the folder's is `"space"`). Nothing in it is harness-specific.
-  "Show in Files" isn't offered, because Novadeck has no reveal-in-system action for a path yet.
+  On this computer the desktop app also offers **Open in Explorer** (Windows), **Open in Finder**
+  (macOS) or **Open in file manager** (Linux). It selects a file in its parent or opens the folder
+  itself. Right-click a grid or list entry, empty space in the folder for the current directory,
+  a file or folder's tab, lone title or single taskbar icon, or a row in the Files sidebar tree.
+  The tree uses the project copy when listed. For a path found only in worktrees, it uses the
+  worktree with the most recent change. **Copy path** is available even in a browser or on a
+  linked machine, where the local file manager isn't offered. A file needs no preview for either
+  action. Secrets and links out of the pane's folder keep only Copy path. Escape dismisses the
+  menu and leaves the pane open. In Grid, where the background has its own menu, the inner
+  trigger handles [Ark UI's menu Escape event](https://ark-ui.com/react/docs/components/menu)
+  so Escape reaches the visible menu.
   A file open on a bar's pane or in an undocked window (an image, video, recording,
   PDF or text file; not the project window's, which keeps its one file) that lies under the top of
   a folder item of the same session, on any bar or in a window (the one on the file's own holder if
@@ -585,7 +599,8 @@ with every safety check again at that time:
   selected and scrolled into view (a file in a window has no such tool, as a window can't bring
   another item forward). ← and → work with focus anywhere in the pane or window, the tool row
   included, and the pane takes focus back when the viewer that held it is drawn again for the
-  next file. None of it is specific to a harness. Thumbnails of images up to 2 MiB, and of videos up to 24 MiB (their first frame
+  next file. None of it is specific to a harness. Thumbnails of PNGs and JPEG XR up to 32 MiB,
+  other images up to 2 MiB and videos up to 24 MiB (their first frame
   and length, drawn by the page), are read through `companions.part` with the file's own stamp,
   lazily and nearest first; a PDF, a recording and a text file show their kind's icon. It is
   the same for Claude Code, Codex and Antigravity, as the runner reads the folder. Secrets
@@ -790,7 +805,9 @@ with every safety check again at that time:
   worktree). The row's trash button calls `works.close({ root, force })`, which closes the worktree with the
   person as the actor, through the worktrees service's removal (see "Worktrees": uncommitted work, and commits only a detached HEAD reaches, are kept on
   `refs/novadeck/kept/` refs, and the branch goes only when Novadeck made it and main holds all of
-  it). The panel
+  it). While the runner closes it the
+  row dims and reads "Being trashed…" (`data-trashing`), until it goes or the runner asks or
+  refuses. The panel
   always asks the runner to close unforced; the runner's own standing decides, not what the row
   shows. A worktree is merged when HEAD is an ancestor of main, or merging it changes nothing, into
   main or, where that conflicts, into the commit its work landed in (the test Works uses, so squash
@@ -813,8 +830,9 @@ with every safety check again at that time:
   tree, one `git diff-tree` run when the key changes, plus the untracked files the snapshot leaves
   out) and `unpushed` (`git rev-list --count HEAD --not --remotes`, one cheap run on every read, as the
   remotes move without the key changing), and `safe`: `(merged && uncommitted === 0)` or `(its pull
-  request closed && uncommitted === 0 && unpushed === 0)` (`works/standing.ts`), never while its pull
-  request is open or a draft. A merged work ignores `unpushed`: its remote branch is often deleted after
+  request closed && uncommitted === 0 && unpushed === 0)`, or nothing uncommitted on the very commit the
+  forge merged (the pull request's `head`, which stays in the runner; git alone can miss a squash main
+  changed much since) (`works/standing.ts`), never while its pull request is open or a draft. A merged work ignores `unpushed`: its remote branch is often deleted after
   a squash merge, which leaves its own commits unpushed. Each is absent where git couldn't say. The
   person's unforced close (`closeWork`) of a work that is `safe` by a fresh read goes through
   `Worktrees.closeAt` with `safe`, which skips the refusal for commits main lacks (uncommitted files
@@ -832,7 +850,11 @@ with every safety check again at that time:
   A work also carries `fetchedAt`, when the runner last fetched its repository's origin (absent when
   it never has), which no view shows now (a failing fetch is told once, in the footer): a PR merged on the remote shows
   as merged here only after the next fetch (see "Worktrees": cleanup and fetching). Worktrees the
-  runner removes by itself drop out of the list like one the person closed.
+  runner removes by itself drop out of the list like one the person closed. Any worktree closed, by
+  whoever, leaves the list as its row in the store goes (`WorksOptions.onClosed`), not with the next
+  pass; a pass that began before it can't bring it back, and a client that comes back hears first of
+  those closed meanwhile. A pass tells each work as it is read, four at a time, and conflicts
+  between works once all are; only the runner's very first pass tells them together.
 
   The Worktrees toggle flares the History toggle's dot and ring once for every worktree the runner
   starts tracking in the open project (an agent's `open_worktree`, or `take_worktree` adopting one;
@@ -1144,7 +1166,15 @@ with every safety check again at that time:
     no submodule checked out, and every commit of its HEAD and its local branches is on one of its
     remote-tracking branches as last fetched; anything git can't read counts as work. The refusal
     names the first that holds work, and what. A clone with nothing to lose goes with the folder.
-    The row goes last. A `git worktree remove` that stops partway (on Windows, a file in the
+    The branch also stays while another branch has it as its home, and while only the local main
+    holds its work where there is an origin, as a reset of that main would lose it. The row goes
+    last, and with it the group's folder (`<root>/<project>/<group>`) once nothing is left in it
+    (`rmdir`, which refuses a folder that holds anything; the runner's start clears the empty ones
+    earlier closes left). Closes run one at a time, so one may outlast its answer (24 s): the agent
+    then hears that Novadeck is still closing the worktree, and a second call for a worktree closed
+    since, by whoever, answers that it is closed already (`Worktrees.closedAt`, the last 256 since
+    the runner began). A close that breaks on an error says which, and the error is logged
+    (`reports.call-failed`). A `git worktree remove` that stops partway (on Windows, a file in the
     folder still held for a moment) deletes git's record of the worktree even where the folder
     wouldn't go, so where git's own listing no longer has it, Novadeck deletes what is left
     (`finishRemoval`, retried while a file is held) and the close goes on; where git still lists
@@ -1162,22 +1192,55 @@ with every safety check again at that time:
     and whatever the switch says. _Merged_ is the Worktrees panel's test (HEAD in main, or merging it
     changes nothing, into main or, where that conflicts, the commit its work landed in, so squash
     and rebase merges count) with no uncommitted or untracked file.
-    A merged worktree stays while its owner is open (running, or asleep or hibernated). Once the
-    owner has closed into History, or is gone from both live terminals and History, or the
-    worktree has no owner, it is removed with the same checks as a close without `force`: it
-    stays if git couldn't read its status, it has submodules, or an agent works in it
-    (`terminals.checkouts()`, read again just before the removal). An unmerged worktree is never
-    removed by this: while its owner is in History it waits (a terminal restored from History
-    finds it still there), and an orphaned one is listed as "No owner" for the person to close.
-    When the owner's History row is pruned (`ClosedTerminals.prune`, the only place that tells
-    cleanup; a restore also deletes a row but does not), its worktrees are removed with `force`
-    semantics: uncommitted work and a detached HEAD are kept on `refs/novadeck/kept/` refs and an
-    unmerged branch is kept. If git couldn't read the worktree, it has submodules or a git
-    repository of its own inside that holds work, or an agent works in it, the row is orphaned instead, the folder stays, and a warning is logged. Each
-    automatic removal is logged at info level (`worktrees.cleaned`); no agent is told. Cleanup
-    runs when a terminal is closed for good (`Terminals.forget`), at the runner's start after the
-    reconcile above (which orphans rows whose owner is gone, so a merged one among them goes at
-    once), and every minute.
+    Main is looked at on both its sides (`targetOf`'s holders): origin's, and the local branch of
+    the same name, which has work merged here before it is pushed, or is all there is with no
+    remote. While its owner is open (running, or asleep or hibernated) nothing is removed, however
+    long ago its work landed: the person's click on the panel's trash or Trash N is the only way then.
+
+    As its owner closes, and at no other time, it is removed, unforced, where it is merged, or _safe_ as Trash N has it
+    (`Works.safeAt`, read afresh: merged, its pull request closed with everything pushed, or merged by the
+    forge at the very commit the worktree is on). It stays with an uncommitted file, work that lives only
+    there, an open pull request (looked up right then, `Forges.lookNow`, the panel watched or not), submodules,
+    or a status git couldn't read, and while anybody is in it (`worktrees/occupied.ts`): no agent mid-turn may
+    have it among the folders of its latest tool calls, and neither a terminal, nor a session an agent
+    would wake in, nor any running program may have its folder there (`/proc/*/cwd`, `lsof` on macOS;
+    Windows can't say, so there a background shell of a terminal that owns the worktree or last worked in
+    it counts). Git's own runs don't count. That is read in the queue, right before the removal, and
+    where it can't be told, none goes.
+
+    Its branch goes only where Novadeck made it, main took all of it in (origin's, where there is one)
+    and no other branch has it as its home, so a safe one whose commits main lacks keeps its branch.
+    Taking it in is stricter than merged (`tookIn`): a branch that went on after its merge to take a
+    part of the work back merges as if nothing were new, so merged alone would lose that commit. Main
+    has every file the branch touched as the branch left it, or merging in what the branch changed
+    since each of its commits changes nothing there. Where main changed the same lines again, the same
+    is asked of main as it was at each of its commits since the branch's last change, never an earlier
+    one, nor one an older state of the branch landed after. The repository's merge drivers
+    (`merge=union`, say) are left out, as one can drop a change and call it clean. It needs git 2.40; an older git leaves such a worktree to the person.
+
+    **The person is asked first.** Closing a terminal in the app asks the runner which of its worktrees
+    would stay for what they hold (`works.leaving`: not safe, and holding work or an open pull request)
+    and, where any would, the close dialog names each with
+    what it holds and offers to trash them too, unticked. Either way
+    `works.answerLeaving` tells the runner before the terminal closes. Ticked, cleanup removes them
+    with `force` once their terminal has closed, uncommitted files kept on refs. Unticked, cleanup
+    leaves them, though one could go by then (its pull request merged with the question up, or the forge
+    told of it late). The answer is for that terminal's close alone, the last one counts, it is kept in
+    memory for a minute, and it counts for nothing where another terminal has the worktree by then. The
+    client tells it right before each try of the close, so one sent again after a lost link says it again,
+    and a close of a terminal already closed settles nothing anew. Deleting a session asks the
+    same of all its terminals. One with submodules stays, unnamed: no close removes it. A terminal an agent closes asks nothing: what isn't safe stays.
+
+    What a worktree holds is settled as its terminal closes. One that may go, but that someone is still
+    in, is tried again every minute, for ten minutes. Any other that stays is never removed later by itself, though its work lands: while its owner is in
+    History it waits (a terminal restored from History finds it still there), and once the owner's
+    History row is pruned (`ClosedTerminals.prune`, the only place that tells cleanup; a restore also
+    deletes a row but does not) it is listed as "No owner" for the person to close. What is due is kept in
+    memory, so a runner that stops first leaves it too. Each automatic removal is logged at info level
+    (`worktrees.cleaned`); no agent is told. Cleanup runs when a terminal is closed for good
+    (`Terminals.forget`), and every minute, when it also forgets the row of a closed terminal's worktree
+    whose folder someone else removed.
+
   - **Fetching** (`worktrees/fetching.ts`) is what makes a merge on the remote visible, since
     nothing else fetches. On the minute pass, each repository (git common dir) with a tracked
     worktree gets `git -c maintenance.auto=false -c gc.auto=0 -c fetch.writeCommitGraph=false

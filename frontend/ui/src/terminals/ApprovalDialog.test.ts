@@ -85,7 +85,7 @@ describe("approval dialog", () => {
       it(`names ${name} when closing its terminal would stop it`, async () => {
         show(view({ target: party({ name: "Review", process }) }))
         await settle()
-        expect(dialog()?.textContent).toContain(`Closing this terminal will stop ${name}.`)
+        expect(dialog()?.textContent).toContain(`Closing this terminal stops ${name}.`)
       })
     }
 
@@ -102,7 +102,7 @@ describe("approval dialog", () => {
     it("names the program running there", async () => {
       show(view({ target: party({ name: "prod", process: "ssh", handle: "fox" }) }))
       await settle()
-      expect(dialog()?.textContent).toContain("stop the running ssh process.")
+      expect(dialog()?.textContent).toContain("stops the running ssh process.")
     })
   })
 
@@ -318,7 +318,7 @@ describe("approval dialog", () => {
       expect(dialog()?.textContent).toContain("feat/<b>x</b>")
       expect(dialog()?.textContent).toContain("/home/me/.novadeck/worktrees/p/g/api")
       expect(dialog()?.textContent).toContain(
-        "@moth will own the worktree. Novadeck will notify @fox.",
+        "@moth takes over the worktree. Novadeck lets @fox know.",
       )
       expect(button("Deny")).toBeDefined()
       await armed()
@@ -343,9 +343,7 @@ describe("approval dialog", () => {
       show(lead("<b>Review</b> the diff.\nDon't push."))
       await settle()
       expect(dialog()?.textContent).toContain("Let @moth lead @fox?")
-      expect(dialog()?.textContent).toContain(
-        "@moth will be able to direct @fox and close its terminal.",
-      )
+      expect(dialog()?.textContent).toContain("@moth can direct @fox and close its terminal.")
       const brief = dialog()?.querySelector("pre")
       expect(brief?.textContent).toBe("<b>Review</b> the diff.\nDon't push.")
       expect(brief?.querySelector("b")).toBeNull()
@@ -396,7 +394,7 @@ describe("approval dialog", () => {
       )
       await settle()
       expect(dialog()?.textContent).toContain("Let @moth join @fox’s team?")
-      expect(dialog()?.textContent).toContain("@fox will lead @moth and can close its terminal.")
+      expect(dialog()?.textContent).toContain("@fox leads @moth and can close its terminal.")
       const introduction = dialog()?.querySelector("pre")
       expect(introduction?.textContent).toBe("<b>I</b> work on the API.")
       expect(introduction?.querySelector("b")).toBeNull()
@@ -417,7 +415,9 @@ describe("approval dialog", () => {
       const { button, onAnswer } = show(view({ action: { type: "leave" } }))
       await settle()
       expect(dialog()?.textContent).toContain("Let @moth leave @fox’s team?")
-      expect(dialog()?.textContent).toContain("@fox will stop leading @moth")
+      expect(dialog()?.textContent).toContain(
+        "@moth leaves @fox’s team. They can still message each other.",
+      )
       act(() => button("Keep it").click())
       expect(onAnswer).toHaveBeenCalledWith("approval-1", false)
     })
@@ -426,7 +426,9 @@ describe("approval dialog", () => {
       const { button, onAnswer } = show(view({ action: { type: "hand" } }))
       await settle()
       expect(dialog()?.textContent).toContain("Hand @moth’s team over to @fox?")
-      expect(dialog()?.textContent).toContain("@fox will lead the team, including @moth.")
+      expect(dialog()?.textContent).toContain(
+        "@fox takes over the team, including @moth. If @moth has a lead, that lead now directs @fox.",
+      )
       expect(button("Hand over").disabled).toBe(true)
       await armed()
       act(() => button("Hand over").click())
@@ -464,7 +466,7 @@ describe("approval dialog", () => {
     it("says it needs a newer Novadeck, offers no answer, and only puts it aside", async () => {
       const { button, onAnswer, onSetAside } = show(view({ action: { type: "newer" } }))
       await armed()
-      expect(dialog()?.textContent).toContain("asks for something this Novadeck can't show")
+      expect(dialog()?.textContent).toContain("This version of Novadeck can't show @moth’s request")
       expect(dialog()?.textContent).toContain("Update Novadeck to answer it.")
       expect(
         [...(dialog()?.querySelectorAll("button") ?? [])].map((each) => each.textContent),

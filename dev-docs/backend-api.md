@@ -114,9 +114,21 @@ only where the transcript key comes from and the desktop's watch on its main pro
   owner: its `pid`, its listener's `port` (null for the desktop app's, and for a standalone one
   until its listener has its port), its build's `version`
   (the app's, or the CLI's `NOVADECK_VERSION`; null in a build without one), the contract
-  `revision` it speaks and its `id`. A clean exit removes the file; a crash leaves it, and
+  `revision` it speaks, its `id`, and in `commands` where the `novadeck` command reaches it
+  (below), once it listens there. A clean exit removes the file; a crash leaves it, and
   `readRunnerFile` reads it only while its lock is held, so a stale one names no runner. A
   runner in memory, with no database file, holds no folder.
+- **The `novadeck` command.** `novadeck invite` prints a code that links another computer to this
+  one, and `novadeck join <code>` takes one (`backend/runner/src/command-line/`). The command is
+  the relay, as `novadeck-relay command <data folder> <command>...`. It connects to the endpoint
+  `runner.json` names: a Unix socket in a folder only its owner opens, or on Windows a named
+  pipe with a random name. Whoever can use it is the person's own account, so no token is
+  asked for. It sends one line, `{ "command": 1, "args": [...] }`, and gets `{ "out": "<line>" }`
+  for each line to print, then `{ "exit": <code> }`. `novadeck` is on `PATH` in Novadeck's
+  terminals (`shell/command-shim.ts`); on Linux the `~/.local/bin/novadeck` that install.sh and the
+  app's own install write works in any other.
+  An invite names this runner's own address where it has one, else its place on the relay
+  (`Runner.invite`); `--direct` and `--relay` pick one.
 - **Transcript key.** Saved transcripts are sealed with a 32-byte key kept as base64 in
   `transcript.key` beside the database, or in the file `NOVADECK_TRANSCRIPT_KEY_FILE` names
   (standard or URL-safe, padded or not).
@@ -131,12 +143,12 @@ only where the transcript key comes from and the desktop's watch on its main pro
   (`/run/secrets/transcript.key`). A lost key loses the saved transcripts, nothing else.
   The desktop app keeps its key behind the system's keychain instead.
 - **Its own page.** `pnpm build:server` builds the runner and the web page it serves at `/`
-  (Experimental, 3b.1), into the runner's `dist/web`; `NOVADECK_WEB` names another folder.
+  into the runner's `dist/web`; `NOVADECK_WEB` names another folder.
   Beside that folder go `build.manifest` and `build.statement`, which say what a phone may load
   of the page over the tunnel, and in it `index.tunnel.html`, the index's tunnel form, which
   the page's own address never serves. `NOVADECK_WEB_BUILD` names a build made already (CI's
   Web Build), which is taken as it is in place of building one. The
-  page is served only while the person's Experimental Machines switch is on there (the
+  page is served only while the person's Machines switch is on there (the
   `machines` person preference, read at each request; the runner's `sign-in` command turns it
   on), and is 404 otherwise, as it is with no build. The page is the web app built with
   `VITE_NOVADECK_SERVED=true`, whose policy reaches only `connect-src 'self' wss:` (build-kit's
@@ -753,8 +765,8 @@ architecture/multi-runner-frontend.md, "Step 3b"; `devices/sign-in.ts`):
   own page and every page a device not revoked is bound to, asked at each upgrade.
   `devices.me()` answers the calling session's own device (null for the owner's), so a page
   signed in by a cookie it can't read knows which listed device is itself.
-- **Behind Experimental.** Making a link, and trading one, are refused unless the person's
-  Experimental Machines switch is on here: the UI's `machines` person preference, which every
+- **Machines switch.** Making a link, and trading one, are refused unless the person's
+  Machines switch is on here: the UI's `machines` person preference, which every
   frontend carries to the runners it follows, read as `"true"`. The runner's command `sign-in`
   turns it on (stamped now, as a change in a window is) and says so: asking for a link on one's
   own server is opting in, so a server no desktop follows works too. Turned off, devices signed in
@@ -800,13 +812,31 @@ tell each other their agents and projects, and carry their agents' messages (ste
   the link URL others dial it at, and a one-use invite, `ndi_<id>_<secret>`, good for ten
   minutes and kept in memory only (16 at once). The URL comes from `NOVADECK_PUBLIC_URL`, the
   address others reach this runner at, its `/api/link` over `ws:` or `wss:`; a runner without
-  one (the desktop app's) makes no invite, `CONFLICT`, though it can join others.
+  one makes no invite by this call, `CONFLICT`, though it can join others.
+- **Through a relay.** The `novadeck` command's invite can name a place on a relay instead:
+  `wss://<slot's host>/api/link?slot=<slot>&host=<host key>` (`relayLinkUrl`, `readRelayLink`), in
+  the same code and the same `url` fields. The joiner opens an end-to-end channel to that host key
+  (`tunnel/peer.ts`) and carries the link over it, with the same invites and credentials; a window
+  reaches the machine the same way, from the main process. The relay reads neither.
+  - A link has its own slot, host key and connection on the relay (`tunnel/link-relays.ts`),
+    apart from the one phones pair on: turning that on or off, sharing a slot, "Forget paired
+    devices" and choosing another relay leave it alone. The link stays at the relay it was made
+    through until it is removed.
+  - That connection is on while an invite is good (ten minutes) and while a machine linked
+    through it remains, and two minutes past either, for a machine to hear that its link is over.
+    It is on whatever `tunnel.get` says is enabled; on the desktop app, with Machines on.
+  - A relay with one address for all serves one slot, so there a link uses the phones' slot and
+    key, and comes in on the tunnel while that is on. Such a link shares no phones
+    (`insecure-link`), as it couldn't carry a change of that very slot. Once the relay moves to
+    a new slot ("Forget paired devices", or a change of who shares phones), machines linked at
+    the old one have to be removed on both sides and linked again.
+  - One linked machine holds at most 8 connections of each kind, its link's and its windows'.
 - **From the command line**, for a runner no UI reaches: the runner's command with `invite`
   (`pnpm --filter @novadeck/runner start invite`, or `node dist/cli.js invite`) asks the runner
   running here, as the owner, and prints an invite code, one line holding the URL and the
   invite (`<url>#<invite>`, `inviteCode`); with `join <code>` it links that runner to the one
   that made the code. With `sign-in` it prints a sign-in link for a phone or browser (see
-  [Signing in a phone or browser](#signing-in-a-phone-or-browser)). The desktop app's Preferences > Machines (Experimental) takes the same code.
+  [Signing in a phone or browser](#signing-in-a-phone-or-browser)). The desktop app's Preferences > Machines takes the same code.
 - **Joining.** `machines.join({ url, invite })` on the other runner dials `url` with the
   invite as the handshake's token and calls `link.pair` with its identity. The listener mints
   it a link credential, `ndl_<id>_<secret>` (a device's in shape, hashed under its own
@@ -835,7 +865,7 @@ tell each other their agents and projects, and carry their agents' messages (ste
   without both pairing and current connection evidence. Revisions 50 and 51
   read the request and answer `outdated`. From 52 both greetings must also
   pass on this connection before a pool exchange. New adoption follows the
-  Experimental Machines switch. A runner started with `tunnel.adoption: false`
+  Machines switch. A runner started with `tunnel.adoption: false`
   accepts no new members. A configured tunnel needs relay protocol `v1` to
   host phones or admit a machine. If the relay lacks it, the linked machine
   reports `update-relay`. Existing pools still exchange decisions, revocations
@@ -996,8 +1026,7 @@ each read by its reader's clock.
   runs an agent or was opened to, in any project, as `agents` describes it, with whether a
   message reaches it, `takes`) and projects (`id`, `name`, `word`; `home`, `generation`,
   `held`, `resting` say only this runner's own until hosting), then `synced`, then each change,
-  read again each second (as `link.follow` is: fine while `machines` is Experimental, to be
-  told by events before it is stable). A handle another terminal held before carries `reused`
+  read again each second as `link.follow` is. A handle another terminal held before carries `reused`
   (when it was given, when the earlier one closed, its title), which the reuse guard reads.
   The other runner keeps the last roster (`links.roster`, schema 27), so
   addresses still resolve while it can't be reached. `machine.projects` names a machine's
@@ -1151,7 +1180,7 @@ quits. The runner writes its shell integration to a `shell` folder beside
 
 A desktop app's runner listens for other devices only once the person lets them reach this
 computer (revision 42; architecture/runner-service.md, "Step 2"; `listening/listening.ts`):
-Preferences > Machines > This computer, behind Experimental Machines. The window keeps its port;
+Preferences > Machines > Advanced > Direct access. The window keeps its port;
 the listener is for phones, browsers and other machines.
 
 - **Setting it.** `listener.set({ settings })`, the owner's alone (the app's port; FORBIDDEN to
@@ -1242,7 +1271,7 @@ connection comes up, before the window's.
 ### Computer use
 
 `computer.watch` (revision 58) streams `{ available, holder, stopKey? }` from the start.
-`available` means the app can take requests, independently of the Experimental switch.
+`available` means the app can take requests, independently of the Computer use switch.
 `holder` is null or `{ terminalId, handle }`, including while the system asks which screen
 to share. The shortcut appears only if main registered it for this hold. `computer.stop`
 interrupts the holder and takes back that session's permission. With no holder it does
@@ -1287,7 +1316,7 @@ absent for one before 49, and as last told while its link is down.
 ### Tunnel
 
 A phone reaches this computer from anywhere through a blind relay, end to end encrypted
-(`architecture/tunnel-design.md`). The calls are `tunnel.*` (revisions 46 and 47), scoped to the owner:
+(`architecture/tunnel-design.md`). The calls are `tunnel.*` (from revision 46), scoped to the owner:
 a device is FORBIDDEN, and a linked runner or an invite may not call them. A runner with no
 tunnel answers each with CONFLICT ("This runner has no tunnel."), so a UI offers the tunnel only
 to a runner at 46 whose `tunnel.get` answers.
@@ -1305,6 +1334,16 @@ to a runner at 46 whose `tunnel.get` answers.
   - `rebind: true` is "Use this relay for this computer": it takes an owner-mode relay that
     serves one computer at a time over from the one it serves.
   - It answers the settings as they then are.
+- `tunnel.pairing({active:true})` (revision 60) starts relay access for pairing. Wait for
+  admission before requesting an invite. Each owner connection holds one request until
+  it disconnects or calls `tunnel.pairing({active:false})` on close, completion or expiry.
+  - A relay first enabled this way stops when no pairing requests or paired devices remain,
+    including after a runner restart. Direct browser sessions do not keep the relay open.
+    An explicit `tunnel on` or `tunnel off` restores manual control.
+  - A standalone runner disables the relay when idle. A linked runner closes its own
+    connection and invalidates pending invites while leaving the shared enabled flag
+    intact for other members. When a shared enable first reaches an unconfigured runner,
+    it waits for a pairing request or a replicated device key before connecting.
 - `tunnel.invite` makes a pairing link, `{ url, expiresAt }`: one use, ten minutes, this slot
   and relay. Only the newest is good: a new one ends the one before it, spent or not, so a link
   someone else saw stops working once the person makes another. Losing admission invalidates it.
@@ -1314,7 +1353,7 @@ to a runner at 46 whose `tunnel.get` answers.
   confirmed it can issue a code. Otherwise it is null. Earlier
   callers get `CONFLICT` with the same guidance. The last successful handshake
   determines the caller revision. A failed handshake keeps the previous one.
-- `tunnel.forget` is "Forget every phone". It makes new host keys, and so a new slot. Every
+- `tunnel.forget` is "Forget paired devices". It makes new host keys, and so a new slot. Every
   phone of the old slot is signed out and its connections end, and unspent links stop working.
   It answers `{ phones }`, how many were signed out. From revision 55 the
   reply adds `shared: true` when the operation covered multiple machines.
@@ -1610,7 +1649,8 @@ A procedure whose `scope` changes leaves both sides behind, as it changes who ma
   A client attached to a terminal can `take` it: its attachment controls from then
   on, and the one that controlled stays attached as an observer, its `write` and `resize`
   refused with `CONTROL_REQUIRED`. With `ifIdleMs` the take succeeds only where the
-  controller hasn't written for that long (`write` by the controller counts; the
+  controller hasn't written for that long (`write` by the controller counts, and so does its
+  own `take` without `ifIdleMs`, so Take over isn't undone at once; the
   runner's own typing, such as a prompt or keys an agent is sent, does not), else
   `CONTROL_BUSY`. A client follows `terminals.controls` to learn who controls each
   terminal it is attached to (`you`, `other` or `none`), once as each attachment starts and
@@ -1829,6 +1869,10 @@ changed. Only connecting an agent (below) installs anything elsewhere:
   agents' worktrees only where it sorts after the folder agy starts in (on Windows as
   `novadeck-relay after <folder> <cwd>` answers, by its exit code; see harness-adapters.md, "Shims
   and the worktrees folder").
+- `bin/novadeck` and `command/novadeck` (`novadeck.cmd`), the same shim for Novadeck's own
+  command: it hands `invite`, `join` and `help` to this runner, and runs the next `novadeck` on
+  `PATH` for anything else. `command` holds it alone, and goes first on `PATH`, as
+  `NOVADECK_BIN`, where `bin` doesn't.
 - On Linux, `open/xdg-open` and `open/gio`, each written only where its program is on the
   runner's `PATH`, in a folder that shells get first on `PATH` whenever the terminal has a
   scope of its own (`NOVADECK_OPEN` names it), with `BROWSER` naming the `xdg-open` one where
@@ -2057,7 +2101,8 @@ A work also carries `uncommitted` (paths changed and not committed: staged, unst
 ignored, plus untracked files the snapshot leaves out for their size or as secrets), `unpushed` (HEAD's
 commits no remote-tracking branch holds, `git rev-list --count HEAD --not --remotes`) and `safe`: closing
 it leaves nothing that lives only there, which is `(merged && uncommitted === 0)` or `(pull request closed &&
-uncommitted === 0 && unpushed === 0)`, never while its pull request is open or a draft. A merged work
+uncommitted === 0 && unpushed === 0)`, or nothing uncommitted on the very commit the forge merged, never
+while its pull request is open or a draft. A merged work
 ignores `unpushed`, as a squash merge often deletes its remote branch. Each is absent where it couldn't be
 read. Its `pullRequest` (from the forges) carries `ci` for an open one: `failing`,
 `running`, `passed` or `none` (none ran), absent where the forge couldn't say or the pull request is
@@ -2079,6 +2124,24 @@ failure first: each by its folder's name, git's reason for the last failure and 
 (`MainFetcher`'s `failingSince`, the first failure since the last success). It reads only what the
 fetches left, with no git run, so the footer asks it every 20 s. A repository with no `origin` remote
 has nothing to fetch and is never named.
+`terminals.wakes()` (revision 64; a UI asks `supports("terminals.wakes")` first) streams the agents
+the last stop cut short that the person is asked about, the whole list each time: `terminalId`,
+`agent` and `why` (`running`, `waking` for its own background task or wake-up, or `messages`). It is
+empty where Novadeck was gone over 45 minutes. `terminals.answerWakes({ terminalIds, wake })` wakes
+those named or leaves them asleep; the first answer stands, and an id no longer asked about is
+ignored. A UI from before revision 64 asks nothing, so there they sleep until opened.
+
+`works.leaving({ terminalIds })` (revision 63; a UI asks `supports("works.leaving")` first) names the
+worktrees of these terminals that would stay for what they hold if they closed now, read afresh, their
+pull requests too (waiting 1.5 s at most for the forge): `{ root, terminalId, branch,
+title?, holds }`, `holds` in words ("2 uncommitted or untracked paths and an open pull request (#12)").
+The others go by themselves once their terminal closes, but one with submodules, or one someone is still
+in ten minutes later. `works.answerLeaving({ answers })`, each `{ root, terminalId, trash }`,
+tells what the person said of the ones named, before their terminals close: cleanup closes one to `trash`
+as `works.close` with `force` once its terminal has closed, and leaves any other, though it could go by
+then. An answer counts for that terminal's close alone, takes the place of an earlier one, is forgotten
+after a minute, and counts for nothing where another terminal has the worktree by then. With an older runner the UI closes without asking of
+worktrees, and what isn't safe to remove stays.
 
 The runner keeps who owns each git worktree its agents work in in a `worktrees` table (schema 14):
 the worktree's real path (the key), its repository's git common dir, branch, the commit it started
@@ -2990,11 +3053,13 @@ one from an earlier runner.
     disk now and again each time it changes, until the item is deleted; an unknown item
     is `NOT_FOUND`. It is `ready`, with a `stamp` that changes with it, or `unavailable`
     with a reason and the file's size where known: `missing`, `unreadable`, `not-a-file`,
-    `too-large` (an image over 8 MiB, a video over 512 MiB, a PDF over 128 MiB, a 3D model over 256 MiB), `binary` (a NUL byte in its first 8 KiB), `secret`
+    `too-large` (PNG over 128 MiB, JPEG XR over 32 MiB, other images over 8 MiB, a video over 512 MiB, a PDF over 128 MiB, a 3D model over 256 MiB), `binary` (a NUL byte in its first 8 KiB), `secret`
     (a file that may hold secrets, unless `reveal` is the path the item points at: the
     person's yes is to a file, so an item re-pointed to another reads `secret` again and, pointed
     back, revealed again), or `gone` (a plan no longer there).
-    An image is a data URL; a page its address, which the desktop app loads live, with
+    JPEG XR and PNGs over 8 MiB use `image-parts` with `mime` and `size`, read through
+    `companions.part` against the content stamp. Other images use an inline data URL.
+    A page gives its address, which the desktop app loads live, with
     `shown`, its item's version, which each show raises and which loads it afresh, and the
     `scroll` that show gave, a CSS selector to bring into view once it has loaded. A video is
     its `mime` and `size`, with `shown` and the `at` its latest show gave; a PDF its `size`.
@@ -3029,7 +3094,7 @@ one from an earlier runner.
     `size`, `modifiedAt`, `children` (what a folder holds), `secret`, `link` (a link out of the
     top: never entered or read) and `stamp`. It is read again, a few changes together, as the
     folder changes. `companions.part` takes a `path` for such an item, a file of the folder from its
-    top, read as its kind is (an image only to 2 MiB; a 3D model whole, as its grid draws a still
+    top, read as its kind is (PNG and JPEG XR up to 32 MiB, other images up to 2 MiB, a 3D model whole, as its grid draws a still
     of it alone) against the stamp its entry gave. A
     text
     file is the lines around those pointed at, read to the last of them and up to 4 MiB

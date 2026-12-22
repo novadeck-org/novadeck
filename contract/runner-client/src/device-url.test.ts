@@ -1,3 +1,4 @@
+import { relayLinkUrl } from "@novadeck/protocol"
 import { describe, expect, it } from "vitest"
 
 import { deviceUrl } from "./device-url.js"
@@ -12,6 +13,12 @@ describe("a machine's device address", () => {
     expect(deviceUrl("wss://example.com/novadeck/api/link")).toBe(
       "wss://example.com/novadeck/api/rpc",
     )
+  })
+
+  it("is none for a machine reached through a relay, which no plain socket reaches", () => {
+    const slot = "abcdefghijklmnopqrstuvwxyz"
+    const at = { origin: `https://${slot}.relay.example`, slot, hostKey: "k".repeat(43) }
+    expect(deviceUrl(relayLinkUrl(at))).toBeNull()
   })
 
   it("is none for an address that isn't a link's", () => {

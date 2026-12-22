@@ -3,7 +3,7 @@ import { workspaceFromSeed } from "@novadeck/core/seed"
 import { activeProject, activeSession, workspaceReducer } from "@novadeck/core/state"
 import type { WorkspaceAction } from "@novadeck/core/state"
 import { createWorkspaceStore } from "@novadeck/core/store"
-import type { TerminalMessages } from "@novadeck/protocol"
+import type { TerminalMessages, WorkAnswer } from "@novadeck/protocol"
 import type { TerminalWatchItem } from "@novadeck/runner-client"
 import { noTheme } from "@novadeck/terminal-views/theme"
 import { WireError } from "@novadeck/wire"
@@ -248,6 +248,8 @@ const holdingRunner = (close: (id: string) => Promise<void>) => {
   }
 }
 
+const left = { root: "/work/a", branch: "fix/a", holds: "1 commit" }
+
 // The app over the runner: its store, committing to the backend, and the companion's
 // reader of the messages, which starts a transaction of its own whenever they change.
 const app = (
@@ -277,6 +279,9 @@ const app = (
     start,
     close: (terminalId: string) =>
       workspace.dispatch({ type: "terminal/close", target: target(), terminalId }),
+    // The person leaves a worktree of the terminal as it closes, or has it trashed too.
+    answer: (terminalId: string, trash: boolean) =>
+      backend.works!.answerLeaving!("p", [{ ...left, terminalId }], trash),
     roster: () =>
       activeSession(workspace.getSnapshot())!.state.roster.terminals.map((each) => each.id),
   }
@@ -322,6 +327,67 @@ describe("a close the runner refuses", () => {
         body: "It's still running, so it stays in its session. The runner broke.",
       },
     ])
+    stop()
+  })
+})
+
+describe("what the person says of the worktrees a close leaves", () => {
+  // The runner told it, with what its calls reach it as, in order. The first close's answer is lost.
+  const told = (first: () => void = () => {}) => {
+    const log: string[] = []
+    let closes = 0
+    const runner = holdingRunner(async () => {
+      log.push("close")
+      closes += 1
+      if (closes === 1) first()
+    })
+    const works = {
+      ...noWorks,
+      answerLeaving: async (answers: readonly WorkAnswer[]) => {
+        if (!link.up) throw new WireError("DISCONNECTED", "lost")
+        log.push(...answers.map(({ root, trash }) => `${root} ${trash ? "goes" : "stays"}`))
+      },
+    }
+    const link = { up: true }
+    Object.assign(runner.api, { works, supports: (call: string) => call === "works.leaving" })
+    return { runner, log, link }
+  }
+
+  it("reaches the runner before the close, though the link was down when they said it", async () => {
+    const { runner, log, link } = told()
+    const window = app(runner)
+    const stop = window.start()
+    runner.connect()
+    await elapse(50)
+    runner.drop()
+    link.up = false
+    void window.answer(runner.ids[0]!, false)
+    window.close(runner.ids[0]!)
+    // Longer than the runner keeps an answer.
+    await elapse(90_000)
+    expect(log).toEqual([])
+    link.up = true
+    runner.connect()
+    await elapse(1500)
+    // It came back here as the runner was slow, so it is closed here too, which finds it gone there.
+    expect(log).toEqual(["/work/a stays", "close", "close"])
+    stop()
+  })
+
+  it("is told again with a close sent again, and not with a later one", async () => {
+    const { runner, log } = told(() => {
+      throw new WireError("RESOURCE_LIMIT", "busy")
+    })
+    const window = app(runner)
+    const stop = window.start()
+    runner.connect()
+    await elapse(50)
+    void window.answer(runner.ids[0]!, true)
+    window.close(runner.ids[0]!)
+    await elapse(1500)
+    window.close(runner.ids[1]!)
+    await elapse(1500)
+    expect(log).toEqual(["/work/a goes", "close", "/work/a goes", "close", "close"])
     stop()
   })
 })

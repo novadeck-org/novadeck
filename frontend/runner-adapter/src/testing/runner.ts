@@ -184,6 +184,8 @@ export const recordingRunner = (runner: Runner, io: string[]): RunnerApi => {
       approvals: () => runner.terminals.approvals(),
       answerApproval: (answer) =>
         note(`answer approval ${answer.requestId}`, () => runner.terminals.answerApproval(answer)),
+      wakes: () => runner.terminals.wakes(),
+      answerWakes: (answer) => note("answer wakes", () => runner.terminals.answerWakes(answer)),
       release: (id) => note(`release ${id}`, () => runner.terminals.release(id)),
       move: (input) =>
         note(
@@ -315,6 +317,12 @@ export const recordingRunner = (runner: Runner, io: string[]): RunnerApi => {
       fetch: (projectId) => note(`fetch works ${projectId}`, () => runner.works.fetch(projectId)),
       origins: (projectId) =>
         note(`origins of works ${projectId}`, () => runner.works.origins(projectId)),
+      leaving: (terminalIds) => runner.works.leaving(terminalIds),
+      answerLeaving: (answers) =>
+        note(
+          `answer leaving ${answers.map(({ root, trash }) => `${root} ${trash ? "goes" : "stays"}`).join(" ")}`,
+          () => runner.works.answerLeaving(answers),
+        ),
     },
     settings: {
       get: () => runner.settings.get(),

@@ -1058,6 +1058,82 @@ describe("closing a worktree", () => {
     expect(existsSync(a.path)).toBe(false)
   })
 
+  it("says one closed before is closed already, whoever asks and from a folder that was in it", async ({
+    fx: f,
+  }) => {
+    const a = await open(f, "twice")
+    if (!a.ok) throw new Error("open")
+    const close = (path: string, terminalId = "t1") =>
+      f.worktrees.closeOwned({ terminalId, cwd: f.repo, path, force: false })
+    // Four at once, as an agent that asks again while the first is slow.
+    const answers = await Promise.all([1, 2, 3, 4].map(() => close(a.path)))
+    expect(answers.map((each) => each.ok && each.already === true)).toEqual([
+      false,
+      true,
+      true,
+      true,
+    ])
+    expect(await close(join(a.path, "src"), "t2")).toMatchObject({ ok: true, already: true })
+    expect(await close(join(f.other, "never"))).toMatchObject({ ok: false })
+    // Opened again there, it is the new one that closes.
+    const again = await open(f, "twice")
+    expect(again).toMatchObject({ ok: true, path: a.path })
+    const closed = await close(a.path)
+    expect(closed).toMatchObject({ ok: true })
+    expect(closed).not.toHaveProperty("already")
+  })
+
+  it.skipIf(process.platform === "win32")(
+    "says so of a path spelled through a link too, its folders gone",
+    async ({ fx: f }) => {
+      const a = await open(f, "linked")
+      if (!a.ok) throw new Error("open")
+      const link = join(f.other, "link")
+      symlinkSync(f.worktrees.root, link)
+      const path = join(link, relative(realpathSync(f.worktrees.root), a.path))
+      const close = () =>
+        f.worktrees.closeOwned({ terminalId: "t1", cwd: f.repo, path, force: false })
+      expect(await close()).toMatchObject({ ok: true })
+      expect(existsSync(a.path)).toBe(false)
+      expect(await close()).toMatchObject({ ok: true, already: true })
+    },
+  )
+
+  it("removes the group's folder with its last worktree, and no other folder", async ({
+    fx: f,
+  }) => {
+    const a = await open(f, "grouped")
+    const b = await open(f, "busy-group")
+    if (!a.ok || !b.ok) throw new Error("open")
+    writeFileSync(join(b.path, "..", "notes.txt"), "someone's\n")
+    const path = join(f.other, "adopted", "api")
+    mkdirSync(join(f.other, "adopted"))
+    git(f.repo, "worktree", "add", "-b", "theirs", path)
+    await f.worktrees.take({ projectId: f.project, terminalId: "t1", cwd: f.repo, path })
+    for (const each of [a.path, b.path, path])
+      // eslint-disable-next-line no-await-in-loop -- One after another.
+      expect(await f.worktrees.closeAt(each, false)).toMatchObject({ ok: true })
+    expect(existsSync(join(a.path, ".."))).toBe(false)
+    expect(existsSync(join(b.path, "..", "notes.txt"))).toBe(true)
+    expect(existsSync(join(f.other, "adopted"))).toBe(true)
+    expect(existsSync(join(f.root, f.project))).toBe(true)
+  })
+
+  it("removes the empty group folders earlier closes left, as the runner starts", async ({
+    fx: f,
+  }) => {
+    const kept = await open(f, "kept")
+    if (!kept.ok) throw new Error("open")
+    const empty = join(f.root, f.project, "left-behind")
+    const foreign = join(f.root, "not-a-project", "empty")
+    mkdirSync(empty)
+    mkdirSync(foreign, { recursive: true })
+    await f.worktrees.reconcile()
+    expect(existsSync(empty)).toBe(false)
+    expect(existsSync(foreign)).toBe(true)
+    expect(existsSync(kept.path)).toBe(true)
+  })
+
   it("never removes a worktree git couldn't read, forced or not, or on a project's removal", async ({
     fx: f,
   }) => {

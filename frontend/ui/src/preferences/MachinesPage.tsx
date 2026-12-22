@@ -1,7 +1,7 @@
 import {
+  machineLinkPlace,
   machineLinkStateText,
   machineLinkWaitingText,
-  type MachineInvite,
   type MachinePoolView,
   type PoolRemovePlan,
   type MachineLinks,
@@ -13,17 +13,20 @@ import type {
   Machines,
 } from "@novadeck/core/machines"
 import type { ServerUpdate, ServerUpdates } from "@novadeck/core/server-update"
+import { ChevronRight, ServerCog } from "lucide-react"
 import { useEffect, useState, useSyncExternalStore } from "react"
 
 import { AddonFailure, AddonRow, addonRowClasses } from "./addon-parts"
-import { CopyCommand } from "./CopyCommand"
+import { compactCardClasses } from "./CompactRows"
 import { machineRows, phoneNote, type Confirmation, type MachineEntry } from "./machine-rows"
 import { LinkConfirmation, RemoveMachine } from "./MachineChanges"
+import { MachineIcon } from "./MachineRoster"
+import { ServerSetup } from "./ServerSetup"
 import { ServerUpdateRow } from "./ServerUpdate"
-import { settingsCardClasses, settingsStackClasses } from "./settings"
+import { machineActionClasses, settingsCardClasses, settingsStackClasses } from "./settings"
 
-// Preferences > Machines (Experimental): linking this computer's runner to Novadeck runners on
-// other machines. One runner others can reach makes an invite; the other pastes it to join.
+// Preferences > Machines: linking this computer's runner to Novadeck runners on
+// other machines. Paste an invite from the other runner to join it.
 // The list says how each link stands, and, where this app follows the machines, how this app
 // reaches each: one that signed this app out offers to sign in again. Where it follows them, a
 // machine added here is linked to every other one followed, a pair that isn't can be finished
@@ -33,19 +36,19 @@ import { settingsCardClasses, settingsStackClasses } from "./settings"
 const reachText = (machine: Machine): string | null => {
   switch (machine.state) {
     case "connected":
-      return "This app is connected to it"
+      return "App connected"
     case "connecting":
-      return "This app is connecting to it"
+      return "App connecting"
     case "unreachable":
       return "This app can't reach it"
     case "signed-out":
-      return "It signed this app out"
+      return "App signed out"
     case "refused":
-      return "It refused this app"
+      return "App connection refused"
     case "incompatible":
       return machine.update === "app"
-        ? "It's newer than this app. Update this app to reach it"
-        : `Its Novadeck is too old for this app. Update Novadeck on ${machine.word}`
+        ? "Update this app to connect"
+        : `Update Novadeck on ${machine.word}`
     case "partly-linked":
     case "not-from-here":
       return null
@@ -56,19 +59,12 @@ const reachText = (machine: Machine): string | null => {
 const failureOf = (error: unknown): string =>
   error instanceof Error && error.message ? error.message : "Something went wrong."
 
-const at = (ms: number): string =>
-  new Date(ms).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" })
-
-const buttonClasses = "button min-h-8 shrink-0 px-3 text-control"
-// A row's own Rename and Remove, quiet until hovered.
-const quietClasses = "button ghost min-h-8 shrink-0 px-2.5 text-control"
-
 // What linking a machine to the others came to, as the person is told; none where all went.
 const linkedText = (result: LinkingResult, added: boolean): string | null => {
   if (result.unreached)
     return added
-      ? `Linked to ${result.word}. Once this app reaches it, use Finish on its row to link it to the other machines.`
-      : `This app can't reach ${result.word} now. Try again once it can.`
+      ? `Linked to ${result.word}. Once it connects, choose Finish to link your other machines.`
+      : `Can't reach ${result.word}. Try again when it's online.`
   const failed = result.failed.map(
     ({ word, why }) => `Couldn't link ${result.word} to ${word}. ${why}`,
   )
@@ -77,58 +73,8 @@ const linkedText = (result: LinkingResult, added: boolean): string | null => {
     : result.linked.length > 0
       ? [`Linked to ${result.word}, and ${result.word} to ${result.linked.join(", ")}.`]
       : [`Linked to ${result.word}.`]
-  if (failed.length > 0) return [...linked, ...failed, "Try Finish on its row later."].join(" ")
+  if (failed.length > 0) return [...linked, ...failed, "Choose Finish to try again."].join(" ")
   return linked.length > 0 ? linked.join(" ") : null
-}
-
-const InviteRow = ({ links }: { readonly links: MachineLinks }): React.JSX.Element => {
-  const [invite, setInvite] = useState<MachineInvite | null>(null)
-  const [failure, setFailure] = useState<string | null>(null)
-  const [making, setMaking] = useState(false)
-  const make = (): void => {
-    setMaking(true)
-    setFailure(null)
-    links
-      .invite()
-      .then(setInvite, (error: unknown) => setFailure(failureOf(error)))
-      .finally(() => setMaking(false))
-  }
-  return (
-    <div className={settingsCardClasses}>
-      <AddonRow
-        scope="machines"
-        id="invite"
-        label="Invite another runner"
-        description="Makes a code another Novadeck runner joins with, good once for ten minutes. Only a runner others can reach makes one: this computer once you let other devices reach it, or a server with NOVADECK_PUBLIC_URL set."
-      >
-        <button
-          type="button"
-          className={buttonClasses}
-          aria-describedby="machines-invite-description"
-          disabled={making}
-          onClick={make}
-        >
-          {invite ? "New invite" : "Make invite"}
-        </button>
-      </AddonRow>
-      {invite && (
-        <div className={addonRowClasses}>
-          <span className="flex min-w-0 flex-1 flex-col gap-1.5">
-            <CopyCommand command={invite.code} label={`Invite to ${invite.runnerName}`} />
-            <span className="settings-description text-control">
-              Good until {at(invite.expiresAt)}. Paste it into the other runner's Preferences &gt;
-              Machines, or give it to its command after join.
-            </span>
-          </span>
-        </div>
-      )}
-      {failure && (
-        <div className={addonRowClasses}>
-          <AddonFailure>{failure}</AddonFailure>
-        </div>
-      )}
-    </div>
-  )
 }
 
 const noPool = { subscribe: () => () => {}, getSnapshot: () => null }
@@ -140,21 +86,22 @@ const usePool = (links: MachineLinks): MachinePoolView | null => {
 
 type Review = { readonly self: MachinePoolView["self"]; readonly pending: Confirmation }
 
-const JoinRow = ({
+const LinkMachine = ({
   links,
   linking,
+  pool,
 }: {
   readonly links: MachineLinks
-  // Where this app follows the machines: the machine added is linked to every one followed.
-  readonly linking?: Linking | undefined
+  readonly linking: Linking | undefined
+  readonly pool: MachinePoolView | null
 }): React.JSX.Element => {
+  const [setup, setSetup] = useState(false)
   const [code, setCode] = useState("")
   const [failure, setFailure] = useState<string | null>(null)
   const [joined, setJoined] = useState<string | null>(null)
   const [joining, setJoining] = useState(false)
   // Only surface a sign-out decision automatically for the just-redeemed
   // invite. A later upgrade or reconnect waits for Confirm on the row.
-  const pool = usePool(links)
   const [fresh, setFresh] = useState<string | null>(null)
   const [review, setReview] = useState<Review | null>(null)
   const pending = pool?.confirmations.find((entry) => entry.peer === fresh)
@@ -196,28 +143,39 @@ const JoinRow = ({
       <AddonRow
         scope="machines"
         id="join"
-        label={linking ? "Add a machine" : "Join a runner"}
+        label="Link a remote runner"
+        icon={<ServerCog size={16} aria-hidden />}
         description={
-          linking
-            ? "Paste an invite code from another machine's runner. This computer links to it, then links it to every other machine this app follows."
-            : "Paste the invite code another runner made, to link this one to it."
+          <>
+            Run <code>novadeck-server invite</code> on the server and paste the code here.
+          </>
         }
-      />
-      <div className={addonRowClasses}>
+      >
+        <button
+          type="button"
+          className={machineActionClasses}
+          aria-label="Set up a server"
+          onClick={() => setSetup(true)}
+        >
+          Set up a server <ChevronRight size={14} aria-hidden />
+        </button>
+      </AddonRow>
+      {setup && <ServerSetup close={() => setSetup(false)} />}
+      <div className="flex min-w-0 items-center gap-2 px-4 pb-3">
         <label className="field flex min-h-8 min-w-0 flex-1 items-center px-2.5">
           <input
             className="field-input min-w-0 flex-1 text-control"
             aria-label="Invite code"
             aria-describedby="machines-join-description"
-            placeholder="wss://…#ndi_…"
+            placeholder="Invite code"
             spellCheck={false}
             autoComplete="off"
             value={code}
             onChange={(event) => setCode(event.target.value)}
           />
         </label>
-        <button type="submit" className={buttonClasses} disabled={joining || !code.trim()}>
-          {linking ? "Add" : "Join"}
+        <button type="submit" className={machineActionClasses} disabled={joining || !code.trim()}>
+          Join
         </button>
       </div>
       {(failure || joined) && (
@@ -298,19 +256,18 @@ const MachineRow = ({
   }
   const note = phoneNote(machine, pool?.self)
   const where = link
-    ? link.url === null
-      ? "Dials this runner"
-      : `Dialled at ${link.url}`
+    ? machineLinkPlace(link.url)
     : through
       ? `Through ${through}`
       : "Linked to your machines"
-  const named = !link || machine.word === link.name ? "" : ` · calls itself ${link.name}`
+  const named = !link || machine.word === link.name ? "" : ` · reported name ${link.name}`
   return (
-    <div className={settingsCardClasses}>
+    <>
       <AddonRow
         scope="machine"
         id={machine.id}
         label={machine.word}
+        icon={<MachineIcon id={machine.id} />}
         description={[
           link
             ? machineLinkStateText[link.state]
@@ -320,7 +277,9 @@ const MachineRow = ({
                 : "Connected"
               : null,
           machineLinkWaitingText(link?.waiting),
-          followed ? reachText(followed) : null,
+          followed && !(followed.state === "connected" && link?.state === "connected")
+            ? reachText(followed)
+            : null,
           unlinked?.length ? `Not linked to ${unlinked.join(", ")}` : null,
           `${where}${named}`,
         ]
@@ -345,7 +304,7 @@ const MachineRow = ({
           {pool && confirmation && links.linkPlan && links.confirmLink && (
             <button
               type="button"
-              className={buttonClasses}
+              className={machineActionClasses}
               aria-label={`Confirm linking ${machine.word}`}
               disabled={busy}
               onClick={() => onReview({ self: pool.self, pending: confirmation })}
@@ -356,13 +315,13 @@ const MachineRow = ({
           {followed?.state === "signed-out" && signIn && (
             <button
               type="button"
-              className={buttonClasses}
+              className={machineActionClasses}
               aria-label={`Sign in to ${machine.word} again`}
               disabled={busy}
               onClick={() =>
                 run(async () => {
                   if (!(await signIn(machine.id)))
-                    throw new Error(`${machine.word} didn't let this app in. Try again later.`)
+                    throw new Error(`${machine.word} refused sign-in. Try again later.`)
                 })
               }
             >
@@ -372,7 +331,7 @@ const MachineRow = ({
           {linking && unlinked?.length ? (
             <button
               type="button"
-              className={buttonClasses}
+              className={machineActionClasses}
               aria-label={`Finish linking ${machine.word}`}
               disabled={busy}
               onClick={finish}
@@ -382,7 +341,7 @@ const MachineRow = ({
           ) : null}
           <button
             type="button"
-            className={quietClasses}
+            className={machineActionClasses}
             aria-label={`Rename ${machine.word}`}
             aria-expanded={renaming !== null}
             disabled={busy}
@@ -392,7 +351,7 @@ const MachineRow = ({
           </button>
           <button
             type="button"
-            className={quietClasses}
+            className={machineActionClasses}
             aria-label={`Remove ${machine.word}`}
             disabled={busy}
             onClick={remove}
@@ -435,7 +394,7 @@ const MachineRow = ({
           <label className="field flex min-h-8 min-w-0 flex-1 items-center px-2.5">
             <input
               className="field-input min-w-0 flex-1 text-control"
-              aria-label={`New word for ${machine.word}`}
+              aria-label={`New name for ${machine.word}`}
               // Opened by the person's own press of Rename, so the field takes the focus.
               // eslint-disable-next-line jsx-a11y/no-autofocus -- opened by a press, as above
               autoFocus
@@ -445,7 +404,11 @@ const MachineRow = ({
               onChange={(event) => setRenaming(event.target.value)}
             />
           </label>
-          <button type="submit" className={buttonClasses} disabled={busy || !renaming.trim()}>
+          <button
+            type="submit"
+            className={machineActionClasses}
+            disabled={busy || !renaming.trim()}
+          >
             Save
           </button>
         </form>
@@ -455,7 +418,7 @@ const MachineRow = ({
           <AddonFailure>{failure}</AddonFailure>
         </div>
       )}
-    </div>
+    </>
   )
 }
 
@@ -476,22 +439,7 @@ const noLinking = {
   getSnapshot: () => noUnlinked,
 }
 
-// Making an invite, and joining with one: the page's first section.
-export const MachineLinking = ({
-  links,
-  machines,
-}: {
-  readonly links: MachineLinks
-  // The machines this app follows; absent where it follows none.
-  readonly machines?: Machines
-}): React.JSX.Element => (
-  <div className={settingsStackClasses}>
-    <InviteRow links={links} />
-    <JoinRow links={links} linking={machines?.linking} />
-  </div>
-)
-
-// The linked machines, each with how its link stands: the page's second section.
+// Keep the invite form available even when there are no linked machines.
 export const LinkedMachines = ({
   links,
   machines: following,
@@ -527,24 +475,26 @@ export const LinkedMachines = ({
   const [review, setReview] = useState<Review | null>(null)
   return (
     <div className={settingsStackClasses}>
-      {rows.length === 0 && (
-        <p className="settings-description m-0 text-control">No machine is linked yet.</p>
+      <LinkMachine links={links} linking={linking} pool={pool} />
+      {rows.length > 0 && (
+        <div className={compactCardClasses}>
+          {rows.map((machine) => (
+            <MachineRow
+              key={machine.id}
+              machine={machine}
+              onReview={setReview}
+              pool={pool}
+              links={links}
+              followed={machine.link && followed.find((each) => each.id === machine.id)}
+              {...(following?.signIn && { signIn: following.signIn })}
+              linking={machine.link && linking}
+              unlinked={unlinked[machine.id]?.map(wordOf)}
+              server={updates[machine.id]}
+              servers={servers}
+            />
+          ))}
+        </div>
       )}
-      {rows.map((machine) => (
-        <MachineRow
-          key={machine.id}
-          machine={machine}
-          onReview={setReview}
-          pool={pool}
-          links={links}
-          followed={machine.link && followed.find((each) => each.id === machine.id)}
-          {...(following?.signIn && { signIn: following.signIn })}
-          linking={machine.link && linking}
-          unlinked={unlinked[machine.id]?.map(wordOf)}
-          server={updates[machine.id]}
-          servers={servers}
-        />
-      ))}
       {review && (
         <LinkConfirmation
           key={review.pending.tx}
@@ -568,11 +518,11 @@ export const ReloadToFollow = ({ reload }: { readonly reload: () => void }): Rea
       scope="machines"
       id="reload"
       label="Reload to see your machines"
-      description="Machines came on after this window opened. Reload it to see your other machines and sign in browsers here. Your terminals keep running."
+      description="Reload this window to show linked machines and sign in browsers. Your terminals keep running."
     >
       <button
         type="button"
-        className={buttonClasses}
+        className={machineActionClasses}
         aria-describedby="machines-reload-description"
         onClick={reload}
       >

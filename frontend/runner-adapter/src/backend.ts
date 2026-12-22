@@ -1,6 +1,7 @@
 import { holdLeft, holdStatus, type HeldStatus } from "@novadeck/core/agents/status-hold"
 import { createTelemetryStore, dropTerminal, setUsage } from "@novadeck/core/agents/telemetry"
 import { entryKey, withSnoozes, type Inbox } from "@novadeck/core/inbox"
+import type { OpenInFileManager } from "@novadeck/core/items"
 import type {
   Backend,
   BackendAction,
@@ -47,6 +48,7 @@ import {
   type TerminalRequest,
   type TerminalRequestAnswer,
   type TerminalSummary,
+  type WorkAnswer,
   type WorkspaceSession as RunnerSession,
 } from "@novadeck/protocol"
 import {
@@ -67,6 +69,7 @@ import { runnerFeedback } from "./agents/feedback"
 import { createRunnerInbox } from "./agents/inbox"
 import { createRunnerMessages } from "./agents/messages"
 import { takeBackCall } from "./agents/permits"
+import { createRunnerWakes } from "./agents/wakes"
 import { createRunnerCompanions } from "./companions/content"
 import { createRunnerItems } from "./companions/items"
 import { answerLook, type Looks } from "./companions/looks"
@@ -184,6 +187,7 @@ export type RunnerBackendOptions = {
   // A shell that exits sooner than this after starting counts as failing to start, in
   // milliseconds.
   readonly quickExitMs?: number
+  readonly openInFileManager?: OpenInFileManager
   readonly pickDirectory?: () => Promise<string | null>
   // Where the app's window follows the page's appearance.
   readonly showAppearance?: Backend["showAppearance"]
@@ -744,6 +748,14 @@ export const runnerSlice = (
   // while the guard holds, 0 once the restarts that tripped it fall out of the window.
   const crashLooping = createStore(0)
   const approvals = createStore<readonly Approval[]>([])
+  const wakes = createRunnerWakes(runner, {
+    send: (call) =>
+      track(untilAnswered(call)).catch((error: unknown) => {
+        if (!(error instanceof Cancelled)) throw error
+      }),
+    // What was held asleep while it was asked about may wake as a surface wants it.
+    settled: () => entries.forEach(wake),
+  })
   let crashLoopTimer: ReturnType<typeof setTimeout> | undefined
   const noteCrashLoop = (): void => {
     clearTimeout(crashLoopTimer)
@@ -996,12 +1008,17 @@ export const runnerSlice = (
   // already gone, as removed from another window, is left as it is, and so is a project's
   // last session, which the runner keeps (the workspace never removes it).
   const removeSessionOnRunner = (sessionId: string): Promise<void> => {
+    // Its terminals close with it, so what was said of theirs goes with the removal.
+    const answers = [...said.keys()].flatMap(taken)
     const removal = (async () => {
       if (!(await (sessions.get(sessionId) ?? created))) return
-      await untilAnswered(() => runner.sessions.remove({ sessionId }), {
-        done: ["NOT_FOUND", "CONFLICT"],
-        again: ["CLOSING"],
-      }).catch((error: unknown) => {
+      await untilAnswered(
+        async () => {
+          await tellAnswers(answers)
+          await runner.sessions.remove({ sessionId })
+        },
+        { done: ["NOT_FOUND", "CONFLICT"], again: ["CLOSING"] },
+      ).catch((error: unknown) => {
         if (!(error instanceof Cancelled))
           console.error("Novadeck could not remove the session on the runner:", error)
       })
@@ -1068,6 +1085,25 @@ export const runnerSlice = (
     }
   }
 
+  // What the person said of the worktrees a close leaves, by its terminal, until that close takes it.
+  const said = new Map<string, readonly WorkAnswer[]>()
+  const taken = (terminalId: string): readonly WorkAnswer[] => {
+    const answers = said.get(terminalId) ?? []
+    said.delete(terminalId)
+    return answers
+  }
+  // Tells the runner, right before each try of the close: it keeps an answer only for a moment, and
+  // one lost with the link would leave it to decide alone. Where it refuses, the close goes on.
+  const tellAnswers = async (answers: readonly WorkAnswer[]): Promise<void> => {
+    if (answers.length === 0) return
+    try {
+      await runner.works.answerLeaving(answers)
+    } catch (error) {
+      if (hasCode(error, "DISCONNECTED", "RESOURCE_LIMIT", "CLOSING")) throw error
+      console.error("Novadeck could not say what becomes of a closed terminal's worktrees:", error)
+    }
+  }
+
   // Terminals closed here that the runner has yet to confirm gone, by answering the close
   // or reporting them removed, and whether a close for each is under way. One the runner
   // still reports with none under way, as one a stop cancelled, is closed again; one its
@@ -1075,7 +1111,12 @@ export const runnerSlice = (
   // `back` once the terminal came back as the runner was slow to answer.
   const closedPending = new Map<
     string,
-    { readonly entry: RunnerEntry; closing: boolean; back: boolean }
+    {
+      readonly entry: RunnerEntry
+      readonly answers: readonly WorkAnswer[]
+      closing: boolean
+      back: boolean
+    }
   >()
   // Ends the shell, retrying while the runner is unreachable or restarting, whatever
   // window controls it: a closed terminal is gone for good. One already gone is left as it is.
@@ -1084,9 +1125,12 @@ export const runnerSlice = (
   // behind the queue could let a quit come first. One the runner refuses comes back, as
   // does one it hasn't answered for `closeAnswerMs`, while that close waits on: a runner
   // that takes a close tells its watchers the terminal is gone at once.
-  const endShell = (entry: RunnerEntry): Promise<void> => {
+  const endShell = (
+    entry: RunnerEntry,
+    answers: readonly WorkAnswer[] = taken(entry.key.terminalId),
+  ): Promise<void> => {
     const { terminalId } = entry.key
-    const close = { entry, closing: true, back: false }
+    const close = { entry, answers, closing: true, back: false }
     closedPending.set(terminalId, close)
     // Whether this is still the terminal's latest close: one the person started since, as
     // after this one brought it back, decides what happens to it.
@@ -1108,10 +1152,14 @@ export const runnerSlice = (
         return
       }
       try {
-        await untilAnswered(() => runner.terminals.close(terminalId), {
-          done: ["TERMINAL_NOT_FOUND", "TERMINAL_EXITED", "NOT_FOUND"],
-          again: ["CLOSING"],
-        })
+        await untilAnswered(
+          async () => {
+            // A later close of it has the person's latest answer.
+            if (current()) await tellAnswers(answers)
+            await runner.terminals.close(terminalId)
+          },
+          { done: ["TERMINAL_NOT_FOUND", "TERMINAL_EXITED", "NOT_FOUND"], again: ["CLOSING"] },
+        )
         confirm()
         // Back here while the runner was slow, and gone there after all, whether or not its
         // report that it went arrives: it goes here too.
@@ -1589,6 +1637,8 @@ export const runnerSlice = (
     entry.dwell = setTimeout(() => {
       entry.dwell = undefined
       if (entry.seen === 0 || entry.status.state !== "sleeping") return
+      // The person is being asked whether it wakes: their answer comes first.
+      if (wakes.asked(entry.key.terminalId)) return
       if (entry.closed || entry.starting || entry.settled) return
       if (restartingOften()) settle(entry, crashLoop)
       else freshShell(entry, { seen: true })
@@ -1801,12 +1851,23 @@ export const runnerSlice = (
   // History, followed the same way.
   const history = createRunnerHistory(runner.history, track)
   // Works, read once at the start and followed while the Worktrees panel is watched.
+  const supports = (call: Parameters<typeof runner.supports>[0]) => () =>
+    typeof (runner as Partial<typeof runner>).supports === "function" && runner.supports(call)
   const works = createRunnerWorks(
-    runner.works,
+    {
+      ...runner.works,
+      // Kept for the closes that follow at once, each telling the runner its own.
+      answerLeaving: async (answers) => {
+        for (const { terminalId } of answers)
+          said.set(
+            terminalId,
+            answers.filter((each) => each.terminalId === terminalId),
+          )
+      },
+    },
     track,
-    () =>
-      typeof (runner as Partial<typeof runner>).supports === "function" &&
-      runner.supports("works.origins"),
+    supports("works.origins"),
+    supports("works.leaving"),
   )
   let following = false
   // Follows a terminal's messages once the runner has it: it answers "not found" before
@@ -2330,7 +2391,8 @@ export const runnerSlice = (
         runnerSummaries.set(summary.id, summary)
         // Closed here, and still running there with no close on its way: closed again.
         const closed = closedPending.get(summary.id)
-        if (!entry && closed && !closed.closing) return void track(endShell(closed.entry))
+        if (!entry && closed && !closed.closing)
+          return void track(endShell(closed.entry, closed.answers))
         if (!entry) return void adopt(summary)
         if (entry.closed) return
         if (!entry.confirmed) entry.confirmedIn = round
@@ -2405,6 +2467,7 @@ export const runnerSlice = (
     const requests = runner.terminals.requests()
     const approvalChanges = runner.terminals.approvals()
     const looks = runner.companions.looks()
+    const stopWakes = wakes.follow()
     // Each request goes to the app, which adds the terminal and answers once.
     const onRequest = (request: TerminalRequest): void => {
       if (!live) return
@@ -2563,6 +2626,7 @@ export const runnerSlice = (
       void requests.return?.()
       void approvalChanges.return?.()
       void looks.return?.()
+      stopWakes()
       approvals.update(() => [])
       window.removeEventListener("pagehide", flush)
       stopQuit?.()
@@ -2638,6 +2702,7 @@ export const runnerSlice = (
     syncProject,
     start,
     companions: createRunnerCompanions(runner.companions, {
+      openInFileManager: options.openInFileManager,
       livePages: options.livePages === true,
       ...(options.elsewhere && { servedOn: options.elsewhere }),
       ...(options.pagePicture ? { picture: options.pagePicture } : {}),
@@ -2671,6 +2736,7 @@ export const runnerSlice = (
         answerApproval(requestId, approved, () => inbox.approved(requestId, approved, true))
       },
     },
+    wakes: wakes.wakes,
     releaseLead: ({ terminalId }) => {
       void track(
         untilAnswered(() => runner.terminals.release(terminalId), {

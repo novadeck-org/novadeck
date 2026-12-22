@@ -50,12 +50,12 @@ describe("a signature to publish", () => {
     expect(await refusal(build.statement, build.signature, Buffer.from("no key"))).toBe(
       "The public key isn't an ECDSA P-256 key.",
     )
-    // The DER form openssl writes is no signature a browser takes.
+    // The DER form openssl writes is no signature a browser takes. Its length varies by signature.
     const { privateKey, publicKey: pair } = generateKeyPairSync("ec", { namedCurve: "P-256" })
     const der = sign("sha256", build.statement, privateKey)
-    expect(
-      await refusal(build.statement, der, pair.export({ type: "spki", format: "der" })),
-    ).toMatch(/^The signature holds 7\d bytes/)
+    expect(await refusal(build.statement, der, pair.export({ type: "spki", format: "der" }))).toBe(
+      `The signature holds ${der.byteLength} bytes, not the 64 a browser verifies.`,
+    )
   })
 })
 

@@ -1,5 +1,13 @@
 import type { WorksMade } from "@novadeck/core/works"
-import type { OriginFailing, Work, WorkClosing, WorkMade, WorkPreview } from "@novadeck/protocol"
+import type {
+  OriginFailing,
+  Work,
+  WorkClosing,
+  WorkAnswer,
+  WorkLeft,
+  WorkMade,
+  WorkPreview,
+} from "@novadeck/protocol"
 import type { WorkWatchItem } from "@novadeck/runner-client"
 import { WireError } from "@novadeck/wire"
 import { vi } from "vitest"
@@ -37,8 +45,11 @@ const followed = (
     preview?: (projectId: string, path: string) => Promise<WorkPreview>
     fetch?: (projectId: string) => Promise<void>
     origins?: (projectId: string) => Promise<readonly OriginFailing[]>
+    leaving?: (terminalIds: readonly string[]) => Promise<readonly WorkLeft[]>
+    answerLeaving?: (answers: readonly WorkAnswer[]) => Promise<void>
   } = {},
   tellsOrigins = true,
+  tellsLeaving = true,
 ) => {
   const stream = channel<WorkWatchItem>()
   const made = channel<WorkMade>()
@@ -57,9 +68,12 @@ const followed = (
       preview: calls.preview ?? (async () => ({ main: null, works: [], renames: [] })),
       fetch: calls.fetch ?? (async () => {}),
       origins: calls.origins ?? (async () => []),
+      leaving: calls.leaving ?? (async () => []),
+      answerLeaving: calls.answerLeaving ?? (async () => {}),
     },
     undefined,
     () => tellsOrigins,
+    () => tellsLeaving,
   )
   const release = works.watch()
   const ids = () =>
@@ -85,19 +99,23 @@ const restarting = () => {
     preview: async () => ({ main: null, works: [], renames: [] }),
     fetch: async () => {},
     origins: async () => [],
+    leaving: async () => [],
+    answerLeaving: async () => {},
   })
   const state = () => runner.works.state.getSnapshot()
   return { ...runner, streams, mades, state, watches: () => watches }
 }
 
 describe("Works, as the runner reports them", () => {
-  it("shows the works once the first sequence is synced", async () => {
-    const { stream, ids } = followed()
+  it("shows each work as it comes, and says they are all there once the sequence is synced", async () => {
+    const { works, stream, ids } = followed()
     stream.push({ type: "reset" })
     stream.push({ type: "changed", work: work(1) })
-    expect(ids()).toEqual([])
-    stream.push({ type: "synced" })
     await vi.waitFor(() => expect(ids()).toEqual([root(1)]))
+    expect(works.state.getSnapshot()).toMatchObject({ synced: false, reported: false })
+    stream.push({ type: "synced" })
+    await vi.waitFor(() => expect(works.state.getSnapshot().reported).toBe(true))
+    expect(ids()).toEqual([root(1)])
   })
 
   it("keeps works by root: one with no owner, and two of one owner", async () => {
@@ -128,10 +146,10 @@ describe("Works, as the runner reports them", () => {
     )
     stream.push({ type: "removed", root: root(2), projectId: "p" })
     await vi.waitFor(() => expect(ids()).toEqual([root(1)]))
-    // After a reconnection: work 1 is no more, work 4 is new; until `synced` nothing changes.
+    // After a reconnection: work 1 is no more, work 4 is new; until `synced` work 1 may yet come.
     stream.push({ type: "reset" })
     stream.push({ type: "changed", work: work(4) })
-    expect(ids()).toEqual([root(1)])
+    await vi.waitFor(() => expect(ids()).toEqual([root(1), root(4)]))
     stream.push({ type: "synced" })
     await vi.waitFor(() => expect(ids()).toEqual([root(4)]))
   })
@@ -237,6 +255,8 @@ describe("Works, as the runner reports them", () => {
       preview: async () => ({ main: null, works: [], renames: [] }),
       fetch: async () => {},
       origins: async () => [],
+      leaving: async () => [],
+      answerLeaving: async () => {},
     })
     expect(watches).toBe(0)
   })
@@ -268,6 +288,8 @@ describe("Works, as the runner reports them", () => {
       preview: async () => ({ main: null, works: [], renames: [] }),
       fetch: async () => {},
       origins: async () => [],
+      leaving: async () => [],
+      answerLeaving: async () => {},
     })
     readOnce()
     stop()
@@ -287,6 +309,27 @@ describe("Works, as the runner reports them", () => {
     release()
     await vi.waitFor(() => expect(second.returned()).toBe(1))
     expect(first.returned()).toBe(1)
+  })
+
+  it("asks what closing terminals leaves, and an older runner nothing", async () => {
+    const left = [{ root: root(1), terminalId: id(1), branch: "b", holds: "1 commit" }]
+    const answered: WorkAnswer[] = []
+    const calls = {
+      leaving: async () => left,
+      answerLeaving: async (answers: readonly WorkAnswer[]) => void answered.push(...answers),
+    }
+    const { works } = followed(calls)
+    expect(await works.leaving!("p", [id(1)])).toEqual(left)
+    await works.answerLeaving!("p", left, true)
+    await works.answerLeaving!("p", left, false)
+    const older = followed(calls, true, false).works
+    expect(await older.leaving!("p", [id(1)])).toEqual([])
+    await older.answerLeaving!("p", left, true)
+    const one = { root: root(1), terminalId: id(1) }
+    expect(answered).toEqual([
+      { ...one, trash: true },
+      { ...one, trash: false },
+    ])
   })
 
   it("stops following when told to", async () => {
@@ -354,8 +397,8 @@ describe("reading the works once, as the backend starts", () => {
     expect(watches()).toBe(2)
     streams[1].push({ type: "reset" })
     streams[1].push({ type: "changed", work: work(2) })
-    await new Promise((resolve) => setTimeout(resolve, worksBatchMs + 20))
-    expect(state().works).toEqual([work(1)])
+    // The new one shows as it comes; the old one stays until the runner has told them all.
+    await vi.waitFor(() => expect(state().works).toEqual([work(1), work(2)]))
     streams[1].push({ type: "synced" })
     await vi.waitFor(() => expect(streams[1].returned()).toBe(1))
     expect(state()).toEqual({ works: [work(2)], synced: false, reported: true })
@@ -373,6 +416,8 @@ describe("reading the works once, as the backend starts", () => {
       preview: async () => ({ main: null, works: [], renames: [] }),
       fetch: async () => {},
       origins: async () => [],
+      leaving: async () => [],
+      answerLeaving: async () => {},
     })
     const state = () => runner.works.state.getSnapshot()
     return { ...runner, stream, state, watches: () => watches }
@@ -573,6 +618,8 @@ describe("Worktrees made, as the runner reports them", () => {
       preview: async () => ({ main: null, works: [], renames: [] }),
       fetch: async () => {},
       origins: async () => [],
+      leaving: async () => [],
+      answerLeaving: async () => {},
     })
     expect(mades).toBe(0)
     readOnce()

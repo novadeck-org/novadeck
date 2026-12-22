@@ -42,6 +42,12 @@ export type RequestFacts = {
    * harness still draws of it then may be a moment from going.
    */
   readonly turnEnded?: true
+  /**
+   * Whether a later turn than the one that asked it runs, for a request that outlives its
+   * turn: one a message or the harness started, which its harness draws nothing of it in,
+   * and whose end it is answered after.
+   */
+  readonly laterTurn?: true
 }
 
 /**

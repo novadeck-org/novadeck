@@ -1,7 +1,7 @@
 import type { Store } from "./store"
 
-// Updating a Novadeck server (novadeck-server, dev-docs/server.md) from the app, behind the
-// Experimental Machines switch (architecture/server-update.md): the server's own page, and every
+// Updating a Novadeck server (novadeck-server, dev-docs/server.md) from Preferences >
+// Machines (architecture/server-update.md): the server's own page, and every
 // app it's linked to, say when a newer release is out on its channel, and Update now runs what
 // `novadeck-server update` runs there. Any device signed in to the server can press it, as any
 // can run that command in one of its terminals.

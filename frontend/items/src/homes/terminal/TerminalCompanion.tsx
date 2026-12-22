@@ -7,7 +7,7 @@ import { ConfirmDialog } from "@novadeck/toolkit/ConfirmDialog"
 import { usePresence, type Presence } from "@novadeck/toolkit/presence"
 import { Shown, useShown } from "@novadeck/toolkit/shown"
 import { SubjectBar, SubjectName, SubjectSide } from "@novadeck/toolkit/SubjectBar"
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react"
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react"
 
 import type { CompanionActions } from "../../actions"
 import {
@@ -49,6 +49,10 @@ type PaneView = Parameters<typeof CompanionPane>[0]
 
 const clamp = (value: number): number => Math.min(0.7, Math.max(0.22, value))
 
+// Whether the pane of this `.pane-split` covers its terminal now.
+const covers = (split: Element): boolean =>
+  getComputedStyle(split).getPropertyValue("--_pane-cover").trim() === "1"
+
 // Terminal left, pane right, inside the terminal's own window. The divider drags. Where the
 // window is too narrow for both the pane covers the terminal, which keeps its size beneath;
 // its keys then uncover it (cover-keys.ts).
@@ -59,6 +63,7 @@ const SplitPane = ({
   terminalView,
   presence,
   onScreen,
+  onCover,
   children,
 }: {
   view: PaneView
@@ -66,6 +71,7 @@ const SplitPane = ({
   terminalView: ViewMode
   presence: Presence
   onScreen: boolean
+  onCover: ((covers: boolean) => void) | undefined
   children: ReactNode
 }): React.JSX.Element => {
   const inSight = useShown() && onScreen
@@ -76,6 +82,21 @@ const SplitPane = ({
   useEffect(() => {
     hide.current = onHide
   })
+  // Whether it covers the terminal is its container's to say (pane.css), so it is read again as
+  // that resizes; before paint, so a terminal opened beneath it is never taken for one in use.
+  useLayoutEffect(() => {
+    const element = frame.current
+    if (leaving || !element || !onCover) return
+    const tell = (): void => onCover(covers(element))
+    tell()
+    const sizes = new ResizeObserver(tell)
+    sizes.observe(element)
+    return () => {
+      sizes.disconnect()
+      onCover(false)
+    }
+    // oxlint-disable-next-line react/exhaustive-effect-dependencies -- Each view covers at a width of its own.
+  }, [leaving, terminalView, onCover])
   // Heard in the capture phase, past the app's own shortcuts, which stop their keys first,
   // and before the terminal's input.
   useEffect(() => {
@@ -85,7 +106,7 @@ const SplitPane = ({
     if (leaving || !element || !terminal || !pane) return
     const heard = (event: KeyboardEvent): void =>
       coverKey(event, {
-        covering: () => getComputedStyle(element).getPropertyValue("--_pane-cover").trim() === "1",
+        covering: () => covers(element),
         terminal,
         pane,
         uncover: () => hide.current(),
@@ -188,6 +209,7 @@ export const TerminalCompanion = ({
   view,
   onScreen = true,
   selected = false,
+  onCover,
   children,
   bar,
   items,
@@ -207,6 +229,9 @@ export const TerminalCompanion = ({
   // whose turn has come, and whether its terminal is the selected one.
   onScreen?: boolean
   selected?: boolean
+  // Told as the open pane starts or stops covering the terminal, where they don't fit side by
+  // side. Stable across renders.
+  onCover?: ((covers: boolean) => void) | undefined
   children: ReactNode
   // The bar as the person arranged it, the items on it, and which of them are new.
   bar: Bar
@@ -315,6 +340,7 @@ export const TerminalCompanion = ({
   const actions: Omit<SlotActions, "grab"> = {
     showing,
     stacked: bar.stack,
+    fileManager: itemStore.fileManager?.(target),
     draw: terminalDrawing({ itemStore, target, messagesHandle, links, plans, shells }),
     originOf,
     // Clicking what the pane is showing minimizes it, with the rest of its icon, as a
@@ -419,6 +445,7 @@ export const TerminalCompanion = ({
               terminalView={view}
               presence={shown}
               onScreen={onScreen}
+              onCover={onCover}
             >
               {children}
             </SplitPane>
@@ -461,8 +488,8 @@ export const TerminalCompanion = ({
           title={() => "Close this plan?"}
           description={(item) =>
             uncopied?.id === item.id
-              ? "Your edits couldn't be copied, so the plan is still open. Try again, or copy them from the plan yourself."
-              : "Your edits to this plan couldn't be saved, and closing it loses them. Copy them first to keep them."
+              ? "Novadeck couldn't copy your edits. The plan stays open. Try again, or copy your edits from the plan."
+              : "Novadeck couldn't save your edits. Closing this plan loses them. Copy them first to keep them."
           }
           confirmLabel="Copy my edits and close"
           cancelLabel="Cancel"

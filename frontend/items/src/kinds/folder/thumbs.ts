@@ -1,6 +1,11 @@
 import type { FilePart } from "@novadeck/core/items"
 
-import { entryThumbRenderer, type EntryThumbBox, type FolderEntryKind } from "./entry-thumbs"
+import {
+  entryThumbRenderer,
+  type EntryThumb,
+  type EntryThumbBox,
+  type FolderEntryKind,
+} from "./entry-thumbs"
 import "./thumb-renderers"
 
 // The pictures of a folder's grid: each is read through the runner's `companions.part`, as the
@@ -12,6 +17,7 @@ export type Thumb = {
   readonly url: string
   // A video's length in seconds, where it was learned.
   readonly duration: number | undefined
+  readonly dimensions?: EntryThumb["dimensions"]
 }
 
 type Job = {
@@ -143,6 +149,7 @@ export const loadThumb = async ({
   key,
   kind,
   name,
+  linked,
   size,
   read,
   signal,
@@ -152,6 +159,7 @@ export const loadThumb = async ({
   readonly key: string
   readonly kind: FolderEntryKind
   readonly name: string
+  readonly linked?: boolean | undefined
   readonly size: number
   readonly read: (offset: number, signal: AbortSignal) => Promise<FilePart>
   readonly signal: AbortSignal
@@ -211,7 +219,7 @@ export const loadThumb = async ({
   }
   try {
     const made = await Promise.race([
-      render({ name, size, read: reading, queued }, box, own.signal).catch(() => null),
+      render({ name, linked, size, read: reading, queued }, box, own.signal).catch(() => null),
       ended,
     ])
     if (made === "stopped" || signal.aborted) return undefined
@@ -219,7 +227,11 @@ export const loadThumb = async ({
       if (!failed && (made === null || pending === 0)) keep(key, null)
       return undefined
     }
-    const thumb = { url: URL.createObjectURL(made.blob), duration: made.duration }
+    const thumb = {
+      url: URL.createObjectURL(made.blob),
+      duration: made.duration,
+      ...(made.dimensions && { dimensions: made.dimensions }),
+    }
     keep(key, thumb)
     return thumb
   } finally {

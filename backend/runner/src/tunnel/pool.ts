@@ -1673,7 +1673,7 @@ export class Pool implements PoolHost {
   }
   updateRequired(): string | undefined {
     if (this.newer()) return "Update Novadeck to finish joining."
-    if (this.departed()) return "Run Forget every phone again to finish leaving the old pool."
+    if (this.departed()) return "Run Forget paired devices again to finish leaving the old pool."
     if (this.blocked) return "Update Novadeck on " + this.blocked.name + " to resume phone access."
     return undefined
   }

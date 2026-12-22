@@ -633,3 +633,42 @@ describe("saving terminals", () => {
     expect(settled).toBe(1)
   })
 })
+
+describe("the turns a stop cut short", () => {
+  const kept = (agents: object) =>
+    ({ id: "a", sessionId: "s", transcript: null, savedAt: 1, agents }) as unknown as SavedTerminal
+
+  it("are forgotten for a kept terminal, its agents' sessions kept", () => {
+    const fake = make()
+    const codex = { sessionId: "two", seq: 2 }
+    fake.kept.set("a", kept({ claude: { sessionId: "one", seq: 1, turn: "running" }, codex }))
+    fake.saves.forgetTurns("a")
+    expect(fake.written).toHaveLength(1)
+    expect(fake.written[0]!.agents).toEqual({ claude: { sessionId: "one", seq: 1 }, codex })
+  })
+
+  it("write nothing where there is none, or no such terminal", () => {
+    const fake = make()
+    fake.kept.set("a", kept({ claude: { sessionId: "one", seq: 1 } }))
+    fake.saves.forgetTurns("a")
+    fake.saves.forgetTurns("gone")
+    expect(fake.written).toEqual([])
+  })
+})
+
+describe("the last pass of a runner that stops", () => {
+  it("keeps what an agent was doing, though its turn ends while the pass runs", async () => {
+    const fake = make({}, "manual")
+    const [a] = fake.records as [SavedRecord]
+    const agents = { claude: { sessionId: "one", seq: 1, turn: "running" } }
+    Object.assign(a, { agents })
+    const done = fake.saves.shutdown()
+    fake.state.stopping = true
+    await vi.waitFor(() => expect(fake.asked).toHaveLength(1))
+    Object.assign(a, { agents: { claude: { sessionId: "one", seq: 1 } } })
+    fake.asked[0]!.settle("screen")
+    await done
+    expect(transcripts(fake)).toHaveLength(1)
+    expect(fake.written.at(-1)!.agents).toEqual(agents)
+  })
+})

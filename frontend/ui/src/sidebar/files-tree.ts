@@ -30,6 +30,8 @@ export type FilesNode = {
   readonly path: string
   readonly name: string
   readonly folder: boolean
+  // The project lists this path. Otherwise it may only exist in an agent's worktree.
+  readonly listed: boolean
   // Itself ignored, or inside an ignored folder.
   readonly ignored: boolean
   // How an agent changed this file; folders have none.
@@ -113,13 +115,15 @@ export const buildTree = (
   for (const [handle, path] of Object.entries(writingBy))
     writing.set(path, [...(writing.get(path) ?? []), handle])
 
-  // `listed`: the folder above lists it, or may (it is cut short), so it is on disk.
+  // A partial listing can omit a folder that exists, so still report a failed read.
+  // Only a name actually listed can override a worktree path in the row's menu.
   const make = (
     path: string,
     name: string,
     folder: boolean,
     hidden: boolean,
     listed: boolean,
+    parentTruncated: boolean,
   ): FilesNode => {
     if (!folder) {
       const change = changes[path]
@@ -127,6 +131,7 @@ export const buildTree = (
         path,
         name,
         folder,
+        listed,
         ignored: hidden,
         kind: change?.kind,
         touched: change?.touched ?? {},
@@ -143,6 +148,7 @@ export const buildTree = (
       path,
       name,
       folder,
+      listed,
       ignored: hidden,
       kind: undefined,
       touched: latestPerAgent(inside),
@@ -152,7 +158,7 @@ export const buildTree = (
         listing === undefined
           ? "unread"
           : listing === "failed"
-            ? listed
+            ? listed || parentTruncated
               ? "failed"
               : "absent"
             : "read",
@@ -163,7 +169,6 @@ export const buildTree = (
   const childrenOf = (folder: string, hidden: boolean): readonly FilesNode[] => {
     const listing = listings.get(folder)
     // A name both listed and changed is one node; a path with something below it is a folder.
-    // A name only changes have is on disk all the same where the listing is cut short.
     const cut = typeof listing === "object" && listing.truncated
     const names = new Map<string, { folder: boolean; ignored: boolean; listed: boolean }>()
     for (const entry of typeof listing === "object" ? listing.entries : [])
@@ -173,12 +178,12 @@ export const buildTree = (
       names.set(name, {
         folder: isFolder || (known?.folder ?? false),
         ignored: known?.ignored ?? false,
-        listed: known !== undefined || cut,
+        listed: known !== undefined,
       })
     }
     return [...names]
       .map(([name, entry]) =>
-        make(childOf(folder, name), name, entry.folder, hidden || entry.ignored, entry.listed),
+        make(childOf(folder, name), name, entry.folder, hidden || entry.ignored, entry.listed, cut),
       )
       .toSorted(byOrder)
   }

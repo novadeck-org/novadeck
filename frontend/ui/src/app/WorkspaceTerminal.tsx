@@ -36,6 +36,7 @@ import {
   useRef,
   useSyncExternalStore,
   type ReactNode,
+  useState,
 } from "react"
 
 import { shortcutBindings } from "../interaction/shortcuts"
@@ -68,6 +69,7 @@ import { NameChip } from "./NameChip"
 import { ChatWithPeers } from "./peer-looks"
 import { useReleaseLead } from "./release-lead"
 import {
+  atTerminals,
   currentContext,
   currentState,
   currentTarget,
@@ -257,6 +259,13 @@ export const WorkspaceTerminal = memo(
     // focus change re-renders just the terminals involved.
     const view = useShownView()
     const active = useWorkspaceState((workspace) => currentState(workspace).selected === terminalId)
+    // Only the terminals the person may be using follow where they are.
+    const desktop = useDesktop()
+    const attended = useUiState(
+      (state) => (active || view === "focus") && atTerminals(state, desktop),
+    )
+    // Its companion pane stands over it, as on a phone.
+    const [paneCovers, setPaneCovers] = useState(false)
     const { projectId, workspaceSessionId } = useWorkspaceState(currentTarget, sameTarget)
     const chatContext = `${projectId}/${workspaceSessionId}`
     const terminalName = useWorkspaceState(terminalOrigins, shallowEqual)
@@ -547,6 +556,7 @@ export const WorkspaceTerminal = memo(
               messages={backend.messages}
               links={messageLinks}
               terminalKey={terminalKey}
+              onCover={setPaneCovers}
               view={view}
               onScreen={onScreen}
               selected={active}
@@ -577,6 +587,7 @@ export const WorkspaceTerminal = memo(
         onScreen={onScreen}
         selected={active}
         covered={showChat}
+        attended={attended && !paneCovers}
         legible={legible}
         renderWindow={renderWindow}
       />

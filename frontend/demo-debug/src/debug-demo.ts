@@ -69,6 +69,7 @@ import { tourGroups } from "./tour"
 import type { DemoActionContext } from "./types"
 import { videoGroups } from "./videos"
 import { voiceGroups } from "./voice"
+import { createDemoWakes, wakeGroups } from "./wakes"
 import { worksGroups } from "./works"
 
 // What one connection to the demo knows of the boot that made it, and how the panel
@@ -208,6 +209,7 @@ export const createDebugDemo = (launch: DemoLaunch): Backend => {
     () => sink?.dispatch,
     () => latest,
   )
+  const wakes = createDemoWakes(() => sink?.dispatch)
   const demoTerminals = demoTerminalsLife(inner)
   const total = Math.max(
     1,
@@ -318,6 +320,7 @@ export const createDebugDemo = (launch: DemoLaunch): Backend => {
       : approvals.approvals,
     computer: approvals.desktop.computer,
     computerUse: approvals.desktop.computerUse,
+    wakes: wakes.wakes,
     releaseLead: approvals.release,
     ...(launch.slowAttach ? { boot } : {}),
     agents: states.agents,
@@ -369,6 +372,7 @@ export const createDebugDemo = (launch: DemoLaunch): Backend => {
           ...projectWindowGroups(launch, projectWindows, () => latest),
           updatesGroup(launch, states.updateControls),
           ...approvalGroups(approvals, () => latest),
+          ...wakeGroups(wakes, () => latest),
           ...inboxGroups(isDemoInbox(inner.inbox) ? inner.inbox : undefined, inner.seed),
           ...chatOfferGroups(launch, inner.conversations !== undefined),
           ...feedbackGroups(launch, isDemoFeedback(inner.feedback) ? inner.feedback : undefined),

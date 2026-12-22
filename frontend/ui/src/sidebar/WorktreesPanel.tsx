@@ -44,7 +44,8 @@ const plural = (count: number, one: string, many: string): string =>
 
 // What the trash button says: a safe worktree goes at once; any other asks first, saying what it
 // holds as far as the row knows.
-const closeTip = (row: WorktreeRow): string => {
+const closeTip = (row: WorktreeRow, trashing: boolean): string => {
+  if (trashing) return "Being trashed"
   if (row.close === "busy") return busyTip
   if (row.safe) return "Trash it: nothing in it lives only here"
   const { uncommitted = 0, unpushed = 0, pullRequest } = row.work
@@ -84,7 +85,14 @@ const PullNumber = ({
 // The row's detail line, a tab's: the worktree's glyph, where its work goes ("main ‹ branch", the
 // branch giving way first), its need mark, and at the end, where a tab holds its @handle, its
 // owner's handle, which the actions fade in over.
-const RouteLine = ({ row }: { row: WorktreeRow }): React.JSX.Element => {
+const RouteLine = ({
+  row,
+  trashing,
+}: {
+  row: WorktreeRow
+  trashing: boolean
+}): React.JSX.Element => {
+  if (trashing) return <span className="worktrees-target truncate">Being trashed…</span>
   const glyph = stateGlyphs[row.state]
   return (
     <>
@@ -119,6 +127,7 @@ const RouteLine = ({ row }: { row: WorktreeRow }): React.JSX.Element => {
 
 const WorktreeItem = ({
   row,
+  trashing,
   selected,
   team,
   fold,
@@ -129,6 +138,8 @@ const WorktreeItem = ({
   onClose,
 }: {
   row: WorktreeRow
+  // Its worktree is being closed, on the person's word: it waits for the runner to say it is gone.
+  trashing: boolean
   selected: boolean
   // Its place in the selected worktree's tree of teams, and how it stands in its leads' folds
   // (the toolkit's team-rows.css, as a terminal's tab).
@@ -173,7 +184,7 @@ const WorktreeItem = ({
       value: "close",
       label: "Close worktree",
       icon: <Trash2 size={14} strokeWidth={1.5} />,
-      disabled: row.close === "busy",
+      disabled: trashing || row.close === "busy",
       separated: url !== undefined || foldTeam !== undefined,
       onSelect: () => onClose(row),
     },
@@ -184,7 +195,7 @@ const WorktreeItem = ({
       className={`terminal-tab worktrees-row ${teamFoldRowClasses}${selected ? " selected" : ""}`}
       name={row.name}
       icon={<GitBranch size={13} strokeWidth={1.5} aria-hidden />}
-      detail={<RouteLine row={row} />}
+      detail={<RouteLine row={row} trashing={trashing} />}
       {...(foldedRows ? { below: foldedRows } : {})}
       {...(row.pullRequest ? { badge: <PullNumber mark={row.pullRequest} bar={row.bar} /> } : {})}
       selected={selected}
@@ -208,14 +219,14 @@ const WorktreeItem = ({
               </a>
             </Tooltip>
           )}
-          <Tooltip content={closeTip(row)}>
+          <Tooltip content={closeTip(row, trashing)}>
             <button
               className="worktrees-action worktrees-trash icon-button small dim quiet"
               aria-label={`Close the ${row.branch} worktree, ${row.name}`}
               // Kept focusable so its tooltip says why it waits.
-              aria-disabled={row.close === "busy" || undefined}
+              aria-disabled={trashing || row.close === "busy" || undefined}
               onClick={() => {
-                if (row.close !== "busy") onClose(row)
+                if (!trashing && row.close !== "busy") onClose(row)
               }}
             >
               <Trash2 size={14} strokeWidth={1.5} />
@@ -226,6 +237,7 @@ const WorktreeItem = ({
       onSelect={() => onSelect(work)}
       data-worktrees-row={work.root}
       data-state={row.state}
+      {...(trashing ? { "data-trashing": true, "aria-busy": true } : {})}
       {...(row.state === "over" ? { "data-ended": true } : {})}
       {...(row.untitled ? { "data-untitled": true } : {})}
       {...(row.need ? { "data-need": row.need.need } : {})}
@@ -349,10 +361,13 @@ const sweepBar = (safe: readonly WorktreeRow[]): React.JSX.Element => (
   </SubjectBar>
 )
 
-const sweepDescription = (safe: readonly WorktreeRow[]): string =>
-  safe.length === 1
-    ? "Its folder is removed. It landed or its pull request closed, and nothing in it lives only here. Its branch stays."
-    : "Their folders are removed. Each landed or its pull request closed, and nothing in it lives only here. Their branches stay."
+const sweepDescription = (safe: readonly WorktreeRow[]): string => {
+  const removed =
+    safe.length === 1
+      ? "The changes merged or the pull request closed. This removes the folder, including ignored files."
+      : "Each worktree has merged changes or a closed pull request. This removes the folders, including ignored files."
+  return `${removed} Novadeck may also delete merged branches it created.`
+}
 
 // A row by its name and branch, as a notice names it.
 const named = (row: WorktreeRow): string =>
@@ -371,13 +386,17 @@ type Asking = { readonly row: WorktreeRow; readonly holds: string }
 
 // What the dialog says is kept. A detached worktree has no branch to keep commits on.
 const keptNotes = ({ row }: Asking): readonly string[] => [
-  ...(row.work.branch === null ? [] : [`Committed work stays on the branch ${row.branch}.`]),
-  "Uncommitted work, and commits only a detached HEAD reaches, are kept on a ref under refs/novadeck/kept/ in the repository.",
-  "Ignored files, such as .env, are not kept.",
+  "Ignored files, such as .env, are lost.",
+  ...(row.work.branch === null
+    ? []
+    : [
+        `Novadeck may delete ${row.branch} if it created the branch and its changes are already merged.`,
+      ]),
+  "Novadeck saves uncommitted work under refs/novadeck/kept/. It also saves commits reachable only from a detached HEAD.",
 ]
 
 const closeDescription = ({ holds }: Asking): string =>
-  `It holds ${holds}. Closing removes its folder.`
+  `This worktree holds ${holds}. Closing it removes its folder.`
 
 const closeBody = (asking: Asking): React.JSX.Element => (
   <ul className="worktrees-kept text-control">
@@ -490,8 +509,12 @@ const WorktreesPanelView = ({
   const [list, setList] = useState<HTMLElement | null>(null)
   // The safe rows Trash N safe would close, while its dialog asks.
   const [sweeping, setSweeping] = useState<readonly WorktreeRow[] | null>(null)
-  // The rows Trash N safe is closing now.
-  const [sweepingRoots, setSweepingRoots] = useState<ReadonlySet<string>>(() => new Set())
+  // The worktrees being closed now. One stays here until its row is gone, or the runner says it stays.
+  const [trashing, setTrashing] = useState<ReadonlySet<string>>(() => new Set())
+  const trash = (roots: readonly string[]): void =>
+    setTrashing((was) => new Set([...was, ...roots]))
+  const keep = (root: string): void =>
+    setTrashing((was) => new Set([...was].filter((each) => each !== root)))
   // Both go with their row: once another project is open, or the worktree closed meanwhile,
   // they would name a row the list no longer has. Settled as the works change, during render.
   const [seen, setSeen] = useState(works)
@@ -501,6 +524,8 @@ const WorktreesPanelView = ({
     if (refusal && !listed(refusal.root)) setRefusal(null)
     if (asking && !listed(asking.row.work.root)) setAsking(null)
     if (sweeping && !sweeping.some((row) => listed(row.work.root))) setSweeping(null)
+    if ([...trashing].some((root) => !listed(root)))
+      setTrashing(new Set([...trashing].filter(listed)))
   }
   const selected = selectedRoot(works, selectedId, last)
   // The wire on the rail joins each lead to its members, lit for the selected worktree's teams.
@@ -555,19 +580,23 @@ const WorktreesPanelView = ({
     onFold !== undefined && isFolded({ [foldContext]: folded }, foldContext, lead)
   // A row whose agent is working waits, as its own trash button does.
   const safe = rows.filter(
-    (row) => row.safe && row.close !== "busy" && !sweepingRoots.has(row.work.root),
+    (row) => row.safe && row.close !== "busy" && !trashing.has(row.work.root),
   )
   // Asks the runner to close the worktree. Unforced, it may answer with what the worktree holds,
   // which the person confirms before it is asked again with force: nothing is forced unasked.
   const close = (row: WorktreeRow, force: boolean): void => {
     setRefusal(null)
+    trash([row.work.root])
     onCloseWork(row.work.root, force).then(
       (closing) => {
-        if (!closing.closed) setAsking({ row, holds: closing.holds })
+        if (closing.closed) return
+        keep(row.work.root)
+        setAsking({ row, holds: closing.holds })
       },
       (error: unknown) => {
         // Closed already (by an agent, meanwhile): nothing is left to close.
         if ((error as { code?: unknown } | null)?.code === "NOT_FOUND") return
+        keep(row.work.root)
         setRefusal({
           root: row.work.root,
           title: named(row),
@@ -581,8 +610,7 @@ const WorktreesPanelView = ({
   // safe since stay, named together above the list with the first one's reason.
   const sweep = (each: readonly WorktreeRow[]): void => {
     setRefusal(null)
-    const roots = each.map((row) => row.work.root)
-    setSweepingRoots((was) => new Set([...was, ...roots]))
+    trash(each.map((row) => row.work.root))
     void Promise.all(
       each.map((row) =>
         onCloseWork(row.work.root, false).then(
@@ -598,8 +626,8 @@ const WorktreesPanelView = ({
         ),
       ),
     ).then((answers) => {
-      setSweepingRoots((was) => new Set([...was].filter((root) => !roots.includes(root))))
       const stayed = answers.filter((answer) => answer !== undefined)
+      for (const { row } of stayed) keep(row.work.root)
       if (stayed.length === 0) return
       setRefusal({
         root: stayed[0]!.row.work.root,
@@ -678,6 +706,7 @@ const WorktreesPanelView = ({
             <WorktreeItem
               key={row.work.root}
               row={row}
+              trashing={trashing.has(row.work.root)}
               selected={row.work.root === selected}
               team={roleOf(teams, row.work.root, selected)}
               fold={foldOf(row)}

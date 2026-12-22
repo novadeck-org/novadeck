@@ -64,7 +64,7 @@ export const phoneNote = (
     const count = confirmation.phones
     return {
       muted: true,
-      text: `${here ? "This computer" : word} has ${phonesText(count)} of its own. ${here ? "Your phones reach " + word : "Your phones reach it"} once you confirm, and ${count === 1 ? "that phone pairs" : "those " + count + " pair"} again.`,
+      text: `Confirm to share device access. You'll need to pair ${phonesText(count)} again on ${here ? "this computer" : word}.`,
     }
   }
   const blocking = link?.blocking ?? member?.blocking
@@ -73,11 +73,11 @@ export const phoneNote = (
       return blocking
         ? {
             muted: true,
-            text: `Your phones reach ${word} once Novadeck is open on ${blocking.name}.`,
+            text: `Your paired devices reach ${word} once Novadeck is open on ${blocking.name}.`,
           }
-        : { muted: true, text: `Your phones don't reach ${word} yet.` }
+        : { muted: true, text: `Your paired devices don't reach ${word} yet.` }
     case "link-again":
-      return { text: `Link ${word} again to reach it from your phones.` }
+      return { text: `Link ${word} again to reach it from your paired devices.` }
     case "sharing-settings": {
       // Only the two endpoints can report this. Revision 54 didn't say which one.
       const where = !blocking
@@ -89,43 +89,43 @@ export const phoneNote = (
     }
     case "machines-off":
       return {
-        text: `Turn on Machines in Preferences → Experimental on ${word} so your phones can reach it.`,
+        text: `Machines is off on ${word}. Turn it on there in Preferences → Machines so your paired devices can reach it.`,
       }
     case "member-limit":
       return {
-        text: `Your phones can't reach ${word}. Remove a machine to make room. Novadeck will try again automatically.`,
+        text: `Your paired devices can't reach ${word}. Remove a machine to make room. Novadeck tries again automatically.`,
       }
     case "admission-full":
       return {
-        text: `Too many machines are joining at once. Novadeck will try again automatically.`,
+        text: `Too many machines are joining at once. Novadeck tries again automatically.`,
       }
     case "outdated":
       return {
-        text: `Your phones can't reach ${word} until you update Novadeck ${blocking && blocking.id !== link?.id && blocking.id !== member?.runner.id ? (blocking.id === self?.id ? "here" : "on " + blocking.name) : "there"}.`,
+        text: `Your paired devices can't reach ${word} until you update Novadeck ${blocking && blocking.id !== link?.id && blocking.id !== member?.runner.id ? (blocking.id === self?.id ? "here" : "on " + blocking.name) : "there"}.`,
       }
     case "insecure-link":
       if (!link?.url?.startsWith("ws://"))
         return {
-          text: `Your phones can't reach ${word} over this link. Link it again using an https address.`,
+          text: `Your paired devices can't reach ${word} over this link. Link it again using an https address.`,
         }
       return {
-        text: `Your phones can't reach ${word} over ws://. Give it an https address, then link it again.`,
+        text: `Your paired devices can't reach ${word} over ws://. Give it an https address, then link it again.`,
       }
     case "slot-full":
       return {
-        text: `The relay has no room for another machine, so your phones can't reach ${word}. Novadeck tries again in an hour.`,
+        text: `The relay has no room for another machine, so your paired devices can't reach ${word}. Novadeck tries again in an hour.`,
       }
     case "merge-required":
       return {
-        text: `${word} already shares phones with other machines, so it can't share yours too. To bring ${word} alone, use Forget every phone on ${word} and leave the others out.`,
+        text: `${word} already shares paired devices with other machines. To link it alone, choose Forget paired devices on ${word} and leave the others out.`,
       }
     case "update-relay":
       return {
-        text: `Novadeck's relay needs an update. Your phones reach ${word} once it has one.`,
+        text: `Novadeck's relay needs an update. Paired devices can reach ${word} after the update.`,
       }
     case "conflict":
       return {
-        text: `Your phones can't reach ${word}. Check From anywhere on both machines, then link them again.`,
+        text: `Your paired devices can't reach ${word}. Check Connect a device on both machines, then link them again.`,
       }
     default:
       return null
