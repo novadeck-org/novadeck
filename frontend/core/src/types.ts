@@ -88,8 +88,8 @@ export type PreferencesValue = {
   // the entry's sheet beside it, rather than showing the Inbox for it. On by default, and where
   // unset; a phone's toast opens the Inbox whatever this says.
   toastBeside?: boolean
-  // Whether Preferences shows its Machines page, an Experimental switch this device keeps: off
-  // by default, and where unset.
+  // Whether to follow linked machines and allow device sign-ins. Shared across the person's
+  // machines and off by default.
   machines?: boolean
   // Whether the desktop app keeps this computer from sleeping on its own while an agent works.
   // Off by default. Saved before as `keepAwake`, which defaulted on (preferences-storage.ts).

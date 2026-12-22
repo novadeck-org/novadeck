@@ -71,6 +71,8 @@ export type Markers = { readonly prompt: string; readonly shell: string }
 export type BoxProfile = {
   /** How its input box reads off a screen; undefined where the screen shows none. */
   readonly read: (screen: ScreenText) => InputBox | undefined
+  /** A damaged frame that needs a redraw before its box can be read again. */
+  readonly damaged?: (screen: ScreenText) => boolean
   /**
    * Whether the box holds nothing but the placeholder the program shows for a long paste
    * (`[Pasted text #1 +39 lines]`), which stands for the pasted text.

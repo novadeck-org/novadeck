@@ -13,19 +13,21 @@ import {
   markEnd,
   markTurn,
   restored,
+  tellApproved,
   tellInterrupted,
   turnOf,
 } from "./interrupted.js"
 import type { Record } from "./record.js"
 import type { AgentReport } from "./saved-terminals.js"
 
-type Held = Pick<Record, "resumeClaim" | "resumeTold" | "resumeTurn" | "bound">
+type Held = Pick<Record, "resumeClaim" | "resumeTold" | "resumeTurn" | "bound" | "woken">
 
 const resumed = (extra: Partial<Held> = {}): Held => ({
   resumeClaim: "claude:s1",
   resumeTold: undefined,
   resumeTurn: "running",
   bound: null,
+  woken: undefined,
   ...extra,
 })
 
@@ -312,5 +314,31 @@ describe("the notice to a resumed agent whose turn the stop cut short", () => {
         },
       ),
     ).not.toThrow()
+  })
+})
+
+describe("a wake the person agreed to in a terminal they opened first", () => {
+  const told = (extra: Partial<Held>) => {
+    const sent: string[] = []
+    const record = { ...resumed({ resumeTurn: undefined, ...extra }), summary: { id: "t1" } }
+    tellApproved(record as never, "running", { notice: (_id, text) => !!sent.push(text) })
+    return { sent, record }
+  }
+
+  it("waits for an agent that has yet to show", () => {
+    const { sent, record } = told({})
+    expect(sent).toEqual([])
+    expect(record.resumeTurn).toBe("running")
+  })
+
+  it("tells an agent that shows already, unless a turn runs or ended there since", () => {
+    const bound = (activity: object) =>
+      ({ activity: { ...started(0), ...activity } }) as unknown as Held["bound"]
+    expect(told({ resumeTold: true, bound: bound({}) }).sent).toHaveLength(1)
+    expect(told({ resumeTold: true, bound: bound({ state: "working" }) }).sent).toEqual([])
+    const lastTurn = { outcome: "completed", at: 1 }
+    expect(told({ resumeTold: true, woken: 1, bound: bound({ lastTurn }) }).sent).toEqual([])
+    // One its record tells of from before the stop carried nothing on.
+    expect(told({ resumeTold: true, woken: 2, bound: bound({ lastTurn }) }).sent).toHaveLength(1)
   })
 })

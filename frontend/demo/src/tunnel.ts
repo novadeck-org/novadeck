@@ -1,7 +1,7 @@
 import type { MachineTunnel, TunnelChange, TunnelView } from "@novadeck/core/machine-links"
 import { createStore } from "@novadeck/core/store"
 
-// The demo's tunnel (Preferences > Machines > From anywhere, Experimental): off until turned on,
+// The demo's tunnel (Preferences > Machines > Connect a device): off until turned on,
 // then connected to Novadeck's relay at once. A code is a made-up link; the debug panel sets how
 // it stands, pairs a phone, and makes the next call fail.
 
@@ -53,6 +53,7 @@ export const createDemoTunnel = (): DemoTunnel => {
   const view = createStore<TunnelView | "none" | null>(demoTunnelOff)
   let failure: string | null = null
   let slot = firstSlot
+  let pairing = false
   const now = (): TunnelView => {
     const shown = view.getSnapshot()
     return shown === null || shown === "none" ? demoTunnelOff : shown
@@ -114,6 +115,13 @@ export const createDemoTunnel = (): DemoTunnel => {
       failing()
       show(change(now(), next))
     },
+    pairing: async (active) => {
+      if (active) failing()
+      pairing = active
+      const current = now()
+      if (active && !current.enabled) show(change(current, { enabled: true }))
+      else if (!active && !current.phones) show(change(current, { enabled: false }))
+    },
     invite: async () => {
       failing()
       const current = now()
@@ -137,6 +145,8 @@ export const createDemoTunnel = (): DemoTunnel => {
       show({
         ...current,
         phones: 0,
+        enabled: pairing,
+        connected: pairing && current.connected,
         origin: current.relay === null ? slotOrigin(demoNovadeckRelay, slot) : current.origin,
       })
       return { phones: current.phones }

@@ -10,10 +10,15 @@ export type ConfirmDialogProps<Subject> = {
   readonly subject: Subject | null
   // The strip the dialog opens on, naming what it is about as its window header does
   // (a SubjectBar), so the title can be a plain question.
-  readonly bar: (subject: Subject) => ReactNode
+  readonly bar?: (subject: Subject) => ReactNode
+  // Edge-to-edge layout. The caller styles the title, body and .modal-answers separately.
+  readonly frame?: {
+    readonly icon: (subject: Subject) => ReactNode
+    readonly note?: (subject: Subject) => ReactNode
+  }
   readonly title: (subject: Subject) => string
   // The words under the title; null for none, when the bar and the body say it all.
-  readonly description: (subject: Subject) => ReactNode
+  readonly description?: (subject: Subject) => ReactNode
   // What shows under the words and over the answers, such as a list of what the answer
   // touches.
   readonly body?: (subject: Subject) => ReactNode
@@ -21,9 +26,15 @@ export type ConfirmDialogProps<Subject> = {
   readonly confirmLabel?: string | undefined
   // A third answer, between cancelling and confirming: a narrower way to go ahead. With
   // it, cancelling moves to the start of the row.
-  readonly alternative?: { readonly label: string; readonly onSelect: () => void }
+  readonly alternative?: {
+    readonly label: string
+    readonly onSelect: () => void
+    readonly disabled?: boolean
+  }
   // Whether confirming is not yet possible; the button is disabled, cancelling stays.
   readonly confirmDisabled?: boolean
+  // Use a link for cancellation and ghost buttons for the other answers.
+  readonly quietActions?: boolean
   readonly cancelLabel: string
   readonly onConfirm?: (() => void) | undefined
   // Also on Escape and a click outside.
@@ -46,12 +57,14 @@ export type ConfirmDialogProps<Subject> = {
 export const ConfirmDialog = <Subject,>({
   subject,
   bar,
+  frame,
   title,
   description,
   body,
   confirmLabel,
   alternative,
   confirmDisabled = false,
+  quietActions = false,
   cancelLabel,
   onConfirm,
   onCancel,
@@ -87,7 +100,7 @@ export const ConfirmDialog = <Subject,>({
   }, [armMs, armKey, shownNow])
   const armed = armMs === 0 || armedKey === armKey
   const heading = shown === null ? "" : title(shown)
-  const words = shown === null ? null : description(shown)
+  const words = shown === null ? null : description?.(shown)
   return (
     <Dialog
       open={subject !== null}
@@ -104,20 +117,24 @@ export const ConfirmDialog = <Subject,>({
           }
         : {})}
       backdropClassName="overlay fixed inset-0 z-50"
-      positionerClassName="fixed inset-0 z-50 flex items-center justify-center px-5"
-      className={`modal ${widthClassName} flex flex-col gap-2 p-5`}
+      positionerClassName={`fixed inset-0 z-50 flex items-center justify-center ${frame ? "px-3.5" : "px-5"}`}
+      className={`modal ${widthClassName} flex flex-col ${frame ? "" : "gap-2 p-5"}`}
     >
-      {shown !== null && bar(shown)}
-      <DialogTitle className="modal-title m-0 text-heading font-medium">{heading}</DialogTitle>
+      {shown !== null && bar?.(shown)}
+      <DialogTitle className={`modal-title m-0 text-heading ${frame ? "" : "font-medium"}`}>
+        {shown !== null && frame?.icon(shown)}
+        {heading}
+      </DialogTitle>
       {words !== null && words !== undefined && (
         <DialogDescription className="modal-description m-0 text-body">{words}</DialogDescription>
       )}
       {shown !== null && body?.(shown)}
-      <div className="mt-3 flex justify-end gap-2">
+      <div className={`flex justify-end gap-2 ${frame ? "modal-answers" : "mt-3"}`}>
+        {shown !== null && frame?.note?.(shown)}
         <button
           ref={cancel}
           type="button"
-          className={`button${alternative ? " mr-auto" : ""}`}
+          className={`button${quietActions ? " link" : ""}${alternative ? " mr-auto" : ""}`}
           onClick={onCancel}
         >
           {cancelLabel}
@@ -125,8 +142,8 @@ export const ConfirmDialog = <Subject,>({
         {alternative && (
           <button
             type="button"
-            className="button"
-            disabled={!armed}
+            className={quietActions ? "button ghost" : "button"}
+            disabled={alternative.disabled === true || !armed}
             onClick={() => {
               confirmed.current = true
               alternative.onSelect()
@@ -139,9 +156,13 @@ export const ConfirmDialog = <Subject,>({
           <button
             ref={confirm}
             type="button"
-            className="button primary"
-            disabled={confirmDisabled || !armed}
+            className={quietActions ? "button ghost font-medium" : "button primary"}
+            // Focused first, it must take focus before it is armed: it waits without being
+            // disabled, or focus would go to another answer.
+            disabled={confirmDisabled || (!armed && focus !== "confirm")}
+            aria-disabled={!armed || undefined}
             onClick={() => {
+              if (!armed) return
               confirmed.current = true
               onConfirm?.()
             }}

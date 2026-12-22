@@ -222,10 +222,12 @@ export const claude: AgentSetup = {
       picked: (prompt) => new RegExp(`❯ ${prompt}`),
     },
   },
-  // Its folder-trust question shows "No, exit" selected, trusting the folder below it.
+  // Its folder-trust question shows "No, exit" selected, trusting the folder below it. It
+  // asks "Trust this folder?" from 2.1.353, and "Is this a project you created or one you
+  // trust?" before.
   trust: {
     folder: {
-      shows: /Is this a project you created or one you trust\?/,
+      shows: /Trust this folder\?|Is this a project you created or one you trust\?/,
       select: "\x1b[B",
       trusts: /❯ Yes, I trust this folder/,
     },

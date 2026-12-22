@@ -217,6 +217,28 @@ describe("the Inbox's history", () => {
       })
     })
 
+    it("was dropped where it asked without waiting and its agent rested past it", () => {
+      // Codex's async question: its turn ended unanswered, and the person's next prompt, or
+      // their answer to a later question, took it away as the next turn began.
+      const { history } = setup()
+      const working = facts(workspaceOf(terminal({ working: true }, "codex")))
+      const resting = facts(workspaceOf(terminal({ working: false }, "codex")))
+      const entry = (id: string): InboxEntry => ({
+        ...request(id, { kind: "question", tool: "request_user_input_async", detached: true }),
+        source: { ...source, agent: "codex" },
+      })
+      history.view([entry("r1"), entry("r2"), entry("r3")], working)
+      // Answered in its picker while the turn ran: the person answered it in its terminal.
+      history.view([entry("r2"), entry("r3")], working)
+      history.view([entry("r2"), entry("r3")], resting)
+      history.note("request:r3", "answered", "Blue")
+      const { entries } = history.view([], working)
+      expect(settledOf(entries, "request:r1")).toMatchObject({ how: "terminal" })
+      expect(settledOf(entries, "request:r2")).toMatchObject({ how: "dropped" })
+      // Answered here after its turn: the note tells.
+      expect(settledOf(entries, "request:r3")).toMatchObject({ how: "answered", answer: "Blue" })
+    })
+
     it("forgets a note taken back", () => {
       const { history } = setup()
       history.view([request("r1")], facts())

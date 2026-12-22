@@ -44,6 +44,10 @@ const withTurn = (
   return next
 }
 
+/** The sessions with no turn on any; the same object when none had one. */
+export const withoutTurns = (agents: Record["agents"]): Record["agents"] =>
+  withTurn(agents, null, null, undefined)
+
 /**
  * Keeps what the bound session is doing in the terminal's sessions, to be saved when it
  * changes, so a restart of Novadeck that kills the shell finds what was cut (`restored`).
@@ -104,7 +108,7 @@ export const restored = (
   started.resumeTurn = resume ? agents[resume]?.turn : undefined
   // A woken sleeper keeps its turn until its session binds: a wake that fails loses nothing.
   if (keepTurns) return agents
-  const next = withTurn(agents, null, null, undefined)
+  const next = withoutTurns(agents)
   return next === agents ? (saved ?? agents) : next
 }
 
@@ -162,6 +166,26 @@ export const interruptedFor = (
   // A turn started meanwhile, as the person typed, goes on by itself.
   if (busy(record.bound?.activity)) return undefined
   return notices[resumeTurn]
+}
+
+/**
+ * The person agreed to wake an agent whose terminal runs already, as they opened it before they
+ * answered: `turn` is told now, or, where its agent has yet to show, as it does. Not where a
+ * turn runs or ended there since, which carried it on.
+ */
+export const tellApproved = (
+  record: Pick<Record, "resumeClaim" | "resumeTold" | "resumeTurn" | "bound" | "summary" | "woken">,
+  turn: AgentTurn,
+  messaging: { notice: (terminalId: string, text: string) => boolean },
+): void => {
+  if (!record.resumeClaim) return
+  if (!record.resumeTold) record.resumeTurn = turn
+  // Its record may tell of a turn that ended before the stop: only one since counts.
+  else if (
+    !busy(record.bound?.activity) &&
+    (record.bound?.activity.lastTurn?.at ?? Number.NEGATIVE_INFINITY) < (record.woken ?? 0)
+  )
+    messaging.notice(record.summary.id, notices[turn])
 }
 
 /**

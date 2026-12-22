@@ -1,22 +1,22 @@
 import type { Machines } from "@novadeck/core/machines"
 import type { Browsers, Door, SignedInBrowser, SignInLink } from "@novadeck/core/page"
+import { ConfirmDialog } from "@novadeck/toolkit/ConfirmDialog"
+import { Dialog, DialogTitle } from "@novadeck/toolkit/Dialog"
 import { Select } from "@novadeck/toolkit/Select"
-import { ExternalLink, Globe, KeyRound, Smartphone } from "lucide-react"
+import { ExternalLink, Globe, KeyRound, Smartphone, X } from "lucide-react"
 import { useEffect, useState, useSyncExternalStore } from "react"
 
 import { AddonFailure, addonRowClasses } from "./addon-parts"
-import { closedText, seenText, untilText } from "./browser-words"
+import { seenText, untilText } from "./browser-words"
 import { compactCardClasses, compactRowClasses, RowTile } from "./CompactRows"
-import { settingsCardClasses, settingsStackClasses } from "./settings"
+import { machineActionClasses, settingsCardClasses, settingsStackClasses } from "./settings"
 
-// Preferences > Machines > Browsers (Experimental `machines`): signing in a browser through a
+// Preferences > Machines > Browsers: signing in a browser through a
 // machine's door, and every browser signed in, one list across machines, each with Rename and
 // Sign out (architecture/multi-runner-3b-ui.md). Inside a browser, "This browser" stands above it.
 // It reads and calls only the seam's `browsers`: `list`, `doors`, `signInLink(machine)`,
 // `browser.rename(name)` and `browser.signOut()`.
 
-// The buttons a row offers, quiet until hovered.
-const quietClasses = "button ghost min-h-8 shrink-0 px-2.5 text-control"
 const descriptionClasses = "settings-description text-control leading-5"
 
 // Why an action failed, as a sentence of its own, where the error gives one.
@@ -100,11 +100,7 @@ const RenameForm = ({
           onChange={(event) => setName(event.target.value)}
         />
       </label>
-      <button
-        type="submit"
-        className="button min-h-8 shrink-0 px-3 text-control"
-        disabled={busy || !name.trim()}
-      >
+      <button type="submit" className={machineActionClasses} disabled={busy || !name.trim()}>
         Save
       </button>
     </form>
@@ -114,13 +110,14 @@ const RenameForm = ({
 // Rename and Sign out, with the rename form and what failed under the row. This browser's Sign out
 // fails only where its server didn't answer, which leaves it signed in.
 const useRowActions = (browser: SignedInBrowser, word: string) => {
+  const [signingOut, setSigningOut] = useState(false)
   const [renaming, setRenaming] = useState(false)
   const { failure, busy, run } = useAction()
   const buttons = (
     <span className="flex shrink-0 gap-1">
       <button
         type="button"
-        className={quietClasses}
+        className={machineActionClasses}
         aria-label={`Rename ${browser.name}`}
         aria-expanded={renaming}
         disabled={busy}
@@ -130,17 +127,10 @@ const useRowActions = (browser: SignedInBrowser, word: string) => {
       </button>
       <button
         type="button"
-        className={quietClasses}
+        className={machineActionClasses}
         aria-label={`Sign out ${browser.name}`}
         disabled={busy}
-        onClick={() =>
-          run(
-            () => browser.signOut(),
-            browser.thisOne
-              ? `Couldn't sign out: ${word} didn't answer, so this browser is still signed in.`
-              : `Couldn't sign ${browser.name} out.`,
-          )
-        }
+        onClick={() => setSigningOut(true)}
       >
         Sign out
       </button>
@@ -148,6 +138,25 @@ const useRowActions = (browser: SignedInBrowser, word: string) => {
   )
   const under = (
     <>
+      <ConfirmDialog
+        quietActions
+        subject={signingOut ? browser : null}
+        title={(device) => `Sign out ${device.name}?`}
+        description={() => "This device will need to sign in again to reach your machines."}
+        cancelLabel="Cancel"
+        confirmLabel="Sign out"
+        widthClassName="w-[min(380px,calc(100vw-32px))]"
+        onCancel={() => setSigningOut(false)}
+        onConfirm={() => {
+          setSigningOut(false)
+          run(
+            () => browser.signOut(),
+            browser.thisOne
+              ? `Still signed in through ${word}.`
+              : `Couldn't sign ${browser.name} out.`,
+          )
+        }}
+      />
       {renaming && (
         <RenameForm
           browser={browser}
@@ -196,8 +205,8 @@ const BrowserRow = ({
               {browser.thisOne && <span className="settings-description"> · This browser</span>}
             </span>
             <span className={descriptionClasses}>
-              {seenText(browser, now)} ·{" "}
-              {phone ? `paired with ${word} over the relay` : `through ${word}`}
+              {seenText(browser, now)}
+              {!phone && ` · through ${word}`}
             </span>
           </span>
         </div>
@@ -227,7 +236,7 @@ export const ThisBrowser = ({
           <span className="flex min-w-0 flex-col">
             <span className="settings-label">{browser.name}</span>
             <span className={descriptionClasses}>
-              Signed in through {word}. Sign out ends it on every machine and forgets it here.
+              Signed in through {word}. Signing out disconnects this browser from all machines.
             </span>
           </span>
         </div>
@@ -289,8 +298,8 @@ const MadeLink = ({
           )}
           <span className={descriptionClasses}>
             {inBrowser
-              ? "Copy it to the other computer, or type the code there."
-              : "Opens here and signs in this computer's browser. For another computer, right-click to copy it, or use the code."}
+              ? "Open this link or enter the code in the other browser."
+              : "Open to sign in here. On another computer, use the code or copy the link."}
           </span>
         </span>
       </div>
@@ -310,10 +319,10 @@ const MadeLink = ({
       <div className={addonRowClasses}>
         <span className={`${descriptionClasses} flex-1`} role="status">
           {spent
-            ? `This code ran out at ${untilText(link.expiresAt)}. Make a new one.`
-            : `Works once, until ${untilText(link.expiresAt)}.`}
+            ? `Code expired at ${untilText(link.expiresAt)}. Get a new code.`
+            : `Valid once until ${untilText(link.expiresAt)}.`}
         </span>
-        <button type="button" className={quietClasses} disabled={making} onClick={onNew}>
+        <button type="button" className={machineActionClasses} disabled={making} onClick={onNew}>
           New code
         </button>
       </div>
@@ -321,7 +330,7 @@ const MadeLink = ({
   )
 }
 
-// "Sign in a browser": through the own machine's door when it has one, else the first that does;
+// Direct browser sign-in uses through the own machine's door when it has one, else the first that does;
 // a choice of door only where more than one is open.
 const SignInRow = ({
   browsers,
@@ -335,7 +344,7 @@ const SignInRow = ({
   readonly here: string
   readonly inBrowser: boolean
   readonly wordOf: (id: string) => string
-}): React.JSX.Element => {
+}): React.JSX.Element | null => {
   const open = Object.entries(doors)
     .filter(([, door]) => "url" in door)
     .map(([id]) => id)
@@ -343,23 +352,28 @@ const SignInRow = ({
   const through =
     picked !== null && open.includes(picked) ? picked : open.includes(here) ? here : open[0]
   const [made, setMade] = useState<SignInLink | null>(null)
+  const [showing, setShowing] = useState(false)
   const { failure, busy, run } = useAction()
   const make = (): void => {
     if (through === undefined) return
     run(
-      async () => setMade(await browsers.signInLink(through)),
+      async () => {
+        const link = await browsers.signInLink(through)
+        setMade(link)
+        setShowing(true)
+      },
       `Couldn't make a code on ${wordOf(through)}.`,
     )
   }
+  if (through === undefined) return null
   return (
     <div className={settingsCardClasses}>
       <div className={`${addonRowClasses} flex-wrap`}>
+        <RowTile icon={KeyRound} />
         <span className="flex min-w-0 flex-1 flex-col gap-1">
-          <span className="settings-label">Sign in a browser</span>
+          <span className="settings-label">Direct browser sign-in</span>
           <span className={descriptionClasses}>
-            {through === undefined
-              ? closedText(doors, wordOf)
-              : "Makes a link and a code for one browser. Each works once, for ten minutes."}
+            Use the address for {wordOf(through)} to sign in.
           </span>
         </span>
         <span className="flex shrink-0 items-center gap-2">
@@ -383,20 +397,64 @@ const SignInRow = ({
           )}
           <button
             type="button"
-            className={`${quietClasses} gap-1.5`}
+            className={`${machineActionClasses} gap-1.5`}
             disabled={busy || through === undefined}
             onClick={make}
           >
-            <KeyRound size={13} aria-hidden="true" />
-            Sign in a browser
+            Get code
           </button>
         </span>
       </div>
-      {made && (
-        <MadeLink key={made.code} link={made} inBrowser={inBrowser} onNew={make} making={busy} />
-      )}
-      <Failure>{failure}</Failure>
+      <Dialog
+        open={showing}
+        onOpenChange={setShowing}
+        label="Direct browser sign-in"
+        backdropClassName="overlay fixed inset-0 z-50"
+        positionerClassName="fixed inset-0 z-50 flex items-center justify-center p-4"
+        className="modal flex max-h-[90dvh] w-[min(460px,calc(100vw-32px))] flex-col overflow-y-auto p-4"
+      >
+        <div className="mb-3 flex items-center justify-between gap-3">
+          <DialogTitle className="modal-title m-0 text-heading font-medium">
+            Direct browser sign-in
+          </DialogTitle>
+          <button
+            type="button"
+            className={machineActionClasses}
+            aria-label="Close sign-in code"
+            onClick={() => setShowing(false)}
+          >
+            <X size={16} aria-hidden />
+          </button>
+        </div>
+        {made && (
+          <MadeLink key={made.code} link={made} inBrowser={inBrowser} onNew={make} making={busy} />
+        )}
+        <p className="settings-description m-0 mt-3 text-control leading-5">
+          Keep this code private. It gives access to your machines and terminals.
+        </p>
+        <Failure>{failure}</Failure>
+      </Dialog>
+      {!showing && <Failure>{failure}</Failure>}
     </div>
+  )
+}
+
+// Direct sign-in is useful only where a machine serves its own browser page.
+export const DirectSignIn = ({
+  machines,
+}: {
+  readonly machines: Machines
+}): React.JSX.Element | null => {
+  const { list, doors, wordOf } = useBrowsers(machines)
+  if (!machines.browsers) return null
+  return (
+    <SignInRow
+      browsers={machines.browsers}
+      doors={doors}
+      here={machines.here}
+      inBrowser={list?.some((browser) => browser.thisOne) ?? false}
+      wordOf={wordOf}
+    />
   )
 }
 
@@ -410,7 +468,7 @@ const useMinute = (): number => {
   return now
 }
 
-// Signing in a browser, and every browser signed in through the machines followed.
+// Every device signed in through the machines followed, with rename and sign-out actions.
 export const BrowsersList = ({
   machines,
   phoneOrigin = null,
@@ -420,25 +478,17 @@ export const BrowsersList = ({
   // there is a phone paired over the tunnel.
   readonly phoneOrigin?: string | null
 }): React.JSX.Element | null => {
-  const { list, doors, wordOf } = useBrowsers(machines)
+  const { list, wordOf } = useBrowsers(machines)
   const now = useMinute()
   const browsers = machines.browsers
   if (!browsers) return null
-  const inBrowser = list?.some((browser) => browser.thisOne) ?? false
   return (
     <div className={settingsStackClasses}>
-      <SignInRow
-        browsers={browsers}
-        doors={doors}
-        here={machines.here}
-        inBrowser={inBrowser}
-        wordOf={wordOf}
-      />
       {list === null ? (
         // Null until the first machine answers.
-        <p className={`${descriptionClasses} m-0 px-0.5`}>Asking which browsers are signed in.</p>
+        <p className={`${descriptionClasses} m-0 px-0.5`}>Checking signed-in devices…</p>
       ) : list.length === 0 ? (
-        <p className={`${descriptionClasses} m-0 px-0.5`}>No browser is signed in yet.</p>
+        <p className={`${descriptionClasses} m-0 px-0.5`}>No devices signed in.</p>
       ) : (
         <div className={compactCardClasses}>
           {list.map((browser) => (

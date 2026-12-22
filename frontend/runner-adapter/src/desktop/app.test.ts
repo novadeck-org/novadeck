@@ -1039,6 +1039,7 @@ describe("what the desktop app gives the backend", () => {
     const options = desktopOptions({
       livePages: true,
       pickDirectory: note("pick", Promise.resolve("/work")),
+      openInFileManager: note("show", Promise.resolve(true)),
       beforeQuit: note("before quit", () => {}),
       showAppearance: note("appearance"),
       openLogs: note("logs"),
@@ -1050,6 +1051,7 @@ describe("what the desktop app gives the backend", () => {
     } as unknown as DesktopApp)
     expect(options.livePages).toBe(true)
     expect(await options.pickDirectory!()).toBe("/work")
+    expect(await options.openInFileManager!("/work/tile.jxr", "file")).toBe(true)
     const save = async () => {}
     options.beforeQuit!(save)
     options.showAppearance!({ dark: true } as never)
@@ -1061,6 +1063,7 @@ describe("what the desktop app gives the backend", () => {
     void options.panePicture!({ x: 1, y: 2, width: 300, height: 200 })
     expect(calls).toEqual([
       ["pick"],
+      ["show", "/work/tile.jxr", "file"],
       ["before quit", save],
       ["appearance", { dark: true }],
       ["logs"],

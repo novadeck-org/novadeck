@@ -4,6 +4,7 @@ import type { WorkspaceTarget } from "@novadeck/core/types"
 
 import { ItemBody } from "../item-body"
 import { PaneChrome, PaneTitle, tabTip } from "../pane-row"
+import { itemPathMenu } from "../path-menu"
 import { itemLook } from "../registry"
 import type { ItemStore } from "../store/item-store"
 import { useContent, usePlans } from "../store/use-item-store"
@@ -43,6 +44,7 @@ export const WindowItem = ({
             failed,
           }}
           gone={note.gone}
+          menu={itemPathMenu(item, itemStore.fileManager?.(target))}
         />
       )}
     >

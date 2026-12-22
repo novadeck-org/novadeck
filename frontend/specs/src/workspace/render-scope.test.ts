@@ -380,7 +380,7 @@ describe("workspace render scope", () => {
       }
     }
 
-    it("re-renders only that terminal's stats, and wakes only its reader", async () => {
+    it("re-renders only that terminal's stats, and wakes only its readers", async () => {
       const woken: string[] = []
       const telemetry = watched(woken)
       const { services } = await open(() => ({ ...createSpecBackend(), telemetry }))
@@ -412,8 +412,8 @@ describe("workspace render scope", () => {
       )
       expect(seen).toEqual({ "stats a": 2 })
       // The footer, which reads the whole of it for the subscriptions, and that terminal's
-      // window: no other window's reader.
-      expect(woken.toSorted()).toEqual([first, "whole"].toSorted())
+      // window and tab, which reads its model and effort: no other terminal's reader.
+      expect(woken.toSorted()).toEqual([first, first, "whole"].toSorted())
     })
   })
 })

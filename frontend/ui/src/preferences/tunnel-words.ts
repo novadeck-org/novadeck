@@ -1,34 +1,47 @@
 import type { TunnelReason, TunnelView } from "@novadeck/core/machine-links"
 import { relayHost } from "@novadeck/core/tunnel-words"
 
-export {
-  forgetDescription,
-  pairingWarning,
-  promiseText,
-  relayHost,
-  takeOverDescription,
-} from "@novadeck/core/tunnel-words"
+export { relayHost }
 
-// What Preferences > Machines > From anywhere says of the tunnel (architecture/tunnel-phase4.md):
+// Keep the same access and recovery advice as the server command, in the space beside the QR code.
+export const promiseText = (relay: string | null): string => {
+  const host = relay === null ? "Novadeck's relay" : relayHost(relay)
+  return `${host} serves the page you open. Its operator could change that page to use your access to your machines and terminals.${relay === null ? " You can run your own relay." : ""}`
+}
+
+export const pairingWarning =
+  "Keep this link private. It gives access to your machines and terminals."
+
+export const forgetDescription = (phones: number, newAddress = true): string => {
+  const effect = phones ? `This signs out ${phonesText(phones)}.` : "No devices paired."
+  const recovery = newAddress
+    ? ""
+    : " If someone took control of a computer that used this relay, move the relay to a new address too. Pages at the old address can stay open."
+  return `${effect} Pairing codes expire and this computer gets new keys${newAddress ? " and a new relay address" : ""}.${recovery}`
+}
+
+export const takeOverDescription =
+  "This relay serves one computer at a time. Paired devices lose access to the other computer until it reconnects to this or another relay. If someone took control of that computer, change the relay secret and address before taking over."
+
+// What Preferences > Machines > Connect a device says of the tunnel (architecture/tunnel-phase4.md):
 // pure, so each line can be read beside its case.
 
-export const tunnelLabel = "Reach your machines from anywhere"
+export const tunnelLabel = "Pair a phone or laptop"
 
 export const forgetPoolDescription =
-  "Your machines get a new address on the relay. Every phone pairs again, and codes you made stop working."
+  "All paired devices sign out and pairing codes expire. Your machines get a new relay address."
 
-export const tunnelDescription =
-  "Pair your phone with a QR code. It reaches this computer and every linked machine from any network, through a relay that only passes encrypted data along. Each one only while its Novadeck is open and it's awake."
+export const tunnelDescription = "Scan a QR code or open a link to use Novadeck in your browser."
 
 // Only a desktop app's own runner: the host goes when the app or the computer does.
-export const tunnelHostNote = "A server you keep running is the steadier host."
+export const tunnelHostNote = "Keep Novadeck open and this computer awake to reach it."
 
 export const tunnelPrivacyNote =
-  "The relay sees IP addresses, timing, data sizes, slot and computer fingerprints, reconnects in one run, and the order of computers your phone offers. It can link those computers even while they're offline. Reused keys, the previous slot sent when taking over a relay, and encrypted membership update sizes can link visits or suggest which computers share access."
+  "The relay sees IP addresses, traffic sizes and timing. It sees which machines your device tries and in what order, even when they're offline. Reconnects, reused keys, old relay addresses and the size of encrypted updates can reveal repeat visits and which machines share access."
 
 // Released builds carry the library; a dev build may not.
 export const noLibraryText =
-  "This build of Novadeck doesn't have the tunnel's library, so it can't open the tunnel. Install a release of Novadeck to get it."
+  "This build lacks the tunnel library. Install a release of Novadeck to pair a device."
 
 // Whether a relay address as typed is the one kept, as the runner keeps it: by its origin.
 const originOf = (address: string): string => URL.parse(address.trim())?.origin ?? address.trim()
@@ -47,49 +60,49 @@ export const relayName = (view: Pick<TunnelView, "relay">): string =>
 const reasonText = (reason: TunnelReason, own: boolean, connected = false): string | null => {
   switch (reason) {
     case "machines-off":
-      return "Machines is off, so the tunnel is too. Turn it on in Experimental."
+      return "Machines is off, so the tunnel is too. Turn it on in Preferences → Machines."
     case "no-library":
       return noLibraryText
     case "bad-address":
-      return "Novadeck can't use that relay address. Give the https address your relay answers at."
+      return "Novadeck can't use that relay address. Enter your relay's HTTPS address."
     case "unreachable":
       return "Can't reach the relay. Novadeck keeps trying."
     case "reconnecting":
       return "Reconnecting to the relay."
     case "clock":
-      return "This computer's clock is off from the relay's. Set the right time, and Novadeck tries again."
+      return "Check this computer's clock. Its time differs from the relay's."
     case "unconfigured":
       return own
-        ? "Your relay isn't set up yet. Set its secret there, then the same one below."
-        : "Novadeck's relay isn't set up right now. Phones pair again once it is."
+        ? "Set the same secret on your relay and here."
+        : "Novadeck's relay is unavailable. Try pairing later."
     case "secret":
       return connected
-        ? "The relay doesn't take the new secret yet. A redeploy can take a few minutes."
-        : "The relay doesn't take this secret. Check it's the one set on the relay."
+        ? "The new secret isn't active yet. This can take a few minutes."
+        : "The relay refused this secret. Check it's the one set on the relay."
     case "paused":
-      return "The relay is paused: phones can't reach this computer through it for now."
+      return "The relay is paused. Paired devices can't connect."
     case "full":
-      return "The relay takes no new addresses for now. Novadeck tries again in an hour."
+      return "The relay is full. Novadeck tries again in an hour."
     case "slot-full":
       return "This address has no room for another computer. Novadeck tries again in an hour."
     case "other-computer":
       return "This relay serves another computer. Take it over for this one, or pick another relay."
     case "replaced":
-      return "Another copy of this computer took its place on the relay. Turn the tunnel off on one of them."
+      return "Another copy of this computer took its place on the relay. Close Novadeck on one of them."
     case "update-novadeck":
-      return "Update Novadeck to pair phones through this relay."
+      return "Update Novadeck to pair devices through this relay."
     case "update-relay":
       return own
-        ? "Your relay needs an update. Deploy its latest version, then phones pair again."
-        : "Novadeck's relay needs an update. Phones pair again once it has one."
+        ? "Your relay needs an update before devices can pair."
+        : "Novadeck's relay needs an update. Try pairing later."
     case "limits":
-      return "This relay's limits are too tight for Novadeck. Raise them where it runs."
+      return "Raise the connection limits on your relay."
     case "refused":
       return null
   }
 }
 
-// How it stands now, as a line under the switch; none while it's off and nothing stops it. A
+// How it stands now, in the pairing dialog; none while it's off and nothing stops it. A
 // reason wins over "Connected": a relay can admit this computer and still take no new phone
 // (paused, a secret it doesn't take yet, no channel version shared).
 export const tunnelStatusText = (view: TunnelView): string | null => {
@@ -106,10 +119,7 @@ export const tunnelStatusText = (view: TunnelView): string | null => {
   if (view.relayProtocol === "unknown") return reasonText("update-relay", own)
   // A runner at 46 says a paused relay by its state alone, and other trouble in words.
   if (view.connected && view.relayState === "paused") return reasonText("paused", own)
-  if (view.connected)
-    return view.phones === 0
-      ? `Connected through ${relayName(view)}.`
-      : `Connected. Your phones reach your machines through ${relayName(view)}.`
+  if (view.connected) return `Connected through ${relayName(view)}.`
   return view.problem ?? "Connecting to the relay."
 }
 
@@ -137,7 +147,7 @@ export const canPair = (view: TunnelView): boolean =>
   view.library !== "missing"
 
 export const phonesText = (phones: number): string =>
-  phones === 1 ? "1 phone" : `${phones} phones`
+  phones === 1 ? "1 device" : `${phones} devices`
 
 // The countdown beside a code: minutes and seconds left.
 export const leftText = (ms: number): string => {
@@ -145,19 +155,14 @@ export const leftText = (ms: number): string => {
   return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`
 }
 
-// A relay change asks first where it signs phones out.
+// A relay change asks first where it signs devices out.
 export const relayChangeQuestion = (phones: number, to: string): string =>
-  `Your ${phonesText(phones)} ${phones === 1 ? "is" : "are"} signed out once ${to} takes this computer. Pair ${phones === 1 ? "it" : "them"} again after.`
-
-// A relay that gives each computer its own address (no binding) gives a new one too, so a page
-// a phone saved stops working; a one-computer relay keeps its own address.
-export const forgetRowText = (newAddress: boolean): string =>
-  `${newAddress ? "New keys and a new address" : "New keys"} on the relay, every phone signed out, on all your machines. For a phone or a code in the wrong hands.`
+  `${phonesText(phones)} ${phones === 1 ? "signs" : "sign"} out once this computer connects to ${to}. Pair ${phones === 1 ? "it" : "them"} again with a new code.`
 
 export const forgotText = (phones: number, shared = false): string =>
   phones === 0
-    ? `Done. New keys${shared ? " on all your machines" : ""}, no phone to sign out.`
-    : `Done. ${phonesText(phones)} signed out${shared ? " on all your machines" : ""}. Pair ${phones === 1 ? "it" : "them"} again with a new code.`
+    ? `Keys replaced${shared ? " on all your machines" : ""}. No devices were paired.`
+    : `${phonesText(phones)} signed out${shared ? " on all your machines" : ""}. Pair ${phones === 1 ? "it" : "them"} again with a new code.`
 
 // How many UTF-8 bytes a secret is, as the relay counts it.
 const bytesOf = (text: string): number => new TextEncoder().encode(text).length
@@ -166,11 +171,10 @@ const bytesOf = (text: string): number => new TextEncoder().encode(text).length
 // The relay takes a secret byte for byte, but where it's set (wrangler secret put) trims the
 // end, so one ending in a space or a new line could never match.
 export const secretProblem = (secret: string): string | null => {
-  if (/\s$/.test(secret))
-    return "The secret can't end in a space or a new line. Set one that doesn't, there and here."
+  if (/\s$/.test(secret)) return "The secret can't end in a space or a new line."
   const bytes = bytesOf(secret)
-  if (bytes < 32) return "The secret is at least 32 characters. Use the one set on your relay."
-  if (bytes > 256) return "The secret is at most 256 characters."
+  if (bytes < 32) return "The relay secret needs at least 32 bytes."
+  if (bytes > 256) return "The relay secret can be at most 256 bytes."
   return null
 }
 
@@ -178,8 +182,7 @@ export const secretProblem = (secret: string): string | null => {
 // the last word.
 export const relayProblem = (address: string): string | null => {
   const url = URL.parse(address.trim())
-  if (url === null)
-    return "That isn't an address. Give your relay's, such as https://relay.example.com."
-  if (url.protocol !== "https:") return "A relay's address starts with https://."
+  if (url === null) return "That isn't an address. Try https://relay.example.com."
+  if (url.protocol !== "https:") return "Start the relay address with https://."
   return null
 }

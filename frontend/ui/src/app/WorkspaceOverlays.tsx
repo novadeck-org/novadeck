@@ -7,6 +7,7 @@ import { orderedTiles, tileOf } from "@novadeck/core/roster"
 import type { TerminalShell, TerminalShells } from "@novadeck/core/shells"
 import { activeProject } from "@novadeck/core/state"
 import type { SchemePreference, Tile } from "@novadeck/core/types"
+import type { WorkLeft } from "@novadeck/core/works"
 import { TourConsentDialog } from "@novadeck/tour/TourConsent"
 import { useTourOffer, useTourRun } from "@novadeck/tour/TourProvider"
 import {
@@ -41,6 +42,7 @@ import { CloseTerminalDialog } from "../terminals/CloseTerminalDialog"
 import { MoveTeammateDialog } from "../terminals/MoveTeammateDialog"
 import { visibleSwitcher } from "../terminals/recent"
 import { TerminalSwitcher } from "../terminals/TerminalSwitcher"
+import { sameWakeRows, WakeDialog, wakeRows, type WakeRow } from "../terminals/WakeDialog"
 import { schemeCountOfTheme } from "../theme/themes"
 import { CloseTeamRows } from "./CloseTeamRows"
 import {
@@ -89,6 +91,8 @@ const Loaded = ({
 const closeTeamRows = (rows: readonly CloseTeamRow[]): React.JSX.Element => (
   <CloseTeamRows rows={rows} />
 )
+
+const noneLeft: readonly WorkLeft[] = []
 
 const always = (): (() => void) => () => {}
 // The backend's transcript setting, for Preferences; undefined where it keeps none.
@@ -142,10 +146,9 @@ const useMurmurSwitch = (
   return backend.murmur && murmurSwitch && { enabled, onChange: murmurSwitch.set }
 }
 
-// Whether an Experimental switch the backend keeps (the shipping gate, the Help menu) is on, for
-// Preferences; undefined where the backend has none.
+// Whether a switch the backend keeps is on, for Preferences; undefined where it has none.
 const useSwitch = (
-  toggle: Backend["shippingGate"] | Backend["tourHelp"],
+  toggle: Backend["shippingGate" | "tourHelp" | "computerUse"],
 ): { readonly enabled: boolean; readonly onChange: (enabled: boolean) => void } | undefined => {
   const enabled = useSyncExternalStore(
     toggle?.enabled.subscribe ?? always,
@@ -219,6 +222,15 @@ const useApproval = (
     (workspace) => (first ? approvalView(first, workspace) : null),
     sameApprovalView,
   )
+}
+
+// The agents the last stop cut short, which the person is asked about, as their terminals are now.
+const useWakeRows = (wakes: Backend["wakes"]): readonly WakeRow[] => {
+  const pending = useSyncExternalStore(
+    wakes?.pending.subscribe ?? always,
+    () => wakes?.pending.getSnapshot() ?? noAsks,
+  )
+  return useWorkspaceState((workspace) => wakeRows(pending, workspace), sameWakeRows)
 }
 
 const noAgents: readonly never[] = []
@@ -488,6 +500,7 @@ export const WorkspaceOverlays = memo((): React.JSX.Element => {
       setSetAside(new Map([...setAside].filter(([, asker]) => asker !== selectedTerminal)))
   }
   const approval = useApproval(backend.approvals, setAside)
+  const wakes = useWakeRows(backend.wakes)
   const voice = useVoice(backend.voice)
   const murmur = useMurmur(useShownMurmur(backend))
   const { go, closeDialog } = navigation
@@ -726,8 +739,10 @@ export const WorkspaceOverlays = memo((): React.JSX.Element => {
         onRetry={retryAfterCrashLoop}
         onDismiss={dismissCrashLoop}
       />
+      {backend.wakes && <WakeDialog rows={wakes} onAnswer={backend.wakes.answer} />}
       <CloseTerminalDialog
         terminal={closingTerminal}
+        left={pending?.left ?? noneLeft}
         keepsHistory={backend.history !== undefined}
         team={closingTeam}
         teamRows={closeTeamRows}

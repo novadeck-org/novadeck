@@ -301,7 +301,7 @@ impl Desktop for Portal {
         self.stop = stop;
         stop
     }
-    fn capture(&mut self) -> Result<Picture> {
+    fn capture(&mut self, _longest: u32) -> Result<Picture> {
         let picture = self.stream.picture()?;
         if (picture.width, picture.height) != (self.pixels.width, self.pixels.height) {
             self.stop = Some(Stop::System(RESIZED));
@@ -367,9 +367,15 @@ impl Desktop for Portal {
         let layout = self.layout(false)?;
         wayland::Keyboard::key(self, &layout, key, true)
     }
-    fn type_text(&mut self, text: &str) -> Result<()> {
+    fn type_text(&mut self, text: &str, pace: &mut crate::motion::Typing) -> Result<()> {
         let layout = self.layout(true)?;
-        wayland::Keyboard::type_text(self, &layout, text)
+        wayland::Keyboard::type_text(self, &layout, text, |_, phase| {
+            match phase {
+                wayland::Phase::Pressed => pace.hold(),
+                wayland::Phase::Released => pace.pause(),
+            }
+            Ok(())
+        })
     }
 }
 

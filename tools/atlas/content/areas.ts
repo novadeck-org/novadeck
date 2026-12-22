@@ -113,6 +113,14 @@ export const notes: Record<string, Note> = {
     purpose: "Who may control the desktop: permission and one holder.",
     entries: [{ file: `${runner}/computer/computer.ts`, text: "export class Computer" }],
   },
+  "backend/runner/command-line": {
+    purpose: "The `novadeck` command: invite and join.",
+    entries: [
+      { file: `${runner}/command-line/listen.ts`, text: "export const listenForCommands" },
+      { file: `${runner}/command-line/commands.ts`, text: "export const runCommand" },
+    ],
+    docs: ["dev-docs/backend-api.md"],
+  },
   "backend/runner/companions": {
     purpose:
       "The items an agent shows beside its terminal (files, pages, plans), their records, content, the requests that open them, the looks at a page, and the files it never shows by itself.",

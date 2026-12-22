@@ -11,7 +11,6 @@ import type {
 import type { ServerUpdate } from "@novadeck/core/server-update"
 import { createStore, type Store } from "@novadeck/core/store"
 import {
-  inviteCode,
   readInviteCode,
   tunnelReasons,
   type Listener,
@@ -25,7 +24,7 @@ import { serverUpdateOf } from "./server-updates"
 import { consume } from "./streams"
 
 // The runner's linked machines: `machines.watch` followed into a store, and the calls that make
-// and end links, an invite read and written as one line (`inviteCode`). Beside them, where the
+// and end links, reading a pasted invite with `readInviteCode`. Beside them, where the
 // runner has one (revision 42), this computer's listener for other devices: read as the links
 // are followed, and again after each change made here. And where the runner knows of it
 // (revision 46), the tunnel: followed while its setting shows.
@@ -228,6 +227,21 @@ export const runnerTunnel = (
       void changes.return?.()?.catch(() => {})
     }
   }
+  // Opening and closing a dialog can race a response, especially over a remote connection.
+  // Serialize those requests and refresh before an invite can use a previous relay's status.
+  let pending = Promise.resolve()
+  const pairing = async (active: boolean): Promise<void> => {
+    if (calls.pairing && supports?.("tunnel.pairing")) {
+      await calls.pairing(active)
+    } else {
+      // A manual switch belongs to the whole runner. Older runners can't tell whether
+      // another window still needs it. Keep serving their existing, manually enabled relay.
+      if (!active) return
+      if (!(await calls.status()).enabled)
+        throw new Error("Update Novadeck on this machine to start pairing automatically.")
+    }
+    await Promise.all([read(), readSettings()])
+  }
   return {
     view,
     follow: () => {
@@ -253,6 +267,11 @@ export const runnerTunnel = (
       )
       // Read at once where no watch tells it, so the view doesn't wait for the next poll.
       if (followers === 0 || !watches) await read()
+    },
+    pairing: (active) => {
+      const next = track(pending.then(() => pairing(active)))
+      pending = next.catch(() => {})
+      return next
     },
     invite: () => track(calls.invite()),
     forget: () => track(calls.forget()),
@@ -384,14 +403,6 @@ export const createRunnerMachineLinks = (
     links: {
       list,
       ...(pool && { pool }),
-      invite: async () => {
-        const invite = await track(calls.invite())
-        return {
-          code: inviteCode(invite),
-          runnerName: invite.runner.name,
-          expiresAt: invite.expiresAt,
-        }
-      },
       join: async (code) => {
         const read = readInviteCode(code)
         if (read === undefined)

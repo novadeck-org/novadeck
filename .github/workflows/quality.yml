@@ -176,11 +176,10 @@ jobs:
           (cd backend/relay && cargo test --locked --no-run)
           (cd backend/computer-use && cargo test --locked --no-run)
 
-      # Three minutes inside the job's own limit, so a hung test ends this step and the
-      # failures' upload below still runs, rather than the whole job being cancelled.
+      # Leave ten minutes for setup and uploading failures if the tests time out.
       - name: Run ${{ matrix.name }}
         run: ${{ matrix.command }}
-        timeout-minutes: ${{ runner.os == 'macOS' && (matrix.command == 'npm run test:macos2' && 55 || matrix.command == 'npm run test:macos3' && 55 || matrix.command == 'npm run test:macos1' && 40 || 30) || runner.os == 'Windows' && matrix.shard == 0 && 22 || runner.os == 'Windows' && matrix.browser && matrix.shard && 27 || matrix.browser && matrix.shard && 22 || (matrix.browser || matrix.shard) && 17 || 7 }}
+        timeout-minutes: ${{ runner.os == 'macOS' && (matrix.command == 'npm run test:macos2' && 55 || matrix.command == 'npm run test:macos3' && 55 || matrix.command == 'npm run test:macos1' && 40 || 30) || runner.os == 'Windows' && 27 || matrix.browser && matrix.shard && 22 || (matrix.browser || matrix.shard) && 17 || 7 }}
         env:
           NOVADECK_REQUIRE_FISH: ${{ steps.setup.outputs.fish == 'true' && '1' || '' }}
           # A re-run with debug logging records Playwright traces of failed UI specs.
@@ -239,12 +238,17 @@ jobs:
     needs: plan
     if: ${{ !cancelled() && needs.plan.outputs.computer != 'false' }}
     name: Computer use (${{ matrix.desktop }})
-    runs-on: ${{ matrix.desktop == 'KDE' && 'ubuntu-26.04' || 'ubuntu-24.04' }}
+    runs-on: ${{ matrix.os || 'ubuntu-24.04' }}
     timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
-        desktop: [GNOME, KDE, wlroots, x11]
+        desktop: [GNOME, KDE, wlroots, x11, Windows]
+        include:
+          - desktop: KDE
+            os: ubuntu-26.04
+          - desktop: Windows
+            os: windows-latest
     steps:
       - name: Check Out Repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -258,25 +262,11 @@ jobs:
       # GNOME and KDE share through PipeWire and their portals. Sway speaks wlroots'
       # protocols directly. None needs a GPU or a login session.
       - name: Install Desktop
+        if: runner.os == 'Linux'
         timeout-minutes: 7
         env:
           DESKTOP: ${{ matrix.desktop }}
-        run: |
-          portal=(pipewire wireplumber xdg-desktop-portal python3-gi gir1.2-atspi-2.0 at-spi2-core)
-          case "$DESKTOP" in
-            GNOME) packages=("${portal[@]}" gnome-shell xdg-desktop-portal-gnome) ;;
-            KDE) packages=("${portal[@]}" kwin-wayland xdg-desktop-portal-kde plasma-workspace qt6-wayland qml6-module-org-kde-kirigami) ;;
-            wlroots) packages=(sway) ;;
-            x11) packages=(xvfb xauth libxtst6) ;;
-            *) exit 1 ;;
-          esac
-          # A third-party feed on the image can fail even when Ubuntu is reachable.
-          ubuntu=/etc/apt/sources.list.d/ubuntu.sources
-          [[ -f $ubuntu ]] || ubuntu=/etc/apt/sources.list
-          sources=(-o "Dir::Etc::sourcelist=$ubuntu" -o Dir::Etc::sourceparts=-)
-          sudo apt-get "${sources[@]}" update -qq
-          sudo env DEBIAN_FRONTEND=noninteractive apt-get "${sources[@]}" install -y --no-install-recommends \
-            dbus-daemon libgl1-mesa-dri libgtk-3-0t64 libasound2t64 "${packages[@]}"
+        run: bash apps/desktop/scripts/computer-smoke/install.sh "$DESKTOP"
 
       # KWin only streams OpenGL outputs. Give it the VM's virtual graphics device.
       - name: Set Up Virtual Graphics
@@ -292,7 +282,9 @@ jobs:
       # Leave time for the screenshots and logs even if Electron hangs.
       - name: Test Desktop Input
         timeout-minutes: 6
+        shell: bash
         env:
+          COMPUTER_SMOKE_HOSTED: ${{ runner.os == 'Windows' && '1' || '0' }}
           COMPUTER_SMOKE_OUTPUT: ${{ runner.temp }}/computer
           DESKTOP: ${{ matrix.desktop }}
         run: node apps/desktop/scripts/computer-smoke.mjs "$DESKTOP"
@@ -315,11 +307,10 @@ jobs:
     if: ${{ !cancelled() && needs.plan.outputs.windows != 'false' }}
     name: ${{ matrix.name }}
     runs-on: ${{ matrix.os }}
-    # The three browser parts run the specs' Mac pass too (frontend/specs' `eachPlatform`), and
-    # Windows 2/3 grew to about 21 minutes (the nights of 11-27 to 11-29) before the parts were
-    # rebalanced, so their tests have 27 minutes; the one job of the system packages has 22. The
-    # job has ten minutes more than its tests.
-    timeout-minutes: ${{ matrix.browser && 37 || 27 }}
+    # A terminal change can take as long as a full shard. Its proof row ran out of
+    # time at 22 minutes on #1634 and #1636. Give all Windows rows 27 minutes for
+    # tests and ten more for setup and uploads.
+    timeout-minutes: 37
     env:
       # The packages the plan says to test, which `test:system` reads.
       NOVADECK_TEST_PACKAGES: ${{ needs.plan.outputs.windows-packages }}
@@ -386,8 +377,8 @@ jobs:
     if: ${{ !cancelled() && needs.plan.outputs.proof == 'true' }}
     name: ${{ matrix.name }}
     runs-on: ${{ matrix.os }}
-    # As the Windows job's system packages: 22 for the tests, ten more for the job.
-    timeout-minutes: 32
+    # Match the Windows job that runs the same system packages.
+    timeout-minutes: 37
     env:
       NOVADECK_TEST_PACKAGES: ${{ toJSON(matrix.packages) }}
       NOVADECK_TEST_CONTINUE: "true"

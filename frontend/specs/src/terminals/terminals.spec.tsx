@@ -490,7 +490,7 @@ describe("closing terminals", () => {
       await expect
         .element(dialog.getByRole("heading", { name: "Close this terminal?" }))
         .toBeVisible()
-      await expect.element(dialog.getByText("zsh is still running in it.")).toBeVisible()
+      await expect.element(dialog.getByText("Closing this terminal stops zsh.")).toBeVisible()
       await expect.element(dialog.getByRole("button", { name: "Cancel" })).toHaveFocus()
 
       await dialog.getByRole("button", { name: "Cancel" }).click()
@@ -595,15 +595,30 @@ describe("closing terminals", () => {
     })
   })
 
+  context("when an idle terminal's worktree holds work", () => {
+    it("names the worktree and what it holds, offering to trash it, before it closes", async () => {
+      await openWorkspace()
+
+      await tabAction("Close Build").click()
+
+      await expect.element(closeConfirmation().getByText(/uncommitted files/)).toBeVisible()
+      await expect
+        .element(closeConfirmation().getByRole("checkbox", { name: "Trash it too" }))
+        .not.toBeChecked()
+      await confirmClose()
+      await expect.element(terminalTab("Build")).not.toBeInTheDocument()
+    })
+  })
+
   context("when every terminal is closed", () => {
     it("shows an empty workspace that can start again", async () => {
       await openWorkspace()
       for (const name of terminalTabNames()) {
         // eslint-disable-next-line no-await-in-loop -- Each close changes the list.
         await tabAction(`Close ${name}`).click()
-        // Every demo terminal but Build runs a program, so closing it asks first.
+        // Each runs a program or, as Build, leaves a worktree with work, so closing it asks first.
         // eslint-disable-next-line no-await-in-loop -- Answers this close before the next.
-        if (name !== "Build") await confirmClose()
+        await confirmClose()
       }
 
       await expect.element(page.getByRole("heading", { name: "No terminals open" })).toBeVisible()
@@ -621,9 +636,9 @@ describe("closing terminals", () => {
       for (const name of terminalTabNames().slice(1)) {
         // eslint-disable-next-line no-await-in-loop -- Each close changes the list.
         await tabAction(`Close ${name}`).click()
-        // Every demo terminal but Build runs a program, so closing it asks first.
+        // Each runs a program or, as Build, leaves a worktree with work, so closing it asks first.
         // eslint-disable-next-line no-await-in-loop -- Answers this close before the next.
-        if (name !== "Build") await confirmClose()
+        await confirmClose()
       }
 
       await expect.poll(visibleTerminalCounts).toEqual(["1 terminal"])

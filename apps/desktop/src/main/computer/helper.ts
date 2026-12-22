@@ -1,13 +1,30 @@
 import { spawn, type ChildProcessByStdio } from "node:child_process"
 import type { Readable, Writable } from "node:stream"
 
-import type { ComputerAction } from "@novadeck/protocol"
+import {
+  computerDiagnostics,
+  type ComputerAction,
+  type ComputerDiagnostics,
+  type ScreenshotLongest,
+} from "@novadeck/protocol"
 
 type Child = ChildProcessByStdio<Writable, Readable, null>
 type Reply = Record<string, unknown>
 type Pending = { resolve: (reply: Reply) => void; reject: (error: Error) => void }
 const lost = "The desktop helper stopped."
 const invalid = "The desktop helper sent an unreadable answer."
+
+// Optional measurements must never turn delivered input into a failed action.
+const readDiagnostics = (reply: Reply) => computerDiagnostics.safeParse(reply).data ?? {}
+
+export class ActionError extends Error {
+  constructor(
+    message: string,
+    readonly diagnostics: ComputerDiagnostics,
+  ) {
+    super(message)
+  }
+}
 
 /** One helper per desktop connection. Only the helper knows how to restore a share. */
 export class Helper {
@@ -69,10 +86,11 @@ export class Helper {
       if (reply.ok) pending.resolve(reply)
       else
         pending.reject(
-          new Error(
+          new ActionError(
             typeof reply.message === "string" && reply.message
               ? reply.message
               : "The desktop action failed.",
+            readDiagnostics(reply),
           ),
         )
     }
@@ -112,12 +130,14 @@ export class Helper {
     )
   }
 
-  async screenshot(): Promise<{
+  async screenshot(longest: ScreenshotLongest = 1536): Promise<{
     png: string
     mime: "image/png" | "image/jpeg"
     screen: { width: number; height: number; still: boolean }
+    diagnostics: ComputerDiagnostics
   }> {
-    const { png, mime = "image/png", width, height, still } = await this.send({ op: "screenshot" })
+    const reply = await this.send({ op: "screenshot", longest })
+    const { png, mime = "image/png", width, height, still } = reply
     if (
       typeof png !== "string" ||
       (mime !== "image/png" && mime !== "image/jpeg") ||
@@ -128,15 +148,18 @@ export class Helper {
       !Number.isInteger(height) ||
       width < 1 ||
       height < 1 ||
-      width > 1536 ||
-      height > 1536 ||
+      width > longest ||
+      height > longest ||
       typeof still !== "boolean"
     )
       throw new Error(invalid)
-    return { png, mime, screen: { width, height, still } }
+    return { png, mime, screen: { width, height, still }, diagnostics: readDiagnostics(reply) }
   }
 
-  async input(input: Exclude<ComputerAction, { action: "screenshot" | "wait" }>) {
+  async input(
+    input: Exclude<ComputerAction, { action: "screenshot" | "wait" }>,
+    remainingMs: number,
+  ) {
     const { action, ...fields } = input
     const defaults =
       action === "click"
@@ -144,7 +167,7 @@ export class Helper {
         : action === "scroll"
           ? { down: 0, right: 0 }
           : {}
-    await this.send({ op: action, ...defaults, ...fields })
+    return readDiagnostics(await this.send({ op: action, ...defaults, ...fields, remainingMs }))
   }
 
   close() {

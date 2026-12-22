@@ -1,4 +1,5 @@
 import type { Log } from "@novadeck/log"
+import { relayDialler } from "@novadeck/runner/peer"
 import type {
   IpcMainEvent,
   IpcMainInvokeEvent,
@@ -6,6 +7,7 @@ import type {
   MessagePortMain,
 } from "electron"
 
+import { tunnelOverrides } from "../../runner/tunnel.js"
 import type { KeyStorage } from "../transcript-key.js"
 import { registerMachineAccessIpc, tellMachineAccess } from "./access-ipc.js"
 import { credentialStore } from "./credentials.js"
@@ -24,7 +26,7 @@ type Ipc = {
 /**
  * Following other machines, in the main process: pages ask for ports to a machine, main relays
  * each with a credential it keeps, and tells every window why it has none. Starts nothing until
- * a page asks for a port or signs in; a page asks only with the Experimental `machines` switch on.
+ * a page asks for a port or signs in; a page asks only with the Machines switch on.
  * Returns what ends it, as the app quits: sockets first, then the own runner client.
  */
 export const followMachines = (options: {
@@ -65,6 +67,7 @@ export const followMachines = (options: {
     channel: options.channel,
     links,
     address: runner.address,
+    dial: relayDialler(tunnelOverrides(process.env).link),
   })
   return {
     close: async () => {

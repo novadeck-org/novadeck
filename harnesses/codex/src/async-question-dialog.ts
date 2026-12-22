@@ -222,8 +222,13 @@ export const asyncQuestions = (
   const questions = asked.filter((_, index) => !answered.has(index))
   if (questions.length === 0) return refuse("async-question.asyncQuestions.3")
   const [first] = questions
-  const picker = pickerOf(lines)
-  const panel = panelOf(lines)
+  // In a later turn, a picker or panel that isn't this request's is that turn's own
+  // question's: a person's prompt into the turn Codex runs on (its turn to Novadeck) leaves
+  // this one's, which still answers.
+  const drawn = pickerOf(lines)
+  const counted = panelOf(lines)
+  const picker = facts.laterTurn && drawn && !pickerOn(drawn, first!) ? undefined : drawn
+  const panel = facts.laterTurn && counted !== questions.length ? undefined : counted
   // Codex drops its panel and picker when the turn ends, but 0.166.0 still draws them for a
   // few hundred ms after its Stop hook, under the turn's last words where its status row
   // was (probed 2026-10-31; seen in CI the same day): keys pressed there open nothing, so
@@ -255,9 +260,12 @@ export const asyncQuestions = (
   }
   const gone = opening === undefined
   // After the turn the questions are dropped, and the answer is the next prompt, which
-  // quotes each on a line of its own: one that runs over lines quotes as nothing.
-  if (gone && (!idle(lines) || questions.some(({ title }) => /[\r\n]/.test(title.trim()))))
+  // quotes each on a line of its own: one that runs over lines quotes as nothing. Where a
+  // later turn runs, one a message started, Codex draws nothing of them, and the answer goes
+  // once it ends (the driver refuses a prompt while the agent works): no screen tells more.
+  if (gone && questions.some(({ title }) => /[\r\n]/.test(title.trim())))
     return refuse("async-question.asyncQuestions.8")
+  if (gone && !facts.laterTurn && !idle(lines)) return refuse("async-question.asyncQuestions.9")
 
   return {
     dialog: {

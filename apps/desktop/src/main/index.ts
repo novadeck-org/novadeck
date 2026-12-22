@@ -63,8 +63,12 @@ import {
   tellKeepAwake,
 } from "./awake/keep-awake.js"
 import { desktopControl } from "./computer/index.js"
+import { isOverlay, openOverlay } from "./computer/overlay.js"
+import { computerWidget } from "./computer/widget.js"
+import { xwaylandOverlay } from "./computer/xwayland.js"
 import { dataFolderName, logsFolder } from "./data-folder.js"
 import { feedbackAbout, feedbackOrigin, registerFeedbackIpc, sendFeedback } from "./feedback.js"
+import { registerFileManagerIpc } from "./file-manager.js"
 import { detectSoftwareGraphics } from "./graphics/software.js"
 import { raiseWebglContexts, webglContextsArgument } from "./graphics/webgl.js"
 import {
@@ -357,9 +361,9 @@ const { looker } = pages
 // Whether an event comes from the main frame of an app window's own UI.
 const fromApp = (event: IpcMainEvent): boolean => appWindow(event) !== undefined
 
-// The app's own windows: a look's is out of sight and no one's to save, show or count.
+// Neither a look nor the floating Stop control is a workspace to save, show or count.
 const appWindows = (): BrowserWindow[] =>
-  BrowserWindow.getAllWindows().filter((window) => !looker.is(window))
+  BrowserWindow.getAllWindows().filter((window) => !looker.is(window) && !isOverlay(window))
 
 // The last update offer, told to the app's pages as it arrives and to any that ask later.
 const offers = trackOffer(() => appPages(appWindows()))
@@ -373,6 +377,8 @@ const offered = (): string | undefined => {
 // The copies of the app on this machine: the installed ones, and starting one in this one's
 // place.
 const copies = machineCopies({ appId, exitApp, offered, log: warnings("install") })
+// An update replaces the app alone; its `novadeck` command follows here.
+void copies.refreshCommand()
 // What decides how this build updates, and the updates themselves.
 const build = buildFacts(copies.windowsInstalled)
 const updates = updating({
@@ -484,6 +490,26 @@ const projectWindows = createProjectWindows<BrowserWindow>({
   },
   voiceMoved: (from, to) => voiceBook.moved(from, to),
 })
+const widget = computerWidget({
+  state: () => {
+    if (quitting.stopping || (process.platform !== "darwin" && !projectWindows.size()))
+      return "closed"
+    return projectWindows
+      .list()
+      .some(({ window }) => !window.isDestroyed() && !window.isMinimized() && window.isFocused())
+      ? "focused"
+      : "away"
+  },
+  open: (info, stop) => {
+    const wayland =
+      process.platform === "linux" &&
+      process.env.WAYLAND_DISPLAY &&
+      app.commandLine.getSwitchValue("ozone-platform") !== "x11"
+    const open = wayland ? xwaylandOverlay : openOverlay
+    return open({ ...info, scheme: nativeTheme.shouldUseDarkColors ? "dark" : "light" }, stop)
+  },
+  warn: warnings("computer"),
+})
 // The address the app's own server answers on, once it does.
 const appOrigin = (): string => {
   if (!server) throw new Error("The app's server is not up yet.")
@@ -535,12 +561,17 @@ const createWindow = (
   windowKeys.set(window, key)
   projectWindows.add(window, options.projectId)
   window.on("focus", () => projectWindows.used(window))
+  window.on("focus", widget.refresh)
+  window.on("blur", widget.refresh)
+  window.on("minimize", widget.refresh)
+  window.on("restore", widget.refresh)
   window.on("move", rememberWindowsSoon)
   window.on("resize", rememberWindowsSoon)
   window.on("closed", () => {
     // Whether it had the voice, as it did when it closed: its notifications go with it.
     const wasVoice = projectWindows.hasVoice(window)
     projectWindows.remove(window)
+    widget.refresh()
     voiceBook.closed(window, wasVoice, projectWindows.size())
     rememberWindows()
   })
@@ -675,7 +706,7 @@ const launch = async (): Promise<void> => {
     entry: join(currentDirectory, "runner.js"),
     database: join(app.getPath("userData"), "workspace.sqlite"),
     relay: relayPath(),
-    computer: desktopControl(globalShortcut, computerUsePath),
+    computer: desktopControl(globalShortcut, computerUsePath, widget),
     tour: JSON.stringify(tourAssets()),
     web: webFolder(),
     engine: voice.manifest,
@@ -994,6 +1025,18 @@ const launch = async (): Promise<void> => {
     const picked = result.canceled ? undefined : result.filePaths[0]
     // The runner stores real paths, so a folder opened through a symlink still matches.
     return picked === undefined ? null : realpath(picked).catch(() => picked)
+  })
+  registerFileManagerIpc(ipcMain, {
+    window: appWindow,
+    open: (path) => shell.openPath(path),
+    reveal: (path) => shell.showItemInFolder(path),
+    failed: (window) =>
+      dialog.showMessageBox(window, {
+        type: "error",
+        message: "Couldn't open this location.",
+        detail: "Check that it still exists or use Copy path.",
+        buttons: ["OK"],
+      }),
   })
   const started = await startHttpServer({
     port: 0,

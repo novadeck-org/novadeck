@@ -56,7 +56,7 @@ import type { ClientWindows } from "./client-windows.js"
 import { type CloseAnswer } from "./closes.js"
 import { coalesced } from "./coalesce.js"
 import { expectedAgent } from "./commands.js"
-import { Companion, type Checkout } from "./companion.js"
+import { Companion, type Whereabouts } from "./companion.js"
 import { carriedBy } from "./context-notice.js"
 import { Controls } from "./controls.js"
 import { conversationDetail } from "./conversation.js"
@@ -68,6 +68,7 @@ import {
   shutdownTreeGraceMs,
   shutdownTreesMs,
   stopBeforeClose,
+  stopBeforeQuit,
   treeGraceMs,
 } from "./ending.js"
 import { failed } from "./failures.js"
@@ -116,6 +117,7 @@ import { openedWith, renamed as renamedTo, summaryTitle, unnamed, type Naming } 
 import { transcriptImage, type ImageAsk, type OwnImage } from "./transcript-images.js"
 import { followTranscript } from "./transcripts.js"
 import { Typing, type InterruptInput, type Prompted, type PromptInput } from "./typing.js"
+import type { WakeAsks } from "./wake-asks.js"
 
 type Create = {
   id: string
@@ -258,6 +260,7 @@ export class Terminals {
       | "murmurTimes"
       | "pty"
       | "hibernateAfterMinutes"
+      | "away"
       | "agentMode"
       | "shipping"
       | "hibernation"
@@ -604,6 +607,7 @@ export class Terminals {
       closed: (id) => this.closedIds.has(id),
       record: (id) => this.records.get(id),
       stopping: () => this.stopping,
+      away: () => options.away ?? null,
       create: async (row, resume) => {
         const owner = `wake:${row.id}`
         const { id, sessionId, cwd } = row
@@ -1381,7 +1385,7 @@ export class Terminals {
       const saved = this.saves.saved(input.terminalId)
       if (saved)
         this.history.closingSaved(saved, closedBy, this.sleepers.resting(input.terminalId)?.agent)
-      this.forget(input.terminalId)
+      this.forget(input.terminalId, { closes: saved !== undefined })
       if (!saved) throw new DomainError("TERMINAL_NOT_FOUND")
       this.streams.removed(saved)
       this.streams.end(input.terminalId)
@@ -1468,8 +1472,8 @@ export class Terminals {
     }
   }
 
-  /** Forgets what restores the terminal, and unless told not to, the sessions it claimed. */
-  private forget(terminalId: string, { claims = true } = {}): void {
+  /** Forgets what restores it, and the sessions it claimed; one closed before `closes` no more. */
+  private forget(terminalId: string, { claims = true, closes = true } = {}): void {
     // Its items go first, so watchers hear of each before its record cascades them away.
     this.companion.closed(terminalId)
     this.messaging.unregister(terminalId, true)
@@ -1483,7 +1487,7 @@ export class Terminals {
       this.claims.release(terminalId)
       // Its row, if History kept one, no longer reads as held by it.
       this.history.released(terminalId)
-      this.options.worktrees?.service.ownerClosed()
+      if (closes) this.options.worktrees?.service.ownerClosed(terminalId)
     }
     this.calls.forgetOpener(terminalId)
     // Forgotten while the runner stops too, as a close then still stands.
@@ -1498,9 +1502,9 @@ export class Terminals {
     return this.companion.place(terminalId)
   }
 
-  /** The git checkout each open terminal works in now, for the Worktrees panel. */
-  checkouts(): Promise<Checkout[]> {
-    return this.companion.checkouts(this.list())
+  /** Where each open terminal and its agent are, for the Worktrees panel and cleanup (`checkoutsOf`). */
+  whereabouts(): Promise<Whereabouts[]> {
+    return this.companion.whereabouts(this.list())
   }
 
   /**
@@ -1731,6 +1735,11 @@ export class Terminals {
     this.confirms.answer(answer, ownerId)
   }
 
+  /** The agents the last stop cut short, which the person is asked about (see `WakeAsks`). */
+  get wakes(): WakeAsks {
+    return this.sleepers.asks
+  }
+
   /** The person ends a terminal's lead (see `Leads.releaseByPerson`). */
   releaseLead(terminalId: string): void {
     this.calls.leads.releaseByPerson(terminalId)
@@ -1815,6 +1824,7 @@ export class Terminals {
 
   private async stop(): Promise<void> {
     this.murmur?.stop()
+    await stopBeforeQuit(this.records.values())
     await this.host.shutdown()
     this.records.clear()
     this.pendingOwners.clear()

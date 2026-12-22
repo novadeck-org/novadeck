@@ -181,6 +181,42 @@ export type MachineInvite = z.infer<typeof machineInvite>
 export type RunnerRef = z.infer<typeof runnerRef>
 
 /**
+ * Where a computer is reached through a relay: its slot there, the slot's origin, and its own
+ * public key (base64url), which only it can answer for, whatever the relay does.
+ */
+export type RelayAddress = {
+  readonly origin: string
+  readonly slot: string
+  readonly hostKey: string
+}
+
+const linkPath = "/api/link"
+
+/**
+ * A relay address as a link URL, the one form a machine's address is kept, listed and invited in:
+ * `wss://<the slot's host>/api/link?slot=<slot>&host=<key>`.
+ */
+export const relayLinkUrl = ({ origin, slot, hostKey }: RelayAddress): string =>
+  `${origin.replace(/^http/, "ws")}${linkPath}?slot=${slot}&host=${hostKey}`
+
+/** The relay address a link URL holds, or `undefined` for one dialled directly. */
+export const readRelayLink = (link: string): RelayAddress | undefined => {
+  let url: URL
+  try {
+    url = new URL(link)
+  } catch {
+    return undefined
+  }
+  if (!/^(ws|http)s?:$/.test(url.protocol) || url.pathname !== linkPath) return undefined
+  const slot = url.searchParams.get("slot")
+  const hostKey = url.searchParams.get("host")
+  if (slot === null || !/^[a-z2-7]{26}$/.test(slot)) return undefined
+  if (hostKey === null || !/^[\w-]{43}$/.test(hostKey)) return undefined
+  const secure = url.protocol === "wss:" || url.protocol === "https:"
+  return { origin: `${secure ? "https" : "http"}://${url.host}`, slot, hostKey }
+}
+
+/**
  * An invite as one line the person copies to the other runner, its address and its invite
  * together: `<url>#<invite>`. A link URL keeps no fragment, so the last `#` divides them.
  */

@@ -2,6 +2,7 @@ import { copyFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 import { setTimeout as sleep } from "node:timers/promises"
 
+import { sideToggle } from "@novadeck/harness-codex/box"
 import type { AgentDetail, AgentName, RequestAnswer } from "@novadeck/protocol"
 
 import { harnesses } from "../harnesses/registry.js"
@@ -1362,6 +1363,11 @@ describe.skipIf(!supported || !codexSetup)("Codex's /diff pager over an approval
 // shows the approval, and does nothing while it shows (`probes/codex-side-dialog.e2e.ts`). With
 // no window looking at the terminal, Novadeck presses it itself, and reads the approval in the
 // root's pane alone. Claude Code's and Antigravity's `/btw` asides hold no dialog out of view.
+// From 0.178.0 a `/side` opened while a command of the turn runs fails ("Failed to start side
+// conversation: The server did not confirm the requested fork permissions or directories.", the
+// same with no shim and no roots), so the side is opened between turns, left with Ctrl-/ for the
+// root's prompt, and gone back to while its command runs: the approval comes as it did, with the
+// side in focus (probed 2026-12-17, 0.178.0, `permissionSideAgain` in that probe).
 describe.skipIf(!supported || !codexSetup)("Codex's /side conversation over an approval", () => {
   const it = e2e(codexSetup!)
 
@@ -1370,7 +1376,8 @@ describe.skipIf(!supported || !codexSetup)("Codex's /side conversation over an a
   }) => {
     let waited = false
     run.model.use(
-      // A wait after the first call, for the side conversation to be opened before the approval.
+      answers("Warm up", () => ({ text: "Warmed up." })),
+      // A wait after the first call, for the focus to be back on the side before the approval.
       answers("Run the thing", () => ({
         calls: [
           { name: "exec_command", input: { cmd: "sleep 8; echo slept", yield_time_ms: 30_000 } },
@@ -1395,10 +1402,16 @@ describe.skipIf(!supported || !codexSetup)("Codex's /side conversation over an a
       noted,
     )
     const t1 = await start(run, codexSetup!)
-    await t1.prompt("Run the thing")
-    await sleep(3_000)
+    // `/side` waits for the conversation to have started.
+    await t1.submit("Warm up")
+    await t1.until("Warmed up.")
     await t1.submit("/side")
     await t1.until(/Side from main thread|│ Side chat\s+×/, 20_000)
+    t1.press(sideToggle())
+    await t1.until("for side", 10_000)
+    await t1.prompt("Run the thing")
+    await sleep(2_000)
+    t1.press(sideToggle())
 
     const request = await dialogOf(t1, "choices")
     expect(choices(request).detail).toContain("echo approved > probe-out.txt")

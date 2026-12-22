@@ -54,7 +54,7 @@ const hosting = (
     uid: 1000,
     realpath: (path) => path,
     exists: (path) => present.has(path),
-    linkTarget: async (path) => (path === `${home}/.local/bin/novadeck` ? image : undefined),
+    ownsCommand: async (command, of) => command === `${home}/.local/bin/novadeck` && of === image,
     remove: async (path, { recursive }) => {
       calls.push(`${recursive ? "remove folder" : "remove"} ${path}`)
       present.delete(path)
@@ -231,7 +231,7 @@ describe("uninstalling on Linux", () => {
   })
 
   it("leaves a command that is another install's alone", async () => {
-    const { host, calls } = hosting({ linkTarget: async () => "/opt/other/novadeck" })
+    const { host, calls } = hosting({ ownsCommand: async () => false })
     await uninstaller(host).uninstall({ keepData: true })
     expect(calls).not.toContain(`remove ${home}/.local/bin/novadeck`)
   })

@@ -605,9 +605,7 @@ describe("A plan whose edits can't be saved", () => {
     // Beside Refactor auth's own plan, which only hides; the placed one would be lost.
     await chooseFromIconMenu("Refactor auth", "2 plans", "Close 2 plans")
     const dialog = page.getByRole("alertdialog")
-    await expect
-      .element(dialog.getByText(/couldn't be saved, and closing it loses them/))
-      .toBeVisible()
+    await expect.element(dialog.getByText(/Closing this plan loses them/)).toBeVisible()
     await dialog.getByRole("button", { name: "Cancel" }).click()
     await expect.element(dialog).not.toBeInTheDocument()
     const placed = taskbarIcon("Refactor auth", "Plan: A home for Studio")
@@ -851,6 +849,54 @@ describe("A stack's menu", () => {
   })
 })
 
+describe("File manager actions in the pane", () => {
+  const checkMenu = async (dismiss = false) => {
+    const menu = page.getByRole("menu")
+    await expect
+      .element(
+        menu.getByRole("menuitem", {
+          name: isMac() ? "Open in Finder" : /^Open in (Explorer|file manager)$/,
+        }),
+      )
+      .toBeVisible()
+    await expect.element(menu.getByRole("menuitem", { name: "Copy path" })).toBeVisible()
+    if (dismiss) {
+      await expect.element(menu).toHaveFocus()
+      await userEvent.keyboard("{Escape}")
+    } else await menu.getByRole("menuitem", { name: /^Open in / }).click()
+    await expect.element(menu).not.toBeInTheDocument()
+  }
+
+  it("offers the same paths from a tab and a lone title even with no preview", async () => {
+    await openShowcase()
+    const file = companionPane("Build Studio").getByRole("tab", { name: "projects.json" })
+    await file.click({ button: "right" })
+    await checkMenu(true)
+    await expect.element(file).toBeVisible()
+    await taskbarIcon("Dev server", "screen-recording.png").click()
+    const pane = companionPane("Dev server")
+    await pane.getByRole("heading", { name: "screen-recording.png" }).click({ button: "right" })
+    await checkMenu()
+    await expect.element(pane.getByText(/too large to preview/)).toBeVisible()
+  })
+
+  it("offers the folder on its icon and title, and its entries in the grid and list", async () => {
+    await openShowcase()
+    await iconMenu("Dev server", "render")
+    await checkMenu(true)
+    await taskbarIcon("Dev server", "render").click()
+    const pane = companionPane("Dev server")
+    await pane.getByRole("heading", { name: "render" }).click({ button: "right" })
+    await checkMenu()
+    await pane.getByRole("button", { name: /checkout-desktop.svg/ }).click({ button: "right" })
+    await checkMenu()
+    await pane.getByRole("button", { name: "Show as a list" }).click()
+    await pane.getByRole("row", { name: /old-runs/ }).click({ button: "right" })
+    await checkMenu()
+    await expect.element(pane.getByRole("table", { name: "render" })).toBeVisible()
+  })
+})
+
 describe("Something that can't show", () => {
   it("says why, with its path to copy", async () => {
     await openShowcase()
@@ -861,7 +907,7 @@ describe("Something that can't show", () => {
 
     await taskbarIcon("Dev server", "screen-recording.png").click()
     await expect
-      .element(pane.getByText("screen-recording.png is too large to preview (14.0 MB)."))
+      .element(pane.getByText("screen-recording.png is too large to preview (140.0 MB)."))
       .toBeVisible()
 
     // A plan in its agent's conversation has no file of its own to copy.

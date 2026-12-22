@@ -269,6 +269,11 @@ export const worksGroups = (works: Backend["works"]): readonly DemoActionGroup[]
               run: () => works.refuseNextClose(),
             },
             {
+              label: "Slow next close",
+              hint: "Open Worktrees and click a trash button within its row: for 4 s the row dims and reads Being trashed…, its trash waits, and Trash N no longer counts it; then it goes (or the dialog asks, where it holds something)",
+              run: () => works.slowNextClose(4_000),
+            },
+            {
               label: "Close every worktree",
               hint: "Open Worktrees: the project's rows go and the list is empty, saying when an agent opens a worktree in this project it shows up here; other projects keep theirs",
               run: ({ selected }) => {

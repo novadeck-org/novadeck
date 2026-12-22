@@ -44,7 +44,7 @@ import { withHistory } from "./history"
 import { createDemoInbox, isDemoInbox } from "./inbox"
 import { demoInboxEntries, demoEntries, demoPlanStates } from "./inbox/fixtures"
 import { inboxLeadMessages, inboxTranscripts, withInboxLead } from "./inbox/transcripts"
-import { createDemoMachineLinks, createDemoMachines } from "./machines"
+import { connectDemoPairing, createDemoMachineLinks, createDemoMachines } from "./machines"
 import { checkoutMessages, createDemoMessages, isDemoMessages } from "./messages"
 import { withMoves } from "./moves"
 import { createDemoNova } from "./nova"
@@ -154,6 +154,7 @@ export const demoBackend = (
       [machines.here]: url === null ? { reason: "desktop" } : { url },
     }),
   )
+  connectDemoPairing(machines, machineLinks.tunnel)
   const backend: Backend = {
     seed,
     // Every backend built here is the demo's, which shows features still being designed.
@@ -530,7 +531,7 @@ const withStorefrontArtifacts = (backend: Backend): Backend => {
   })
   return {
     ...backend,
-    companions: showcase,
+    companions: { ...showcase, fileManager: () => async () => true },
     commit: (workspace, actions) => {
       latest = workspace
       backend.commit(workspace, actions)

@@ -116,6 +116,8 @@ import { sliceChange } from "./slices.js"
 import {
   approval,
   approvalAnswer,
+  owedWakes,
+  wakesAnswer,
   maxPromptImages,
   maxUploadBytes,
   maxUploadPartLength,
@@ -143,6 +145,8 @@ import {
 } from "./tunnel.js"
 import {
   originFailing,
+  workAnswer,
+  workLeft,
   workChange,
   workClosing,
   workLimits,
@@ -392,6 +396,12 @@ export const contract = {
     // The person's answer to an approval. One the runner no longer waits for, or sent to
     // another client, is NOT_FOUND.
     answerApproval: procedure.input(approvalAnswer).output(z.void()),
+    // The agents Novadeck cut short as it stopped, for the client to ask the person whether to
+    // wake: the whole list, then again with each change, empty once none is left to ask about.
+    // Every client hears the same, and the first answer for a terminal stands.
+    wakes: procedure.meta({ since: 64 }).input(z.void()).output(eventIterator(owedWakes)),
+    // The person's answer. A terminal no longer asked about is ignored.
+    answerWakes: procedure.meta({ since: 64 }).input(wakesAnswer).output(z.void()),
     // The person ends a terminal's lead: its agent's messages are a peer's from then on,
     // and the teammate and the former lead are told. A terminal with no lead is a no-op;
     // one not there is TERMINAL_NOT_FOUND.
@@ -827,6 +837,22 @@ export const contract = {
       .meta({ since: 19 })
       .input(z.strictObject({ projectId: id }))
       .output(z.array(originFailing).max(workLimits.origins)),
+    // The worktrees of these terminals that would stay if they closed now, read afresh. The
+    // others go by themselves once their terminal closes: what is `safe` (works.ts), and what
+    // holds nothing main lacks. For a client to ask the person before it closes the terminals.
+    leaving: procedure
+      .meta({ since: 63 })
+      .input(z.strictObject({ terminalIds: z.array(id).max(workLimits.left) }))
+      .output(z.array(workLeft).max(workLimits.left)),
+    // What the person said of the worktrees `leaving` named, before they close the terminals: one
+    // to trash is closed as `works.close` does with `force` once its terminal has closed, and any
+    // other stays, whatever became of it since it was named. It holds for that terminal's close, if it
+    // comes within a minute, and takes the place of an earlier answer. One whose worktree
+    // belongs to another terminal by now counts for nothing.
+    answerLeaving: procedure
+      .meta({ since: 63 })
+      .input(z.strictObject({ answers: z.array(workAnswer).max(workLimits.left) }))
+      .output(z.void()),
   },
   // What agents show and the person attaches beside terminals: items held by a terminal's
   // bar or an undocked window, kept across restarts as pointers to files, pages and plans.
@@ -1282,6 +1308,11 @@ export const contract = {
   // (architecture/tunnel-design.md). The owner's alone: FORBIDDEN to a device, a linked runner
   // or an invite.
   tunnel: {
+    // A pairing dialog holds relay access until it closes or its owner session ends.
+    pairing: procedure
+      .meta({ since: 60, scope: "owner" })
+      .input(z.strictObject({ active: z.boolean() }))
+      .output(z.void()),
     // What the person set: the relay, on or off, and whether a secret is kept.
     get: procedure.meta({ since: 46, scope: "owner" }).input(z.void()).output(tunnelSettings),
     // Changes what the person sets; turning it on the first time makes its host keys. A relay

@@ -15,7 +15,8 @@
 
    Hooks: on a row, data-state (changing | checks | empty | rest | dormant | landed | failed |
    over | unknown: its glyph, with data-ended on over), data-untitled (its name is its branch,
-   in mono), data-need (unblock | ask), data-safe, data-pull-request (its state); on
+   in mono), data-need (unblock | ask), data-safe, data-trashing (it is being closed),
+   data-pull-request (its state); on
    `.worktrees-branch`, data-unread.
 
    Tokens: none of its own; it reads the palette's (ink, muted, line-strong, success-fg,
@@ -42,6 +43,11 @@
 }
 .worktrees-row[data-state="dormant"] .sidebar-item-icon {
   color: var(--tab-sleeping-fg, var(--color-muted));
+}
+
+/* Being trashed, the whole row dims until it goes. */
+.worktrees-row[data-trashing] {
+  opacity: 0.5;
 }
 
 /* Where its work goes, "main ‹ branch": the branch gives way first, then the target, each down to

@@ -99,11 +99,14 @@ const stampOf = async (common: string): Promise<string | undefined> => {
 
 /**
  * Every branch's keys in the repository `folder` is in, read once for each change to its config
- * file; empty where it has none, or git couldn't read them (which is tried again next time).
+ * file; empty where it has none, undefined where git couldn't read them (which is tried again next
+ * time).
  */
-export const keysOf = async (folder: string): Promise<ReadonlyMap<string, BranchKeys>> => {
+export const readKeys = async (
+  folder: string,
+): Promise<ReadonlyMap<string, BranchKeys> | undefined> => {
   const common = await commonOf(folder)
-  if (common === undefined) return new Map()
+  if (common === undefined) return undefined
   const stamp = await stampOf(common)
   const known = read.get(common)
   if (stamp !== undefined && known?.stamp === stamp) return known.keys
@@ -113,11 +116,15 @@ export const keysOf = async (folder: string): Promise<ReadonlyMap<string, Branch
     small,
   )
   // Exit 1: no key matched, which is an answer.
-  if (!run.ok && !(run.kind === "exit" && run.status === 1)) return new Map()
+  if (!run.ok && !(run.kind === "exit" && run.status === 1)) return undefined
   const keys = run.ok ? parseKeys(run.out) : new Map<string, BranchKeys>()
   if (stamp !== undefined) read.set(common, { stamp, keys })
   return keys
 }
+
+/** `readKeys`, with none where git couldn't read them. */
+export const keysOf = async (folder: string): Promise<ReadonlyMap<string, BranchKeys>> =>
+  (await readKeys(folder)) ?? new Map()
 
 /** One branch's keys; none where it has none. */
 export const keysOfBranch = async (folder: string, branch: string): Promise<BranchKeys> =>
@@ -176,11 +183,18 @@ export const writeKeys = async (
  * close): home, home's remote-tracking branch and the repository's main, always, so work that
  * reached main another way (a stacked pull request retargeted to main) is home too. `home` is
  * home's name where the branch's key names one that is there; `base` the commit the branch's key
- * says it started from.
+ * says it started from. `local` is the local main where it has commits origin's lacks: work it alone
+ * holds has landed, but a reset of it would lose that work, so no branch is deleted on its word.
  */
 export type Target = {
   readonly main: Main
   readonly holders: readonly Main[]
+  /**
+   * The repository's main as its work is kept for good: origin's where there is one, else the local
+   * one. Undefined too where git couldn't say whether origin has one.
+   */
+  readonly trunk?: Main
+  readonly local?: Main
   readonly home?: string
   readonly base?: string
 }
@@ -222,10 +236,46 @@ const homeAt = async (
   return { measure, holders }
 }
 
+/** Pairs of commits of which the first was found in the second's history, which never changes. */
+const contains = new Set<string>()
+
+/** `within`, kept once it is so: asked on every read, of two commits that seldom move. */
+const contained = async (folder: string, a: string, b: string): Promise<boolean> => {
+  const key = `${a} ${b}`
+  if (a === b || contains.has(key)) return true
+  if (!(await within(folder, a, b))) return false
+  if (contains.size > 256) contains.clear()
+  contains.add(key)
+  return true
+}
+
+/**
+ * Both sides of the repository's main: origin's and the local branch of the same name, where each
+ * is there. A clone that never set `origin/HEAD` measures by its local main, which may lag far
+ * behind the merges on origin; and work merged locally is in the local main before it is pushed.
+ */
+const sidesOf = async (
+  folder: string,
+  main: Main,
+): Promise<{ readonly local?: Main; readonly remote?: Main; readonly unsure?: boolean }> => {
+  if (main.name.startsWith("origin/")) {
+    const local = await branchAt(folder, `refs/heads/${main.name.slice("origin/".length)}`)
+    return { remote: main, ...(local && { local }) }
+  }
+  const ref = `refs/remotes/origin/${main.name}`
+  const remote = await branchAt(folder, ref)
+  if (remote) return { local: main, remote }
+  // Not there, or not read: exit 1 is git's word that it isn't.
+  const there = await git(folder, ["show-ref", "--verify", "--quiet", ref], small)
+  return { local: main, unsure: there.ok || there.kind !== "exit" || there.status !== 1 }
+}
+
 /**
  * What the checkout at `folder`, on `branch` (null when detached), is measured against: the
  * repository's main as ever where its branch has no home key, or home is gone; else home, with
- * main among the holders. Undefined where there is nothing to measure by (no main, no home).
+ * main among the holders. Main's other side (`sidesOf`) is a holder too where it has commits main
+ * lacks: one that is only behind holds nothing more. Undefined where there is nothing to measure by
+ * (no main, no home).
  */
 export const targetOf = async (
   folder: string,
@@ -235,11 +285,22 @@ export const targetOf = async (
   const keys = branch === null ? {} : await keysOfBranch(folder, branch)
   const base = keys.base === undefined ? {} : { base: keys.base }
   const home = keys.home === undefined ? undefined : await homeAt(folder, keys.home)
-  if (!home) return main ? { main, holders: [main], ...base } : undefined
-  const holders = [...home.holders]
-  if (main && !holders.some((each) => each.commit === main.commit && each.name === main.name))
-    holders.push(main)
-  return { main: home.measure, holders, home: keys.home!, ...base }
+  const { local, remote, unsure = false } = main ? await sidesOf(folder, main) : {}
+  const trunk = remote ?? (unsure ? undefined : local)
+  const other = main === remote ? local : remote
+  const more =
+    main && other && !(await contained(folder, other.commit, main.commit)) ? other : undefined
+  const ahead =
+    local && remote && !(await contained(folder, local.commit, remote.commit)) ? local : undefined
+  // Where origin may have one that couldn't be read, the local one may be ahead of it.
+  const fleeting = unsure ? local : ahead
+  const sides = { ...(trunk && { trunk }), ...(fleeting && { local: fleeting }) }
+  const holders = home ? [...home.holders] : []
+  for (const each of [main, more])
+    if (each && !holders.some(({ name, commit }) => name === each.name && commit === each.commit))
+      holders.push(each)
+  if (!home) return main ? { main, holders, ...sides, ...base } : undefined
+  return { main: home.measure, holders, home: keys.home!, ...sides, ...base }
 }
 
 /** The branch a checkout is on, by its short name; undefined when detached or unreadable. */

@@ -89,6 +89,8 @@ type Look = {
   readonly forge: ForgeName
   /** The look is due again then. */
   nextAt: number
+  /** When the forge last answered; undefined before it has. */
+  at?: number | undefined
   /** A failure holds the look until then, whatever else changed. */
   blockedUntil: number
   failures: number
@@ -99,6 +101,20 @@ type Look = {
   /** Since when checks have been running with the same standings, for the quick look's cap. */
   quick?: { readonly since: number; readonly standing: string } | undefined
 }
+
+/** A repository nothing was found of yet. */
+const freshLook = (forge: ForgeName): Look => ({
+  forge,
+  nextAt: 0,
+  blockedUntil: 0,
+  failures: 0,
+  fetchedAt: undefined,
+  branches: "",
+  requests: new Map(),
+})
+
+/** What a forge said this short a while ago isn't asked again by `lookNow`. */
+const recentMs = 15_000
 
 const order = forgeName.options
 
@@ -116,6 +132,8 @@ export class Forges {
   private readonly now: () => number
   private readonly every: number
   private readonly ending = new AbortController()
+  /** The looks under way, by repository: see `inTurn`. */
+  private readonly turns = new Map<string, Promise<void>>()
   /** What was last found, by repository. */
   private readonly looks = new Map<string, Look>()
   /** Tokens, by forge and host; only in memory. */
@@ -255,6 +273,67 @@ export class Forges {
     return this.running
   }
 
+  /**
+   * Looks these branches' pull requests up now, the works watched or not, for a close that asks what
+   * became of them. It waits `ms` at most, and asks nothing the forge said moments ago or of a
+   * repository a failure holds back; what isn't known by then stays as it was.
+   */
+  async lookNow(
+    asked: readonly { readonly commonDir: string; readonly branch: string }[],
+    ms: number,
+  ): Promise<void> {
+    const enabled = this.options.enabled()
+    const among = order.filter((name) => enabled.includes(name) && this.installed(name))
+    if (among.length === 0 || this.ending.signal.aborted) return
+    const facts = new Map(this.options.repositories().map((each) => [each.commonDir, each]))
+    const lookAt = async (commonDir: string): Promise<void> => {
+      const known = facts.get(commonDir)
+      const wanted = asked.flatMap((each) => (each.commonDir === commonDir ? [each.branch] : []))
+      const branches = [...new Set([...(known?.branches ?? []), ...wanted])].toSorted()
+      const claim = await this.claim(commonDir, among)
+      if (!claim) return
+      const held = this.looks.get(commonDir)
+      const look = held?.forge === claim.forge ? held : freshLook(claim.forge)
+      const now = this.now()
+      const told = look.branches.split("\0")
+      const recent = look.at !== undefined && now - look.at < recentMs
+      if (now < look.blockedUntil || (recent && wanted.every((each) => told.includes(each)))) return
+      this.looks.set(commonDir, look)
+      const fetchedAt = known?.fetchedAt ?? look.fetchedAt
+      await this.look(
+        { commonDir, branches, fetchedAt },
+        look,
+        claim,
+        branches,
+        branches.join("\0"),
+      )
+    }
+    // Each waits for a look at its repository under way, whose answer, or failure, then counts for it.
+    const looks = [...new Set(asked.map((each) => each.commonDir))].map((commonDir) =>
+      this.inTurn(commonDir, () => lookAt(commonDir)),
+    )
+    const all = Promise.all(looks).catch((error: unknown) =>
+      log.warn("forges.look-now-failed", "Looking up pull requests for a close failed", {
+        err: error,
+      }),
+    )
+    let timer: NodeJS.Timeout | undefined
+    await Promise.race([all, new Promise((resolve) => (timer = setTimeout(resolve, ms)))])
+    clearTimeout(timer)
+  }
+
+  // One look at a repository at a time, so that a stalled forge counts as one failure.
+  private async inTurn(commonDir: string, look: () => Promise<void>): Promise<void> {
+    const turn = (this.turns.get(commonDir) ?? Promise.resolve()).then(look)
+    const ended = turn.catch(() => {})
+    this.turns.set(commonDir, ended)
+    try {
+      await turn
+    } finally {
+      if (this.turns.get(commonDir) === ended) this.turns.delete(commonDir)
+    }
+  }
+
   private installed(name: ForgeName): boolean {
     return this.find(this.forges[name].program) !== undefined
   }
@@ -352,19 +431,10 @@ export class Forges {
         this.looks.delete(repository.commonDir)
         continue
       }
+      // A close's look (`lookNow`) at it is under way: the next pass sees what it found.
+      if (this.turns.has(repository.commonDir)) continue
       const before = this.looks.get(repository.commonDir)
-      const look =
-        before?.forge === claim.forge
-          ? before
-          : {
-              forge: claim.forge,
-              nextAt: 0,
-              blockedUntil: 0,
-              failures: 0,
-              fetchedAt: undefined,
-              branches: "",
-              requests: new Map<string, PullRequest>(),
-            }
+      const look = before?.forge === claim.forge ? before : freshLook(claim.forge)
       // Switched off since the pass began: nothing is looked up or kept for it.
       if (!this.options.enabled().includes(claim.forge)) continue
       this.looks.set(repository.commonDir, look)
@@ -378,7 +448,9 @@ export class Forges {
       )
         continue
       // eslint-disable-next-line no-await-in-loop -- One repository at a time.
-      await this.look(repository, look, claim, branches, signature)
+      await this.inTurn(repository.commonDir, () =>
+        this.look(repository, look, claim, branches, signature),
+      )
     }
   }
 
@@ -400,6 +472,7 @@ export class Forges {
     if (!isProblem(found)) {
       const was = look.requests
       look.requests = found
+      look.at = at
       look.failures = 0
       look.blockedUntil = 0
       // Checks still running are looked at again sooner, to see them end, but not for ever: a

@@ -1,6 +1,7 @@
 /* A status at the foot of the window like the dictation overlay, with Stop always in reach. */
 .computer-use {
-  border: var(--border-width) solid var(--color-line-strong);
+  border: var(--border-width) solid
+    color-mix(in srgb, var(--color-danger-fg) 32%, var(--color-line-strong));
   border-radius: var(--radius-panel);
   background-color: var(--color-paper);
   color: var(--color-ink);
@@ -8,4 +9,11 @@
 }
 .computer-use > svg {
   color: var(--color-danger-fg);
+}
+.computer-use .button::before {
+  content: "";
+  width: 9px;
+  height: 9px;
+  border-radius: 1px;
+  background-color: currentColor;
 }

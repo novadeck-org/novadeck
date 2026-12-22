@@ -1,6 +1,7 @@
 import { afterEach, vi } from "vitest"
 
 import { context, describe, expect, it } from "../../test"
+import * as previews from "../image/preview"
 import { entryThumbRenderer, registerEntryThumb, unregisterEntryThumb } from "./entry-thumbs"
 import { createQueue, hasNoThumb, holdThumb, loadThumb } from "./thumbs"
 
@@ -149,6 +150,47 @@ describe("an image's picture in a folder's grid", () => {
     page(true)
     expect(entryThumbRenderer("image")).toBeDefined()
     expect(await draw("png:ok", 4).made).toEqual({ url: "blob:2", duration: undefined })
+  })
+
+  it.each(["latest", "latest.png"])("decodes a JPEG XR tile linked as %s", async (name) => {
+    page(true)
+    const reduce = vi.spyOn(previews, "imageStill").mockResolvedValue(null)
+    const bytes = new Uint8Array([0x49, 0x49, 0xbc, 0x01])
+    await loadThumb({
+      key: `linked:${name}`,
+      kind: "image",
+      name,
+      linked: true,
+      size: bytes.length,
+      read: async () => ({ state: "part", bytes }),
+      signal: new AbortController().signal,
+    })
+    expect(reduce.mock.calls[0]?.[0].type).toBe("image/jxr")
+  })
+
+  it("uses the PNG limit for an internal link to a large PNG", async () => {
+    const reduce = vi.spyOn(previews, "imageStill").mockResolvedValue(null)
+    const bytes = new Uint8Array(2 * 1024 * 1024 + 1)
+    bytes.set([0x89, 0x50, 0x4e, 0x47, 13, 10, 26, 10, 0, 0, 0, 13, 73, 72, 68, 82])
+    await loadThumb({
+      key: "linked:large",
+      kind: "image",
+      name: "latest",
+      linked: true,
+      size: bytes.length,
+      read: async (offset) => ({
+        state: "part",
+        bytes: bytes.slice(offset, offset + 2 * 1024 * 1024),
+      }),
+      signal: new AbortController().signal,
+    })
+    expect(reduce.mock.calls[0]?.[0]).toMatchObject({ type: "image/png", size: bytes.length })
+  })
+
+  it("does not fetch an oversized PNG for an automatic thumbnail", async () => {
+    const { made, reads } = draw("png:huge", 32 * 1024 * 1024 + 1)
+    expect(await made).toBeUndefined()
+    expect(reads()).toBe(0)
   })
 
   it("is the icon for a file only begun, which is read not at all", async () => {

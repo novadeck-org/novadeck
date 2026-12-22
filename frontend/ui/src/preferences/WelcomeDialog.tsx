@@ -91,7 +91,7 @@ const pluginNote = (names: readonly string[], connected: boolean): string =>
   names.length > 0
     ? `Adds a small plugin to ${listed(names)}. Remove it anytime in Preferences.`
     : connected
-      ? "Nothing new to add. Manage your agents anytime in Preferences."
+      ? "No new plugins to install. You can manage your agents in Preferences."
       : "You can connect agents later in Preferences."
 
 const headline = "not a babysitter."
@@ -242,7 +242,7 @@ const InstallCard = ({
           {/* "Add" and Install say it isn't here; the line keeps to the command, so it fits one. */}
           {installing ? (
             <span className="settings-note text-caption leading-4" role="status">
-              Installing in a terminal of its own…
+              Installing in its own terminal…
             </span>
           ) : (
             <button

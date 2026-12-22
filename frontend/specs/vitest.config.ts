@@ -21,6 +21,7 @@ const trace = Boolean(process.env.NOVADECK_UI_TRACE)
 const optimizedUpFront = [
   "@ark-ui/react/select",
   "@ark-ui/react/tabs",
+  "@novadeck/ui > @novadeck/items > @discourse/jxr/decode.js",
   "@novadeck/protocol > @orpc/contract",
   "@novadeck/protocol > zod",
   "@novadeck/emulator > @xterm/addon-fit",
@@ -57,6 +58,7 @@ export const eachPlatform = [
   "src/interaction/dictation.spec.tsx",
   "src/interaction/keyboard.spec.tsx",
   "src/interaction/search.spec.tsx",
+  "src/projects/files.spec.tsx",
   "src/projects/pins.spec.tsx",
   "src/projects/sessions.spec.tsx",
   "src/terminals/clipboard.spec.tsx",

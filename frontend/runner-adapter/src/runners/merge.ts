@@ -3,7 +3,7 @@ import type { FilesState } from "@novadeck/core/files"
 import type { ClosedTerminal, HistoryState } from "@novadeck/core/history"
 import { ordered, type InboxEntry, type InboxState, type InboxTurn } from "@novadeck/core/inbox"
 import type { MessagesState } from "@novadeck/core/messages"
-import type { Approval, BackendConnectionState, BootProgress } from "@novadeck/core/port"
+import type { Approval, BackendConnectionState, BootProgress, OwedWake } from "@novadeck/core/port"
 import type { ProjectSeed, WorkspaceSeed } from "@novadeck/core/seed"
 import type { Store } from "@novadeck/core/store"
 import type { WorksMade, WorksState } from "@novadeck/core/works"
@@ -180,6 +180,9 @@ export const mergeHistory = (states: readonly HistoryState[]): HistoryState => (
 
 export const mergeApprovals = (pending: readonly (readonly Approval[])[]): readonly Approval[] =>
   unionBy((approval: Approval) => approval.requestId)(pending)
+
+export const mergeWakes = (pending: readonly (readonly OwedWake[])[]): readonly OwedWake[] =>
+  unionBy((wake: OwedWake) => wake.terminalId)(pending)
 
 export const mergeFiles = (states: readonly FilesState[]): FilesState => ({
   projects: unionRecords(states.map((state) => state.projects)),

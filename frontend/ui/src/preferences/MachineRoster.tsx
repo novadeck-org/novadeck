@@ -122,6 +122,7 @@ export const MachineDialog = ({
   )
   return (
     <ConfirmDialog
+      quietActions
       subject={title}
       bar={() => subject}
       title={(question) => question}

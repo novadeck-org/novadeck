@@ -1,43 +1,270 @@
 import type { TerminalMetadata } from "@novadeck/core/types"
 import {
+  agentOf,
   approvalAnswers,
-  approvalBar,
-  approvalBody,
   approvalDescription,
+  ApprovalParty,
   approvalTitle,
+  CommandText,
+  computerAccess,
+  short,
   type ApprovalView,
 } from "@novadeck/requests/approval-view"
-import { visibleText } from "@novadeck/requests/visible-text"
+import { clipped, visibleText } from "@novadeck/requests/visible-text"
 import { ConfirmDialog } from "@novadeck/toolkit/ConfirmDialog"
-import { useState } from "react"
+import { DialogDescription } from "@novadeck/toolkit/Dialog"
+import {
+  ArrowRightLeft,
+  Camera,
+  CircleHelp,
+  Clock3,
+  Folder,
+  GitBranch,
+  LogOut,
+  Monitor,
+  MousePointer2,
+  Network,
+  PanelTopClose,
+  SquareTerminal,
+  Terminal,
+  UserRoundPlus,
+} from "lucide-react"
+import { useState, type ReactNode } from "react"
 
 import { TerminalSubject } from "./TerminalSubject"
 
-// A terminal the workspace has, in the bar as its window header names it.
-const drawTerminal = (terminal: TerminalMetadata): React.ReactNode => (
+export { approvalView, sameApprovalView, type ApprovalView } from "@novadeck/requests/approval-view"
+
+const drawTerminal = (terminal: TerminalMetadata): ReactNode => (
   <TerminalSubject terminal={terminal} />
 )
 
-export { approvalView, sameApprovalView, type ApprovalView } from "@novadeck/requests/approval-view"
+const icons = {
+  run: SquareTerminal,
+  computer: Monitor,
+  close: PanelTopClose,
+  take: GitBranch,
+  lead: Network,
+  join: UserRoundPlus,
+  leave: LogOut,
+  hand: ArrowRightLeft,
+  newer: CircleHelp,
+}
 
-// The agent's reason, in its words, over what the request carries: the brief, introduction,
-// worktree or command.
-const reasonAndBody = (
-  view: ApprovalView,
-  seen: { readonly id: string; readonly mark: (id: string) => void },
-): React.ReactNode => (
-  <>
-    {view.action.type !== "computer" && view.why !== undefined && (
-      <p
-        aria-label="The agent's reason"
-        className="approval-why m-0 max-h-[min(160px,30vh)] overflow-auto whitespace-pre-wrap break-words text-caption"
-      >
-        {visibleText(view.why)}
-      </p>
-    )}
-    {approvalBody(view, seen)}
-  </>
+const titleIcon = ({ action }: ApprovalView): ReactNode => {
+  const Icon = icons[action.type]
+  return <Icon size={19} strokeWidth={1.65} aria-hidden="true" />
+}
+
+const question = (view: ApprovalView): string => {
+  const { action, asker, target } = view
+  if (action.type === "run") return "Run this command in a new terminal?"
+  if (action.type === "close") {
+    if (!target) return "Close a terminal?"
+    return target.handle
+      ? `Close ${short(target)}’s terminal?`
+      : `Close the ${short(target)} terminal?`
+  }
+  if (action.type === "hand" && asker && target)
+    return `Hand ${short(asker)}’s team over to ${short(target)}?`
+  return approvalTitle(view)
+}
+
+const commandSize = ({ action }: ApprovalView): ReactNode => {
+  if (action.type !== "run") return null
+  const lines = action.command.split("\n").length
+  const size = action.command.length
+  return (
+    <small className="mr-auto text-caption">
+      {size} character{size === 1 ? "" : "s"} · {lines} line{lines === 1 ? "" : "s"}
+    </small>
+  )
+}
+
+const computerScope = (machine: string | undefined): ReactNode => (
+  <div className="approval-panel approval-scope">
+    <p>
+      <Camera aria-hidden="true" />
+      <span>
+        <strong>{computerAccess.screenshots}</strong> {computerAccess.privacy}
+      </span>
+    </p>
+    <p>
+      <MousePointer2 aria-hidden="true" />
+      <span>{computerAccess.input}</span>
+    </p>
+    <p>
+      <Clock3 aria-hidden="true" />
+      <span>
+        {computerAccess.duration}{" "}
+        <strong>
+          Stop
+          {machine && (
+            <>
+              {" "}
+              on <bdi>{visibleText(machine)}</bdi>
+            </>
+          )}
+        </strong>
+        .
+      </span>
+    </p>
+  </div>
 )
+
+const closing = (target: ApprovalView["target"]): ReactNode => {
+  const agent = target && agentOf(target)
+  if (agent) return agent
+  if (!target?.process) return "what’s running in it"
+  return (
+    <>
+      the running{" "}
+      <code>
+        <bdi>{clipped(target.process, 40)}</bdi>
+      </code>{" "}
+      process
+    </>
+  )
+}
+
+const details = (view: ApprovalView, seen: string, mark: (id: string) => void): ReactNode => {
+  const { action, asker, target, requestId } = view
+  if (action.type === "newer") return <p className="m-0">{approvalDescription(view)}</p>
+  if (action.type === "computer") return computerScope(action.machine)
+  if (action.type === "run")
+    return (
+      <>
+        <div className="approval-panel">
+          <div className="approval-context">
+            <Folder size={14} aria-hidden="true" />
+            <span className="sr-only">In </span>
+            <code className="text-caption">{visibleText(action.cwd)}</code>
+          </div>
+          <div className="approval-command">
+            <Terminal size={16} aria-hidden="true" />
+            <CommandText
+              command={action.command}
+              highlight
+              onSeen={() => mark(requestId)}
+              className="m-0 min-w-0 flex-1 overflow-auto whitespace-pre-wrap text-code"
+            />
+          </div>
+        </div>
+        {requestId !== seen && (
+          <p className="mt-2 mb-0 text-caption">
+            Scroll to the end of the command before you run it.
+          </p>
+        )}
+      </>
+    )
+  const from = asker ? short(asker) : "The agent"
+  const to = target ? short(target) : "the other agent"
+  const context = (
+    <div className="approval-context">
+      <ApprovalParty terminal={target} unknown="A terminal" draw={drawTerminal} />
+    </div>
+  )
+  if (action.type === "close") {
+    return (
+      <div className="approval-panel">
+        {context}
+        <p>Closing this terminal stops {closing(target)}.</p>
+      </div>
+    )
+  }
+  if (action.type === "take")
+    return (
+      <>
+        <div className="approval-panel">
+          {context}
+          <div className="approval-path">
+            <GitBranch size={14} aria-hidden="true" />
+            <code>{visibleText(action.branch)}</code>
+          </div>
+          <div className="approval-path">
+            <Folder size={14} aria-hidden="true" />
+            <code>{visibleText(action.path)}</code>
+          </div>
+        </div>
+        <p className="approval-effect">
+          {from} takes over the worktree. Novadeck lets {to} know.
+        </p>
+      </>
+    )
+  if (action.type === "leave" || action.type === "hand")
+    return (
+      <div className="approval-panel">
+        {context}
+        <p>{approvalDescription(view)}</p>
+      </div>
+    )
+  const lead = action.type === "lead"
+  const text = lead ? action.brief : action.message
+  return (
+    <>
+      <div className="approval-panel">
+        {context}
+        {text !== undefined && (
+          <div className="approval-message">
+            <span className="mb-1 block text-caption">
+              {lead ? "Brief" : "Introduction"} for {to}
+            </span>
+            <pre
+              aria-label={lead ? "The brief" : "The introduction"}
+              tabIndex={0}
+              className="m-0 max-h-[min(240px,40vh)] overflow-auto whitespace-pre-wrap"
+            >
+              {visibleText(text)}
+            </pre>
+          </div>
+        )}
+      </div>
+      <p className="approval-effect">{approvalDescription(view)}</p>
+    </>
+  )
+}
+
+const approvalContent = (
+  view: ApprovalView,
+  seen: string,
+  mark: (id: string) => void,
+): ReactNode => (
+  <div className="approval-content text-body">
+    <ApprovalParty terminal={view.asker} unknown="An agent" draw={drawTerminal} />
+    {view.why ? (
+      <blockquote aria-label="The agent's reason" className="approval-reason whitespace-pre-wrap">
+        <bdi>{visibleText(view.why)}</bdi>
+      </blockquote>
+    ) : (
+      view.action.type === "computer" && <p className="approval-reason">It didn't say why.</p>
+    )}
+    <DialogDescription asChild>
+      <div className="approval-details">
+        {(view.action.type === "run" || view.action.type === "close") && (
+          <span className="sr-only">
+            Requested by {view.asker ? short(view.asker) : "an agent"}.{" "}
+          </span>
+        )}
+        {details(view, seen, mark)}
+      </div>
+    </DialogDescription>
+  </div>
+)
+
+// The sheet gives more context with each answer. Name the action on the button here.
+const dialogAnswers = {
+  ...approvalAnswers,
+  computer: { ...approvalAnswers.computer, yes: "Allow access" },
+  take: { ...approvalAnswers.take, yes: "Allow transfer" },
+}
+
+const canApprove = ({ action, asker, target, requestId }: ApprovalView, seen: string): boolean => {
+  if (action.type === "newer") return false
+  if (action.type === "run") return requestId === seen
+  if (action.type === "computer") return Boolean(asker?.handle)
+  if (action.type === "close") return true
+  return Boolean(asker && target)
+}
 
 // How long after a request shows that answering yes is held back, so keys typed ahead can't take it.
 const armMs = 1000
@@ -66,51 +293,28 @@ export const ApprovalDialog = ({
   const [generation, setGeneration] = useState({ id: "", count: 0 })
   if (approval && approval.requestId !== generation.id)
     setGeneration({ id: approval.requestId, count: generation.count + 1 })
-  const lead = approval?.action.type === "lead"
-  const computer = approval?.action.type === "computer"
-  const run = approval?.action.type === "run"
-  const take = approval?.action.type === "take"
-  const join = approval?.action.type === "join"
-  const leave = approval?.action.type === "leave"
-  const hand = approval?.action.type === "hand"
-  // An action a newer Novadeck asks about: told, never answered, only put aside.
-  const newer = approval?.action.type === "newer"
+  const type = approval?.action.type
+  const answers = type && type !== "newer" ? dialogAnswers[type] : undefined
   // The request whose command has been seen to its end.
   const [seen, setSeen] = useState("")
   return (
     <ConfirmDialog
       key={generation.count}
       subject={approval}
-      bar={(view) => approvalBar(view, drawTerminal)}
-      title={approvalTitle}
-      description={approvalDescription}
-      body={(view) => reasonAndBody(view, { id: seen, mark: setSeen })}
-      confirmDisabled={
-        ((lead || take || join || leave || hand) && !(approval?.asker && approval.target)) ||
-        (computer && !approval?.asker?.handle) ||
-        (run && approval?.requestId !== seen)
-      }
+      title={question}
+      frame={{ icon: titleIcon, note: commandSize }}
+      body={(view) => approvalContent(view, seen, setSeen)}
+      confirmDisabled={approval === null || !canApprove(approval, seen)}
       armMs={armMs}
       armKey={approval?.requestId ?? ""}
-      confirmLabel={
-        approval && approval.action.type !== "newer"
-          ? approvalAnswers[approval.action.type].yes
-          : undefined
-      }
-      cancelLabel={
-        approval && approval.action.type !== "newer"
-          ? approvalAnswers[approval.action.type].no
-          : "Not now"
-      }
+      confirmLabel={answers?.yes}
+      cancelLabel={answers?.no ?? "Not now"}
       onConfirm={() => approval && onAnswer(approval.requestId, true)}
       onCancel={() =>
-        approval && (newer ? onSetAside(approval.requestId) : onAnswer(approval.requestId, false))
+        approval &&
+        (type === "newer" ? onSetAside(approval.requestId) : onAnswer(approval.requestId, false))
       }
-      widthClassName={
-        computer || lead || run || take || join || leave || hand
-          ? "w-[min(480px,calc(100vw-32px))]"
-          : "w-[min(360px,calc(100vw-32px))]"
-      }
+      widthClassName="approval-dialog"
     />
   )
 }
