@@ -1,11 +1,15 @@
 use super::*;
 use platform::*;
-use std::{cell::RefCell, rc::Rc};
+use std::{cell::RefCell, rc::Rc, time::Instant};
 
 #[derive(Default)]
 struct Fake {
     events: Rc<RefCell<Vec<String>>>,
+    key_times: Rc<RefCell<Vec<Instant>>>,
+    fail_key: Option<Key>,
     moves: usize,
+    fail_move: Option<usize>,
+    stop_on_move: Option<usize>,
     on_capture: Option<Stop>,
     stop: Option<Stop>,
 }
@@ -20,7 +24,7 @@ impl Desktop for Fake {
     fn stopped(&mut self) -> Option<Stop> {
         self.stop
     }
-    fn capture(&mut self) -> Result<Picture> {
+    fn capture(&mut self, _longest: u32) -> Result<Picture> {
         if let Some(reason) = self.on_capture {
             self.stop = Some(reason);
             return Err(Error::unavailable("Capture stopped."));
@@ -34,7 +38,10 @@ impl Desktop for Fake {
     fn move_to(&mut self, x: f64, y: f64) -> Result<()> {
         self.events.borrow_mut().push(format!("move {x} {y}"));
         self.moves += 1;
-        if self.moves > 1 {
+        if self.stop_on_move == Some(self.moves) {
+            self.stop = Some(Stop::User);
+        }
+        if self.fail_move == Some(self.moves) {
             return Err(Error::failed("Move failed."));
         }
         Ok(())
@@ -43,17 +50,21 @@ impl Desktop for Fake {
         self.events.borrow_mut().push(format!("{button:?} {down}"));
         Ok(())
     }
-    fn scroll(&mut self, _: i32, _: i32) -> Result<()> {
-        unreachable!()
+    fn scroll(&mut self, right: i32, down: i32) -> Result<()> {
+        self.events
+            .borrow_mut()
+            .push(format!("scroll {right} {down}"));
+        Ok(())
     }
     fn key(&mut self, key: Key, down: bool) -> Result<()> {
         self.events.borrow_mut().push(format!("{key:?} {down}"));
-        if down && key == Key::Enter {
+        self.key_times.borrow_mut().push(Instant::now());
+        if down && self.fail_key == Some(key) {
             return Err(Error::failed("Key failed."));
         }
         Ok(())
     }
-    fn type_text(&mut self, _: &str) -> Result<()> {
+    fn type_text(&mut self, _: &str, _: &mut motion::Typing) -> Result<()> {
         unreachable!()
     }
 }
@@ -62,6 +73,9 @@ impl Desktop for Fake {
 fn rejects_malformed_requests_before_input() {
     for line in [
         r#"{"op":"close"}"#,
+        r#"{"op":"screenshot","id":1,"longest":1400}"#,
+        r#"{"op":"screenshot","id":1,"longest":0}"#,
+        r#"{"op":"screenshot","id":1,"longest":null}"#,
         r#"{"op":"move","id":4,"x":1,"y":-1}"#,
         r#"{"op":"key","id":2,"keys":"a","text":"b"}"#,
     ] {
@@ -76,15 +90,50 @@ fn rejects_malformed_requests_before_input() {
 }
 
 #[test]
+fn holds_the_complete_chord_then_releases_in_reverse_order() {
+    for (keys, last, remaining, hold_ms) in [
+        ("ctrl+shift+a", "Char('a')", 18_000, 20),
+        ("ctrl+shift+enter", "Enter", 2_040, 5),
+    ] {
+        let fake = Fake::default();
+        let events = fake.events.clone();
+        let times = fake.key_times.clone();
+        let mut session = Session::new(Box::new(fake));
+        session
+            .run(Action::Key { keys: keys.into() }, remaining)
+            .unwrap();
+        assert_eq!(
+            *events.borrow(),
+            [
+                "Ctrl true",
+                "Shift true",
+                &format!("{last} true"),
+                &format!("{last} false"),
+                "Shift false",
+                "Ctrl false"
+            ]
+        );
+        let times = times.borrow();
+        assert!(times[3] - times[2] >= Duration::from_millis(hold_ms));
+    }
+}
+
+#[test]
 fn releases_every_key_in_reverse_order_on_failure() {
-    let fake = Fake::default();
+    let fake = Fake {
+        fail_key: Some(Key::Enter),
+        ..Default::default()
+    };
     let events = fake.events.clone();
     let mut session = Session::new(Box::new(fake));
     assert!(
         session
-            .run(Action::Key {
-                keys: "ctrl+enter".into()
-            })
+            .run(
+                Action::Key {
+                    keys: "ctrl+enter".into()
+                },
+                0
+            )
             .is_err()
     );
     assert_eq!(
@@ -94,24 +143,156 @@ fn releases_every_key_in_reverse_order_on_failure() {
 }
 
 #[test]
-fn maps_only_valid_picture_positions_and_releases_a_failed_drag() {
+fn input_uses_the_last_returned_picture_even_when_the_limit_changes() {
     let fake = Fake::default();
     let events = fake.events.clone();
     let mut session = Session::new(Box::new(fake));
-    assert!(session.run(Action::Move { x: 0, y: 0 }).is_err());
-    let reply = session.run(Action::Screenshot).unwrap();
+    for (request, width, target) in [
+        (
+            r#"{"op":"screenshot","id":1,"longest":1024}"#,
+            1024,
+            "move 7 1.5",
+        ),
+        (
+            r#"{"op":"screenshot","id":2,"longest":1280}"#,
+            1280,
+            "move 5.5 0.5",
+        ),
+        (r#"{"op":"screenshot","id":3}"#, 1536, "move 4.5 0.5"),
+    ] {
+        let action = parse(request).1.unwrap().action;
+        let reply = session.run(action, 0).unwrap();
+        assert_eq!(reply["width"], width);
+        session.run(Action::Move { x: 2, y: 0 }, 0).unwrap();
+        assert_eq!(events.borrow().last().unwrap(), target);
+    }
+}
+
+#[test]
+fn maps_only_valid_picture_positions_and_releases_a_failed_drag() {
+    let fake = Fake {
+        fail_move: Some(2),
+        ..Default::default()
+    };
+    let events = fake.events.clone();
+    let mut session = Session::new(Box::new(fake));
+    assert!(session.run(Action::Move { x: 0, y: 0 }, 0).is_err());
+    let reply = session
+        .run(Action::Screenshot { longest: 1536 }, 0)
+        .unwrap();
     assert_eq!(reply["width"], 1536);
     assert_eq!(reply["height"], 2);
     assert_eq!(reply["still"], true);
     assert_eq!(reply["mime"], "image/png");
     assert!(reply["png"].as_str().unwrap().starts_with("iVBOR"));
-    assert!(session.run(Action::Move { x: 1536, y: 1 }).is_err());
+    assert!(session.run(Action::Move { x: 1536, y: 1 }, 0).is_err());
     let (id, action) = parse(r#"{"op":"drag","id":11,"x":10,"y":1,"toX":30,"toY":1}"#);
     assert_eq!(id, 11);
-    assert!(session.run(action.unwrap()).is_err());
+    assert!(session.run(action.unwrap().action, 0).is_err());
+    let events = events.borrow();
+    assert_eq!(events[..2], ["move 20.5 2.5", "Left true"]);
+    assert!(events[2].starts_with("move "));
+    assert_eq!(events[3..], ["Left false"]);
+}
+
+#[test]
+fn measures_a_whole_drag_and_resets_the_counts_for_the_next_action() {
+    let mut session = Session::new(Box::new(Fake::default()));
+    session
+        .run(Action::Screenshot { longest: 1536 }, 0)
+        .unwrap();
+    let drag = session
+        .run(
+            Action::Drag {
+                x: 0,
+                y: 1,
+                to_x: 1200,
+                to_y: 1,
+            },
+            0,
+        )
+        .unwrap();
+    assert!(drag["inputMs"].is_number());
+    assert_eq!(drag["pointer"]["frames"], 11);
+    assert_eq!(drag["pointer"]["endpointReached"], true);
+    assert!(drag["pointer"]["displacement"].as_f64().unwrap() >= 2400.);
+    let next = session.run(Action::Move { x: 1203, y: 1 }, 0).unwrap();
+    assert_eq!(
+        next["pointer"],
+        json!({
+            "frames":1, "displacement":6., "endpointReached":true,
+            "minIntervalMs":0., "maxIntervalMs":0., "meanIntervalMs":0.
+        })
+    );
+}
+
+#[test]
+fn stops_during_a_drag_and_releases_the_button() {
+    let fake = Fake {
+        stop_on_move: Some(4),
+        ..Default::default()
+    };
+    let events = fake.events.clone();
+    let mut session = Session::new(Box::new(fake));
+    session
+        .run(Action::Screenshot { longest: 1536 }, 0)
+        .unwrap();
+    let action = Action::Drag {
+        x: 0,
+        y: 1,
+        to_x: 1200,
+        to_y: 1,
+    };
+    assert!(session.run(action, 0).is_err());
+    let events = events.borrow();
+    assert_eq!(events[1], "Left true");
+    assert_eq!(events.len(), 6);
+    assert_eq!(events[5], "Left false");
+}
+
+#[test]
+fn repeated_clicks_stay_put_and_wheel_notches_keep_their_signs_and_totals() {
+    let fake = Fake::default();
+    let events = fake.events.clone();
+    let mut session = Session::new(Box::new(fake));
+    session
+        .run(Action::Screenshot { longest: 1536 }, 0)
+        .unwrap();
+    session
+        .run(
+            Action::Click {
+                x: 2,
+                y: 1,
+                button: Button::Left,
+                count: 2,
+            },
+            0,
+        )
+        .unwrap();
+    session
+        .run(
+            Action::Scroll {
+                x: 3,
+                y: 1,
+                right: -2,
+                down: 3,
+            },
+            0,
+        )
+        .unwrap();
     assert_eq!(
         *events.borrow(),
-        ["move 20.5 2.5", "Left true", "move 24.5 2.5", "Left false"]
+        [
+            "move 4.5 2.5",
+            "Left true",
+            "Left false",
+            "Left true",
+            "Left false",
+            "move 6.5 2.5",
+            "scroll -1 1",
+            "scroll -1 1",
+            "scroll 0 1"
+        ]
     );
 }
 
@@ -160,6 +341,44 @@ fn replies(ops: &[&str], on_capture: Option<Stop>) -> Vec<Value> {
         .filter(|line| !line.is_empty())
         .map(|line| serde_json::from_slice(line).unwrap())
         .collect()
+}
+
+#[test]
+fn reports_screenshot_phases_and_failed_input_time_on_stdout() {
+    let replies = replies(&["open", "screenshot", "open"], None);
+    let shot = &replies[1];
+    let ms = |key: &str| shot[key].as_f64().unwrap();
+    assert!(ms("captureMs") >= 0. && ms("encodeMs") >= 0.);
+    assert!(ms("stabilizeMs") >= 50.);
+    assert!(ms("totalMs") >= ms("captureMs") + ms("stabilizeMs") + ms("encodeMs"));
+    assert!(ms("inputMs") >= ms("totalMs"));
+    assert!(shot.get("pointer").is_none());
+    assert_eq!(replies[2]["ok"], false);
+    assert!(replies[2]["inputMs"].is_number());
+}
+
+#[test]
+fn key_input_ms_includes_release() {
+    let fake = Fake::default();
+    let times = fake.key_times.clone();
+    let mut session = Session::new(Box::new(fake));
+    let reply = session
+        .run(
+            Action::Key {
+                keys: "ctrl+a".into(),
+            },
+            18_000,
+        )
+        .unwrap();
+    let times = times.borrow();
+    let first_press = times[0];
+    let last_release = *times.last().unwrap();
+    let span_ms = (last_release - first_press).as_secs_f64() * 1000.;
+    let input_ms = reply["inputMs"].as_f64().unwrap();
+    assert!(
+        input_ms >= span_ms,
+        "inputMs ({input_ms}) must include release time (span {span_ms})"
+    );
 }
 
 #[test]

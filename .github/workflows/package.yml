@@ -726,6 +726,7 @@ jobs:
         shell: bash
         env:
           NOVADECK_RELAY_UNIVERSAL: "1"
+          NOVADECK_COMPUTER_USE_BUNDLE: ${{ matrix.target == 'mac' && steps.signing.outputs.signed == 'true' && '1' || '0' }}
           NOVADECK_WEB_BUILD: ${{ runner.temp }}/web-build
           REPOSITORY: ${{ github.repository }}
           AZURE_TENANT_ID: ${{ matrix.target == 'win' && steps.signing.outputs.signed == 'true' && secrets.AZURE_TENANT_ID || '' }}
@@ -848,6 +849,7 @@ jobs:
           codesign --verify --deep --strict --verbose=2 "$bundle"
           spctl --assess --type execute --verbose=2 "$bundle"
           xcrun stapler validate "$bundle"
+          node apps/desktop/scripts/mac-computer-check.mjs "$bundle"
 
           # The disk image holds its own copy of the bundle, which people drag out of it.
           image="$RUNNER_TEMP/novadeck-verify-image"
@@ -856,6 +858,7 @@ jobs:
           codesign --verify --deep --strict --verbose=2 "$bundle"
           spctl --assess --type execute --verbose=2 "$bundle"
           xcrun stapler validate "$bundle"
+          node apps/desktop/scripts/mac-computer-check.mjs "$bundle"
           # The system's assessment can still hold the image a moment after spctl answers
           # ("hdiutil: couldn't eject … Resource busy", Release run 39127891782), so the
           # detach is tried again, waiting a little longer each time.

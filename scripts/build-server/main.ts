@@ -4,7 +4,7 @@ import { runnerWeb, servedPage } from "./web.ts"
 
 // `pnpm build:server`: the runner, and the page it serves at `/` in its `dist/web`, where it
 // looks unless `NOVADECK_WEB` names another folder, with the files that say what the page's
-// build holds beside that folder. It serves the page only while the person's Experimental
+// build holds beside that folder. It serves the page only while the person's
 // Machines switch is on. Start it with `pnpm --filter @novadeck/runner start`.
 //
 // `NOVADECK_WEB_BUILD` names a build made already (a release's, built once for every package):

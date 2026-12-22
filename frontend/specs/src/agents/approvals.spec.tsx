@@ -22,7 +22,7 @@ const crow = "storefront-initial-04"
 
 const open = (): Promise<void> => openWorkspace("/?approvals=on")
 const asking = (name: RegExp) => page.getByRole("alertdialog", { name })
-const closing = () => asking(/^Let @moth close @crow\?$/)
+const closing = () => asking(/^Close @crow’s terminal\?$/)
 const leading = () => asking(/^Let @crow lead @moth\?$/)
 // An ask the agent made again, which the dialog asks at once.
 const dialog = { stage: "confirm", at: 0 } as const
@@ -49,18 +49,23 @@ describe("An agent's ask for the person's approval", () => {
     const question = asking(/^Let @moth use your computer/)
     await expect.element(question.getByText("Checkout implementation")).toBeVisible()
     await expect.element(question.getByText(why)).toBeVisible()
+    const warning = /Screenshots of the whole screen go to the agent’s model provider/
+    await expect.element(question).toHaveAccessibleDescription(warning)
+    await expect.element(question.getByText(warning)).toBeVisible()
+    await expect.element(question.getByText(/Private messages and notifications/)).toBeVisible()
+    await expect.element(question.getByText(/mouse and keyboard in any app/)).toBeVisible()
     await expect
-      .element(question.getByText(/one whole screen.*every app.*model provider/))
+      .element(question.getByText(/Your OK lasts until the agent’s session ends/))
       .toBeVisible()
     await expect.element(question.getByRole("button", { name: "Don't allow" })).toHaveFocus()
-    const allow = question.getByRole("button", { name: "Allow", exact: true })
+    const allow = question.getByRole("button", { name: "Allow access", exact: true })
     await expect.element(allow).toBeEnabled()
     await allow.click()
     expect(approvals.answers()).toEqual([{ requestId: "computer", approved: true }])
     await sidebarPanel("Inbox").click()
     await inboxRow(/Let @moth use your computer/).click()
     await expect.element(inboxSheet().getByText(why)).toBeVisible()
-    await expect.element(inboxSheet().getByText(/model provider/)).toBeVisible()
+    await expect.element(inboxSheet().getByText(warning)).toBeVisible()
   })
 
   it("names the linked computer and says where Stop is in the dialog and Inbox", async () => {
@@ -74,7 +79,7 @@ describe("An agent's ask for the person's approval", () => {
     })
     const question = asking(/^Let @moth use studio\?$/)
     await expect.element(question.getByText(/Stop on studio/)).toBeVisible()
-    await question.getByRole("button", { name: "Allow", exact: true }).click()
+    await question.getByRole("button", { name: "Allow access", exact: true }).click()
     expect(approvals.answers()).toEqual([{ requestId: "linked", approved: true }])
     await sidebarPanel("Inbox").click()
     await inboxRow(/Let @moth use studio/).click()
@@ -176,6 +181,43 @@ describe("An agent's ask for the person's approval", () => {
       .toEqual([{ requestId: "run-1", approved: true }])
   })
 
+  it("requires the end of each queued command to be in view before allowing it", async () => {
+    await open()
+    const lines = "echo hello\n".repeat(80)
+    for (const requestId of ["first", "second"]) {
+      approvals.ask({
+        requestId,
+        from: moth,
+        terminalId: moth,
+        action: {
+          type: "run",
+          command: lines + requestId,
+          cwd: "/work/storefront",
+        },
+        ...dialog,
+      })
+    }
+    const question = asking(/^Run this command in a new terminal/)
+    const run = question.getByRole("button", { name: "Run command" })
+    const command = question.getByLabelText("The command")
+    await expect.element(question).toHaveAccessibleDescription(/Requested by @moth\./)
+    await expect.element(command).toBeVisible()
+    await expect.element(question.getByText(/Scroll to the end/)).toBeVisible()
+    await expect.element(run).toBeDisabled()
+    command.element().scrollTop = command.element().scrollHeight
+    await expect.element(run).toBeEnabled()
+    await run.click()
+    await expect.poll(() => command.query()?.textContent).toBe(lines + "second")
+    await expect.element(question.getByText(/Scroll to the end/)).toBeVisible()
+    expect(command.element().scrollTop).toBe(0)
+    await expect.element(run).toBeDisabled()
+    await press("{Escape}")
+    expect(approvals.answers()).toEqual([
+      { requestId: "first", approved: true },
+      { requestId: "second", approved: false },
+    ])
+  })
+
   it("asks in the dialog once the agent asks again, which resolves its Inbox entry", async () => {
     await open()
     approvals.ask({
@@ -209,6 +251,9 @@ describe("An agent's ask for the person's approval", () => {
     })
 
     await expect.element(closing()).toBeVisible()
+    await expect
+      .element(closing())
+      .toHaveAccessibleDescription(/Requested by @moth\..*Closing this terminal/)
     await expect.element(closing().getByRole("button", { name: "Keep open" })).toHaveFocus()
     await press("{Escape}")
 
@@ -265,7 +310,7 @@ describe("An agent's ask for the person's approval", () => {
       action: { type: "newer" },
       ...dialog,
     })
-    const newer = asking(/^@moth asks for something this Novadeck can't show$/)
+    const newer = asking(/^This version of Novadeck can't show @moth’s request$/)
 
     await expect.element(newer).toBeVisible()
     await expect.element(newer.getByRole("button", { name: "Not now" })).toHaveFocus()

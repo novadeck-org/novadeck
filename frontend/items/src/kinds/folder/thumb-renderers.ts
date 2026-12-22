@@ -1,9 +1,10 @@
 import { loadParts } from "../../parts/load"
+import { imageStill, isJxr, maxStillBytes, pngSize } from "../image/preview"
 import { registerEntryThumb, type EntryThumbRenderer } from "./entry-thumbs"
 import { videoFrameBytes } from "./model"
 
-// The kinds the folder draws itself, registered as any other kind would: an image is itself, up
-// to what one part holds; a video is its first moment and its length; a 3D model a still of it.
+// The folder shows an image or a reduced picture of it, a video's first moment and its
+// length, or a still of a 3D model.
 
 // What the runner shows as an image (`images` in its companions/content.ts), by extension.
 const imageMimes: Record<string, string | undefined> = {
@@ -19,6 +20,9 @@ const imageMimes: Record<string, string | undefined> = {
   webp: "image/webp",
   avif: "image/avif",
   jxl: "image/jxl",
+  jxr: "image/jxr",
+  wdp: "image/jxr",
+  hdp: "image/jxr",
   bmp: "image/bmp",
   ico: "image/x-icon",
   cur: "image/x-icon",
@@ -34,7 +38,7 @@ const videoMimes: Record<string, string | undefined> = {
 
 const extensionOf = (name: string): string => name.slice(name.lastIndexOf(".") + 1).toLowerCase()
 
-// The most of an image read for its picture, which is one part.
+// PNGs and JPEG XR tiles can be read in several parts for a reduced picture.
 const imageBytes = 2 * 1024 * 1024
 
 // A file read whole, as a blob of its format; null where it can't be (stopped, changed, refused).
@@ -123,13 +127,20 @@ const decodes = async (blob: Blob): Promise<boolean> => {
 
 registerEntryThumb("image", async (file, _box, signal) => {
   // An empty file is one an agent has only begun: its stamp changes as it is written.
-  if (file.size === 0 || file.size > imageBytes) return null
-  const blob = await wholeFile(
-    file,
-    imageMimes[extensionOf(file.name)] ?? "application/octet-stream",
-    signal,
-  )
-  return blob && (await decodes(blob)) ? { blob } : null
+  const mime = imageMimes[extensionOf(file.name)] ?? "application/octet-stream"
+  const parts = file.linked || mime === "image/jxr" || mime === "image/png"
+  if (file.size === 0 || file.size > (parts ? maxStillBytes : imageBytes)) return null
+  const blob = await wholeFile(file, mime, signal)
+  if (!blob || signal.aborted) return null
+  // The runner lists an internal link by its target's kind. Its own extension can
+  // be missing or misleading, so choose the decoder from the target's bytes.
+  if (file.linked) {
+    const header = new DataView(await blob.slice(0, 24).arrayBuffer())
+    if (isJxr(header)) return imageStill(blob.slice(0, blob.size, "image/jxr"), signal)
+    if (file.size > imageBytes)
+      return pngSize(header) ? imageStill(blob.slice(0, blob.size, "image/png"), signal) : null
+  } else if (mime === "image/jxr" || file.size > imageBytes) return imageStill(blob, signal)
+  return (await decodes(blob)) ? { blob } : null
 })
 
 // A video is read whole to learn its first frame and length (its index may be at the end), so a

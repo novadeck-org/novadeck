@@ -37,6 +37,8 @@ export const createRunnerWorks = (
   track: <T>(work: Promise<T>) => Promise<T> = (work) => work,
   // Whether the runner tells which origins fail to fetch (`works.origins`, revision 19).
   tellsOrigins: () => boolean = () => true,
+  // Whether it tells which worktrees a closing terminal leaves (`works.leaving`, revision 63).
+  tellsLeaving: () => boolean = () => true,
 ): RunnerWorks => {
   const state = createStore<WorksState>({ works: [], synced: false, reported: false })
   // The worktrees made since the backend started, counted by project for as long as it lives:
@@ -58,7 +60,8 @@ export const createRunnerWorks = (
   }
   // By root.
   const held = new Map<string, Work>()
-  // The works of a sequence the runner has yet to finish with `synced`; until then `held` stays.
+  // The works of a sequence the runner has yet to finish with `synced`. Each shows as it comes; one
+  // held from before that the runner hasn't told yet stays until then.
   let incoming: Map<string, Work> | undefined
   let stream: AsyncIterableIterator<unknown, undefined> | undefined
   // Whether the runner has reported every work since the following began, and at least once.
@@ -99,11 +102,9 @@ export const createRunnerWorks = (
           break
         }
         case "changed": {
-          if (incoming) incoming.set(change.work.root, change.work)
-          else {
-            held.set(change.work.root, change.work)
-            publishSoon()
-          }
+          incoming?.set(change.work.root, change.work)
+          held.set(change.work.root, change.work)
+          publishSoon()
           break
         }
         case "removed": {
@@ -190,6 +191,15 @@ export const createRunnerWorks = (
     // An older runner can't tell: it reads as none failing.
     origins: (projectId) =>
       tellsOrigins() ? track(calls.origins(projectId)) : Promise.resolve([]),
+    // An older runner can't: the terminal closes unasked, and what isn't safe to remove stays.
+    leaving: (_projectId, terminalIds) =>
+      tellsLeaving() ? track(calls.leaving(terminalIds)) : Promise.resolve([]),
+    answerLeaving: (_projectId, left, trash) =>
+      tellsLeaving()
+        ? track(
+            calls.answerLeaving(left.map(({ root, terminalId }) => ({ root, terminalId, trash }))),
+          )
+        : Promise.resolve(),
   }
   const readOnce = (): void => {
     followMade()

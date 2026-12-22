@@ -513,7 +513,12 @@ export class Calls {
     )
     // A client that confirmed a terminal the runner never told of, as a stand-in may.
     if (asked.type === "answered" && "terminalId" in asked.answer) adopt(asked.answer.terminalId)
-    const answer = this.opening(asked, cwd, command)
+    const answer = this.opening(
+      asked,
+      cwd,
+      command,
+      request.agent !== undefined ? choice : undefined,
+    )
     if (!answer.ok)
       return request.message !== undefined &&
         !adopted &&
@@ -693,7 +698,12 @@ export class Calls {
   }
 
   /** What the agent learns of the client's answer. */
-  private opening(asked: Asked, cwd: string, command: string | undefined): OpenAnswer {
+  private opening(
+    asked: Asked,
+    cwd: string,
+    command: string | undefined,
+    choice?: { readonly model?: string; readonly effort?: string },
+  ): OpenAnswer {
     if (asked.type !== "answered" && asked.type !== "made") return refused(unopened[asked.type])
     // Made, though the client hasn't confirmed it yet: it opened all the same.
     const made = asked.type === "made" ? asked : asked.answer
@@ -708,6 +718,8 @@ export class Calls {
       title: opened.summary.title,
       cwd,
       ...(command !== undefined && { command }),
+      ...(choice?.model !== undefined && { model: choice.model }),
+      ...(choice?.effort !== undefined && { effort: choice.effort }),
     }
   }
 

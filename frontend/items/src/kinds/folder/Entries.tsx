@@ -107,6 +107,7 @@ const useThumb = (
           key,
           kind,
           name: entry.name,
+          linked: entry.linked,
           size: entry.size,
           // A part read can't be called off: a stopped renderer asks for no more, and the one
           // on its way is dropped when it comes.
@@ -116,7 +117,7 @@ const useThumb = (
         if (made && !signal.aborted) setThumb(made)
       },
     )
-  }, [kind, key, near, reader, path, entry.name, entry.size, entry.stamp, element])
+  }, [kind, key, near, reader, path, entry.name, entry.linked, entry.size, entry.stamp, element])
   const picture = kind ? (keptThumb(key) ?? thumb) : undefined
   const url = picture?.url
   // Shown, a picture isn't revoked when the cache lets go of it.

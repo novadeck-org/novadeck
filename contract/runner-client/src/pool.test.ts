@@ -10,6 +10,28 @@ const own = { id: "00000000-0000-4000-8000-000000000001", name: "laptop" }
 const peer = { id: "00000000-0000-4000-8000-000000000002", name: "server" }
 const admission = { tx, digest, slot, sponsor: own, joining: peer, roster: [own, peer] }
 
+describe("automatic relay pairing", () => {
+  it("holds and releases pairing through the owner-only procedure", async () => {
+    const active: boolean[] = []
+    const { runner } = await fakeRunner({
+      tunnel: {
+        pairing: api.tunnel.pairing.handler(({ input }) => {
+          active.push(input.active)
+        }),
+      },
+    })
+    expect(runner.supports("tunnel.pairing")).toBe(true)
+    await runner.tunnel.pairing!(true)
+    await runner.tunnel.pairing!(false)
+    expect(active).toEqual([true, false])
+  })
+  it("does not offer automatic pairing to a revision 59 runner", async () => {
+    const { runner } = await fakeRunner({}, { revision: 59 })
+    expect(runner.supports("tunnel.pairing")).toBe(false)
+    await expect(runner.tunnel.pairing!(true)).rejects.toMatchObject({ code: "UNSUPPORTED" })
+  })
+})
+
 describe("revision 52 pool calls", () => {
   it("sends explicit previews and confirmations as separate calls with the exact identities", async () => {
     const calls: { path: string; input: unknown }[] = []

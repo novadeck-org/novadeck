@@ -96,7 +96,7 @@ export const OpenOnMachineDialog = ({
           {machineBar(shown)}
           <DialogTitle className="modal-title m-0 text-heading font-medium">{title}</DialogTitle>
           <DialogDescription className="modal-description m-0 text-body">
-            {`Its terminals run on ${shown.word}, in that folder. Type its full path there.`}
+            {`Your terminals run on ${shown.word}. Type the folder's full path on that computer.`}
           </DialogDescription>
           <label className="field mt-1 flex min-h-8 min-w-0 items-center px-2.5">
             <input

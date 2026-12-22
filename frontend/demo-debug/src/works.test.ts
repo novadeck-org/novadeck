@@ -201,6 +201,22 @@ describe("the debug panel's Worktrees group", () => {
     expect(works.state.getSnapshot().works.length).toBeGreaterThan(0)
   })
 
+  it("slows the next close, so its row can be seen being trashed", async () => {
+    vi.useFakeTimers()
+    try {
+      const { run, works, work, rootOf } = setup()
+      run("Slow next close", 0)
+      const closing = works.close(rootOf(0), true)
+      await vi.advanceTimersByTimeAsync(3_900)
+      expect(work(0)).toBeDefined()
+      await vi.advanceTimersByTimeAsync(100)
+      await expect(closing).resolves.toMatchObject({ closed: true })
+      expect(work(0)).toBeUndefined()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it("holds the works back as not read yet for a moment, then gives them back", () => {
     vi.useFakeTimers()
     try {

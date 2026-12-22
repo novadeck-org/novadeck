@@ -1,9 +1,7 @@
 import type { Store } from "./store"
 
 // The runners this backend's runner is linked to, as the person manages them in Preferences >
-// Machines (Experimental): an invite for another runner to join with, a field to join one with,
-// and each linked runner with how its link stands. Apart from machines.ts, the other machines a
-// terminal can run on, which links don't give yet.
+// Machines. See machines.ts for the machines this frontend follows.
 
 // How a link stands, as the runner sees it: connected both ways, one way only, before its first
 // connection, out of reach, refused by the other side (linking again mends it), or too far
@@ -116,13 +114,6 @@ export type PoolRemoval = {
 export const machineLinkWaitingText = (waiting: number | undefined): string | null =>
   !waiting ? null : waiting === 1 ? "1 message waiting" : `${waiting} messages waiting`
 
-// An invite another runner joins with, as one line to copy there; good once, until `expiresAt`.
-export type MachineInvite = {
-  readonly code: string
-  readonly runnerName: string
-  readonly expiresAt: number
-}
-
 // Preferences keeps inactive tabs mounted for search. Only the visible Machines
 // page and active reviews need the runner's stream. Local stores need no follow.
 type MachinePool = Store<MachinePoolView | null> & {
@@ -135,9 +126,6 @@ export type MachineLinks = {
   readonly confirmLink?: (tx: string, digest: string) => Promise<void>
   // The linked runners, oldest link first, as they change.
   readonly list: Store<readonly MachineLink[]>
-  // An invite for another runner; rejects with what to tell the person, as where this runner
-  // has no address others reach it at.
-  readonly invite: () => Promise<MachineInvite>
   // Links this runner to the one whose invite `code` is; rejects with what to tell the person.
   readonly join: (code: string) => Promise<MachineLink>
   readonly remove: (id: string) => Promise<void>
@@ -258,9 +246,11 @@ export type MachineTunnel = {
   readonly follow: () => () => void
   // Each rejects with the words to show the person.
   readonly set: (change: TunnelChange) => Promise<void>
+  // Keep the relay available while the pairing dialog is open, including before the first code.
+  readonly pairing: (active: boolean) => Promise<void>
   // A pairing link for a phone: one use, until `expiresAt` (ten minutes).
   readonly invite: () => Promise<{ readonly url: string; readonly expiresAt: number }>
-  // "Forget every phone": answers how many were signed out.
+  // "Forget paired devices": answers how many were signed out.
   readonly forget: () => Promise<{ readonly phones: number; readonly shared?: true }>
   readonly forgetPlan?: (exclude: readonly string[]) => Promise<PoolForgetPlan>
   readonly forgetPool?: (tx: string) => Promise<{ readonly phones: number }>
@@ -274,4 +264,12 @@ export const machineLinkStateText: Readonly<Record<MachineLinkState, string>> = 
   unreachable: "Can't be reached",
   refused: "Refused: link it again",
   incompatible: "Needs an update",
+}
+
+// How this computer reaches a linked one, to the person: the address it dials, in plain words for
+// one on a relay, whose address holds only a slot and a key.
+export const machineLinkPlace = (url: string | null): string => {
+  if (url === null) return "Incoming connection"
+  const query = URL.parse(url)?.searchParams
+  return query?.has("slot") && query.has("host") ? "Through a relay" : url
 }

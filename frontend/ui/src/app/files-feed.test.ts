@@ -54,6 +54,21 @@ describe("the files a preview is made of", () => {
 })
 
 describe("where a file main lacks opens", () => {
+  it("finds a worktree-only folder by its latest surviving descendant in a nested repository", () => {
+    const nested = work(
+      "nested",
+      [file("output/tiles/a.jxr"), file("outputs/b.png", { changedAt: 10 })],
+      { folder: { repo: "", project: "site" }, root: "C:\\work\\nested" },
+    )
+    const removed = work("old", [file("site/output/gone", { status: "deleted", changedAt: 8 })])
+    expect(copyOf([nested, removed], "p", "site/output", "folder")).toBe("C:\\work\\nested\\output")
+    expect(copyOf([nested], "p", "site", "folder")).toBe(nested.root)
+    expect(copyOf([nested], "p", "site/output", "file")).toBeUndefined()
+    expect(copyOf([nested], "p", "site/out", "folder")).toBeUndefined()
+    const deeper = { ...nested, folder: { repo: "", project: "site/another/long/path" } }
+    expect(copyOf([deeper], "p", "site", "folder")).toBeUndefined()
+  })
+
   it("is the last writer's copy in its worktree", () => {
     const first = work("first", [file("n.ts", { status: "added", changedAt: 5 })])
     const second = work("second", [file("n.ts", { status: "added", changedAt: 9 })])

@@ -11,7 +11,7 @@ import {
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 
-import { buildFor } from "@novadeck/harness-nova/pin"
+import { buildFor, pinnedPi } from "@novadeck/harness-nova/pin"
 import { vi } from "vitest"
 
 import { agyPreToolUse, setAgyPreToolUse } from "../shipping/hooks.js"
@@ -121,9 +121,15 @@ describe("the Windows shims", () => {
       cmdShimDir: "C:\\data\\agy-cmd",
     }).filter((file) => file.path.endsWith(".cmd") && file.path.startsWith(paths.bin))
     expect(shims.map((file) => file.path).toSorted()).toEqual(
-      ["agy.cmd", "claude.cmd", "codex.cmd", "nova.cmd", "opencode.cmd", "pi.cmd"].map((name) =>
-        join(paths.bin, name),
-      ),
+      [
+        "agy.cmd",
+        "claude.cmd",
+        "codex.cmd",
+        "nova.cmd",
+        "novadeck.cmd",
+        "opencode.cmd",
+        "pi.cmd",
+      ].map((name) => join(paths.bin, name)),
     )
     for (const { content } of shims) {
       expect(content).toContain("\r\n")
@@ -153,7 +159,7 @@ describe("Nova's launcher", () => {
     const build = buildFor("linux", process.arch === "arm64" ? "arm64" : "x64")
     if (!build) throw new Error("no Linux build")
     expect(launcher?.content).toContain(
-      `novadeck_program='${join("/data", "nova", `1.8.0-${build.sha256.slice(0, 12)}`, "pi", "pi")}'`,
+      `novadeck_program='${join("/data", "nova", `${pinnedPi.version}-${build.sha256.slice(0, 12)}`, "pi", "pi")}'`,
     )
     expect(launcher?.content).toContain(`'${paths.relay}' fetch nova`)
     expect(launcher?.content).toContain(`-e '${join(paths.plugins.pi, "novadeck.mjs")}'`)
@@ -505,10 +511,11 @@ describe("the PowerShell pass-through", () => {
     for (const name of ["pwsh.exe", "powershell.exe"])
       expect(readFileSync(join(shell.pwshDir, name), "utf8")).toBe("pwsh one")
     expect(shell.pwshShimDir).toBeDefined()
-    // For a session alone, and not for what needs the shared server.
+    // For a session alone, whole or as Novadeck's resume trimmed for Codex 0.178 (each by a
+    // codex.cmd or a codex.exe), and not for what needs the shared server.
     const shim = codexShim(shell)
     const path = `set "PATH=${shell.pwshShimDir};%PATH%"`
-    expect(shim.split(path).length - 1).toBe(2)
+    expect(shim.split(path).length - 1).toBe(4)
     expect(shim.slice(shim.indexOf(":plain"))).not.toContain(path)
   })
 

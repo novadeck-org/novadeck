@@ -21,6 +21,13 @@ export class Wakes {
   /** The resting session each terminal's wake was asked for, so it is asked once for each. */
   private readonly asked = new Map<string, Live["resting"]>()
 
+  /**
+   * The sleepers whose wake the person hasn't agreed to, each with when messages wake it again:
+   * what agents and Novadeck sent before then waits there without waking it. The person's own
+   * words do, and so does what they release (`unquiet`).
+   */
+  private readonly quieted = new Map<string, number>()
+
   constructor(private readonly host: WakesHost) {
     host.store.subscribe((change) => {
       if (change.kind === "terminal") this.follow(change.terminalId)
@@ -29,7 +36,19 @@ export class Wakes {
 
   /** Whether a message waits for the terminal that will be delivered: none holds it back. */
   private wants(message: Message): boolean {
-    return message.state === "queued" && this.host.store.holdOf(message) === null
+    if (message.state !== "queued" || this.host.store.holdOf(message) !== null) return false
+    const since = this.quieted.get(message.to.terminalId)
+    return since === undefined || message.from.kind === "person" || message.sentAt >= since
+  }
+
+  /** No message sent before `since` wakes the sleeper, until `unquiet`; one sent later does. */
+  quiet(terminalId: string, since: number): void {
+    this.quieted.set(terminalId, since)
+  }
+
+  /** What waits for the terminal may wake it again, as the person agreed or it runs. */
+  unquiet(terminalId: string): void {
+    this.quieted.delete(terminalId)
   }
 
   /** Whether a queued message addressed to the terminal is held by nothing. */

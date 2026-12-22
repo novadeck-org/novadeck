@@ -43,6 +43,11 @@ const lockNotices: Record<Lock, string> = {
 // A lock this short, such as while a screen arrives, stays out of sight: the dimming
 // and the label fade in only after a moment.
 
+// How far a press may move and still be a click, in CSS pixels, and how long a click waits for a
+// second one, which selects a word instead.
+const dragPx = 4
+const doubleClickMs = 300
+
 // What the terminal shows until its mount exists: it takes input and has nothing to say.
 const opening: ViewState = { live: false, resuming: false, waits: false, lock: null, notice: null }
 const ignore = (): (() => void) => () => {}
@@ -102,6 +107,7 @@ export const MountedTerminal = ({
   onScreen,
   selected = true,
   covered = false,
+  attended,
   legible = true,
   renderWindow,
 }: {
@@ -120,6 +126,9 @@ export const MountedTerminal = ({
   readonly selected?: boolean
   // True while something stands over the terminal, as its chat does: it can't be seen.
   readonly covered?: boolean
+  // Whether the person is at the terminals (`atTerminals`) with nothing but its chat over this one;
+  // may stay false for one they don't use.
+  readonly attended: boolean
   // False in Canvas while zoomed out too far to read a node.
   readonly legible?: boolean
   readonly renderWindow: (content: ReactNode) => ReactNode
@@ -148,6 +157,11 @@ export const MountedTerminal = ({
     onScreen &&
     (view === "focus" ? shown : inSight && legible) &&
     (asleep || !covered)
+  // Whether it is the one they use here, which brings its keyboard from another window or device
+  // with no click: the one Focus displays, or Grid and Canvas have selected, with its screen
+  // showing. Not behind its chat, whose prompts need no keyboard: taking it would only fit the
+  // terminal to this window under the person who watches it elsewhere.
+  const used = attended && onScreen && shown && !covered && (view === "focus" || selected)
   const props = useMemo(
     () => ({
       name,
@@ -157,8 +171,9 @@ export const MountedTerminal = ({
       selected,
       visible: shown && !covered,
       ...(seen ? { seen } : {}),
+      ...(used ? { used } : {}),
     }),
-    [name, status, view, onScreen, selected, shown, covered, seen],
+    [name, status, view, onScreen, selected, shown, covered, seen, used],
   )
   const latest = useRef(props)
   const ending = terminalEnding(terminal)
@@ -199,6 +214,32 @@ export const MountedTerminal = ({
     if (!focusInput || !mount) return
     if (mount.focus()) onInputFocused()
   }, [mount, focusInput, onInputFocused])
+
+  // A click on a screen another window or device controls takes its keyboard too, as for the person
+  // back at a window that kept its focus. Not a drag or a double click, which select text to copy:
+  // taking it fits the screen to this window, moving the text under the pointer.
+  useEffect(() => {
+    if (!mount || !control) return
+    let from: { readonly x: number; readonly y: number } | undefined
+    let taking: ReturnType<typeof setTimeout> | undefined
+    const press = (event: PointerEvent): void => {
+      clearTimeout(taking)
+      from = { x: event.clientX, y: event.clientY }
+    }
+    const click = (event: MouseEvent): void => {
+      clearTimeout(taking)
+      if (event.detail > 1) return
+      if (from && Math.hypot(event.clientX - from.x, event.clientY - from.y) > dragPx) return
+      taking = setTimeout(() => mount.take?.({ ifIdle: true }), doubleClickMs)
+    }
+    element.addEventListener("pointerdown", press, { capture: true, passive: true })
+    element.addEventListener("click", click, { capture: true, passive: true })
+    return () => {
+      clearTimeout(taking)
+      element.removeEventListener("pointerdown", press, { capture: true })
+      element.removeEventListener("click", click, { capture: true })
+    }
+  }, [mount, control, element])
 
   const onWheel = useCallback((event: WheelEvent): void => {
     // Intercept before XYFlow's native listener, but let zoom gestures reach it.

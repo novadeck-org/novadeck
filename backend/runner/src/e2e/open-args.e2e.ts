@@ -5,6 +5,7 @@ import type { AgentName } from "@novadeck/protocol"
 
 import { setups } from "./agents/index.js"
 import { describe, e2e, expect, supported } from "./fixture.js"
+import { atLeast, installHarness } from "./install.js"
 import { asked, tool, type Call } from "./model/script.js"
 import { delivered, opened, own, prompted, start } from "./scenarios.js"
 
@@ -20,14 +21,14 @@ const brief = "Report what you can read."
 
 // The flags each harness starts with, `folder` an extra folder of the sandbox's, and whether a
 // bare resume forgets them, so Novadeck's resume gives them back (`KeptFlags.texts`): Antigravity
-// keeps its folders and opencode its agent with the session itself.
-const carried: Record<AgentName, boolean> = {
-  claude: true,
-  codex: true,
-  agy: false,
-  opencode: false,
-  pi: true,
-}
+// keeps its folders and opencode its agent with the session itself, as Codex does its folders from
+// 0.178.0, whose shim then leaves them out (`threadKeeps`; given, they'd be refused).
+// Codex's version is read only in its own job: the others have no Codex installed, nor the network
+// to install it.
+const carried = async (agent: AgentName): Promise<boolean> =>
+  agent === "codex"
+    ? !atLeast((await installHarness("codex")).version, [0, 178])
+    : { claude: true, agy: false, opencode: false, pi: true }[agent]
 
 const said = "Read only (never edit *)"
 const flagsFor = (agent: AgentName, folder: string): readonly string[] =>
@@ -113,8 +114,21 @@ describe.skipIf(!supported)("an agent started with flags of its own", () => {
       await again.submit("Still reading?")
       await again.until("Still reading.")
       // Claude Code keeps its added prompt with the session, so only its tool rule is given back.
-      if (carried[setup.agent])
+      if (await carried(setup.agent))
         await flagsReached(again, resumed, setup.agent === "claude" ? args.slice(0, 2) : args)
+      else if (setup.agent === "codex" && process.platform === "linux") {
+        // Its thread keeps the folder, to write there (probes/codex-resume-keeps.e2e.ts): the
+        // resume runs without the flag.
+        const argv = await again.poll(
+          () => {
+            const now = again.summary().process?.argv
+            return now?.includes("resume") ? now : undefined
+          },
+          "its harness to run the resume",
+          45_000,
+        )
+        expect(argv).not.toContain("--add-dir")
+      }
     })
   }
 })

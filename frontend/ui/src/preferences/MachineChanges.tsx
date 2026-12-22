@@ -164,16 +164,16 @@ export const LinkConfirmation = ({
             {here && destination.length > 1
               ? `${other.name} and the machines linked to it`
               : names(destination, self.id)}
-            . Phones then reach {reaches}.
+            . Paired devices then reach {reaches}.
           </p>
           <MachineRoster rows={rows} />
-          <p className={warning} data-tone="warning">
-            {here ? "" : `${target}'s `}
-            {phonesText(phones)} will pair again.{" "}
-            {here
-              ? `The ${phones === 1 ? "phone" : "phones"} paired with ${target} ${phones === 1 ? "signs" : "sign"} out, then ${phones === 1 ? "scans" : "scan"} a new code on any of these machines.`
-              : `${phones === 1 ? "It signs" : "They sign"} out of ${target}, then ${phones === 1 ? "scans" : "scan"} a new code on any of your machines.`}
-          </p>
+          {phones > 0 && (
+            <p className={warning} data-tone="warning">
+              The {phones === 1 ? "device" : phonesText(phones)} paired with {target}{" "}
+              {phones === 1 ? "signs" : "sign"} out. To pair {phones === 1 ? "it" : "them"} again,
+              get a new code on any of {here ? "these" : "your"} machines.
+            </p>
+          )}
         </>
       )}
       {!other && !failure && (
@@ -252,9 +252,9 @@ export const RemoveMachine = ({
                 Removing {word} leaves {cut.length === 1 ? "the two of them" : names(leaving)}{" "}
                 linked to each other, apart from {names(keep)}.
               </p>
-              <p className={caption}>Keep their phones</p>
+              <p className={caption}>Paired devices stay signed in</p>
               <MachineRoster rows={leaving.map((runner) => ({ runner }))} />
-              <p className={caption}>Pair phones again</p>
+              <p className={caption}>Paired devices need to pair again</p>
               <MachineRoster
                 rows={keep.map((runner) => ({
                   runner,
@@ -262,10 +262,8 @@ export const RemoveMachine = ({
                 }))}
               />
               <p className={warning} data-tone="warning">
-                {plan.phones
-                  ? `${phonesText(plan.phones)} will pair again with ${names(keep)}. `
-                  : ""}
-                Phones stay signed in on {names(leaving)}. Sign them out there too if you need to.
+                {plan.phones ? `Pair ${phonesText(plan.phones)} again with ${names(keep)}. ` : ""}
+                To sign devices out on {names(leaving)}, use Forget paired devices there.
               </p>
             </>
           ) : (
@@ -275,12 +273,12 @@ export const RemoveMachine = ({
       ) : (
         <p className={words}>
           {through
-            ? `It's linked to ${through}, not to this computer. Removing it unlinks it from every machine, ${through} too, and your phones stop reaching it.`
+            ? `This unlinks ${word} from every machine, including ${through}. Paired devices lose access to ${word}.`
             : plan
-              ? "This unlinks it from every machine. Your phones stop reaching it. To bring it back, link it again."
+              ? "This unlinks it from every machine. Paired devices lose access to it."
               : links.pool && (!view || view.members.some((m) => m.runner.id === id))
-                ? "This removes the link. If this machine shares phone access, it unlinks from every machine and your phones stop reaching it."
-                : "This removes the link between these machines. To bring it back, link it again."}
+                ? "This removes the link. If this machine shares device access, it unlinks from every machine and your paired devices stop reaching it."
+                : "You can link these machines again with a new code."}
         </p>
       )}
       {away.length > 0 && (

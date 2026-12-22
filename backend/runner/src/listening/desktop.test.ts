@@ -122,7 +122,7 @@ describe("a desktop app's listener for other devices", () => {
     await app.preferences.set("machines", "true", "app")
     await expect(app.devices.invite()).rejects.toMatchObject({
       code: "CONFLICT",
-      message: expect.stringContaining('Turn on "Let other devices reach this computer"'),
+      message: expect.stringContaining('Set up "Direct access to this computer"'),
     })
     expect(await answers(port)).toBe(false)
 

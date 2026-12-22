@@ -39,6 +39,11 @@ export type RunnerFacts = {
   readonly revision: number
   /** The id its handshake names it by, kept with its workspace; null for one refusing every client. */
   readonly id: string | null
+  /**
+   * Where the `novadeck` command reaches it (command-line/listen.ts); left out until it listens,
+   * and by a build from before there was one.
+   */
+  readonly commands?: string
 }
 
 /** The folder's lock is held by another runner, which `holder` names where its file says. */
@@ -86,7 +91,7 @@ export const factsIn = (text: string): RunnerFacts | undefined => {
     return undefined
   }
   if (typeof value !== "object" || value === null) return undefined
-  const { pid, port, version, revision, id } = value as Record<string, unknown>
+  const { pid, port, version, revision, id, commands } = value as Record<string, unknown>
   if (!Number.isInteger(pid) || !Number.isInteger(revision)) return undefined
   if (port !== null && !Number.isInteger(port)) return undefined
   if (version !== null && typeof version !== "string") return undefined
@@ -97,6 +102,7 @@ export const factsIn = (text: string): RunnerFacts | undefined => {
     version: version as string | null,
     revision: revision as number,
     id: id as string | null,
+    ...(typeof commands === "string" && { commands }),
   }
 }
 

@@ -26,6 +26,7 @@ import {
   zshenvScript,
   type CapturePaths,
 } from "./capture.js"
+import { commandShim } from "./command-shim.js"
 import { hookVariables } from "./hook.js"
 import { mcpVersions } from "./mcp.js"
 import { openShims } from "./open-shims.js"
@@ -38,6 +39,11 @@ import { openShims } from "./open-shims.js"
 export type ShellPaths = ShellScriptPaths & {
   /** Put first on PATH while a harness with shims is connected, as Codex's `codex`. */
   readonly bin: string
+  /**
+   * The folder holding Novadeck's own command, `novadeck` (`commandShim`), alone, first on PATH
+   * where `bin`, which holds it too, isn't.
+   */
+  readonly command: string
   /**
    * On Linux, the shims that open apps in scopes of their own (`openShims`), first on PATH in
    * every terminal with a scope of its own.
@@ -91,6 +97,7 @@ export const shellPaths = (directory: string, platform = process.platform): Shel
   // Their variables and functions are named NOVADECK_RESUME, __novadeck_prompt.
   ...shellScriptPaths(directory, "novadeck"),
   bin: join(directory, "bin"),
+  command: join(directory, "command"),
   open: join(directory, "open"),
   nova: {
     launcher: join(directory, "nova", platform === "win32" ? "nova.cmd" : "nova"),
@@ -357,6 +364,16 @@ export const shellFiles = (
         file(path, each.path.endsWith(".cmd") ? crlf(each.content) : each.content, each.mode),
       )
     : []
+  // Novadeck's own command, in the shims' folder and in one of its own, as one of the two goes
+  // first on PATH.
+  const command = commandShim(platform, { relay: paths.relay, data: paths.nova.data })
+  const commands = [paths.bin, paths.command].map((folder) =>
+    file(
+      join(folder, command.path),
+      platform === "win32" ? crlf(command.content) : command.content,
+      0o700,
+    ),
+  )
   const bin = shims.map((each) =>
     file(
       join(paths.bin, each.path),
@@ -373,6 +390,7 @@ export const shellFiles = (
         file(paths.mcp, cmdLauncher(paths, "mcp", "MCP server launcher")),
         ...bin,
         ...novaFiles,
+        ...commands,
         // Antigravity's PreToolUse, where only its shim can give it, in Novadeck's terminals.
         ...(machine.cmdShimDir !== undefined && machine.hooksFolder !== undefined
           ? [file(join(paths.agyHooks, launchHooks.path), launchHooks.content(platform))]
@@ -387,6 +405,7 @@ export const shellFiles = (
         file(paths.mcp, posixLauncher(paths, "mcp", "MCP server launcher"), 0o700),
         ...bin,
         ...novaFiles,
+        ...commands,
         ...opening,
       ]
 }

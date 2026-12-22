@@ -215,7 +215,9 @@ describe("a workflow's job, as compared", () => {
   })
 })
 
-describe("what changed since a build's tag", () => {
+// Each test makes a repository by six git processes and reads it by more, 0.1 s here; Windows CI
+// spawns them far slower, past the 5 s default (Test (Windows), PR #1652).
+describe("what changed since a build's tag", { timeout: 60_000 }, () => {
   const folders: string[] = []
   afterEach(() => {
     for (const folder of folders.splice(0)) rmSync(folder, { recursive: true, force: true })

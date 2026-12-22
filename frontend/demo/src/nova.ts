@@ -17,8 +17,8 @@ export type DemoNova = Nova & {
   readonly hold: (held: boolean) => void
 }
 
-// pi 1.8.0's Linux archive, as the runner's pin names it.
-const size = 59_026_468
+// pi 1.10.0's Linux archive, as the runner's pin names it.
+const size = 59_061_180
 const steps = 20
 const stepMs = 150
 

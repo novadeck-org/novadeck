@@ -205,6 +205,7 @@ export const fromNovadeck = (entry: InboxEntry): boolean =>
 export const endedWords: Readonly<Record<SettledHow, string>> = {
   answered: "Answered",
   terminal: "Answered in the terminal",
+  dropped: "Dropped unanswered",
   dismissed: "Dismissed",
   replied: "Replied in the terminal",
   released: "Released",
@@ -245,6 +246,8 @@ export const endedLine = (entry: InboxEntry): string | null => {
       return settled.answer ? `You answered: ${settled.answer}` : `You answered ${who}'s ${thing}.`
     case "terminal":
       return `You answered ${who}'s ${thing} in its terminal.`
+    case "dropped":
+      return `${who}'s turn ended before this was answered, and it went on without an answer.`
     case "dismissed":
       return `You dismissed this entry. ${who} was told.`
     case "replied":

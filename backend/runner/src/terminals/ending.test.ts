@@ -4,7 +4,14 @@ import { join } from "node:path"
 
 import { describe, expect, it, onTestFinished } from "vitest"
 
-import { agentProcess, apartOf, savingMs, stopBeforeClose, stopsBeforeClose } from "./ending.js"
+import {
+  agentProcess,
+  apartOf,
+  savingMs,
+  stopBeforeClose,
+  stopBeforeQuit,
+  stopsBeforeClose,
+} from "./ending.js"
 
 const bound = (instance: string | null) =>
   ({ bound: { binding: { instance } } }) as Parameters<typeof agentProcess>[0]
@@ -150,6 +157,42 @@ describe("the stop before a close", () => {
         100,
       ),
     ).resolves.toBeUndefined()
+    expect(Date.now() - started).toBeLessThan(1_000)
+  })
+})
+
+describe("the turns a quit stops", () => {
+  const record = (agent: string, state: string, type: (data: string) => void) =>
+    ({
+      bound: { binding: { agent }, activity: { state } },
+      terminal: { type },
+    }) as unknown as Parameters<typeof stopBeforeQuit>[0] extends Iterable<infer R> ? R : never
+
+  it("are those of working agents whose harness resumes them, with one Escape each", async () => {
+    const keys: string[] = []
+    const agy = record("agy", "working", (data) => {
+      keys.push(`agy ${JSON.stringify(data)}`)
+      setTimeout(() => ((agy.bound!.activity as { state: string }).state = "idle"), 30)
+    })
+    await stopBeforeQuit([
+      agy,
+      record("agy", "idle", () => keys.push("idle")),
+      record("claude", "working", () => keys.push("claude")),
+    ])
+    expect(keys).toEqual([`agy ${JSON.stringify("\u001b")}`])
+    expect(agy.bound!.activity.state).toBe("idle")
+  })
+
+  it("are waited for no longer than the limit, and one whose shell ended is passed over", async () => {
+    const started = Date.now()
+    await stopBeforeQuit(
+      [
+        record("agy", "working", () => {
+          throw new Error("ended")
+        }),
+      ],
+      60,
+    )
     expect(Date.now() - started).toBeLessThan(1_000)
   })
 })

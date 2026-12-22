@@ -128,6 +128,13 @@ export const lists: ShapeLists = {
     // A data-flow record the session couldn't complete, by its codes alone (`{"v":1,
     // "codes":[9]}`): bookkeeping, none of the conversation (seen from 2.1.345, 2026-12-12).
     "record:data-flow-incomplete",
+    // A tool call as it starts, by its id, name and input, with the prompt it serves: the
+    // same call as the assistant's `tool_use` and its result that follow, and its start is the
+    // PreToolUse hook's, so it carries nothing of its own (seen from 2.1.351, 2026-12-17).
+    "record:call-started",
+    // On refusal, the call repeats the tool_use and its message repeats the tool_result.
+    // The person's own words stay in the user message (2.1.352, answers.e2e.ts).
+    "record:declined-call",
     // Attachments of context, hooks and bookkeeping: none holds the person's words (a
     // prompt a turn took in is `queued_command`, read above). Seen in transcripts, or named
     // in the 2.1.316 binary as an attachment's type.

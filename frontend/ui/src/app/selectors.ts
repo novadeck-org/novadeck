@@ -107,6 +107,13 @@ export const modalOpen = (ui: UiState): boolean =>
 export const inboxShown = (ui: UiState, desktop: () => boolean): boolean =>
   ui.location.route.panel === "inbox" && sidebarVisible(ui.shell, desktop())
 
+// Whether the person is at the terminals: the page has their focus, and on a phone the sidebar,
+// which takes the whole screen there, doesn't cover them.
+export const atTerminals = (
+  ui: Pick<UiState, "pageFocused" | "shell">,
+  desktop: boolean,
+): boolean => ui.pageFocused && (desktop || !sidebarVisible(ui.shell, desktop))
+
 // Whether a toast may show now: the page has the person's focus, they want to hear what
 // needs them, and the Inbox isn't what they look at. (The toasts also skip an item of the
 // terminal they've come back to, see inbox-toasts.ts.) `desktop` is asked only when the

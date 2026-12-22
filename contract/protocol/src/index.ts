@@ -106,6 +106,7 @@ export {
   modelFormats,
   modelRefusal,
   folderLimits,
+  imageLimits,
   folderEntry,
   type FolderEntry,
   folderMatch,
@@ -126,7 +127,11 @@ export {
 } from "./history.js"
 export {
   type OriginFailing,
+  type WorkAnswer,
+  workAnswer,
+  type WorkLeft,
   originFailing,
+  workLeft,
   type PreviewHunk,
   previewHunk,
   type PreviewRename,
@@ -289,6 +294,10 @@ export {
 } from "./devices.js"
 export {
   computerAction,
+  computerDiagnostics,
+  screenshotLongest,
+  type ComputerDiagnostics,
+  type ScreenshotLongest,
   type ComputerState,
   type ComputerAction,
   type ComputerRequest,
@@ -411,6 +420,9 @@ export {
   maxMachines,
   pairedLink,
   readInviteCode,
+  readRelayLink,
+  relayLinkUrl,
+  type RelayAddress,
   runnerId,
   runnerRef,
   type Machine,
@@ -485,6 +497,10 @@ export {
 } from "./preferences.js"
 export { tourPrepared, type TourPrepared } from "./tour.js"
 export {
+  owedWakes,
+  wakesAnswer,
+  type OwedWakes,
+  type WakesAnswer,
   type Approval,
   type ApprovalAction,
   type ApprovalAnswer,

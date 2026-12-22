@@ -284,6 +284,21 @@ describe("the demo's works", () => {
     expect(works.state.getSnapshot().works).toEqual([])
   })
 
+  it("tells which worktrees a closed terminal leaves, and trashes those too when told to", async () => {
+    const works = createDemoWorks([])
+    works.openClean(at)
+    expect(await works.leaving!("p", [at.terminalId])).toEqual([])
+    works.gain(at, 10)
+    expect(await works.leaving!("p", [at.terminalId])).toMatchObject([
+      { root: at.root, terminalId: at.terminalId, holds: "1 uncommitted file" },
+    ])
+    works.closed(at.terminalId)
+    expect(works.state.getSnapshot().works).toHaveLength(1)
+    await works.answerLeaving!("p", await works.leaving!("p", [at.terminalId]), true)
+    works.closed(at.terminalId)
+    expect(works.state.getSnapshot().works).toEqual([])
+  })
+
   it("refuses to close one its owner's agent is working in, and one the panel armed a refusal for", async () => {
     const works = createDemoWorks([])
     works.gain(at, 10)

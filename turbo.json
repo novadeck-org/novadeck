@@ -7,6 +7,7 @@
         "VITE_NOVADECK_RUNNER_URL",
         "VITE_NOVADECK_RUNNER_TOKEN",
         "NOVADECK_RELAY_UNIVERSAL",
+        "NOVADECK_COMPUTER_USE_BUNDLE",
         "NOVADECK_WEB_BUILD"
       ],
       "passThroughEnv": ["CARGO_HOME", "RUSTUP_HOME"],

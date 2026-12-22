@@ -11,6 +11,8 @@ import {
   type AgentName,
   type Approval,
   type ApprovalAnswer,
+  type OwedWakes,
+  type WakesAnswer,
   type AskAnswer,
   type CompanionChange,
   type CompanionItem,
@@ -61,6 +63,8 @@ import {
   type MurmurSettings,
   type MurmurState,
   type OriginFailing,
+  type WorkAnswer,
+  type WorkLeft,
   type PageLook,
   type PageLookAnswer,
   type PageTrouble,
@@ -397,6 +401,14 @@ export type Runner = {
      */
     answerApproval(answer: ApprovalAnswer): Promise<void>
     /**
+     * Follows the agents the runner's last stop cut short, which the person is asked whether to
+     * wake: the whole list, then again with each change. Only of a runner that supports
+     * `terminals.wakes`.
+     */
+    wakes(): AsyncIterableIterator<OwedWakes, undefined>
+    /** The person's answer for the terminals it names; one no longer asked about is ignored. */
+    answerWakes(answer: WakesAnswer): Promise<void>
+    /**
      * Ends a terminal's lead, as the person: the agent's messages are a peer's from then
      * on. Does nothing for a terminal with no lead; rejects with `TERMINAL_NOT_FOUND` for
      * one the runner doesn't hold.
@@ -681,6 +693,17 @@ export type Runner = {
      * `supports("works.origins")` first).
      */
     origins(projectId: string): Promise<readonly OriginFailing[]>
+    /**
+     * The worktrees of these terminals that would stay if they closed now, with what each holds;
+     * the others go by themselves once their terminal closes (revision 63; ask
+     * `supports("works.leaving")` first).
+     */
+    leaving(terminalIds: readonly string[]): Promise<readonly WorkLeft[]>
+    /**
+     * What the person said of the worktrees `leaving` named, as their terminals close: each goes,
+     * whatever it holds, or stays. Said before closing them (revision 63, with `works.leaving`).
+     */
+    answerLeaving(answers: readonly WorkAnswer[]): Promise<void>
   }
   /**
    * What agents show and the person attaches beside terminals: items, each held by a
@@ -1041,6 +1064,8 @@ export type Runner = {
    * and a runner with no tunnel answers CONFLICT.
    */
   readonly tunnel: {
+    /** Holds automatic relay access for this session while its pairing dialog is open (60). */
+    pairing?(active: boolean): Promise<void>
     /** What the person set: the relay (null for Novadeck's), on or off, whether a secret is kept. */
     get(): Promise<TunnelSettings>
     /** Changes what the person set, each field left out staying; answers it as it then is. */
@@ -1342,6 +1367,11 @@ export const connectRunner = async (
           client.terminals.approvals(undefined, { signal }),
         ),
       answerApproval: (answer) => call((client) => client.terminals.answerApproval(answer)),
+      wakes: () =>
+        followSession(connection, (client, signal) =>
+          client.terminals.wakes(undefined, { signal }),
+        ),
+      answerWakes: (answer) => call((client) => client.terminals.answerWakes(answer)),
       release: (terminalId) => call((client) => client.terminals.release({ terminalId })),
       move: (input) => call((client) => client.terminals.move(input)),
       watch: () =>
@@ -1479,6 +1509,10 @@ export const connectRunner = async (
       preview: (projectId, path) => call((client) => client.works.preview({ projectId, path })),
       fetch: (projectId) => call((client) => client.works.fetch({ projectId })),
       origins: (projectId) => call((client) => client.works.origins({ projectId })),
+      leaving: (terminalIds) =>
+        call((client) => client.works.leaving({ terminalIds: [...terminalIds] })),
+      answerLeaving: (answers) =>
+        call((client) => client.works.answerLeaving({ answers: [...answers] })),
     },
     companions: {
       list: (input) => call((client) => client.companions.list(input)),
@@ -1611,6 +1645,7 @@ export const connectRunner = async (
       set: (settings) => call((client) => client.listener.set({ settings })),
     },
     tunnel: {
+      pairing: (active) => call((client) => client.tunnel.pairing({ active })),
       get: () => call((client) => client.tunnel.get()),
       set: (change) => call((client) => client.tunnel.set(change)),
       invite: () => call((client) => client.tunnel.invite()),

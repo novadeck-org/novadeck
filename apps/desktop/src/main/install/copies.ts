@@ -12,7 +12,6 @@ import {
   mkdtemp,
   open,
   readFile,
-  readlink,
   rename,
   rm,
   rmdir,
@@ -41,6 +40,8 @@ import {
   findInstalled,
   installAppImage,
   installLayout,
+  isCommandOf,
+  refreshCommand,
 } from "./linux.js"
 import {
   bundleOf,
@@ -501,6 +502,21 @@ export const machineCopies = ({ appId, exitApp, offered, log }: CopiesHost) => {
     recoverBundles: () =>
       recoverBundles({ ...bundleMachine(log), names: installedNames() }).catch(() => undefined),
 
+    /**
+     * Brings the `novadeck` command up to this version, where this copy is the one the installer
+     * put in place: an update replaces the AppImage alone.
+     */
+    refreshCommand: async (): Promise<void> => {
+      const image = process.env.APPIMAGE
+      if (process.platform !== "linux" || !app.isPackaged || !image) return
+      const layout = installLayout({ env: process.env, home: homedir() })
+      const running = realpathOrUndefined(image)
+      if (running === undefined || running !== realpathOrUndefined(layout.image)) return
+      await refreshCommand(layout).catch((error: unknown) =>
+        log("The novadeck command could not be updated.", error),
+      )
+    },
+
     /** Starts the installed copy `image` in place of this one, the way this system does. */
     startInstalledCopy: (image: string): Promise<boolean> =>
       process.platform === "darwin"
@@ -529,13 +545,13 @@ export const machineCopies = ({ appId, exitApp, offered, log }: CopiesHost) => {
     alertNotStarted: async (image: string): Promise<void> => {
       await dialog.showMessageBox({
         type: "error",
-        message: "The installed Novadeck did not start.",
+        message: "The installed copy of Novadeck didn't start.",
         detail:
           process.platform === "darwin"
-            ? `Open it from your Applications folder. It is at ${image}.`
+            ? `Open it from your Applications folder. You'll find it at ${image}.`
             : process.platform === "win32"
-              ? `Open it from the Start menu. It is at ${image}.`
-              : `Start it from your applications menu or with the novadeck command. It is at ${image}.`,
+              ? `Open it from the Start menu. You'll find it at ${image}.`
+              : `Open it from your applications menu or run the novadeck command. You'll find it at ${image}.`,
       })
     },
   }
@@ -574,7 +590,7 @@ export const machineUninstaller = ({
     uid: process.getuid?.(),
     realpath: realpathOrUndefined,
     exists: existsSync,
-    linkTarget: (path) => readlink(path).catch(() => undefined),
+    ownsCommand: async (command, image) => (await isCommandOf(command, image)) !== undefined,
     remove: (path, { recursive }) => rm(path, { recursive, force: true }),
     removeEmptyFolder: (path) => rmdir(path).catch(() => {}),
     trash: (path) => shell.trashItem(path),

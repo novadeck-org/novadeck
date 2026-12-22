@@ -203,6 +203,9 @@ beside the wire's own handshake.
       The listener's calls come back on its server half, which `serve` serves once the
       handshake showed who answered; another server than `server` (its id) is refused
       `UNAUTHORIZED` with reason `other-server` (`otherServer`).
+    - `dialOver({ open, server, serve })`, the same over a channel `open` makes another way,
+      with the token for that one channel (Novadeck's, through its relay); `serveLink` serves
+      the other end of one. `relayChannel` is likewise `relaySocket` over such a channel.
     - `inbound()`, the listener's `Transport` back to one dialler, for `keep`: it can't dial,
       so each connection is the client half the next arrival hands over (`arrive`). Its
       `keep` takes a `retryDelay` of 0: each attempt waits for an arrival itself.

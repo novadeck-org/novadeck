@@ -124,7 +124,8 @@ export type ActivityEvent = EventBase &
         /**
          * The questions a prompt of the person's answers by quoting them, as Codex's answer
          * to an async question once its turn ended does (`> question`, then the answer):
-         * those parts of detached requests it settles, leaving the rest.
+         * those parts of detached requests it settles, and those asked before the last it
+         * answers, which Codex shows no more (see the runner's `afterPrompt`).
          */
         readonly answers?: readonly string[]
       }

@@ -11,6 +11,7 @@
 
 mod allow;
 mod ancestors;
+mod command;
 mod endpoint;
 mod fetch;
 mod hook;
@@ -58,6 +59,7 @@ const USAGE: &str = "usage: novadeck-relay mcp <server-version> <protocol-versio
        novadeck-relay allow <settings.json> <rule> <file> [<extra rule>... -- <agent's arguments>...]
        novadeck-relay after <folder> <working directory>
        novadeck-relay fetch <agent>
+       novadeck-relay command <data folder> <command> [<argument>...]
        novadeck-relay --version
        novadeck-relay environment                    (Windows)
        novadeck-relay tree <pid>[:<started-ms>]...   (Windows)
@@ -143,6 +145,10 @@ fn main() -> ExitCode {
             } else {
                 ExitCode::FAILURE
             }
+        }
+        // `novadeck <command>`: the runner on the data folder runs it (`command.rs`).
+        Some((mode, [folder, args @ ..])) if mode == "command" && !args.is_empty() => {
+            ExitCode::from(command::run(Path::new(folder), args))
         }
         Some((mode, rest)) if mode == "mcp" => match rest.split_first() {
             Some((server, versions)) if !versions.is_empty() => {

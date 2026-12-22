@@ -224,10 +224,17 @@ Normal development and packaged builds keep their runner behavior.
 
 ### Debug panel
 
-The Machines group exercises From anywhere with a connected relay, an older relay,
+Turn on **Use Machines** in Preferences > Machines to try pairing and linked machines on any
+update channel. The switch starts off and follows the person across machines.
+
+The **Connect a device** group exercises pairing in Preferences > Machines. Choose **Show QR code
+and link** and then **Tunnel: a phone pairs** to see the relay menu beside the count. Signing out
+the last paired device hides the menu. The group also covers a connected relay, an older relay,
 a full address and an unknown relay protocol. Check that pairing is available only
 on the supported, admitted host. A full address differs from a relay that has
 stopped accepting new addresses.
+
+[Machines after pairing a device](machines.png)
 
 The App section's **Machine sharing** group rehearses the shared machine list in Preferences >
 Machines. **Healthy direct and indirect list** shows home-pc through server beside direct links.
@@ -246,6 +253,11 @@ including the ones that need a runner to go wrong. Run `pnpm dev:previews`, open
 http://127.0.0.1:5181 and click the Debug handle in the middle of the footer to slide
 it up or back down; Escape closes it too. The runner has no panel. Its header shows the
 connection state, the crash-loop count and the terminal count, over the demo switcher.
+
+The Agents section's **Cut short by a stop** group shows the question Novadeck opens with soon after
+it stopped: **Ask to wake selected** asks about one agent, **Ask to wake several** about up to three,
+each with its box. **Wake agent** or **Wake all** starts them; **Leave asleep** and Escape leave
+them asleep.
 
 `?demo=` in the address's hash picks the variant: `showcase` (the default, with the
 sample agents' plans and artifacts), `plain`, `agents` (its seven projects each with
@@ -364,7 +376,8 @@ Terminals:
   "JIRA-123 ‹ branch"; Untitled worktree names the row by its branch; Untouched a day marks it z. Owner working in it and Owner
   done dim and restore the trash button (hover it for why). Worktrees not read yet empties the panel for 3 s,
   with no count and no empty state, as before the runner first reports the worktrees. Refuse the
-  next close shows the refusal above the list. Close every worktree closes the selected project's, leaving the list empty with
+  next close shows the refusal above the list. Slow next close holds the next one for 4 s, its row
+  dimmed and reading "Being trashed…". Close every worktree closes the selected project's, leaving the list empty with
   what appears there; other projects keep theirs. The demo starts with Agent worktrees on
   (Preferences > Agents); turned off, Worktrees hides until it is on again. New worktree adds another clean worktree to the selected
   terminal's, and the Worktrees toggle in the rail flares the History toggle's dot and ring for a
@@ -442,12 +455,14 @@ Agents:
   and `hand_lead` (confirming sets the asker's lead in the demo workspace); "Ask for something
   newer" raises the placeholder for an action a newer Novadeck's runner asks about (only Not now,
   which puts it aside); "Withdraw approvals" takes them back.
-  "Ask to use the computer" asks at once for the selected agent. "Ask without a reason"
+  "Ask to run a command" queues a command for the selected agent. Its dialog shows the folder,
+  command and character and line counts. "Ask to use a linked computer" names studio in the
+  dialog and says where to stop access. "Ask to use the computer" asks at once for the selected agent. "Ask without a reason"
   leaves out its words. "Computer request in Inbox" shows the same request in the sheet
   alone. Allow shows the agent with Stop, as "Computer in use" does. "Computer in use with
   stop key" adds the shortcut beside Stop. "Computer in use,
   Stop fails once" lets you retry Stop. "Computer use unavailable" hides the switch under
-  Preferences > Experimental unless it’s on. "Computer use available" brings it back.
+  Preferences > Agents > Running unless it’s on. "Computer use available" brings it back.
   These actions simulate control and never read or operate the desktop.
 - **A newer Novadeck's values:** the placeholders for what a newer runner sends that this build
   doesn't know show nowhere by default, so a visitor to the public demo never meets "update
@@ -617,13 +632,16 @@ Agents:
   stays in view under a Loading chip, then the new one is drawn from where you were looking.
 - **Folder:** only in the `showcase` variant, on the selected terminal's bar. The dev server's
   terminal (`@fox`) already holds `render`, a folder an agent wrote into (`frontend/demo/src/showcase/folders.ts`:
-  SVG stills, a clip, a PDF, a log, a Markdown note (`notes.md`) and a JSON file (`results.json`), a
+  SVG stills, a JPEG XR tile (`landscape.jxr`), a clip, a PDF, a log, a Markdown note (`notes.md`) and a JSON file (`results.json`), a
   folder inside it, a secret file and folder and a link out), listed as thumbnails, newest first;
   double-clicking a file opens it in its kind's group, Alt+double-click (or "Open as text" in the
   entry's right-click menu) opens `notes.md` or `results.json` on its source with "Show source"
   pressed, Space is a quick look (a still larger, the clip's first frame and length, an icon card
   for the PDF, the log and the secret; ← → step, Enter opens, Space or Escape closes), "Copy path"
-  copies an entry's absolute path, and opening a folder from the Files panel (`agents` demo) lists a stand-in. A file opened from
+  copies an entry's path, and opening a folder from the Files panel (`agents` demo) lists a stand-in.
+  Right-click a file or folder in the grid or list, its tab, lone title or single taskbar icon
+  for the desktop's file manager action. The Files sidebar tree in the agents demo offers the same
+  action and Copy path. Both demos leave the sample paths on screen and open nothing on your computer. A file opened from
   it, while the folder is on the bar, has ‹ and › through the folder's files of its kind (a
   still: ← and → too; ‹ is off on the first still and › on the last, and the log, the only
   text file, has both off) and Show in render, which goes back to the folder with the file selected
@@ -770,7 +788,7 @@ App:
   characters, and won't send until it isn't. Pausing messages between agents leaves
   your replies going through. "Usage limit, reset passed" adds the limit Novadeck can't resume, with its
   window reset, offering Continue now. "Browser signed in" adds the note a runner
-  tells of a browser that signed in through it (Experimental Machines): an update of no terminal,
+  tells of a browser that signed in through it: an update of no terminal,
   so no handle and no Show terminal, read once opened. "Command hiding lines" adds a permission whose command
   buries a line under blank lines and spaces; its box counts the lines and marks what draws
   as nothing. "Long command" adds a permission for a 12-line script, every line in a box that
@@ -1089,9 +1107,8 @@ App:
   "fish (not installed)" and says new terminals start the system shell. Specs use
   `onlySystemShell` of `support/backend.ts`.
 - **Machines:** the App section's group for the machines a project's terminals run on
-  (`frontend/core/src/machines.ts`), each by its runner's id, which no runner offers yet, so the
-  demo lists none until it runs one of these. What it shows needs Experimental and its Machines
-  switch on (Preferences > Experimental); off, the app shows one machine's worth whatever is
+  (`frontend/core/src/machines.ts`), each by its runner's id. The demo lists none until it
+  runs one of these. With Machines off, the app shows only this machine whatever is
   listed. "One other machine" and "Two other machines" list laptop (this computer) with vps (and
   gpu-box): "+ Terminal" gets a ⌄ beside it, whose menu opens a terminal on laptop or on one of
   them, the shortcut's keys on the row it opens on (the selected terminal's machine). A terminal
@@ -1105,27 +1122,26 @@ App:
   kept projects, api and web, greyed under the switcher's projects ("on vps · can't be reached");
   "vps back" connects it and takes them away. Specs list machines with `listMachines`, and a
   machine's kept projects with `awayProjects`, from `support/backend.ts`.
-- **Linked machines > Browsers:** Preferences > Machines' Browsers
+- **Linked machines > Browsers:** Preferences > Machines > Signed-in devices
   (`architecture/multi-runner-3b-ui.md`) lists every browser signed in, one list across machines,
   each tile lit while connected: "Browsers: two, one this one" (a phone connected now, marked
   "This browser", with its own "This browser" card above, whose Sign out signs the page out, and
   a browser last seen, both through vps), "one never seen" (adds "Not seen yet"), "still asking"
-  ("Asking which browsers are signed in.") and "none" ("No browser is signed in yet."). Sign out
-  and Rename act at once; "Browsers: actions fail" makes them, and Sign in a browser, fail as an
-  unreachable runner's do, until pressed again. Sign in a browser makes a made-up link and code
+  ("Checking signed-in devices…") and "none" ("No devices signed in."). Sign out asks for confirmation.
+  "Browsers: actions fail" simulates an unreachable runner for Sign out, Rename and Direct browser sign-in. Direct browser sign-in makes a made-up link and code
   through a machine's door: "Doors: through vps" (this computer is a desktop app), "Doors: two"
-  (a "through" picker of vps or gpu-box), "Doors: still asking" and "Doors: none open" (greyed,
-  with why); "Sign-in codes: run out at once" makes the next code say it ran out.
+  (a "through" picker of vps or gpu-box), "Doors: still asking" and "Doors: none open" (Direct browser sign-in
+  stays hidden until a machine has an address); "Sign-in codes: run out at once" makes the next code say it ran out.
 - **Linked machines > Machines on after this window opened:** a window follows the other
   machines only where Machines was on as it started, so one it came on in after offers "Reload to
   see your machines" at the top of Preferences > Machines ("This window"); the reload keeps the
   runner and its terminals. Pressed again, the window follows them again.
-- **Linked machines > This computer:** Preferences > Machines > This computer, the desktop's
+- **Linked machines > This computer:** Preferences > Machines > Advanced > Direct access, the desktop's
   listener for other devices (architecture/runner-service.md, "Step 2"). Turning it on with an
   https address (or http on 127.0.0.1 at its port) shows "On. Others open …" and opens laptop's
-  door, so Sign in a browser can go through it; turning it off shuts the door again. "This
-  computer: reachable" and "off" set it so at once; "port taken" shows the failure under a
-  switch left on; "next turn-on fails" makes the next turn-on or Save end in that failure.
+  door, so Direct browser sign-in can go through it; turning it off shuts the door again. "This
+  computer: reachable" and "off" set it so at once; "port taken" shows the failure under
+  Direct access; "next turn-on fails" makes the next turn-on or Save end in that failure.
 - **Servers:** a Novadeck server's update (`architecture/server-update.md`), on its own page
   (Preferences > Machines > This server, as if this app were served by one) and on vps's row among
   the linked machines. "This server: update available", "up to date", "check failed", "started
@@ -1568,7 +1584,7 @@ so links work with the packaged `file://` UI and static hosting. For example:
 The path selects a project, workspace session, and view. Query parameters select
 the terminal, sidebar panel, and dialog (`dialog=search` or `dialog=preferences`);
 Preferences also takes `section=` a page's id (`agents`, `appearance`, `terminal`,
-`notifications`, `addons`, `shortcuts`, `about`, `experimental`); the former `general` opens
+`notifications`, `addons`, `machines`, `shortcuts`, `about`, `experimental`); the former `general` opens
 Notifications, and an unknown name, or a page the backend has none of, opens Appearance. With no
 `section=`, it opens Agents where the backend has that page, else Appearance. Back and Forward restore navigation
 without discarding terminal drafts or output. Sidebar visibility, search text,
@@ -1698,7 +1714,12 @@ instead, by session and terminal, so a report every few seconds re-renders only 
 shows it, never the roster. The frame labels an exited, killed, or failed terminal.
 Closing a terminal a program runs in asks first:
 the `close` command records the pending close in the UI store, and the dialog in
-`terminals/CloseTerminalDialog.tsx` answers with `confirmClose` or `cancelClose`. Moving a terminal to another
+`terminals/CloseTerminalDialog.tsx` answers with `confirmClose` or `cancelClose`. So does closing one whose
+worktrees hold work that lives only there: `close` asks the backend (`works.leaving`) for at most 3 s, and
+the dialog lists them, to stay or be trashed too; without any, it closes unasked. Where the backend
+can't tell in time the dialog says so, and a question already up can't be confirmed until it has told.
+Questions come one at a time, and what a close loses is read again once the backend has told.
+Deleting a session lists its worktrees the same way. Moving a terminal to another
 session is the same shape: the `moveTerminal` command asks a teammate first (`moveAsk`, answered in
 `terminals/MoveTeammateDialog.tsx` with `confirmMove` or `cancelMove`), the backend reports a
 `terminal/move` that the reducer applies, and a toast (`moved`) offers Undo and Go there. A backend may also
@@ -1797,8 +1818,20 @@ pty from `snapshot` and `resized`, never refits to its frame and never sends a s
 scaled down to fit the frame, never above 1:1, anchored top left (`scale.ts`; the layout size is
 measured, so Canvas's zoom doesn't change it), and the 120-column cap doesn't apply. A slim strip
 above it (`TerminalControlStrip`) reads "Typing in another window" with a Take over button. Becoming
-the controller fits the frame and sends the size as before. Focus, clicks, selection and scrolling
-(arrow keys the emulator makes of the wheel included) never take control; input does, by its class
+the controller fits the frame and sends the size as before.
+
+Using a terminal takes control with no click, so a phone or another window the person comes to is
+typed in at once. `MountedTerminal` tells its mount `used`: the terminal Focus displays, or Grid and
+Canvas have selected, with its screen showing (not behind its chat, nor a phone's sidebar) in the window that has the
+person's focus. As that starts, `follow.ts` claims control with `ifIdleMs: 2000`, shows the strip
+only where it is refused, and asks once more 2 s later; a controller still typing then keeps it.
+Control lost afterwards is never claimed back by a client left open, so two of them don't pull it to
+and fro: the person's next use is what counts (the window or page gaining focus, the terminal shown
+again, a click on its screen, or typing). A client whose link drops while it controls the terminal
+in use claims it again once back.
+
+Dragging a selection and scrolling (arrow keys the emulator makes of the wheel included) never take
+control; input does, by its class
 (`takeover.ts`, applied in `follow.ts`): typed text and a paste take control (`take` with
 `ifIdleMs: 2000`) and are delivered, while Enter, Esc, Tab, Backspace, arrows and Ctrl or Alt chords take
 control but aren't delivered, and the screen says "You have the keyboard now". Ctrl+C with a selection

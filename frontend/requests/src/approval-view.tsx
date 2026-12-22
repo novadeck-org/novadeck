@@ -66,7 +66,7 @@ export const sameApprovalView = (a: ApprovalView | null, b: ApprovalView | null)
     a.why === b.why)
 
 // The agent a terminal runs, as people call it: the harness's name; none for a plain program.
-const agentOf = (terminal: Party): string | undefined =>
+export const agentOf = (terminal: Party): string | undefined =>
   terminal.process && isAgentProgram(terminal.process)
     ? agentNamed(terminal.process, terminal.nova, "name")
     : undefined
@@ -80,8 +80,8 @@ export const short = (terminal: Party): string =>
 export const approvalTitle = ({ action, asker, target }: ApprovalView): string => {
   if (action.type === "newer")
     return asker
-      ? `${short(asker)} asks for something this Novadeck can't show`
-      : "An agent asks for something this Novadeck can't show"
+      ? `This version of Novadeck can't show ${short(asker)}’s request`
+      : "This version of Novadeck can't show the agent’s request"
   if (action.type === "computer")
     return `Let ${asker ? short(asker) : "an agent"} use ${action.machine ? visibleText(action.machine) : "your computer"}?`
   if (action.type === "run") return "Run this in a new terminal?"
@@ -115,7 +115,7 @@ export type DrawTerminal = (terminal: TerminalMetadata) => ReactNode
 
 // A terminal in the bar: as the host draws one the workspace has, else by its handle and
 // name; or, where the app doesn't know it yet, what it would be.
-const Side = ({
+export const ApprovalParty = ({
   terminal,
   unknown,
   draw,
@@ -147,7 +147,7 @@ export const approvalBar = (
   draw?: DrawTerminal,
 ): React.JSX.Element => (
   <SubjectBar terminal>
-    <Side terminal={asker} unknown="An agent" draw={draw} />
+    <ApprovalParty terminal={asker} unknown="An agent" draw={draw} />
     {action.type !== "computer" && (
       <>
         <SubjectArrow />
@@ -157,25 +157,25 @@ export const approvalBar = (
             <SubjectNew>new terminal</SubjectNew>
           </SubjectSide>
         ) : (
-          <Side terminal={target} unknown="A terminal" draw={draw} />
+          <ApprovalParty terminal={target} unknown="A terminal" draw={draw} />
         )}
       </>
     )}
   </SubjectBar>
 )
 
-// The command exactly as the shell would be given it, with what draws as nothing written out,
-// its size, and a note until the person has scrolled to its end: the answer waits for that.
-const CommandView = ({
+// The dialog and Inbox share the same visibility gate, even when the command sits inside
+// another scrolling region. Highlight only a simple first word, keeping the text intact.
+export const CommandText = ({
   command,
-  cwd,
-  seen,
   onSeen,
+  highlight = false,
+  className,
 }: {
   readonly command: string
-  readonly cwd: string
-  readonly seen: boolean
   readonly onSeen: () => void
+  readonly highlight?: boolean
+  readonly className: string
 }): React.JSX.Element => {
   const pre = useRef<HTMLPreElement>(null)
   // Whether the command's box shows whole: in a sheet that scrolls, as the Inbox's, it may be
@@ -207,55 +207,88 @@ const CommandView = ({
     observer.observe(el)
     return () => observer.disconnect()
   }, [check])
+  const text = visibleText(command)
+  const word = highlight && /^[a-zA-Z0-9._/-]+(?=\s|$)/.exec(text)?.[0]
+  return (
+    <pre ref={pre} tabIndex={0} aria-label="The command" onScroll={check} className={className}>
+      {word ? (
+        <>
+          <span>{word}</span>
+          {text.slice(word.length)}
+        </>
+      ) : (
+        text
+      )}
+    </pre>
+  )
+}
+
+const CommandView = ({
+  command,
+  cwd,
+  seen,
+  onSeen,
+}: {
+  readonly command: string
+  readonly cwd: string
+  readonly seen: boolean
+  readonly onSeen: () => void
+}): React.JSX.Element => {
   const lines = command.split("\n").length
   return (
     <>
-      <pre
-        ref={pre}
-        tabIndex={0}
-        aria-label="The command"
-        onScroll={check}
+      <CommandText
+        command={command}
+        onSeen={onSeen}
         className="approval-brief m-0 max-h-[min(240px,40vh)] overflow-auto whitespace-pre-wrap break-all text-caption"
-      >
-        {visibleText(command)}
-      </pre>
+      />
       <div className="max-h-16 overflow-auto text-caption break-all">
         {"In "}
         <code>{visibleText(cwd)}</code>
       </div>
       <div className="text-caption">
         {`${command.length} characters, ${lines} line${lines === 1 ? "" : "s"}.`}
-        {seen ? "" : " Scroll to the end of it to be able to run it."}
+        {seen ? "" : " Scroll to the end of the command before you run it."}
       </div>
     </>
   )
 }
 
+// The same warning whether the person answers in the dialog or the Inbox.
+export const computerAccess = {
+  screenshots: "Screenshots of the whole screen go to the agent’s model provider.",
+  privacy: "Private messages and notifications in view go with them.",
+  input: "The agent can use your mouse and keyboard in any app.",
+  duration: "Your OK lasts until the agent’s session ends or you press",
+}
+
 // The words under the title: none for a command, whose body says it.
-export const approvalDescription = ({ action, target }: ApprovalView): string | null => {
+export const approvalDescription = ({ action, asker, target }: ApprovalView): string | null => {
   if (action.type === "newer")
-    return "Update Novadeck to answer it. Until then the agent waits, and Not now leaves it unanswered."
+    return "Update Novadeck to answer it. If you choose Not now, the agent keeps waiting."
   if (action.type === "computer")
-    return `For the rest of this agent’s session, it can see one whole screen and use the mouse and keyboard in every app on it. Screenshots go to the agent’s model provider. Stop${action.machine ? ` on ${visibleText(action.machine)}` : ""} takes this permission back.`
+    return `${computerAccess.screenshots} ${computerAccess.privacy} ${computerAccess.input} ${computerAccess.duration} Stop${action.machine ? ` on ${visibleText(action.machine)}` : ""}.`
   if (action.type === "run") return null
+  const from = asker && short(asker)
+  const to = target && short(target)
   if (action.type === "take")
-    return `It would own the worktree on branch “${clipped(action.branch, 60)}” from now on, and ${target ? short(target) : "its agent"} is told.`
+    return `${from ?? "The agent"} takes over the worktree on branch “${clipped(action.branch, 60)}”. Novadeck lets ${to ?? "the other agent"} know.`
   if (action.type === "lead")
-    return `It would direct ${target ? short(target) : "it"} from now on, and could close it too. The brief it would send:`
+    return `${from ?? "The agent"} can direct ${to ?? "the other agent"} and close its terminal.`
   if (action.type === "join")
-    return `${target ? short(target) : "That agent"} would lead it from now on, and could close it too.${action.message === undefined ? "" : " Its introduction:"}`
+    return `${to ?? "The other agent"} leads ${from ?? "the agent"} and can close its terminal.`
   if (action.type === "leave")
-    return `${target ? short(target) : "Its lead"} would no longer lead it, and their messages would be a peer’s from then on.`
+    return `${from ?? "The agent"} leaves ${to ?? "the other agent"}’s team. They can still message each other.`
   if (action.type === "hand")
-    return `${target ? short(target) : "That agent"} would lead the agents it leads now, and it too, and take its place under its own lead, if it has one.`
+    return `${to ?? "The other agent"} takes over the team, including ${from ?? "the current lead"}. If ${from ?? "the current lead"} has a lead, that lead now directs ${to ?? "the other agent"}.`
   const agent = target && agentOf(target)
   const running = agent ?? (target?.process ? clipped(target.process, 40) : undefined)
-  return running ? `${running} is running there.` : null
+  return running ? `Closing this terminal stops ${running}.` : null
 }
 
 // What shows under the words: the command and where it runs, or the brief.
 export const approvalBody = (
-  { action, requestId, why, asker }: ApprovalView,
+  { action, requestId, why, asker, target }: ApprovalView,
   seen: { readonly id: string; readonly mark: (id: string) => void },
 ): React.ReactNode => {
   if (action.type === "computer")
@@ -280,25 +313,21 @@ export const approvalBody = (
         onSeen={() => seen.mark(requestId)}
       />
     )
-  if (action.type === "lead")
+  if (action.type === "lead" || (action.type === "join" && action.message !== undefined))
     return (
-      <pre
-        tabIndex={0}
-        aria-label="The brief"
-        className="approval-brief m-0 max-h-[min(240px,40vh)] overflow-auto whitespace-pre-wrap break-words text-caption"
-      >
-        {action.brief}
-      </pre>
-    )
-  if (action.type === "join" && action.message !== undefined)
-    return (
-      <pre
-        tabIndex={0}
-        aria-label="The introduction"
-        className="approval-brief m-0 max-h-[min(240px,40vh)] overflow-auto whitespace-pre-wrap break-words text-caption"
-      >
-        {action.message}
-      </pre>
+      <div>
+        <span className="mb-1 block text-caption">
+          {action.type === "lead" ? "Brief" : "Introduction"} for{" "}
+          {target ? short(target) : "the other agent"}
+        </span>
+        <pre
+          tabIndex={0}
+          aria-label={action.type === "lead" ? "The brief" : "The introduction"}
+          className="approval-brief m-0 max-h-[min(240px,40vh)] overflow-auto whitespace-pre-wrap break-words text-caption"
+        >
+          {action.type === "lead" ? action.brief : action.message}
+        </pre>
+      </div>
     )
   if (action.type === "take")
     return (

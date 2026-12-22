@@ -76,12 +76,13 @@ const fallbacks: ReadonlySet<BoxNote | HandoverNote> = new Set([
 /**
  * What the dialog adapters need of a pending request: what it asks, where (its hook's
  * directory, else the terminal's), what of it is answered, and, for one asked without
- * waiting, whether the agent's turn has ended since, by its activity's `state`.
+ * waiting, whether the agent's turn has ended since, by its activity's `state`, or a later
+ * turn runs, one that started after it was asked (`turnAt`).
  */
 export const requestFacts = (
   request: Activity["pending"][number],
   cwd: string | null,
-  state: Activity["state"] | undefined,
+  turn: Pick<Activity, "state" | "turnAt"> | undefined,
   home?: string,
 ): RequestFacts => ({
   kind: request.kind,
@@ -90,7 +91,10 @@ export const requestFacts = (
   cwd: request.cwd ?? cwd,
   ...(home && { home }),
   ...(request.answered && { answered: request.answered }),
-  ...(request.detached && state !== "working" && { turnEnded: true as const }),
+  ...(request.detached && turn?.state !== "working" && { turnEnded: true as const }),
+  ...(request.detached &&
+    turn?.state === "working" &&
+    request.askedAt < turn.turnAt && { laterTurn: true as const }),
 })
 
 /**
@@ -865,6 +869,21 @@ export class Typing {
       working: (terminalId) => this.host.live(terminalId)?.bound?.activity.state === "working",
       ringing: (terminalId) => this.host.messaging().ringing(terminalId),
       screen: (terminalId) => this.screenOf(terminalId),
+      redraw: async (terminalId) => {
+        // A width change makes Antigravity redraw with its draft intact (mode-hint.probe).
+        // The prompt holds the window's resizes. Give the first size time to reach the TUI
+        // before restoring it, as two changes together can arrive as one.
+        const terminal = this.host.live(terminalId)?.terminal
+        if (!terminal) return
+        const {
+          pty,
+          size: { cols, rows },
+        } = terminal
+        if (cols <= 2) return
+        terminal.resize(cols - 1, rows)
+        await sleep(100)
+        if (this.host.live(terminalId)?.terminal.pty === pty) terminal.resize(cols, rows)
+      },
       type: (terminalId, data) => this.typed(terminalId, data),
       write: (terminalId, data) => this.written(terminalId, data),
       known: (terminalId, text) => this.receipts.known(terminalId, text),
@@ -993,7 +1012,7 @@ export class Typing {
 
   /** What the dialog adapters need of a pending request: what it asks, and where. */
   private factsOf(record: Record, request: Activity["pending"][number]): RequestFacts {
-    return requestFacts(request, record.summary.cwd, record.bound?.activity.state, this.home)
+    return requestFacts(request, record.summary.cwd, record.bound?.activity, this.home)
   }
 
   /** The request of a terminal's bound agent that a ref names, with its facts. */

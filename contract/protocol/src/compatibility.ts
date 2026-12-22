@@ -160,7 +160,17 @@ export const compatibility: Compatibility = {
   // `at`. A UI before it shows every approval as the dialog, and a runner before it sends none.
   // 57: the tunnel reports v1 as its relay protocol. Other protocols read as unknown.
   // 58: agents ask to use the computer, behind a local Experimental switch.
-  revision: 58,
+  // 59: optional action, screenshot and pointer measurements on host.computerReply;
+  // computer actions can limit the longest side of the returned screenshot.
+  // 60: owner sessions hold automatic relay access while pairing a device.
+  // 61: the desktop bridge can show a local item in the file manager.
+  // 62: JPEG XR and large PNG previews read their images in stamped parts.
+  // 63: closing a terminal tells which of its worktrees would stay, for holding work that lives
+  // only there (`works.leaving`), and takes what the person said of each (`works.answerLeaving`).
+  // 64: agents cut short as Novadeck stopped are woken only once the person says so
+  // (`terminals.wakes`, `terminals.answerWakes`). A UI before it never asks, so they stay asleep
+  // until opened; a runner before it wakes them by itself.
+  revision: 64,
   oldestClient: 11,
   oldestRunner: 12,
 }

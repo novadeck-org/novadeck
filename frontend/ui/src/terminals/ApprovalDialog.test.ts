@@ -34,8 +34,8 @@ const view = (fields: Partial<ApprovalView> = {}): ApprovalView => ({
   ...fields,
 })
 
-// What the bar under the dialog's edge says, in order.
-const bar = () => dialog()?.querySelector(".modal-subject")?.textContent
+const asker = () => dialog()?.querySelector(".modal-subject-side")?.textContent
+const target = () => dialog()?.querySelector(".approval-context")?.textContent
 
 const show = (approval: ApprovalView | null) => {
   const onAnswer = vi.fn<(requestId: string, approved: boolean) => void>()
@@ -51,14 +51,14 @@ const show = (approval: ApprovalView | null) => {
 
 describe("approval dialog", () => {
   context("when an agent asks to close a terminal", () => {
-    it("reads asker to target in the bar, under a plain question by handle", async () => {
+    it("opens with a question, then names the requester and the terminal at risk", async () => {
       show(view())
       await settle()
-      expect(bar()).toContain("moth")
-      expect(bar()).toContain("api-server")
-      expect(bar()).toContain("fox")
-      expect(bar()).toContain("web")
-      expect(dialog()?.textContent).toContain("Let @moth close @fox?")
+      expect(asker()).toContain("moth")
+      expect(asker()).toContain("api-server")
+      expect(target()).toContain("fox")
+      expect(target()).toContain("web")
+      expect(dialog()?.textContent).toContain("Close @fox’s terminal?")
     })
 
     it("shows the agent's reason in its words, with hidden characters written out", async () => {
@@ -75,31 +75,25 @@ describe("approval dialog", () => {
       expect(dialog()?.querySelector('[aria-label="The agent\'s reason"]')).toBeNull()
     })
 
-    it("names each harness as people call it", async () => {
-      const { showNext } = show(
-        view({
-          asker: party({ name: "a", process: "codex" }),
-          target: party({ name: "b", process: "agy" }),
-        }),
-      )
-      await settle()
-      expect(dialog()?.textContent).toContain("Antigravity is running there.")
-      showNext(
-        view({
-          requestId: "approval-2",
-          asker: party({ name: "a", process: "agy" }),
-          target: party({ name: "b", process: "claude" }),
-        }),
-      )
-      await settle()
-      expect(dialog()?.textContent).toContain("Claude Code is running there.")
-    })
+    for (const [process, name] of [
+      ["claude", "Claude Code"],
+      ["codex", "Codex"],
+      ["agy", "Antigravity"],
+      ["opencode", "OpenCode"],
+      ["pi", "Pi"],
+    ] as const) {
+      it(`names ${name} when closing its terminal would stop it`, async () => {
+        show(view({ target: party({ name: "Review", process }) }))
+        await settle()
+        expect(dialog()?.textContent).toContain(`Closing this terminal stops ${name}.`)
+      })
+    }
 
     it("still reads sensibly when the app doesn't know the terminals yet", async () => {
       show(view({ asker: undefined, target: undefined }))
       await settle()
-      expect(bar()).toContain("An agent")
-      expect(bar()).toContain("A terminal")
+      expect(asker()).toContain("An agent")
+      expect(target()).toContain("A terminal")
       expect(dialog()?.textContent).toContain("Close a terminal?")
     })
   })
@@ -108,8 +102,25 @@ describe("approval dialog", () => {
     it("names the program running there", async () => {
       show(view({ target: party({ name: "prod", process: "ssh", handle: "fox" }) }))
       await settle()
-      expect(dialog()?.textContent).toContain("ssh is running there.")
+      expect(dialog()?.textContent).toContain("stops the running ssh process.")
     })
+  })
+
+  it("waits for a known handle before allowing computer access", async () => {
+    const { button, showNext } = show(view({ action: { type: "computer" }, asker: undefined }))
+    await armed()
+    expect(button("Allow access").disabled).toBe(true)
+    showNext(view({ action: { type: "computer" } }))
+    await settle()
+    expect(button("Allow access").disabled).toBe(false)
+  })
+
+  it("separates the reason from the exact brief and exposes invisible characters", async () => {
+    show(view({ why: "Review it.", action: { type: "lead", brief: "Do\u200bit.\nNext line." } }))
+    await settle()
+    expect(dialog()?.querySelector("blockquote")?.textContent).toBe("Review it.")
+    expect(dialog()?.textContent).toContain("Brief for @fox")
+    expect(dialog()?.querySelector("pre")?.textContent).toBe("Do\\u{200B}it.\nNext line.")
   })
 
   context("when an agent asks to run a command", () => {
@@ -122,9 +133,8 @@ describe("approval dialog", () => {
     it("shows who asks, the folder and the exact command as plain text", async () => {
       show(run("echo <b>hi</b> && rm -rf build"))
       await settle()
-      expect(dialog()?.textContent).toContain("Run this in a new terminal?")
-      expect(bar()).toContain("moth")
-      expect(bar()).toContain("new terminal")
+      expect(dialog()?.textContent).toContain("Run this command in a new terminal?")
+      expect(asker()).toContain("moth")
       expect(dialog()?.querySelector("code")?.textContent).toBe("/home/me/api")
       const command = dialog()?.querySelector("pre")
       expect(command?.textContent).toBe("echo <b>hi</b> && rm -rf build")
@@ -144,7 +154,7 @@ describe("approval dialog", () => {
       show(run("echo hi"))
       await settle()
       expect(dialog()?.textContent).toContain("In /home/me/api")
-      expect(dialog()?.textContent).toContain("7 characters, 1 line.")
+      expect(dialog()?.textContent).toContain("7 characters · 1 line")
     })
 
     it("keeps Run disabled until the whole command has been seen, scrolled to its end", async () => {
@@ -233,8 +243,8 @@ describe("approval dialog", () => {
     it("still reads sensibly when the app doesn't know the terminal yet", async () => {
       show({ ...run(), asker: undefined })
       await settle()
-      expect(bar()).toContain("An agent")
-      expect(dialog()?.textContent).toContain("Run this in a new terminal?")
+      expect(asker()).toContain("An agent")
+      expect(dialog()?.textContent).toContain("Run this command in a new terminal?")
     })
   })
 
@@ -242,7 +252,7 @@ describe("approval dialog", () => {
     it("writes the hidden characters out", async () => {
       show(view({ target: party({ name: "prod", process: "ss\u200Bh", handle: "fox" }) }))
       await settle()
-      expect(dialog()?.textContent).toContain("ss\\u{200B}h is running there.")
+      expect(dialog()?.textContent).toContain("ss\\u{200B}h process.")
     })
   })
 
@@ -290,7 +300,7 @@ describe("approval dialog", () => {
       expect(text).toContain("Novadeck\\u{200B}")
       expect(text).toContain("…”")
       expect(text).not.toContain("x".repeat(60))
-      const strip = dialog()?.querySelector(".modal-subject")?.textContent ?? ""
+      const strip = asker() ?? ""
       expect(strip).toContain("Novadeck\\u{200B}")
       expect(strip).toContain("…")
       expect(strip).not.toContain("x".repeat(60))
@@ -306,19 +316,20 @@ describe("approval dialog", () => {
       await settle()
       expect(dialog()?.textContent).toContain("Let @moth take @fox’s worktree?")
       expect(dialog()?.textContent).toContain("feat/<b>x</b>")
-      expect(dialog()?.querySelector("code")?.textContent).toBe(
-        "/home/me/.novadeck/worktrees/p/g/api",
+      expect(dialog()?.textContent).toContain("/home/me/.novadeck/worktrees/p/g/api")
+      expect(dialog()?.textContent).toContain(
+        "@moth takes over the worktree. Novadeck lets @fox know.",
       )
       expect(button("Deny")).toBeDefined()
       await armed()
-      act(() => button("Allow").click())
+      act(() => button("Allow transfer").click())
       expect(onAnswer).toHaveBeenCalledWith("approval-1", true)
     })
 
     it("denies on the button, and holds Allow back a moment", async () => {
       const { button, onAnswer } = show(take())
       await settle()
-      expect(button("Allow").disabled).toBe(true)
+      expect(button("Allow transfer").disabled).toBe(true)
       act(() => button("Deny").click())
       expect(onAnswer).toHaveBeenCalledWith("approval-1", false)
     })
@@ -332,9 +343,7 @@ describe("approval dialog", () => {
       show(lead("<b>Review</b> the diff.\nDon't push."))
       await settle()
       expect(dialog()?.textContent).toContain("Let @moth lead @fox?")
-      expect(dialog()?.textContent).toContain(
-        "It would direct @fox from now on, and could close it too.",
-      )
+      expect(dialog()?.textContent).toContain("@moth can direct @fox and close its terminal.")
       const brief = dialog()?.querySelector("pre")
       expect(brief?.textContent).toBe("<b>Review</b> the diff.\nDon't push.")
       expect(brief?.querySelector("b")).toBeNull()
@@ -343,7 +352,7 @@ describe("approval dialog", () => {
     it("still reads sensibly when the app doesn't know the terminals yet", async () => {
       show({ ...lead(), asker: undefined, target: undefined })
       await settle()
-      expect(bar()).toContain("An agent")
+      expect(asker()).toContain("An agent")
       expect(dialog()?.textContent).toContain("Let an agent lead a terminal?")
     })
 
@@ -385,9 +394,7 @@ describe("approval dialog", () => {
       )
       await settle()
       expect(dialog()?.textContent).toContain("Let @moth join @fox’s team?")
-      expect(dialog()?.textContent).toContain(
-        "@fox would lead it from now on, and could close it too. Its introduction:",
-      )
+      expect(dialog()?.textContent).toContain("@fox leads @moth and can close its terminal.")
       const introduction = dialog()?.querySelector("pre")
       expect(introduction?.textContent).toBe("<b>I</b> work on the API.")
       expect(introduction?.querySelector("b")).toBeNull()
@@ -408,7 +415,9 @@ describe("approval dialog", () => {
       const { button, onAnswer } = show(view({ action: { type: "leave" } }))
       await settle()
       expect(dialog()?.textContent).toContain("Let @moth leave @fox’s team?")
-      expect(dialog()?.textContent).toContain("@fox would no longer lead it")
+      expect(dialog()?.textContent).toContain(
+        "@moth leaves @fox’s team. They can still message each other.",
+      )
       act(() => button("Keep it").click())
       expect(onAnswer).toHaveBeenCalledWith("approval-1", false)
     })
@@ -416,8 +425,10 @@ describe("approval dialog", () => {
     it("asks to hand its team to a member, and hands it over on Hand over", async () => {
       const { button, onAnswer } = show(view({ action: { type: "hand" } }))
       await settle()
-      expect(dialog()?.textContent).toContain("Let @moth hand its team to @fox?")
-      expect(dialog()?.textContent).toContain("@fox would lead the agents it leads now")
+      expect(dialog()?.textContent).toContain("Hand @moth’s team over to @fox?")
+      expect(dialog()?.textContent).toContain(
+        "@fox takes over the team, including @moth. If @moth has a lead, that lead now directs @fox.",
+      )
       expect(button("Hand over").disabled).toBe(true)
       await armed()
       act(() => button("Hand over").click())
@@ -455,7 +466,7 @@ describe("approval dialog", () => {
     it("says it needs a newer Novadeck, offers no answer, and only puts it aside", async () => {
       const { button, onAnswer, onSetAside } = show(view({ action: { type: "newer" } }))
       await armed()
-      expect(dialog()?.textContent).toContain("asks for something this Novadeck can't show")
+      expect(dialog()?.textContent).toContain("This version of Novadeck can't show @moth’s request")
       expect(dialog()?.textContent).toContain("Update Novadeck to answer it.")
       expect(
         [...(dialog()?.querySelectorAll("button") ?? [])].map((each) => each.textContent),
@@ -508,7 +519,7 @@ describe("approval dialog", () => {
         }),
       )
       await settle()
-      expect(dialog()?.textContent).toContain("Let @moth close @owl?")
+      expect(dialog()?.textContent).toContain("Close @owl’s terminal?")
       act(() => button("Keep open").click())
       expect(onAnswer).toHaveBeenLastCalledWith("approval-2", false)
     })

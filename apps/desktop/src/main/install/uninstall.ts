@@ -64,8 +64,8 @@ export type UninstallHost = {
   /** The canonical form of a path, or undefined when it cannot be had. */
   readonly realpath: (path: string) => string | undefined
   readonly exists: (path: string) => boolean
-  /** Where a symbolic link points, as written; undefined when `path` is not one. */
-  readonly linkTarget: (path: string) => Promise<string | undefined>
+  /** Whether the `novadeck` command at `command` is the one an install of `image` made. */
+  readonly ownsCommand: (command: string, image: string) => Promise<boolean>
   /** Removes a file or, with `recursive`, a folder; a path that is not there is no error. */
   readonly remove: (path: string, options: { readonly recursive: boolean }) => Promise<void>
   /** Removes a folder only if it is empty; any failure, such as it not being empty, is ignored. */
@@ -205,8 +205,8 @@ const pathsOf = (target: Target, keepData: boolean): string[] => {
   const data = keepData ? [] : [...target.dataFolders]
   switch (target.kind) {
     case "linux": {
-      const { image, link, desktop, icon } = target.layout
-      return [...data, image, link, desktop, icon, target.folder]
+      const { image, command, desktop, icon } = target.layout
+      return [...data, image, command, desktop, icon, target.folder]
     }
     case "mac":
       return [...data, target.bundle]
@@ -240,7 +240,7 @@ export type Uninstaller = {
  * chosen so that a failure leaves what is left as launchable as possible:
  *
  * - Linux removes the person's data first when asked (a failure there leaves the app
- *   whole), the AppImage next, and its links, menu entry, icon and folder after, as those
+ *   whole), the AppImage next, and its command, menu entry, icon and folder after, as those
  *   are of no use without it. The AppArmor profile needs root: it is removed through the
  *   system's authentication prompt, and when that is unavailable or declined the answer
  *   is still `removed`, with the command for the person as `leftover`.
@@ -271,15 +271,14 @@ export const uninstaller = (host: UninstallHost): Uninstaller => {
     target: Extract<Target, { kind: "linux" }>,
     keepData: boolean,
   ): Promise<UninstallResult> => {
-    const { image, link, desktop, icon } = target.layout
+    const { image, command, desktop, icon } = target.layout
     if (!keepData)
       await Promise.all(
         target.dataFolders.map((folder) => host.remove(folder, { recursive: true })),
       )
     await host.remove(image, { recursive: false })
-    // The command only if it points at the AppImage removed: another install's is not ours.
-    const pointsAt = await host.linkTarget(link)
-    if (pointsAt === image) await host.remove(link, { recursive: false })
+    // The command only if it starts the AppImage removed: another install's is not ours.
+    if (await host.ownsCommand(command, image)) await host.remove(command, { recursive: false })
     await host.remove(desktop, { recursive: false })
     await host.remove(icon, { recursive: false })
     await host.removeEmptyFolder(target.folder)

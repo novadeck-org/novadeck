@@ -33,7 +33,7 @@ const copyOf = (failure: ConnectFailure): { label: string; hint: string } =>
         ? { label: "Older page", hint: "Reload only; loads the runner's newer page" }
         : { label: "Older app", hint: "Quit only; says to update this app" }
 
-// The sign-in screen a runner's page shows a browser before the app (Experimental Machines), by
+// The sign-in screen a runner's page shows a browser before the app, by
 // its states: in the previews, the page's gate shows it in place of the demo. A phone's page
 // signed in shows the app, over the tunnel.
 const signInStates: readonly {

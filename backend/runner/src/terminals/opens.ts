@@ -106,6 +106,10 @@ export type OpenAnswer =
       readonly led?: boolean
       /** The session id of the past session the agent it started resumes. */
       readonly resumed?: string
+      /** The model the agent started on, as resolved from policy, the request, and the caller's default. */
+      readonly model?: string
+      /** The effort level the agent started at, as resolved from policy, the request, and the caller's default. */
+      readonly effort?: string
       /**
        * Where the task sent to an agent it started is, as `send` would answer; absent when
        * it was started without one.

@@ -1073,7 +1073,7 @@ describe.skipIf(windows)("resuming an agent's saved session", () => {
     resources.defer(() => saved.close())
     const project = await saved.createProject({ id: randomUUID(), name: "P", cwd: fixture.home })
     const session = saved.createSession({ id: randomUUID(), projectId: project.id, name: "S" })
-    // Asleep in a turn the stop cut short, which the runner wakes by itself at its start.
+    // Asleep in a turn the stop cut short, which the person is asked about at the start.
     saved.saveTerminal({
       id,
       sessionId: session.id,
@@ -1113,6 +1113,14 @@ describe.skipIf(windows)("resuming an agent's saved session", () => {
     while (claude(seen.value ?? [])?.lost !== true)
       // eslint-disable-next-line no-await-in-loop -- Each value of the feed, in turn.
       seen = await watch.next()
+    // The person says it carries on: it waits for its agent to be connected.
+    const wakes = client.terminals.wakes()
+    resources.defer(async () => void (await wakes.return?.()))
+    expect((await wakes.next()).value).toEqual([
+      { terminalId: id, agent: "claude", why: "running" },
+    ])
+    await client.terminals.answerWakes({ terminalIds: [id], wake: true })
+    expect((await wakes.next()).value).toEqual([])
     await client.agents.set("claude", true)
     seen = await watch.next()
     expect(claude(seen.value ?? [])).toMatchObject({ connected: true })

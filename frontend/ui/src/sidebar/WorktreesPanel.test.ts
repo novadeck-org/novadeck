@@ -351,12 +351,11 @@ describe("the trash button on a row", () => {
     const text = dialog()!.textContent!
     expect(text).toContain("Close this worktree?")
     expect(text).toContain("2 changed files and 1 commit the main branch doesn't have")
-    expect(text).toContain("Committed work stays on the branch feat/a.")
     expect(text).toContain(
-      "Uncommitted work, and commits only a detached HEAD reaches, are kept on a ref",
+      "Novadeck may delete feat/a if it created the branch and its changes are already merged.",
     )
-    expect(text).toContain("refs/novadeck/kept/")
-    expect(text).toContain("Ignored files, such as .env, are not kept.")
+    expect(text).toContain("Novadeck saves uncommitted work under refs/novadeck/kept/.")
+    expect(text).toContain("Ignored files, such as .env, are lost.")
     act(() => answer("Close worktree").click())
     expect(onCloseWork).toHaveBeenLastCalledWith("/w/a", true)
   })
@@ -365,8 +364,8 @@ describe("the trash button on a row", () => {
     const { cross } = show([work("a", { branch: null })], { close: holding })
     act(() => cross("a").click())
     await eventually(() => expect(dialog()).not.toBeNull())
-    expect(dialog()!.textContent).not.toContain("stays on the branch")
-    expect(dialog()!.textContent).toContain("commits only a detached HEAD reaches")
+    expect(dialog()!.textContent).not.toContain("if it created the branch")
+    expect(dialog()!.textContent).toContain("commits reachable only from a detached HEAD")
   })
 
   it("keeps the worktree when the person keeps it", async () => {
@@ -375,6 +374,45 @@ describe("the trash button on a row", () => {
     await eventually(() => expect(dialog()).not.toBeNull())
     act(() => answer("Keep it").click())
     expect(onCloseWork).toHaveBeenCalledTimes(1)
+  })
+
+  it("shows it is being trashed until its row goes, and takes no second click", async () => {
+    let finish: () => void = () => {}
+    const { cross, row, rows, listing, onCloseWork } = show([clean("a"), clean("b")], {
+      close: () =>
+        new Promise((resolve) => {
+          finish = () => resolve({ closed: true, branchDeleted: false })
+        }),
+    })
+    act(() => cross("a").click())
+    expect(row("a").getAttribute("aria-busy")).toBe("true")
+    expect(row("a").textContent).toContain("Being trashed…")
+    expect(cross("a").getAttribute("aria-disabled")).toBe("true")
+    expect(row("b").hasAttribute("data-trashing")).toBe(false)
+    act(() => cross("a").click())
+    expect(onCloseWork).toHaveBeenCalledTimes(1)
+    // Closed, its row may stand a moment longer: it doesn't come back to life meanwhile.
+    await act(async () => finish())
+    expect(row("a").hasAttribute("data-trashing")).toBe(true)
+    listing([clean("b")])
+    expect(rows()).toHaveLength(1)
+    // Opened again at the same folder, it is a worktree like any other.
+    listing([clean("a"), clean("b")])
+    expect(row("a").hasAttribute("data-trashing")).toBe(false)
+  })
+
+  it("comes back to life when the runner asks, or refuses", async () => {
+    const asked = show([clean("a")], { close: holding })
+    act(() => asked.cross("a").click())
+    await eventually(() => expect(dialog()).not.toBeNull())
+    expect(asked.row("a").hasAttribute("data-trashing")).toBe(false)
+    act(() => answer("Keep it").click())
+    const refused = show([clean("b")], { close: () => Promise.reject(new Error("It stays.")) })
+    act(() => refused.cross("b").click())
+    await eventually(() =>
+      expect(refused.page.container.querySelector("[role=alert]")).not.toBeNull(),
+    )
+    expect(refused.row("b").hasAttribute("data-trashing")).toBe(false)
   })
 
   it("takes a worktree an agent closed meanwhile as closed, with no complaint", async () => {
@@ -466,7 +504,8 @@ describe("Trash N in the header", () => {
     act(() => sweep.click())
     await eventually(() => expect(dialog()).not.toBeNull())
     expect(dialog()!.textContent).toContain("Trash 2 worktrees?")
-    expect(dialog()!.textContent).toContain("Their branches stay.")
+    expect(dialog()!.textContent).toContain("This removes the folders, including ignored files.")
+    expect(dialog()!.textContent).toContain("Novadeck may also delete merged branches it created.")
     act(() => answer("Trash them").click())
     await eventually(() => expect(onCloseWork).toHaveBeenCalledTimes(2))
     expect(onCloseWork.mock.calls).toEqual([
@@ -486,7 +525,8 @@ describe("Trash N in the header", () => {
     })
     act(() => page.container.querySelector<HTMLButtonElement>(".worktrees-sweep")!.click())
     await eventually(() => expect(dialog()).not.toBeNull())
-    expect(dialog()!.textContent).toContain("Its branch stays.")
+    expect(dialog()!.textContent).toContain("This removes the folder, including ignored files.")
+    expect(dialog()!.textContent).toContain("Novadeck may also delete merged branches it created.")
     act(() => answer("Trash it").click())
     await eventually(() =>
       expect(page.container.querySelector("[role=alert]")?.textContent).toContain(

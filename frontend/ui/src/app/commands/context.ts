@@ -69,6 +69,8 @@ export type CommandContext = {
   readonly conversations?: Backend["conversations"] | undefined
   // Where the backend keeps closed terminals, which closing adds to and restoring takes from.
   readonly history?: Backend["history"] | undefined
+  // The agents' worktrees, where the backend has them, which closing a terminal removes or leaves.
+  readonly works?: Backend["works"] | undefined
   // Where the backend's companions come from.
   readonly companions?: Backend["companions"] | undefined
   // The item store, where the backend has companions.
