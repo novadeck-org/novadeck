@@ -55,6 +55,7 @@ export const GridTeamWire = ({
   // update of the roster that hands over the same boxes anew.
   const resting = still === geometry ? geometry : "moving"
   const routes = useMemo(
+    // oxlint-disable-next-line react/memo-dependencies -- As above.
     () => teamRoutes(boxes, teams, gap, width),
     // oxlint-disable-next-line react-hooks/exhaustive-deps
     [resting, crews, gap],

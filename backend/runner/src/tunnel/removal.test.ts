@@ -99,6 +99,7 @@ const setup = (
   const drain = async () => {
     while (queue.length)
       try {
+        // eslint-disable-next-line no-await-in-loop -- In the order they were sent.
         await queue.shift()!()
       } catch (error) {
         errors.push(error)

@@ -94,7 +94,7 @@ const Nav = ({
 }) => {
   const [filter, setFilter] = useState("")
   const [closed, setClosed] = useState<Set<string>>(new Set())
-  const terms = filter.toLowerCase().split(/\s+/).filter(Boolean)
+  const terms = useMemo(() => filter.toLowerCase().split(/\s+/).filter(Boolean), [filter])
   const searching = terms.length > 0
   const groups = useMemo(() => {
     const matches = (p: Procedure) => {
@@ -105,8 +105,7 @@ const Nav = ({
     return groupBy(atlas.api.procedures, (p) => p.namespace)
       .map(([ns, list]): [string, Procedure[]] => [ns, list.filter(matches)])
       .filter(([, list]) => list.length)
-    // oxlint-disable-next-line react-hooks/exhaustive-deps
-  }, [filter])
+  }, [terms])
   return (
     <nav className="sidebar flex w-64 shrink-0 flex-col">
       <div className="px-3 pt-3 pb-1">

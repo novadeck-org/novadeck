@@ -54,6 +54,12 @@ updates:
       # cells; the catalog pins 45.2.2 (pnpm-workspace.yaml).
       - dependency-name: "electron"
         versions: ["45.2.3"]
+      # From 31.1.0 jsdom runs its frames on the global `setTimeout`, looked up as each is asked
+      # for, so a test that fakes only timeouts stops them, for the rest of its file too. jsdom
+      # won't change that (jsdom/jsdom#4488); the packages hold it at 31.0. Lift this once
+      # frontend/test-kit's "lets a frame run while only timeouts are faked" passes on a newer one.
+      - dependency-name: "jsdom"
+        versions: [">=31.1.0"]
     commit-message:
       prefix: "build"
       include: "scope"
