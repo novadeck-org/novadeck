@@ -19,8 +19,8 @@ catalogs:
       specifier: 1.17.4
       version: 1.17.4
     electron:
-      specifier: 45.7.0
-      version: 45.7.0
+      specifier: 45.2.2
+      version: 45.2.2
     node-pty:
       specifier: 1.2.0-beta.14
       version: 1.2.0-beta.14
@@ -178,7 +178,7 @@ importers:
         version: 10.1.0
       electron:
         specifier: 'catalog:'
-        version: 45.7.0(supports-color@11.0.0)
+        version: 45.2.2(supports-color@11.0.0)
       electron-builder:
         specifier: ^26.18.0
         version: 26.18.0(electron-builder-squirrel-windows@26.18.0)(supports-color@11.0.0)
@@ -1703,7 +1703,7 @@ importers:
         version: 5.1.2(msw@3.0.11(@types/node@26.6.12)(graphql@16.14.2)(supports-color@11.0.0)(typescript@7.0.2)(vite@7.3.8(@types/node@26.6.12)(jiti@2.7.0)(lightningcss@1.33.0)(tsx@4.23.16)(yaml@2.9.1)))(playwright@1.66.0)(vite@7.3.8(@types/node@26.6.12)(jiti@2.7.0)(lightningcss@1.33.0)(tsx@4.23.16)(yaml@2.9.1))(vitest@5.1.2)
       electron:
         specifier: 'catalog:'
-        version: 45.7.0(supports-color@11.0.0)
+        version: 45.2.2(supports-color@11.0.0)
       playwright:
         specifier: ^1.66.0
         version: 1.66.0
@@ -1746,7 +1746,7 @@ importers:
         version: 8.18.2
       electron:
         specifier: 'catalog:'
-        version: 45.7.0(supports-color@11.0.0)
+        version: 45.2.2(supports-color@11.0.0)
       typescript:
         specifier: ^7.0.2
         version: 7.0.2
@@ -4539,8 +4539,8 @@ packages:
     resolution: {integrity: sha512-bO3y10YikuUwUuDUQRM4KfwNkKhnpVO7IPdbsrejwN9/AABJzzTQ4GeHwyzNSrVO+tEH3/Np255a3sVZpZDjvg==}
     engines: {node: '>=8.0.0'}
 
-  electron@45.7.0:
-    resolution: {integrity: sha512-NLIUxheb2Q0rw7f046PrNmL/ZcS16PVq3baFNS2qBkfnvB6W2KQc6vYxaUlbmWHHlQI7zagLGajCxzaXRwCxxw==}
+  electron@45.2.2:
+    resolution: {integrity: sha512-hxSYRX1YeijdPg4lDwXnDb3eB33zRsitd6DhwA7ElgLXjzHOqIERYKspGo8uhRkzI2KinIZhkuELVwq9+MyX4g==}
     engines: {node: '>= 22.12.0'}
     hasBin: true
 
@@ -9359,7 +9359,7 @@ snapshots:
     transitivePeerDependencies:
       - supports-color
 
-  electron@45.7.0(supports-color@11.0.0):
+  electron@45.2.2(supports-color@11.0.0):
     dependencies:
       '@electron-internal/extract-zip': 1.0.5
       '@electron/get': 5.1.0(supports-color@11.0.0)
