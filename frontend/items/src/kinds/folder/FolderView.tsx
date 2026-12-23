@@ -22,14 +22,11 @@ import {
   parentOf,
   sortNames,
   sorted,
+  terminalOf,
   type FolderSort,
 } from "./model"
 import { PathField } from "./PathField"
 import { QuickLook } from "./QuickLook"
-
-// The terminal a folder's files open on: its own, or where it was shown from.
-const terminalOf = (item: Item): string | undefined =>
-  "terminalId" in item.holder ? item.holder.terminalId : item.from?.terminalId
 
 // What the folder the view is in is called: the item's name at the top, else its own.
 const folderName = (item: Item, within: string): string =>

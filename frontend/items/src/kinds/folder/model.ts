@@ -1,4 +1,4 @@
-import type { FolderEntry } from "@novadeck/core/items"
+import type { FolderEntry, Item } from "@novadeck/core/items"
 
 import type { FolderSort } from "./view-state"
 
@@ -46,6 +46,24 @@ export const separatorOf = (path: string): "/" | "\\" =>
 export const absoluteOf = (directory: string, name: string): string => {
   const separator = separatorOf(directory)
   return directory.endsWith(separator) ? `${directory}${name}` : `${directory}${separator}${name}`
+}
+
+// The terminal the files opened from an item open on: its own, or where it was shown from.
+export const terminalOf = (item: Pick<Item, "holder" | "from">): string | undefined =>
+  "terminalId" in item.holder ? item.holder.terminalId : item.from?.terminalId
+
+// The file or folder `name` says, by its absolute path: absolute already, or from the folder the
+// file at `path` is in, as a document's link writes it (`../guide/setup.md`).
+export const besideOf = (path: string, name: string): string => {
+  if (/^(?:~?[\\/]|[a-z]:[\\/])/i.test(name)) return name
+  const separator = separatorOf(path)
+  const parts = path.split(separator).slice(0, -1)
+  // The root, or the drive, which `..` never leaves.
+  const [root = "", ...folders] = parts
+  for (const part of name.split(separator === "\\" ? /[\\/]/ : "/"))
+    if (part === "..") folders.pop()
+    else if (part !== "" && part !== ".") folders.push(part)
+  return [root, ...folders].join(separator)
 }
 
 // A folder inside the one `within` names, from the top.

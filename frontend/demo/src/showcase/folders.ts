@@ -462,7 +462,7 @@ export const folderItem = (
 
 // What the person opens by its path, as the runner's attach finds it: a file of a folder among
 // `samples`, as it opens on a bar; or a folder, one already open or else a stand-in listing, as
-// the demo's other files are stand-ins. Undefined for a file that is neither.
+// the demo's other files are stand-ins; or a file already shown. Undefined for a file that is neither.
 export const openedAt = (
   samples: readonly SampleArtifact[],
   path: string,
@@ -476,6 +476,9 @@ export const openedAt = (
         : undefined
     if (opens) return opens
   }
+  // A file an agent showed is there to open again, as one a document links to.
+  const shown = samples.find((each) => each.item.path === path)
+  if (shown) return shown
   const base = path.split("/").findLast((part) => part !== "") ?? path
   if (base.lastIndexOf(".") > 0) return undefined
   return (

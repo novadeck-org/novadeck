@@ -2,6 +2,10 @@ import { StateField, type ChangeSpec, type EditorState } from "@codemirror/state
 import { Decoration, EditorView, WidgetType, type DecorationSet } from "@codemirror/view"
 
 import { rowAnnotations, type RowAnnotations } from "./annotations.js"
+import { grammar } from "./grammar.js"
+import { drawInline } from "./inline.js"
+import { addressAt, followLink, opensFiles } from "./links.js"
+import { referencesIn, type Picture } from "./pictures.js"
 import {
   addColumn,
   addRow,
@@ -16,8 +20,9 @@ import {
   type Table,
 } from "./tables.js"
 
-// Tables always read as tables. A cell edits in place, and leaving it writes just that
-// cell's text into the text. While a cell is being edited, a toolbar adds and removes
+// Tables always read as tables. A cell edits in place, as it's written, and leaving it writes
+// just that cell's text into the text; one with formatting or links in it reads formatted until
+// it's edited. While a cell is being edited, a toolbar adds and removes
 // rows and columns. Where the app sets row annotations, each row takes one, kept inside
 // the row; the header's is on the whole table and goes after it.
 
@@ -90,18 +95,60 @@ const tool = (label: string, title: string): HTMLButtonElement => {
   return button
 }
 
+// The addresses the document's labels stand for, by label, for the cells that link by one.
+type Labels = ReadonlyMap<string, Picture>
+const noLabels: Labels = new Map()
+const addresses = (labels: Labels): string =>
+  JSON.stringify([...labels].map(([label, { address, title }]) => [label, address, title]))
+
+// A cell as it reads, formatted. Its links open on a click, or by Enter; a press anywhere else
+// in one that takes edits goes to `edit`.
+const reading = (view: EditorView, drawn: Node, edit?: () => void): HTMLElement => {
+  const holder = document.createElement("div")
+  holder.className = "cm-md-cell-reading"
+  holder.append(drawn)
+  holder.addEventListener("mousedown", (event) => {
+    if (!edit || event.button !== 0 || addressAt(event.target) !== undefined) return
+    // The press would take the focus back from the cell.
+    event.preventDefault()
+    edit()
+  })
+  holder.addEventListener("click", (event) => {
+    const address = addressAt(event.target)
+    // A click that ends a selection over the link's words selects them.
+    if (address !== undefined && holder.ownerDocument.getSelection()?.isCollapsed !== false)
+      followLink(view, address)
+  })
+  holder.addEventListener("keydown", (event) => {
+    const address = addressAt(event.target)
+    if (address === undefined || event.key !== "Enter") return
+    event.preventDefault()
+    event.stopPropagation()
+    followLink(view, address)
+  })
+  return holder
+}
+
 class TableWidget extends WidgetType {
   constructor(
     readonly table: Table,
     // Whether the viewer takes edits, which the table's fields follow.
     readonly readOnly: boolean,
+    readonly labels: Labels,
+    // Whether the app opens the files the cells link to.
+    readonly files: boolean,
   ) {
     super()
   }
   // Text edits elsewhere shift a table without changing it, so its DOM, and any cell
   // being edited, stays.
   override eq(other: TableWidget): boolean {
-    return other.readOnly === this.readOnly && texts(other.table) === texts(this.table)
+    return (
+      other.readOnly === this.readOnly &&
+      other.files === this.files &&
+      texts(other.table) === texts(this.table) &&
+      (other.labels === this.labels || addresses(other.labels) === addresses(this.labels))
+    )
   }
   override toDOM(view: EditorView): HTMLElement {
     const wrapper = document.createElement("div")
@@ -379,7 +426,15 @@ class TableWidget extends WidgetType {
           if (start !== null && cell.value !== original) commit(view, start, place, cell.value)
         })
         cells[rowIndex]!.push(cell)
-        box.append(cell)
+        const drawn = drawInline(view.state, original, this.labels)
+        // Read as it's drawn, not as it's written: in a table that takes no edits, only that.
+        if (!drawn) box.append(cell)
+        else if (this.readOnly) box.append(reading(view, drawn))
+        else
+          box.append(
+            reading(view, drawn, () => placeCaret(cell)),
+            cell,
+          )
         if (column === 0 && annotations) box.append(annotateButton(annotations, rowIndex))
         line.append(box)
       }
@@ -404,23 +459,38 @@ class TableWidget extends WidgetType {
   }
 }
 
-const build = (state: EditorState): DecorationSet =>
-  Decoration.set(
-    findTables(state.doc.toString(), state.facet(rowAnnotations)).map((table) =>
-      Decoration.replace({ widget: new TableWidget(table, state.readOnly), block: true }).range(
-        table.from,
-        table.to,
-      ),
+// A cell that may link by a label: `[words][label]`, or `[label]` with no address after it.
+const linksByLabel = (table: Table): boolean =>
+  table.rows.some((row) => row.some((cell) => /\[[^\]]+\](?!\()/.test(cell.text)))
+
+const build = (state: EditorState): DecorationSet => {
+  const text = state.doc.toString()
+  const found = findTables(text, state.facet(rowAnnotations))
+  // Read whole, as the labels are often written at the end, which the editor may parse later.
+  const labels = found.some(linksByLabel) ? referencesIn(grammar.parse(text), state.doc) : noLabels
+  return Decoration.set(
+    found.map((table) =>
+      Decoration.replace({
+        widget: new TableWidget(
+          table,
+          state.readOnly,
+          linksByLabel(table) ? labels : noLabels,
+          state.facet(opensFiles),
+        ),
+        block: true,
+      }).range(table.from, table.to),
     ),
   )
+}
 
 export const tables = StateField.define<DecorationSet>({
   create: build,
-  // Also when the viewer starts or stops taking edits, or its app sets other annotations:
-  // a table's fields follow.
+  // Also when the viewer starts or stops taking edits, or its app sets other annotations or
+  // starts opening files: a table's fields and links follow.
   update: (decorations, transaction) =>
     transaction.docChanged ||
     transaction.startState.readOnly !== transaction.state.readOnly ||
+    transaction.startState.facet(opensFiles) !== transaction.state.facet(opensFiles) ||
     transaction.startState.facet(rowAnnotations) !== transaction.state.facet(rowAnnotations)
       ? build(transaction.state)
       : decorations,

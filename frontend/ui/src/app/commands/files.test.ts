@@ -85,6 +85,12 @@ describe("files commands", () => {
       expect(app.state().selected).toBe("session-1")
     })
 
+    it("opens one a document links to by the absolute path it gives", async () => {
+      const app = open(reply)
+      await app.commands.openProjectFile("/elsewhere/setup.md")
+      expect(app.asked.map((each) => each.path)).toEqual(["/elsewhere/setup.md"])
+    })
+
     it("opens it in a new project window by its absolute path, selected", async () => {
       const app = open(reply)
       await app.commands.openProjectFile("README.md")

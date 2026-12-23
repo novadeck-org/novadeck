@@ -1,6 +1,7 @@
 import type { Text } from "@codemirror/state"
 import type { Tree, SyntaxNode } from "@lezer/common"
-import { GFM, parser } from "@lezer/markdown"
+
+import { grammar } from "./grammar.js"
 
 // The pictures a Markdown document shows (`![alt](address)`, or `![alt][label]` with the label's
 // address written below), which the app reads for it: those it names by a path, from the
@@ -70,8 +71,6 @@ export const addressOf = (address: string): Address => {
   return path === "" || /^[\\/]{2}/.test(path) ? { kind: "external" } : { kind: "file", name: path }
 }
 
-const markdown = parser.configure(GFM)
-
 // An address as it's written, without the angle brackets that let it hold spaces.
 const bare = (written: string): string => written.replace(/^<(.*)>$/s, "$1").trim()
 
@@ -125,10 +124,12 @@ export const pictureOf = (
       title: title ? unquoted(doc.sliceString(title.from, title.to)) : undefined,
     }
   }
-  // `![alt][label]`, or `![alt]` alone, which is its own label.
+  // `![alt][label]`, or `![alt][]` or `![alt]` alone, which is its own label.
   const label = node.getChild("LinkLabel")
   const key = (
-    label ? doc.sliceString(label.from + 1, label.to - 1) : doc.sliceString(open.to, close.from)
+    label && label.to - label.from > 2
+      ? doc.sliceString(label.from + 1, label.to - 1)
+      : doc.sliceString(open.to, close.from)
   )
     .trim()
     .toLowerCase()
@@ -138,7 +139,7 @@ export const pictureOf = (
 
 /** Every picture a document's text shows, in order, each address once. */
 export const picturesIn = (text: string): readonly Picture[] => {
-  const tree = markdown.parse(text)
+  const tree = grammar.parse(text)
   // A text, as the syntax helpers read it.
   const doc = { sliceString: (from: number, to: number) => text.slice(from, to) } as Text
   const references = referencesIn(tree, doc)

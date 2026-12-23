@@ -1,11 +1,11 @@
 import type { FileContent } from "@novadeck/core/items"
 import { createKept, type Kept, type ViewerState } from "@novadeck/viewers"
 import { outline } from "@novadeck/viewers/text"
-import { useMemo, useRef } from "react"
+import { useMemo, useRef, useState } from "react"
 
 import type { MarkdownEditorHandle, PictureSource } from "../../document/editor/MarkdownEditor"
 import { MarkdownDocument } from "../../document/MarkdownDocument"
-import type { ReadBeside } from "./previews"
+import type { OpenBeside, ReadBeside } from "./previews"
 
 // Where each file's editor was left, by the item showing it, with the file it showed: the
 // same item shown another file, as the project window's is when the person opens one, opens
@@ -24,12 +24,14 @@ const keptFor = (path: string): Kept<ViewerState> => ({
 
 // A Markdown file the agent showed, as a document, read-only: formatted, with its outline and
 // the pictures it shows, which the backend reads from where the file names them (`beside`).
-// It's the agent's file, not something to edit or note.
+// It's the agent's file, not something to edit or note. A link to another file opens it
+// (`openBeside`), and says so where it can't.
 export const DocumentViewer = ({
   id,
   name,
   content,
   beside,
+  openBeside,
 }: {
   // The item showing it, whose editor opens again as it was left, while it shows this file.
   id: string
@@ -38,6 +40,7 @@ export const DocumentViewer = ({
   content: FileContent
   // Reads a picture the file shows; absent where the backend can't, when they read as text.
   beside?: ReadBeside | undefined
+  openBeside?: OpenBeside | undefined
 }): React.JSX.Element => {
   const editor = useRef<MarkdownEditorHandle | null>(null)
   const kept = useMemo(() => keptFor(content.path), [content.path])
@@ -48,8 +51,15 @@ export const DocumentViewer = ({
   )
   const text = content.lines.join("\n")
   const headings = outline(text)
+  // The file a link couldn't open, until the next link pressed or another file shown.
+  const [problem, setProblem] = useState<{ readonly path: string; readonly name: string }>()
   return (
     <div className="pane-reader artifact-document">
+      {problem?.path === content.path && (
+        <div className="pane-notice" data-tone="danger" role="alert">
+          <p>{problem.name} couldn't be opened.</p>
+        </div>
+      )}
       <div className="pane-reader-body" data-outline={headings.length > 0}>
         {headings.length > 0 && (
           <nav className="spine" aria-label="Document outline">
@@ -73,6 +83,13 @@ export const DocumentViewer = ({
             text={text}
             label={name}
             pictures={pictures}
+            onOpenFile={
+              openBeside &&
+              ((linked) => {
+                setProblem(undefined)
+                openBeside(linked).catch(() => setProblem({ path: content.path, name: linked }))
+              })
+            }
             onReady={(handle) => {
               editor.current = handle
             }}

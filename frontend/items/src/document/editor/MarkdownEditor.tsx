@@ -79,6 +79,9 @@ export type MarkdownEditorProps = {
   kept?: Kept<ViewerState>
   // Where the pictures it shows are read from: without it, they read as the text writes them.
   pictures?: PictureSource | undefined
+  // Opens a file the document links to, by its name (a path from the document's folder, or
+  // absolute): without it, such a link reads as its words.
+  onOpenFile?: ((name: string) => void) | undefined
 }
 
 // A Markdown document, formatted where it's read: edited there, or read-only. It loads
@@ -95,11 +98,12 @@ export const MarkdownEditor = ({
   readOnly = false,
   kept = savedEditors,
   pictures: source,
+  onOpenFile,
 }: MarkdownEditorProps): React.JSX.Element => {
   // The latest props, for the viewer's callbacks, which outlive a render.
-  const latest = useRef({ onEdit, onReady, onClose })
+  const latest = useRef({ onEdit, onReady, onClose, onOpenFile })
   useLayoutEffect(() => {
-    latest.current = { onEdit, onReady, onClose }
+    latest.current = { onEdit, onReady, onClose, onOpenFile }
   })
   const pictures = usePictures(text, source)
   const content = useMemo(
@@ -110,6 +114,7 @@ export const MarkdownEditor = ({
     (next: string, moved: readonly ClassedRange[]) => latest.current.onEdit(next, moved),
     [],
   )
+  const openFile = useCallback((name: string) => latest.current.onOpenFile?.(name), [])
   const { ref, viewer } = useViewer(mountMarkdown, {
     id,
     content,
@@ -117,6 +122,7 @@ export const MarkdownEditor = ({
     kept,
     editable: !readOnly,
     onEdit: edited,
+    ...(onOpenFile && { onOpenFile: openFile }),
     extensions,
   })
   // The document becoming writable, or not, keeps the editor, its history and its place.

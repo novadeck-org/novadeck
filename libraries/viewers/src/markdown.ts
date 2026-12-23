@@ -9,9 +9,10 @@ import {
   type Extension,
 } from "@codemirror/state"
 import { EditorView, keymap } from "@codemirror/view"
-import { GFM, parser } from "@lezer/markdown"
 
 import type { Mount, Target, Viewer, ViewerState } from "./index.js"
+import { grammar } from "./markdown/grammar.js"
+import { openLinksWith, opensFiles } from "./markdown/links.js"
 import { dropPictures, livePreview, showPictures } from "./markdown/live-preview.js"
 import type { Pictures } from "./markdown/pictures.js"
 import { currentRanges, setRanges, type ClassedRange } from "./markdown/ranges.js"
@@ -62,6 +63,12 @@ export type MarkdownOptions = {
    */
   readonly onEdit?: (text: string, ranges: readonly ClassedRange[]) => void
   /**
+   * Opens the file a link names, by its path from the document's folder or absolute. Absent,
+   * such a link reads as its words. Links to the document's headings and to web pages need
+   * nothing of the app.
+   */
+  readonly onOpenFile?: ((name: string) => void) | undefined
+  /**
    * More behaviour for the editor, which a restored state takes too. A saved state holds
    * the ones it was last given until the next viewer sets its own, so they shouldn't hold
    * what the app can't let go of.
@@ -76,9 +83,7 @@ export type MarkdownViewer = Viewer<MarkdownContent> & {
 
 // Markdown with GitHub's tables and task lists, and nothing embedded: HTML, CSS and
 // JavaScript highlighting would triple the editor's size.
-const markdown = new LanguageSupport(
-  new Language(defineLanguageFacet(), parser.configure(GFM), [], "markdown"),
-)
+const markdown = new LanguageSupport(new Language(defineLanguageFacet(), grammar, [], "markdown"))
 
 // Marks changes that came in through `update()`, which are not the person's edits.
 const fromUpdate = Annotation.define<boolean>()
@@ -149,7 +154,7 @@ const nothing = (): void => {}
 
 export const mountMarkdown: Mount<MarkdownContent, MarkdownOptions, MarkdownViewer> = (
   element,
-  { content, label, saved, editable, onEdit, extensions = [] },
+  { content, label, saved, editable, onEdit, onOpenFile, extensions = [] },
 ) => {
   const root = element.ownerDocument.createElement("div")
   root.className = "md-viewer"
@@ -166,6 +171,7 @@ export const mountMarkdown: Mount<MarkdownContent, MarkdownOptions, MarkdownView
   const perMount = (): Extension => [
     EditorState.readOnly.of(!taking),
     EditorView.contentAttributes.of({ "aria-label": label }),
+    opensFiles.of(onOpenFile !== undefined),
     ...extensions,
   ]
 
@@ -178,6 +184,22 @@ export const mountMarkdown: Mount<MarkdownContent, MarkdownOptions, MarkdownView
   })
 
   followersOf.set(view, followers)
+
+  // A jump wins over a restore still under way.
+  const jumpTo = (target: Target): void => {
+    // A line or offset that is no number, as one worked out from a heading not found, goes
+    // nowhere, as in the code viewer; one past the end goes to the end.
+    if (Number.isNaN("offset" in target ? target.offset : target.line)) return
+    stopRestore()
+    const { doc } = view.state
+    scrollLineToTop(
+      view,
+      "offset" in target
+        ? Math.min(Math.max(target.offset, 0), doc.length)
+        : doc.line(Math.min(Math.max(target.line, 1), doc.lines)).from,
+    )
+  }
+  openLinksWith(view, { jumpTo: (offset) => jumpTo({ offset }), openFile: onOpenFile })
 
   // The pictures as the app last gave them, which a restored state shows too.
   let pictures: Pictures | undefined
@@ -249,20 +271,7 @@ export const mountMarkdown: Mount<MarkdownContent, MarkdownOptions, MarkdownView
       view.dispatch({ effects: setRanges.of(ranges) })
       sync({ text, ranges, pictures })
     },
-    // A jump wins over a restore still under way.
-    jumpTo: (target: Target) => {
-      // A line or offset that is no number, as one worked out from a heading not found, goes
-      // nowhere, as in the code viewer; one past the end goes to the end.
-      if (Number.isNaN("offset" in target ? target.offset : target.line)) return
-      stopRestore()
-      const { doc } = view.state
-      scrollLineToTop(
-        view,
-        "offset" in target
-          ? Math.min(Math.max(target.offset, 0), doc.length)
-          : doc.line(Math.min(Math.max(target.line, 1), doc.lines)).from,
-      )
-    },
+    jumpTo,
     focus: () => view.focus(),
     editable: (on) => {
       if (on === taking) return

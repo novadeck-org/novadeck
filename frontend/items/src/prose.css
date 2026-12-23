@@ -49,6 +49,7 @@
   --md-code-size: var(--text-code);
   --md-small-size: var(--text-control);
   --md-small-line-height: var(--text-control--line-height);
+  --md-link-line-color: var(--color-line-strong);
   --md-path-bg: var(--prose-path-bg, var(--color-shell));
   --md-path-border-color: var(--prose-path-border-color, var(--color-line));
   --md-codeblock-bg: var(--prose-codeblock-bg, var(--color-shell));

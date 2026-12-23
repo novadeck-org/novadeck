@@ -21,6 +21,7 @@
    --md-small-size (0.9em), --md-small-line-height (1.5): a file path and a fenced block.
    --md-path-bg, --md-path-border-color: a file path.
    --md-codeblock-bg: a fenced block.
+   --md-link-fg (the text's), --md-link-line-color (the text, faintly): a link, and the line under it.
    --md-quote-fg (--md-muted-fg), --md-quote-border-color: a quote.
    --md-table-border-color, --md-table-head-bg, --md-body-size (0.95em): tables.
    --md-cell-focus-bg (the text, faintly), --md-cell-focus-ring-color (--md-fg): the cell being edited.
@@ -97,6 +98,23 @@
   background-color: var(--md-path-bg, var(--_shell));
   font-size: var(--md-small-size, 0.9em);
   line-height: var(--md-small-line-height, 1.5);
+}
+/* A link reads as its words, underlined; pressed, it opens. On the line being edited its words
+   stay underlined and its marks show, and a press there puts the cursor. */
+.cm-md-link {
+  color: var(--md-link-fg, currentColor);
+  text-decoration: underline;
+  text-decoration-color: var(
+    --md-link-line-color,
+    color-mix(in srgb, currentColor 40%, transparent)
+  );
+  text-underline-offset: 2px;
+}
+.cm-md-link[data-address] {
+  cursor: pointer;
+}
+.cm-md-link[data-address]:hover {
+  text-decoration-color: currentColor;
 }
 .cm-md-listmark {
   font-family: var(--md-mono-font, monospace);
@@ -288,6 +306,29 @@
 .cm-md-cell:focus {
   box-shadow: inset 0 0 0 1.5px var(--md-cell-focus-ring-color, var(--md-fg, currentColor));
   background-color: var(--md-cell-focus-bg, var(--_soft));
+}
+/* A cell with formatting in it, as it reads. Its field, for editing it as it's written, lies
+   under it unseen, still reached by Tab, and takes its place while it has focus. */
+.cm-md-cell-reading {
+  min-height: calc(1.6em + 14px);
+  padding: 7px 10px;
+  overflow-wrap: anywhere;
+}
+.cm-md-table-widget:not([data-readonly]) .cm-md-cell-reading {
+  cursor: text;
+}
+.cm-md-table-widget :is(th, td):has(> .cm-md-cell-reading) {
+  position: relative;
+}
+.cm-md-cell-reading:has(+ .cm-md-cell:focus) {
+  display: none;
+}
+.cm-md-cell-reading + .cm-md-cell:not(:focus) {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  height: 100%;
+  opacity: 0;
 }
 .cm-md-table-tools {
   position: absolute;

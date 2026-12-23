@@ -35,8 +35,10 @@ type SourceDependencies = {
   readonly pulse: () => void
 }
 
-// The path of a file from a project's directory, in the separator the directory is written in.
+// The path of a file from a project's directory, in the separator the directory is written in;
+// one absolute already, as a document's link gives, is itself.
 export const absolutePath = (directory: string, path: string): string => {
+  if (/^(?:~?[\\/]|[a-z]:[\\/])/i.test(path)) return path
   const windows = directory.includes("\\") && !directory.includes("/")
   const base = directory.replace(/[\\/]+$/, "")
   return windows ? `${base}\\${path.replaceAll("/", "\\")}` : `${base}/${path}`

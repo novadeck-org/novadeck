@@ -2,6 +2,7 @@ import type { Item } from "@novadeck/core/items"
 import type { WorkspaceTarget } from "@novadeck/core/types"
 import type { ComponentType, ReactNode } from "react"
 
+import { OpenFileContext, type OpenFile } from "../../item-commands"
 import type { ItemStore } from "../../store/item-store"
 import { WindowItem } from "../WindowItem"
 
@@ -15,15 +16,22 @@ export const ProjectWindow = ({
   target,
   item,
   Preview,
+  onOpenFile,
 }: {
   itemStore: ItemStore
   target: WorkspaceTarget
   // Undefined while the backend hasn't reported it: the window shows nothing meanwhile.
   item: Item | undefined
   Preview?: ComponentType<{ readonly fallback: ReactNode }> | undefined
+  // Opens another file here, as a link in a document does.
+  onOpenFile?: OpenFile | undefined
 }): React.JSX.Element => {
   const file = item ? (
     <WindowItem item={item} itemStore={itemStore} target={target} steps={false} />
   ) : null
-  return <div className="artifact-window">{Preview ? <Preview fallback={file} /> : file}</div>
+  return (
+    <OpenFileContext value={onOpenFile}>
+      <div className="artifact-window">{Preview ? <Preview fallback={file} /> : file}</div>
+    </OpenFileContext>
+  )
 }

@@ -88,6 +88,11 @@ export const pageGroups = (companions: Backend["companions"]): readonly DemoActi
           run: show(markdownSamples.shown),
         },
         {
+          label: "Show a Markdown file with links",
+          hint: "The pane opens guide.md: links read as their words, underlined, in the text and in the table, whose other cells show bold and code. One to a section scrolls there, the brand voice opens in its tab, the sheet says it couldn't be opened until it has been shown, and the mail address reads as plain words",
+          run: show(markdownSamples.linked),
+        },
+        {
           label: "Show a Markdown file whose pictures load slowly",
           hint: "The pane opens slow-sheet.md with each picture's words showing faintly for about 1 s while it's read, then the pictures",
           run: show(markdownSamples.slow),
