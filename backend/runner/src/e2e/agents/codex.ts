@@ -112,6 +112,11 @@ enabled = false
 
 [otel]
 metrics_exporter = "none"
+
+# Its remote feature switches, which it asks Statsig for from 0.180.0 once it runs OpenAI's own
+# provider.
+[features]
+statsig_gates = false
 ${
   process.platform === "win32"
     ? `
