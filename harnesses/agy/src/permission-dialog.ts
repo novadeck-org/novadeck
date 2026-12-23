@@ -1,6 +1,7 @@
 import { refuse } from "@novadeck/harness-core/dialogs"
 import type { AnswerableDialog, DialogRead, RequestFacts } from "@novadeck/harness-core/dialogs"
 
+import { finishedRuns } from "./call-memory.js"
 import {
   squash,
   footerAfter,
@@ -292,8 +293,9 @@ const digit = (number: number): string | undefined => (number <= 9 ? String(numb
 
 // Commands run, and commands still waiting, as the tool lines above a command's dialog
 // tell: 1.2.14 marks a queued call `○` until it is its turn; 1.3.0 folds the ones that ran
-// into `● Ran N commands`.
-const progress = (history: string): { ran: number; waiting: number } => {
+// into `● Ran N commands`. 1.6.3 folds identical ones so before any of them ran, and draws them
+// apart, one `Running`, only while one runs (probed 2026-12-24).
+const progress = (history: string): { ran: number; waiting: number; running: number } => {
   const rows = history.split("\n")
   const ran = rows.reduce((total, row) => {
     const folded = /^● Ran (\d+) commands? /.exec(row)
@@ -301,16 +303,17 @@ const progress = (history: string): { ran: number; waiting: number } => {
   }, 0)
   // `Running`'s dot blinks between `●` and `○`, which says nothing of what waits.
   const waiting = rows.filter((row) => row.startsWith("○ ") && !row.startsWith("○ Running"))
-  return { ran, waiting: waiting.length }
+  const running = rows.filter((row) => /^[●○] Running\b/.test(row))
+  return { ran, waiting: waiting.length, running: running.length }
 }
 
-// Whether the tool lines moved on as an answered command's would: more ran, or fewer wait.
+// Whether the tool lines moved on as an answered command's would: more ran or run, or fewer wait.
 // Any other change of them (a redraw, a hint toggled) is nothing.
 const progressed = (before: string | undefined, now: string | undefined): boolean => {
   if (!before || !now) return false
   const was = progress(before)
   const is = progress(now)
-  return is.ran > was.ran || is.waiting < was.waiting
+  return is.ran > was.ran || is.waiting < was.waiting || is.running > was.running
 }
 
 const ownCommand = (read: Confirmation, input: unknown): string | undefined => {
@@ -324,6 +327,12 @@ const ownCommand = (read: Confirmation, input: unknown): string | undefined => {
   return read.alone === true && sameStart(read, command)
     ? command
     : refuse("permission.ownCommand.2")
+}
+
+// How often the request's command ended in its session's turn, as its hooks said.
+const ends = ({ session, input }: RequestFacts): number => {
+  const command = toolCall(input)?.args.CommandLine
+  return session === undefined || typeof command !== "string" ? 0 : finishedRuns(session, command)
 }
 
 export const permission = (
@@ -351,6 +360,7 @@ export const permission = (
       text: /^No\b/.test(label) ? ("prompt" as const) : null,
     })),
   }
+  const endsBefore = ends(request)
   return {
     dialog,
     // A digit acts at once. Its Amend (tab) approves with words, which isn't offered. Words
@@ -367,8 +377,9 @@ export const permission = (
       const next = confirmation(later)
       if (next === undefined) return false
       if (next.shown !== read.shown || next.question !== read.question) return true
-      // Identical queued commands: the first is answered once the tool lines moved on.
-      return progressed(read.history, next.history)
+      // Identical queued commands: the first is answered once the tool lines moved on, or its
+      // hook said it ended, as 1.6.3 draws nothing of a quick one.
+      return progressed(read.history, next.history) || ends(request) > endsBefore
     },
   }
 }

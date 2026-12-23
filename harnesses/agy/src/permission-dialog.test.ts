@@ -2,6 +2,7 @@ import type { ScreenText } from "@novadeck/emulator/headless"
 import { loadProbe } from "@novadeck/harness-core/testing/probes"
 import { describe, expect, it } from "vitest"
 
+import { ended, pending } from "./call-memory.js"
 import { dialogs } from "./dialogs.js"
 import {
   choice,
@@ -126,16 +127,46 @@ describe("Antigravity's command confirmation", () => {
       expect(found.answered(first!)).toBe(false)
       expect(found.answered(second!)).toBe(true)
     }
+    // 1.6.3 folds both into the count before either ran, and draws one that runs apart.
+    const both = "● Ran 2 commands (echo same ×2) (ctrl+o to expand)"
+    const foldedFirst = without(
+      same(latest.twinFirst!.rows, /^● Ran \(echo same\)$/, both),
+      /^○ .*echo same/,
+    )
+    const session = "3f6f7a52-1111-4222-8333-444455556666"
+    const early = read(foldedFirst, { ...twins, session })
+    expect(early.answered(foldedFirst)).toBe(false)
+    expect(
+      early.answered(
+        foldedFirst.flatMap((row) =>
+          row === both ? ["● Ran (echo same)", "○ Running (echo same)"] : [row],
+        ),
+      ),
+    ).toBe(true)
+    // A quick one's hook says it ended, with nothing drawn: this session's, and that command's.
+    const base = { agent: "agy", sessionId: session, instance: null, startedAt: 1 } as const
+    const runs = (sessionId: string, CommandLine: string, step: number) => {
+      const of = { ...base, sessionId }
+      pending(of, { name: "run_command", args: { CommandLine } }, step)
+      ended(of, step)
+    }
+    runs("3f6f7a52-9999-4222-8333-444455556666", "echo same", 1)
+    runs(session, "echo other", 2)
+    expect(early.answered(foldedFirst)).toBe(false)
+    runs(session, "echo same", 3)
+    expect(early.answered(foldedFirst)).toBe(true)
+    // The next one's dialog, read since, waits for its own.
+    expect(read(foldedFirst, { ...twins, session }).answered(foldedFirst)).toBe(false)
     // A redraw of the lines above it, a hint toggled, is no progress.
-    const pending = command.pending.screen120!.rows
-    const found = read(pending, permissionFacts(run("echo approved")))
+    const pendingRows = command.pending.screen120!.rows
+    const found = read(pendingRows, permissionFacts(run("echo approved")))
     const toggled = same(
-      pending,
+      pendingRows,
       "● Bash(echo approved) (ctrl+o to expand)",
       "● Bash(echo approved) (ctrl+o to collapse)",
     )
     expect(found.answered(toggled)).toBe(false)
-    expect(found.answered(same(pending, "> Run it", "> Run it again"))).toBe(false)
+    expect(found.answered(same(pendingRows, "> Run it", "> Run it again"))).toBe(false)
     const queued = read(twin.first!.rows, twins)
     expect(
       queued.answered(same(twin.first!.rows, /^● Bash\(echo same\)$/, "● Bash(echo same) !")),
