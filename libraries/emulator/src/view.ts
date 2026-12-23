@@ -91,17 +91,35 @@ export const createView = (element: HTMLElement, options: ViewOptions): View => 
   // Widths as every other emulator here counts them, emoji sequences and CJK included, so a
   // screen a headless one gives back replays on the same rows.
   applyWidths(terminal)
-  // The link under the pointer, and whether the row's end cuts its address off.
+  // The link under the pointer, and whether its address may go on in the next row.
   let over: { readonly uri: string; readonly cut: boolean } | undefined
-  // An address that runs to the last column may go on in the next row, where a program that lays
-  // out its own rows broke it: only the program knows the whole of it, so where it reads the
-  // mouse the click is its own, and half an address isn't opened.
-  const isPrograms = (): boolean =>
-    over?.cut === true && terminal.modes.mouseTrackingMode !== "none"
+  // Whether the press before was the app's, and whether this one repeats it, as a double-click's
+  // second does: a link opens once for both.
+  let taken = false
+  let repeated = false
+  const readsMouse = (): boolean => terminal.modes.mouseTrackingMode !== "none"
+  // Where a program lays out its own rows, it may have broken an address at a row's end: only it
+  // knows the whole of it, so where it reads the mouse the click is its own, and half an address
+  // isn't opened.
+  const isPrograms = (): boolean => over?.cut === true && readsMouse()
+  // Whether an address runs on to its row's end, by any mark a link leaves out (`.`, `?`), with
+  // text in the next row, other than what the terminal wrapped there itself. An address that
+  // fills its row ends at its last column, or before the next one's first.
+  const isCut = ({ x, y }: { readonly x: number; readonly y: number }): boolean => {
+    const row = x === 0 ? y - 2 : y - 1
+    const { active } = terminal.buffer
+    const rest = x === 0 ? "" : active.getLine(row)?.translateToString(false, x)
+    const next = active.getLine(row + 1)
+    return (
+      rest?.includes(" ") === false &&
+      next?.isWrapped === false &&
+      next.translateToString(true).trim() !== ""
+    )
+  }
   if (links) {
     const { title } = links
     const activate = (event: MouseEvent, uri: string): void => {
-      if (!isPrograms()) links.open(uri, event)
+      if (!repeated && !isPrograms()) links.open(uri, event)
     }
     const hover = (uri: string, cut: boolean): void => {
       over = { uri, cut }
@@ -116,8 +134,7 @@ export const createView = (element: HTMLElement, options: ViewOptions): View => 
     terminal.options.linkHandler = handler
     terminal.loadAddon(
       new WebLinksAddon(activate, {
-        // An address that fills its row ends at its last column, or before the next one's first.
-        hover: (_event, uri, { end }) => hover(uri, end.x === 0 || end.x >= terminal.cols),
+        hover: (_event, uri, { end }) => hover(uri, isCut(end)),
         leave,
       }),
     )
@@ -128,8 +145,12 @@ export const createView = (element: HTMLElement, options: ViewOptions): View => 
   // release either.
   if (links)
     terminal.element?.querySelector(".xterm-screen")?.addEventListener("mousedown", (event) => {
-      if (!(event instanceof MouseEvent) || !over || isPrograms()) return
-      if (!links.takes(over.uri, event)) return
+      if (!(event instanceof MouseEvent)) return
+      const takes = over !== undefined && !isPrograms() && links.takes(over.uri, event)
+      repeated = takes && taken && event.detail > 1
+      taken = takes
+      // With no program to tell, the press is xterm's too: it clears a selection.
+      if (!takes || !readsMouse()) return
       event.stopPropagation()
       // As xterm does with a press.
       event.preventDefault()
