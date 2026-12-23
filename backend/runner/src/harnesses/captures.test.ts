@@ -128,7 +128,8 @@ describe("finding the capture of a shell", () => {
   })
 
   it("waits for a record written after the rollout line", async () => {
-    const captures = new Captures({ temporary, ...fast })
+    // Looks enough for a machine too busy to write the record in time for `fast`'s few.
+    const captures = new Captures({ temporary, pollMs: 10, polls: 1000 })
     const found: string[] = []
     const looking = captures.find(
       "t1",
@@ -137,6 +138,7 @@ describe("finding the capture of a shell", () => {
       (path) => found.push(path),
     )
     await new Promise((resolve) => setTimeout(resolve, 25))
+    expect(found).toEqual([])
     await posix("late", "sleep 9", 5100)
     await looking
     expect(found).toEqual([log("late")])
