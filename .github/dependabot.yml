@@ -51,7 +51,7 @@ updates:
       - dependency-name: "@vitejs/plugin-react"
         update-types: ["version-update:semver-major"]
       # Electron 45.2.3 draws the WebGL terminal's glyphs shrunken and spread out across their
-      # cells; the catalog pins 45.2.2 (pnpm-workspace.yaml).
+      # cells; the catalog pins one that has been looked at (pnpm-workspace.yaml).
       - dependency-name: "electron"
         versions: ["45.2.3"]
       # From 31.1.0 jsdom runs its frames on the global `setTimeout`, looked up as each is asked
