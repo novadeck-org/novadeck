@@ -7,6 +7,10 @@ import { linkOptions } from "./links"
 const closes: (() => void)[] = []
 afterEach(() => closes.splice(0).forEach((close) => close()))
 
+// The key that opens a link where the specs run: on a Mac, a Ctrl-click is a right click.
+const mac = navigator.platform.startsWith("Mac")
+const key = mac ? "Meta" : "Control"
+
 const cols = 40
 const readsMouse = "\x1b[?1003h\x1b[?1006h"
 
@@ -23,7 +27,7 @@ const open = async (text: string) => {
     fontFamily: "monospace",
     theme: {},
     scrollback: 10,
-    links: linkOptions({ platform: "other", open: (url) => opened.push(url) }),
+    links: linkOptions({ platform: mac ? "mac" : "other", open: (url) => opened.push(url) }),
   })
   closes.push(() => {
     dispose()
@@ -46,12 +50,12 @@ const open = async (text: string) => {
     await expect.poll(() => terminal.element!.hasAttribute("title")).toBe(link)
     return { position }
   }
-  const ctrl = async (act: () => Promise<void>) => {
-    await userEvent.keyboard("{Control>}")
+  const holding = async (act: () => Promise<void>) => {
+    await userEvent.keyboard(`{${key}>}`)
     await act()
-    await userEvent.keyboard("{/Control}")
+    await userEvent.keyboard(`{/${key}}`)
   }
-  return { opened, heard, terminal, screen, point, ctrl }
+  return { opened, heard, terminal, screen, point, holding }
 }
 
 const address = "https://example.com/a"
@@ -62,27 +66,27 @@ describe("a link in a terminal whose program reads the mouse", () => {
     ["an address", address],
     ["a hyperlink", hyperlink],
   ])("opens %s once, and the program isn't told", async (_kind, text) => {
-    const { opened, heard, screen, point, ctrl } = await open(readsMouse + text)
+    const { opened, heard, screen, point, holding } = await open(readsMouse + text)
     const at = await point(3, 0)
-    await ctrl(() => userEvent.click(screen, at))
+    await holding(() => userEvent.click(screen, at))
     expect(opened).toEqual([address])
     expect(heard).toEqual([])
   })
 
   it("opens once on a double-click", async () => {
-    const { opened, heard, screen, point, ctrl } = await open(readsMouse + address)
+    const { opened, heard, screen, point, holding } = await open(readsMouse + address)
     const at = await point(3, 0)
-    await ctrl(() => userEvent.dblClick(screen, at))
+    await holding(() => userEvent.dblClick(screen, at))
     expect(opened).toEqual([address])
     expect(heard).toEqual([])
   })
 
   it("leaves the program a plain click, and one beside the link", async () => {
-    const { opened, heard, screen, point, ctrl } = await open(readsMouse + address)
+    const { opened, heard, screen, point, holding } = await open(readsMouse + address)
     await userEvent.click(screen, await point(3, 0))
     expect(heard).toHaveLength(2)
     const beside = await point(30, 2, false)
-    await ctrl(() => userEvent.click(screen, beside))
+    await holding(() => userEvent.click(screen, beside))
     expect(heard).toHaveLength(4)
     expect(opened).toEqual([])
   })
@@ -91,11 +95,11 @@ describe("a link in a terminal whose program reads the mouse", () => {
     "leaves the program an address its own rows break after %s, which only it knows whole",
     async (last) => {
       const row = `https://example.com/${"a".repeat(cols - 21)}${last}`
-      const { opened, heard, screen, point, ctrl } = await open(
+      const { opened, heard, screen, point, holding } = await open(
         `${readsMouse}${row}\x1b[2;1Hthe-rest`,
       )
       const at = await point(3, 0)
-      await ctrl(() => userEvent.click(screen, at))
+      await holding(() => userEvent.click(screen, at))
       expect(opened).toEqual([])
       expect(heard).toHaveLength(2)
     },
@@ -103,9 +107,9 @@ describe("a link in a terminal whose program reads the mouse", () => {
 
   it("opens an address that fills its row, with nothing after it", async () => {
     const whole = `https://example.com/${"a".repeat(cols - 20)}`
-    const { opened, heard, screen, point, ctrl } = await open(readsMouse + whole)
+    const { opened, heard, screen, point, holding } = await open(readsMouse + whole)
     const at = await point(3, 0)
-    await ctrl(() => userEvent.click(screen, at))
+    await holding(() => userEvent.click(screen, at))
     expect(opened).toEqual([whole])
     expect(heard).toEqual([])
   })
@@ -114,7 +118,7 @@ describe("a link in a terminal whose program reads the mouse", () => {
     const { opened, screen, point } = await open(readsMouse + address)
     await point(3, 0)
     const box = screen.getBoundingClientRect()
-    const fire = (type: string, detail: number, ctrlKey: boolean) =>
+    const fire = (type: string, detail: number, held: boolean) =>
       screen.dispatchEvent(
         new MouseEvent(type, {
           clientX: box.left + (3.5 * box.width) / cols,
@@ -122,16 +126,16 @@ describe("a link in a terminal whose program reads the mouse", () => {
           bubbles: true,
           cancelable: true,
           detail,
-          ctrlKey,
+          [mac ? "metaKey" : "ctrlKey"]: held,
         }),
       )
     // A platform may count the two as one double-click.
-    for (const [detail, ctrlKey] of [
+    for (const [detail, held] of [
       [1, false],
       [2, true],
     ] as const) {
-      fire("mousedown", detail, ctrlKey)
-      fire("mouseup", detail, ctrlKey)
+      fire("mousedown", detail, held)
+      fire("mouseup", detail, held)
     }
     expect(opened).toEqual([address])
   })
@@ -139,19 +143,19 @@ describe("a link in a terminal whose program reads the mouse", () => {
 
 describe("a link in a terminal whose program doesn't read the mouse", () => {
   it("opens, and clears what was selected", async () => {
-    const { opened, terminal, screen, point, ctrl } = await open(`${address}\r\nother`)
+    const { opened, terminal, screen, point, holding } = await open(`${address}\r\nother`)
     terminal.select(0, 1, 5)
     const at = await point(3, 0)
-    await ctrl(() => userEvent.click(screen, at))
+    await holding(() => userEvent.click(screen, at))
     expect(terminal.hasSelection()).toBe(false)
     expect(opened).toEqual([address])
   })
 
   it("opens whole where the terminal wraps it", async () => {
     const long = `https://example.com/${"a".repeat(40)}`
-    const { opened, screen, point, ctrl } = await open(long)
+    const { opened, screen, point, holding } = await open(long)
     const at = await point(3, 1)
-    await ctrl(() => userEvent.click(screen, at))
+    await holding(() => userEvent.click(screen, at))
     expect(opened).toEqual([long])
   })
 })
