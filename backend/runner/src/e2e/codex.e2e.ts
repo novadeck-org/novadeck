@@ -240,6 +240,54 @@ describe.skipIf(!supported)("Codex", () => {
   })
   // A spawned agent runs on with the root idle, its activity still listing it (#325): a
   // message sent then rings the root at its empty box, delivered once, the agent held.
+  // From 0.180.0 Codex takes `/new` while a turn runs: it shows the new thread's prompt at once, and
+  // the old thread's turn runs on behind it, its hooks from the same process.
+  it("leaves its session for the one /new starts while a turn runs", async ({ e2e: run }) => {
+    const finishing = gate()
+    run.model.use(
+      own(async (call) => {
+        if (!asked(call, "Hold the line")) return undefined
+        await finishing.opened
+        return { text: "Held it." }
+      }),
+      sends("Ask moth for the word", "moth", "Which word did you keep?"),
+      own((call) => (sent(call, "moth") ? { text: "Asked." } : undefined)),
+      own((call) => (delivered(call, "fox") ? { text: "None, I am new here." } : undefined)),
+    )
+    const t1 = await start(run, codex)
+    const calls = run.model.mark()
+    await t1.submit("Hold the line")
+    await run.model.waitFor((call) => !call.side && asked(call, "Hold the line"), { after: calls })
+    await t1.reached("working")
+    const before = (await t1.detail()).sessionId
+    expect(before).not.toBeNull()
+    const mark = t1.mark()
+
+    await t1.submit("/new")
+    await t1.reached("ready", { after: mark })
+    await t1.poll(
+      async () => ((await t1.detail()).sessionId !== before ? true : undefined),
+      "the session whose turn runs on to be left",
+    )
+
+    // The old turn ends unseen: nothing it reports brings its session back.
+    finishing.open()
+    await sleep(quiet)
+    expect((await t1.detail()).sessionId).not.toBe(before)
+    expect(t1.history().at(-1)?.delivery).toBe("ready")
+
+    const t2 = await start(run, codex)
+    await t2.submit("Ask moth for the word")
+    const rung = await run.model.waitFor((call) => delivered(call, "fox"), { after: calls })
+    expect(
+      rung.turns.some((one) => one.role === "user" && one.text.includes("Hold the line")),
+    ).toBe(false)
+    await t1.until("None, I am new here.")
+    const after = (await t1.detail()).sessionId
+    expect(after).not.toBeNull()
+    expect(after).not.toBe(before)
+  })
+
   it("rings it while an agent it spawned runs on, delivering once", async ({ e2e: run }) => {
     const finishing = gate()
     const task = "Helper task: wait for the build"

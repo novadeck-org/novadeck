@@ -985,9 +985,19 @@ export class Reports {
     return root !== undefined && root.startedAt > observed + 50 ? binding : undefined
   }
 
-  /** Whether an observation is a late one of the session whose process was found gone. */
+  /**
+   * Whether an observation is a late one of a session the terminal left: any of one whose process
+   * was found gone, or the compaction of one whose turn runs on behind the session that
+   * replaced it, which starts and switches to nothing.
+   */
   late(record: Record, event: SessionObserved): boolean {
-    const { left } = record
+    const { left, replaced } = record
+    if (
+      event.compacted &&
+      event.sessionId === replaced &&
+      event.sessionId !== record.bound?.binding.sessionId
+    )
+      return true
     return (
       left !== undefined &&
       left.agent === event.agent &&

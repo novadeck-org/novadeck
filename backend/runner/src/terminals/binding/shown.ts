@@ -72,8 +72,8 @@ export class Shown {
         continue
       // As for a report: Windows tells no foreground, so only once a line was entered.
       if (process.platform === "win32" && !record.submitted) continue
-      // As it came: the session it may replace, and whether a turn ran, as a spawned
-      // agent's thread is made only within one.
+      // As it came: the session it may replace, and whether a turn ran: a spawned agent's
+      // thread is made only within one, and Codex's /new leaves one running (0.180.0).
       const replaced = binding?.agent === agent ? binding.sessionId : undefined
       const delivery = this.host.messaging().delivery(record.summary.id)
       const turning = delivery?.state === "working"
@@ -146,12 +146,13 @@ export class Shown {
         // Another session's id ends the bound one only once the harness says it started
         // it as a new root; otherwise that session's own hooks tell, at its first prompt.
         if (binding && !exited) {
-          if (replaced === undefined || prefix === undefined || turning) return
+          if (replaced === undefined || prefix === undefined) return
           const started = await harnesses[agent].startedSession?.(
             found.where,
             prefix,
             shown.startedAt,
             (path) => this.held(found.group, path),
+            turning,
           )
           if (started !== true) return
         }
@@ -333,6 +334,7 @@ export class Shown {
       .messaging()
       .shown(id, agent, sessionPrefix ?? null, true, shown.startedAt, shown.firedAt)
     this.host.bindings().endBinding(record, replaced)
+    record.replaced = replaced
     this.host.typing().settleBox(record)
   }
 

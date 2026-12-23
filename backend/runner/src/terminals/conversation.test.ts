@@ -7,6 +7,7 @@ import type { AgentName } from "@novadeck/protocol"
 import { started } from "../harnesses/activity.js"
 import { agentDetail, rootRef } from "../harnesses/detail.js"
 import { describe, expect, it } from "../test.js"
+import { Reports } from "./binding/reports.js"
 import { Shown, type ShownHost } from "./binding/shown.js"
 import { conversationOf, type ConversationRecord } from "./conversation.js"
 import type { Record } from "./record.js"
@@ -92,6 +93,48 @@ describe("the conversation of a resumed agent before its first hook", () => {
     record.expecting = null
     shown.showPrompt(record, { ...prompt, sessionPrefix: sessionId.slice(0, 8) })
     expect(conversationOf(record)).toBeUndefined()
+  })
+})
+
+describe("a session left while its turn runs on", () => {
+  it("comes back by the person's switch, never by its own compaction", () => {
+    const binding = { agent: "codex", sessionId: "old", instance: "2" } as const
+    const record = {
+      ...resumed("codex"),
+      summary: { id: "t1" },
+      bound: { binding, activity: started(1), telemetry: null },
+    } as unknown as Record
+    const shown = new Shown({
+      messaging: () => ({ shown: () => {} }),
+      bindings: () => ({
+        endBinding: (one: Record) => {
+          one.bound = null
+        },
+      }),
+      typing: () => ({ settleBox: () => {} }),
+    } as unknown as ShownHost)
+    shown.showPrompt(
+      record,
+      { type: "prompt-shown", agent: "codex", instance: null, startedAt: 2, sessionPrefix: "new" },
+      "old",
+    )
+    expect(record.bound).toBeNull()
+    const late = (event: { readonly sessionId: string; readonly compacted?: true }) =>
+      Reports.prototype.late(record, {
+        type: "session-observed",
+        agent: "codex",
+        instance: "2",
+        startedAt: 3,
+        evidence: "native-switch",
+        ...event,
+      })
+    expect(late({ sessionId: "old", compacted: true })).toBe(true)
+    // The person resumes it, or the new session compacts: each its own.
+    expect(late({ sessionId: "old" })).toBe(false)
+    expect(late({ sessionId: "new", compacted: true })).toBe(false)
+    // Back at it, its compactions are the bound session's again.
+    record.bound = { binding, activity: started(4), telemetry: null }
+    expect(late({ sessionId: "old", compacted: true })).toBe(false)
   })
 })
 

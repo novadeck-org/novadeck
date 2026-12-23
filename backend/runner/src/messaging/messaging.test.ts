@@ -3215,14 +3215,27 @@ describe("an agent's prompt shown before any session binds", () => {
   })
 
   it("keeps a prompt the person queued in the replaced session as a draft", () => {
-    const { messaging, prompt, follow, codex } = create()
+    const { messaging, prompt, follow, codex, clock: time } = create()
     prompt("B", codex)
-    // Their Enter during the turn queued a prompt, as /clear came.
+    // Their Enter during the turn queued a prompt; the next one's command left the session.
+    messaging.keys("B", ["content", "enter"], false)
+    time.now += 1_000
     messaging.keys("B", ["content", "enter"], false)
     messaging.shown("B", "codex", "01a0f99f", true)
     follow("B", null)
     expect(messaging.delivery("B")?.state).toBe("drafting")
     expect(messaging.ringable("B")).toBe(false)
+  })
+
+  it("rings the new session's prompt when the person's /new left a turn running", () => {
+    const { messaging, prompt, follow, send, codex } = create()
+    prompt("B", codex)
+    messaging.keys("B", ["content", "enter"], false)
+    messaging.shown("B", "codex", "01a0f99f", true)
+    follow("B", null)
+    expect(messaging.delivery("B")?.state).toBe("ready")
+    sent(send("A", "fox", "for the new one"))
+    expect(messaging.ringable("B")).toBe(true)
   })
 
   it("leaves a bound session alone for a prompt shown without replacing it", () => {

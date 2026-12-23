@@ -22,6 +22,25 @@ const firstLine = (path: string): Promise<string | undefined> =>
     stream.on("error", () => resolve(undefined))
   })
 
+type Meta = {
+  readonly attached_thread?: unknown
+  readonly thread_source?: unknown
+  readonly parent_thread_id?: unknown
+  readonly source?: unknown
+}
+
+/** What the rollout's first record says of its thread; undefined where it can't be read. */
+const metaOf = async (path: string): Promise<Meta | undefined> => {
+  const line = await firstLine(path)
+  if (line === undefined) return undefined
+  try {
+    const { type, payload } = JSON.parse(line) as { type?: unknown; payload?: Meta }
+    return type === "session_meta" ? (payload ?? {}) : undefined
+  } catch {
+    return undefined
+  }
+}
+
 /** The source Codex's TUI gives a `/side` conversation it keeps (`ATTACHED_SIDE_CHAT_SOURCE`). */
 export const sideSource = "tui_side_chat"
 
@@ -34,18 +53,24 @@ export const sideSource = "tui_side_chat"
  * root's only once it has records to keep, a kept side conversation's as it makes the thread.
  */
 export const sideRollout = async (path: string): Promise<boolean | undefined> => {
-  const line = await firstLine(path)
-  if (line === undefined) return undefined
-  try {
-    const { type, payload } = JSON.parse(line) as {
-      type?: unknown
-      payload?: { attached_thread?: unknown; thread_source?: unknown }
-    }
-    if (type !== "session_meta") return undefined
-    return payload?.attached_thread === true || payload?.thread_source === sideSource
-  } catch {
-    return undefined
-  }
+  const meta = await metaOf(path)
+  return meta && (meta.attached_thread === true || meta.thread_source === sideSource)
+}
+
+/**
+ * Whether the rollout is a spawned agent's, whose first record says so: its `source` holds
+ * `subagent`, its `thread_source` is that, and it names the thread that spawned it (probed
+ * 2026-12-23, 0.180.0); any one tells. Undefined as for `sideRollout`.
+ */
+export const spawnedRollout = async (path: string): Promise<boolean | undefined> => {
+  const meta = await metaOf(path)
+  if (!meta) return undefined
+  const { parent_thread_id: parent, thread_source: thread, source } = meta
+  return (
+    typeof parent === "string" ||
+    thread === "subagent" ||
+    (typeof source === "object" && source !== null && "subagent" in source)
+  )
 }
 
 /**

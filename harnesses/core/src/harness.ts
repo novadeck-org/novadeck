@@ -407,13 +407,14 @@ export type Harness = {
    * conversation or a spawned agent: only then does a title naming another session end
    * the bound one's binding. `holds` tells whether a process of the terminal's
    * foreground group, where the harness runs, holds a file open, where the platform
-   * tells. Where omitted, nothing but the session's own hooks ends it.
+   * tells; `turning`, whether a turn ran as the title came. Where omitted, nothing but the session's own hooks ends it.
    */
   readonly startedSession?: (
     where: Install,
     prefix: string,
     since: number,
     holds?: (path: string) => Promise<boolean | undefined>,
+    turning?: boolean,
   ) => Promise<boolean>
   /**
    * Whether a session its hooks name is one the harness keeps beside its root, never the

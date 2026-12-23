@@ -1320,9 +1320,16 @@ describe("an agent's prompt shown before any session binds", () => {
     expect(run(settled, typing, enter, replacing(at + submitWindowMs + 1)).state).toBe("drafting")
     // An Enter after the title, judged as it came, submitted nothing then.
     expect(run(settled, typing, key("enter", at + 500), replacing(at)).state).toBe("drafting")
-    // A prompt the person queued during the turn, which the harness may still hold.
+    // The Enter of the command that left a running turn's session, as Codex's /new, queued nothing.
     const queuing = run(working, typing, enter)
-    expect(transition(queuing, replacing(at))).toMatchObject({ state: "drafting" })
+    expect(transition(queuing, replacing(at))).toMatchObject({
+      state: "ready",
+      box: { empty: true, queuing: false },
+    })
+    // A prompt the person queued during the turn, which the harness may still hold.
+    expect(transition(queuing, replacing(at + submitWindowMs + 1)).state).toBe("drafting")
+    const later = run(queuing, key("content", at + 100), key("enter", at + 200))
+    expect(transition(later, replacing(at + 300)).state).toBe("drafting")
     expect(transition(run(queuing, stop), replacing(at)).state).toBe("drafting")
     // Without replacing it, a bound session's own events tell.
     expect(transition(settled, { ...replacing(at), replaces: false })).toBe(settled)

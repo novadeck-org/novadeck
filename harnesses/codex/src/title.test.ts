@@ -76,18 +76,31 @@ describe("a thread Codex just started", () => {
   it("is one whose writer lock it made as the title came, held by its own process", async () => {
     const now = Date.now()
     const where = home([{ id: thread, at: now }])
-    expect(await startedSession(where, shown, now, () => Promise.resolve(true), 0)).toBe(true)
+    expect(await startedSession(where, shown, now, () => Promise.resolve(true), false, 0)).toBe(
+      true,
+    )
     // Where the platform can't tell who holds it, its time alone tells.
-    expect(await startedSession(where, shown, now, () => Promise.resolve(undefined), 0)).toBe(true)
+    expect(
+      await startedSession(where, shown, now, () => Promise.resolve(undefined), false, 0),
+    ).toBe(true)
     // A lock no process of the terminal's holds is another Codex's.
-    expect(await startedSession(where, shown, now, () => Promise.resolve(false), 0)).toBe(false)
+    expect(await startedSession(where, shown, now, () => Promise.resolve(false), false, 0)).toBe(
+      false,
+    )
   })
 
   it("is no thread without a lock, as a /side conversation, nor one locked long before, as an agent spawned earlier", async () => {
     const now = Date.now()
-    expect(await startedSession(home([]), shown, now, undefined, 0)).toBe(false)
+    expect(await startedSession(home([]), shown, now, undefined, false, 0)).toBe(false)
     expect(
-      await startedSession(home([{ id: thread, at: now - 60_000 }]), shown, now, undefined, 0),
+      await startedSession(
+        home([{ id: thread, at: now - 60_000 }]),
+        shown,
+        now,
+        undefined,
+        false,
+        0,
+      ),
     ).toBe(false)
   })
 
@@ -95,11 +108,11 @@ describe("a thread Codex just started", () => {
     const now = Date.now()
     const where = home([{ id: thread, at: now }])
     expect(
-      await startedSession(where, thread.slice(0, confirmingPrefix - 1), now, undefined, 0),
+      await startedSession(where, thread.slice(0, confirmingPrefix - 1), now, undefined, false, 0),
     ).toBe(false)
-    expect(await startedSession(where, thread.slice(0, confirmingPrefix), now, undefined, 0)).toBe(
-      true,
-    )
+    expect(
+      await startedSession(where, thread.slice(0, confirmingPrefix), now, undefined, false, 0),
+    ).toBe(true)
   })
 
   // A rollout of the thread, its first record as Codex 0.171.0 writes it (probed 2026-11-20).
@@ -129,14 +142,32 @@ describe("a thread Codex just started", () => {
       attached_thread: true,
       thread_source: "tui_side_chat",
     })
-    expect(await startedSession(side, shown, now, undefined, 0)).toBe(false)
+    expect(await startedSession(side, shown, now, undefined, false, 0)).toBe(false)
     // A thread the person goes on in, as a /clear's or a /fork's, says its source is theirs.
     const forked = home([{ id: thread, at: now }])
     rollout(forked, {
       forked_from_id: "01a0f99e-0000-7000-8000-000000000000",
       thread_source: "user",
     })
-    expect(await startedSession(forked, shown, now, undefined, 0)).toBe(true)
+    expect(await startedSession(forked, shown, now, undefined, false, 0)).toBe(true)
+  })
+
+  it("may be a new root while a turn runs, but not an agent that turn spawned", async () => {
+    const now = Date.now()
+    // `/new` from 0.180.0: a lock, and no rollout before its first prompt.
+    const fresh = home([{ id: thread, at: now }])
+    expect(await startedSession(fresh, shown, now, undefined, true, 0)).toBe(true)
+    // An agent's rollout, a moment after its lock (probed 2026-12-23): any one field tells.
+    for (const meta of [
+      { parent_thread_id: "01a0f99e-0000-7000-8000-000000000000" },
+      { thread_source: "subagent" },
+      { source: { subagent: "review" } },
+    ]) {
+      const spawned = home([{ id: thread, at: now }])
+      setTimeout(() => rollout(spawned, meta), 50)
+      // eslint-disable-next-line no-await-in-loop -- Each case has its own folder and moment.
+      expect(await startedSession(spawned, shown, now, undefined, true, 0)).toBe(false)
+    }
   })
 
   it("waits a moment for a lock made just after the title", async () => {
@@ -146,7 +177,7 @@ describe("a thread Codex just started", () => {
       () => writeFileSync(join(where.home, "thread-writer-locks", `${thread}.lock`), ""),
       150,
     )
-    expect(await startedSession(where, shown, now, undefined, 2_000)).toBe(true)
+    expect(await startedSession(where, shown, now, undefined, false, 2_000)).toBe(true)
   })
 })
 

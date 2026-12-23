@@ -72,6 +72,11 @@ export type Record = {
    * own pid, so it binds all the same.
    */
   left?: Binding
+  /**
+   * The session the terminal last left for another its harness started, whose turn may run on
+   * behind it (Codex's /new): its compaction switches nothing (see `Reports.late`).
+   */
+  replaced?: string
   /** Stops following the bound session's own sources, as its transcript. */
   watching: AbortController | null
   /**
