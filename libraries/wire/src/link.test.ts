@@ -283,7 +283,7 @@ describe("a link", () => {
     await live(A.own.wire)
     await live(B.own.wire)
     const followOf = (wire: Wire<Link>) =>
-      follow(wire, {
+      follow<Link, Tick>(wire, {
         open: (client, { signal }) => client.link.ticks({ to: 1_000, everyMs: 5 }, { signal }),
         resume: { restart: true },
       })
