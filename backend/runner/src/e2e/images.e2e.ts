@@ -3,7 +3,9 @@ import { mkdirSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 
 import { box as codexBox } from "@novadeck/harness-codex/box"
+import { isEmpty } from "@novadeck/tui-input/box"
 
+import { harnesses } from "../harnesses/registry.js"
 import { imagePaste } from "../terminals/image-paste.js"
 import { setups } from "./agents/index.js"
 import { item, prompted } from "./chat-prompts.js"
@@ -186,8 +188,42 @@ for (const setup of setups) {
         const calls = run.model.mark()
         const type = (data: string) => run.deck.terminals.write({ terminalId: t1.id, data }, "e2e")
 
-        type(`\x1b[200~${imagePaste(path)} \x1b[201~`)
-        await t1.until(setup.image!.shows)
+        // Codex on Windows reads a paste as keys, and a stall among them, as a loaded machine
+        // makes, ends what it takes for a paste early: the path stays as typed words, for good
+        // (seen on Windows CI, 2026-12-23, 0.179.0). A person would paste it again, as the runner
+        // does for the chat's images (`pastedAgain`): only where the box holds the whole path as
+        // words, it is emptied and the same paste written again, twice at most. The image must
+        // show all the same, and the last try waits its time out, so a failure shows the screen.
+        const profile = harnesses[setup.agent].box
+        const keys = profile.pastesAsKeys?.() === true
+        const squeezed = (text: string) => text.replace(/\s+/g, "")
+        const inBox = async () => {
+          const screen = await t1.screenText()
+          return screen && profile.read(screen)
+        }
+        const paste = async (again: number): Promise<void> => {
+          type(`\x1b[200~${imagePaste(path)} \x1b[201~`)
+          if (!keys || again === 0) return void (await t1.until(setup.image!.shows))
+          let since: number | undefined
+          const attached = await t1.poll(async () => {
+            if ((await t1.screen()).includes(setup.image!.shows)) return true
+            const box = await inBox()
+            if (!box || squeezed(box.text) !== squeezed(imagePaste(path))) since = undefined
+            else since ??= Date.now()
+            // Words that stay as they are for 3 s: Codex has taken them for typing.
+            return since !== undefined && Date.now() - since >= 3000 ? false : undefined
+          }, "its box to show the image")
+          if (attached) return
+          // Said in the log, so a redo that comes every run is seen rather than passing slower.
+          console.warn(`${t1.id}: the image's path stayed as typed words; pasting it again`)
+          type("\x15")
+          await t1.poll(async () => {
+            const box = await inBox()
+            return box && isEmpty(box) ? true : undefined
+          }, "its box to be emptied of the path")
+          return paste(again - 1)
+        }
+        await paste(2)
         type("Read this")
         await t1.until("Read this")
         // As a person pauses before Enter: words that come at once read to Codex as a paste, and an
