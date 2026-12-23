@@ -898,7 +898,9 @@ the one exception, on its own list and open card: j and k move down and up it, a
 
 Web addresses in a terminal, and the web hyperlinks programs print, open in your browser on
 Ctrl-click (⌘-click on macOS); hovering one shows where it goes. A plain click still selects
-text or reaches the program.
+text or reaches the program. A program that reads the mouse isn't told of a click that opens
+a link, so one that opens links itself, as Claude Code does, doesn't open it a second time. An
+address such a program breaks at the end of a row is the program's to open.
 
 Pasting an image, such as a screenshot, into a terminal pastes the path of a file
 holding it, as a native terminal does for a dropped file. A paste with any text stays

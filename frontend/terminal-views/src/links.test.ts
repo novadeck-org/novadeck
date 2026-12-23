@@ -69,6 +69,13 @@ describe("terminal links", () => {
       expect(opened).toEqual(["https://example.com/"])
     })
 
+    it("leave the program a plain click, and one on what isn't a web page", () => {
+      const { links } = linked()
+      expect(links.takes("https://example.com", click({ ctrlKey: true }))).toBe(true)
+      expect(links.takes("https://example.com", click())).toBe(false)
+      expect(links.takes("file:///etc/passwd", click({ ctrlKey: true }))).toBe(false)
+    })
+
     it("show where they go on hover, whatever their text says", () => {
       expect(linked().links.title?.("https://elsewhere.example/login")).toBe(
         "https://elsewhere.example/login\nCtrl-click to open",
