@@ -6,6 +6,13 @@ import { describe, expect, it } from "./test"
 import { createToasts, ToastRegion } from "./Toast"
 import { clickGraceMs } from "./toast-rules"
 
+// jsdom has no layout, so no `elementFromPoint`, which Zag asks once the stack has settled whether
+// the pointer is still on it: here that is what the pointer last moved over.
+let under: Element | null = null
+for (const move of ["mousemove", "pointermove"])
+  document.addEventListener(move, (event) => (under = event.target as Element), true)
+document.elementFromPoint = () => under
+
 const sleep = (ms: number): Promise<void> => new Promise((done) => setTimeout(done, ms))
 
 // The clock the click guard reads, which a test moves by hand.

@@ -45,6 +45,6 @@ export const useChatTakesFocus = (
     }
     watch.observe(within, { childList: true, subtree: true })
     return stop
-    // oxlint-disable-next-line react-hooks/exhaustive-deps -- Only as the chat comes.
+    // oxlint-disable-next-line react/exhaustive-effect-dependencies, react-hooks/exhaustive-deps -- Only as the chat comes.
   }, [shown])
 }
