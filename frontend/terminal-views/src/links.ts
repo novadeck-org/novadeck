@@ -39,11 +39,13 @@ export const linkTitle = (text: string, platform: Platform): string => {
 }
 
 // Links in a terminal, which the emulator wires: addresses in its text and the hyperlinks a
-// program prints (OSC 8). Only web pages open, on the platform's click.
+// program prints (OSC 8). Only web pages open, on the platform's click; a double-click opens one
+// once, and both its presses are the app's.
 export const linkOptions = ({ platform = currentPlatform(), open = openPage } = {}): ViewLinks => ({
+  takes: (text, event) => webLink(text) !== undefined && opensLink(event, platform),
   open: (text, event) => {
     const url = webLink(text)
-    if (url && opensLink(event, platform)) open(url)
+    if (url && event.detail < 2 && opensLink(event, platform)) open(url)
   },
   title: (text) => linkTitle(text, platform),
 })

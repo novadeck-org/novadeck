@@ -12,7 +12,10 @@ const addons = vi.hoisted(
   () =>
     [] as {
       activate: (event: MouseEvent, uri: string) => void
-      hint?: { hover: (event: MouseEvent, uri: string) => void; leave: () => void }
+      hint?: {
+        hover: (event: MouseEvent, uri: string, at: typeof range) => void
+        leave: () => void
+      }
     }[],
 )
 vi.mock("@xterm/addon-web-links", () => ({
@@ -284,7 +287,7 @@ describe("a view's links", () => {
 
   it("opens the link a program printed, with the click that activated it", () => {
     const opens = vi.fn<(uri: string, event: MouseEvent) => void>()
-    const { view } = open({ links: { open: opens } })
+    const { view } = open({ links: { takes: () => true, open: opens } })
     const event = click()
     handlerOf(view).activate(event, "https://example.com/", range)
     expect(opens).toHaveBeenCalledWith("https://example.com/", event)
@@ -292,28 +295,31 @@ describe("a view's links", () => {
 
   it("opens an address in the text on activation, the same way", () => {
     const opens = vi.fn<(uri: string, event: MouseEvent) => void>()
-    open({ links: { open: opens } })
+    open({ links: { takes: () => true, open: opens } })
     const event = click()
     addons[0]!.activate(event, "https://example.com/a")
     expect(opens).toHaveBeenCalledWith("https://example.com/a", event)
   })
 
   it("titles the element while a link is hovered, and not after", () => {
-    const { view } = open({ links: { open: () => {}, title: (uri) => `to ${uri}` } })
+    const { view } = open({
+      links: { takes: () => true, open: () => {}, title: (uri) => `to ${uri}` },
+    })
     handlerOf(view).hover!(click(), "https://example.com/", range)
     expect(view.terminal.element?.getAttribute("title")).toBe("to https://example.com/")
     handlerOf(view).leave!(click(), "https://example.com/", range)
     expect(view.terminal.element?.hasAttribute("title")).toBe(false)
     // An address in the text shows it too.
-    addons[0]!.hint!.hover(click(), "https://example.com/a")
+    addons[0]!.hint!.hover(click(), "https://example.com/a", range)
     expect(view.terminal.element?.getAttribute("title")).toBe("to https://example.com/a")
     addons[0]!.hint!.leave()
     expect(view.terminal.element?.hasAttribute("title")).toBe(false)
   })
 
   it("shows no title without a title function", () => {
-    const { view } = open({ links: { open: () => {} } })
-    expect(handlerOf(view).hover).toBeUndefined()
+    const { view } = open({ links: { takes: () => true, open: () => {} } })
+    handlerOf(view).hover!(click(), "https://example.com/", range)
+    expect(view.terminal.element?.hasAttribute("title")).toBe(false)
   })
 
   it("handles no links without the option", () => {

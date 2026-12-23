@@ -69,6 +69,22 @@ describe("terminal links", () => {
       expect(opened).toEqual(["https://example.com/"])
     })
 
+    it("open once on a double-click, and take both its presses", () => {
+      const { opened, links } = linked()
+      for (const detail of [1, 2]) {
+        const event = new MouseEvent("mouseup", { ctrlKey: true, detail })
+        expect(links.takes("https://example.com", event)).toBe(true)
+        links.open("https://example.com", event)
+      }
+      expect(opened).toEqual(["https://example.com/"])
+    })
+
+    it("leave the program a plain click, and one on what isn't a web page", () => {
+      const { links } = linked()
+      expect(links.takes("https://example.com", click())).toBe(false)
+      expect(links.takes("file:///etc/passwd", click({ ctrlKey: true }))).toBe(false)
+    })
+
     it("show where they go on hover, whatever their text says", () => {
       expect(linked().links.title?.("https://elsewhere.example/login")).toBe(
         "https://elsewhere.example/login\nCtrl-click to open",

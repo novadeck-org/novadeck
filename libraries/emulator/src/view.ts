@@ -8,6 +8,11 @@ import { applyWidths } from "./width.js"
 
 /** What opening a link does, and what hovering one shows; the app decides which links open. */
 export type ViewLinks = {
+  /**
+   * Whether a press on a link is the app's: a program that reads the mouse isn't told of it, as
+   * one that opens links itself, as Claude Code does, would open this one a second time.
+   */
+  readonly takes: (uri: string, event: MouseEvent) => boolean
   /** A link was activated: an address in the text, or a hyperlink a program printed (OSC 8). */
   readonly open: (uri: string, event: MouseEvent) => void
   /** The element's tooltip while a link is hovered. */
@@ -86,19 +91,50 @@ export const createView = (element: HTMLElement, options: ViewOptions): View => 
   // Widths as every other emulator here counts them, emoji sequences and CJK included, so a
   // screen a headless one gives back replays on the same rows.
   applyWidths(terminal)
+  // The link under the pointer, and whether the row's end cuts its address off.
+  let over: { readonly uri: string; readonly cut: boolean } | undefined
+  // An address that runs to the last column may go on in the next row, where a program that lays
+  // out its own rows broke it: only the program knows the whole of it, so where it reads the
+  // mouse the click is its own, and half an address isn't opened.
+  const isPrograms = (): boolean =>
+    over?.cut === true && terminal.modes.mouseTrackingMode !== "none"
   if (links) {
-    const activate = (event: MouseEvent, uri: string): void => links.open(uri, event)
     const { title } = links
-    const hint = title && {
-      hover: (_event: MouseEvent, uri: string) =>
-        terminal.element?.setAttribute("title", title(uri)),
-      leave: () => terminal.element?.removeAttribute("title"),
+    const activate = (event: MouseEvent, uri: string): void => {
+      if (!isPrograms()) links.open(uri, event)
     }
-    const handler: ILinkHandler = { activate, ...hint }
+    const hover = (uri: string, cut: boolean): void => {
+      over = { uri, cut }
+      if (title) terminal.element?.setAttribute("title", title(uri))
+    }
+    const leave = (): void => {
+      over = undefined
+      terminal.element?.removeAttribute("title")
+    }
+    // A hyperlink a program printed names its whole address, however its text is broken.
+    const handler: ILinkHandler = { activate, hover: (_event, uri) => hover(uri, false), leave }
     terminal.options.linkHandler = handler
-    terminal.loadAddon(new WebLinksAddon(activate, hint))
+    terminal.loadAddon(
+      new WebLinksAddon(activate, {
+        // An address that fills its row ends at its last column, or before the next one's first.
+        hover: (_event, uri, { end }) => hover(uri, end.x === 0 || end.x >= terminal.cols),
+        leave,
+      }),
+    )
   }
   terminal.open(element)
+  // xterm opens links from its screen, and reports the mouse, and selects, from the element
+  // around it: a press the app takes stops between the two. Without the press xterm reports no
+  // release either.
+  if (links)
+    terminal.element?.querySelector(".xterm-screen")?.addEventListener("mousedown", (event) => {
+      if (!(event instanceof MouseEvent) || !over || isPrograms()) return
+      if (!links.takes(over.uri, event)) return
+      event.stopPropagation()
+      // As xterm does with a press.
+      event.preventDefault()
+      terminal.focus()
+    })
   const listeners = new Set<() => void>()
   // Ligature runs go to the character joiner only while WebGL draws the view: the DOM renderer
   // draws ligatures from its text, and a joiner would only make it build a span per run.
