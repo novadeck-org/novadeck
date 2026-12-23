@@ -2,6 +2,7 @@ import { page } from "vitest/browser"
 
 import { approvals } from "../support/backend"
 import {
+  commandInput,
   expectStaysAbsent,
   openWorkspace,
   press,
@@ -230,6 +231,9 @@ describe("An agent's ask for the person's approval", () => {
     })
     await sidebarPanel("Inbox").click()
     await expect.element(inboxRow(/Let @moth close @crow\?/)).toBeVisible()
+    // The click is over once the keyboard is back in the terminal, a frame later. A dialog that
+    // comes before then gives focus back to the Inbox's toggle, whose tooltip covers the row.
+    await expect.element(commandInput("Checkout implementation")).toHaveFocus()
 
     approvals.raise("close-1")
     await expect.element(closing()).toBeVisible()
