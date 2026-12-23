@@ -25,8 +25,8 @@ catalogs:
       specifier: 1.2.0-beta.14
       version: 1.2.0-beta.14
     ws:
-      specifier: 8.23.2
-      version: 8.23.2
+      specifier: 8.23.4
+      version: 8.23.4
     zod:
       specifier: 4.6.7
       version: 4.6.7
@@ -57,7 +57,7 @@ importers:
         version: link:libraries/sandbox
       '@release-it/conventional-changelog':
         specifier: 12.0.2
-        version: 12.0.2(conventional-commits-filter@6.0.1)(conventional-commits-parser@7.1.2)(release-it@21.2.0(@types/node@26.6.12)(supports-color@11.0.0))
+        version: 12.0.2(conventional-commits-filter@6.0.1)(conventional-commits-parser@7.1.2)(release-it@21.3.0(@types/node@26.6.12)(supports-color@11.0.0))
       '@types/node':
         specifier: ^26.6.12
         version: 26.6.12
@@ -65,14 +65,14 @@ importers:
         specifier: ^10.1.0
         version: 10.1.0
       conventional-changelog-conventionalcommits:
-        specifier: 10.4.1
-        version: 10.4.1
+        specifier: 10.4.2
+        version: 10.4.2
       esbuild:
         specifier: 0.28.2
         version: 0.28.2
       msw:
-        specifier: ^3.0.11
-        version: 3.0.11(@types/node@26.6.12)(graphql@16.14.2)(supports-color@11.0.0)(typescript@7.0.2)(vite@7.3.8(@types/node@26.6.12)(jiti@2.7.0)(lightningcss@1.33.0)(tsx@4.23.16)(yaml@2.9.1))
+        specifier: ^3.0.12
+        version: 3.0.12(@types/node@26.6.12)(graphql@16.14.2)(supports-color@11.0.0)(typescript@7.1.2)(vite@7.3.8(@types/node@26.6.12)(jiti@2.7.0)(lightningcss@1.33.0)(tsx@4.23.16)(yaml@2.9.1))
       oxfmt:
         specifier: ^0.83.0
         version: 0.83.0
@@ -80,20 +80,20 @@ importers:
         specifier: ^1.98.0
         version: 1.98.0
       playwright:
-        specifier: ^1.66.0
-        version: 1.66.0
+        specifier: ^1.66.1
+        version: 1.66.1
       release-it:
-        specifier: 21.2.0
-        version: 21.2.0(@types/node@26.6.12)(supports-color@11.0.0)
+        specifier: 21.3.0
+        version: 21.3.0(@types/node@26.6.12)(supports-color@11.0.0)
       turbo:
-        specifier: ^2.11.16
-        version: 2.11.16
+        specifier: ^2.11.17
+        version: 2.11.17
       typescript:
-        specifier: ^7.0.2
-        version: 7.0.2
+        specifier: ^7.1.2
+        version: 7.1.2
       vitest:
         specifier: ^5.1.2
-        version: 5.1.2(@types/node@26.6.12)(@vitest/browser-playwright@5.1.2)(@vitest/ui@5.1.2)(jsdom@31.0.1(@noble/hashes@2.4.0))(msw@3.0.11(@types/node@26.6.12)(graphql@16.14.2)(supports-color@11.0.0)(typescript@7.0.2)(vite@7.3.8(@types/node@26.6.12)(jiti@2.7.0)(lightningcss@1.33.0)(tsx@4.23.16)(yaml@2.9.1)))(vite@7.3.8(@types/node@26.6.12)(jiti@2.7.0)(lightningcss@1.33.0)(tsx@4.23.16)(yaml@2.9.1))
+        version: 5.1.2(@types/node@26.6.12)(@vitest/browser-playwright@5.1.2)(@vitest/ui@5.1.2)(jsdom@31.0.1(@noble/hashes@2.4.0))(msw@3.0.12(@types/node@26.6.12)(graphql@16.14.2)(supports-color@11.0.0)(typescript@7.1.2)(vite@7.3.8(@types/node@26.6.12)(jiti@2.7.0)(lightningcss@1.33.0)(tsx@4.23.16)(yaml@2.9.1)))(vite@7.3.8(@types/node@26.6.12)(jiti@2.7.0)(lightningcss@1.33.0)(tsx@4.23.16)(yaml@2.9.1))
       zod:
         specifier: 'catalog:'
         version: 4.6.7
@@ -104,8 +104,8 @@ importers:
         specifier: 6.8.9
         version: 6.8.9(patch_hash=1bc9c2917334cc9bf5e6f87bcd74868f9fc14522f5719822f1e75d78b08a899a)(supports-color@11.0.0)
       koffi:
-        specifier: 3.5.0
-        version: 3.5.0
+        specifier: 3.5.1
+        version: 3.5.1
       node-pty:
         specifier: 'catalog:'
         version: 1.2.0-beta.14(patch_hash=c78e0cc7eff2e13ea3521779288bbaad7b96df25030516a8aa8acd64fde92224)
@@ -189,8 +189,8 @@ importers:
         specifier: 0.28.2
         version: 0.28.2
       playwright:
-        specifier: ^1.66.0
-        version: 1.66.0
+        specifier: ^1.66.1
+        version: 1.66.1
       react:
         specifier: ^19.3.1
         version: 19.3.1
@@ -201,14 +201,14 @@ importers:
         specifier: ^4.3.5
         version: 4.3.5
       typescript:
-        specifier: ^7.0.2
-        version: 7.0.2
+        specifier: ^7.1.2
+        version: 7.1.2
       vite:
         specifier: ^7.3.8
         version: 7.3.8(@types/node@26.6.12)(jiti@2.7.0)(lightningcss@1.33.0)(tsx@4.23.16)(yaml@2.9.1)
       vitest:
         specifier: ^5.1.2
-        version: 5.1.2(@types/node@26.6.12)(@vitest/browser-playwright@5.1.2)(@vitest/ui@5.1.2)(jsdom@31.0.1(@noble/hashes@2.4.0))(msw@3.0.11(@types/node@26.6.12)(graphql@16.14.2)(supports-color@11.0.0)(typescript@7.0.2)(vite@7.3.8(@types/node@26.6.12)(jiti@2.7.0)(lightningcss@1.33.0)(tsx@4.23.16)(yaml@2.9.1)))(vite@7.3.8(@types/node@26.6.12)(jiti@2.7.0)(lightningcss@1.33.0)(tsx@4.23.16)(yaml@2.9.1))
+        version: 5.1.2(@types/node@26.6.12)(@vitest/browser-playwright@5.1.2)(@vitest/ui@5.1.2)(jsdom@31.0.1(@noble/hashes@2.4.0))(msw@3.0.12(@types/node@26.6.12)(graphql@16.14.2)(supports-color@11.0.0)(typescript@7.1.2)(vite@7.3.8(@types/node@26.6.12)(jiti@2.7.0)(lightningcss@1.33.0)(tsx@4.23.16)(yaml@2.9.1)))(vite@7.3.8(@types/node@26.6.12)(jiti@2.7.0)(lightningcss@1.33.0)(tsx@4.23.16)(yaml@2.9.1))
 
   apps/mobile:
     dependencies:
@@ -232,14 +232,14 @@ importers:
         specifier: ~31.0.1
         version: 31.0.1(@noble/hashes@2.4.0)
       typescript:
-        specifier: ^7.0.2
-        version: 7.0.2
+        specifier: ^7.1.2
+        version: 7.1.2
       vite:
         specifier: ^7.3.8
         version: 7.3.8(@types/node@26.6.12)(jiti@2.7.0)(lightningcss@1.33.0)(tsx@4.23.16)(yaml@2.9.1)
       vitest:
         specifier: ^5.1.2
-        version: 5.1.2(@types/node@26.6.12)(@vitest/browser-playwright@5.1.2)(@vitest/ui@5.1.2)(jsdom@31.0.1(@noble/hashes@2.4.0))(msw@3.0.11(@types/node@26.6.12)(graphql@16.14.2)(supports-color@11.0.0)(typescript@7.0.2)(vite@7.3.8(@types/node@26.6.12)(jiti@2.7.0)(lightningcss@1.33.0)(tsx@4.23.16)(yaml@2.9.1)))(vite@7.3.8(@types/node@26.6.12)(jiti@2.7.0)(lightningcss@1.33.0)(tsx@4.23.16)(yaml@2.9.1))
+        version: 5.1.2(@types/node@26.6.12)(@vitest/browser-playwright@5.1.2)(@vitest/ui@5.1.2)(jsdom@31.0.1(@noble/hashes@2.4.0))(msw@3.0.12(@types/node@26.6.12)(graphql@16.14.2)(supports-color@11.0.0)(typescript@7.1.2)(vite@7.3.8(@types/node@26.6.12)(jiti@2.7.0)(lightningcss@1.33.0)(tsx@4.23.16)(yaml@2.9.1)))(vite@7.3.8(@types/node@26.6.12)(jiti@2.7.0)(lightningcss@1.33.0)(tsx@4.23.16)(yaml@2.9.1))
 
   apps/previews:
     dependencies:
@@ -275,14 +275,14 @@ importers:
         specifier: ~31.0.1
         version: 31.0.1(@noble/hashes@2.4.0)
       typescript:
-        specifier: ^7.0.2
-        version: 7.0.2
+        specifier: ^7.1.2
+        version: 7.1.2
       vite:
         specifier: ^7.3.8
         version: 7.3.8(@types/node@26.6.12)(jiti@2.7.0)(lightningcss@1.33.0)(tsx@4.23.16)(yaml@2.9.1)
       vitest:
         specifier: ^5.1.2
-        version: 5.1.2(@types/node@26.6.12)(@vitest/browser-playwright@5.1.2)(@vitest/ui@5.1.2)(jsdom@31.0.1(@noble/hashes@2.4.0))(msw@3.0.11(@types/node@26.6.12)(graphql@16.14.2)(supports-color@11.0.0)(typescript@7.0.2)(vite@7.3.8(@types/node@26.6.12)(jiti@2.7.0)(lightningcss@1.33.0)(tsx@4.23.16)(yaml@2.9.1)))(vite@7.3.8(@types/node@26.6.12)(jiti@2.7.0)(lightningcss@1.33.0)(tsx@4.23.16)(yaml@2.9.1))
+        version: 5.1.2(@types/node@26.6.12)(@vitest/browser-playwright@5.1.2)(@vitest/ui@5.1.2)(jsdom@31.0.1(@noble/hashes@2.4.0))(msw@3.0.12(@types/node@26.6.12)(graphql@16.14.2)(supports-color@11.0.0)(typescript@7.1.2)(vite@7.3.8(@types/node@26.6.12)(jiti@2.7.0)(lightningcss@1.33.0)(tsx@4.23.16)(yaml@2.9.1)))(vite@7.3.8(@types/node@26.6.12)(jiti@2.7.0)(lightningcss@1.33.0)(tsx@4.23.16)(yaml@2.9.1))
 
   apps/try:
     dependencies:
@@ -318,17 +318,17 @@ importers:
         specifier: ~31.0.1
         version: 31.0.1(@noble/hashes@2.4.0)
       playwright:
-        specifier: ^1.66.0
-        version: 1.66.0
+        specifier: ^1.66.1
+        version: 1.66.1
       typescript:
-        specifier: ^7.0.2
-        version: 7.0.2
+        specifier: ^7.1.2
+        version: 7.1.2
       vite:
         specifier: ^7.3.8
         version: 7.3.8(@types/node@26.6.12)(jiti@2.7.0)(lightningcss@1.33.0)(tsx@4.23.16)(yaml@2.9.1)
       vitest:
         specifier: ^5.1.2
-        version: 5.1.2(@types/node@26.6.12)(@vitest/browser-playwright@5.1.2)(@vitest/ui@5.1.2)(jsdom@31.0.1(@noble/hashes@2.4.0))(msw@3.0.11(@types/node@26.6.12)(graphql@16.14.2)(supports-color@11.0.0)(typescript@7.0.2)(vite@7.3.8(@types/node@26.6.12)(jiti@2.7.0)(lightningcss@1.33.0)(tsx@4.23.16)(yaml@2.9.1)))(vite@7.3.8(@types/node@26.6.12)(jiti@2.7.0)(lightningcss@1.33.0)(tsx@4.23.16)(yaml@2.9.1))
+        version: 5.1.2(@types/node@26.6.12)(@vitest/browser-playwright@5.1.2)(@vitest/ui@5.1.2)(jsdom@31.0.1(@noble/hashes@2.4.0))(msw@3.0.12(@types/node@26.6.12)(graphql@16.14.2)(supports-color@11.0.0)(typescript@7.1.2)(vite@7.3.8(@types/node@26.6.12)(jiti@2.7.0)(lightningcss@1.33.0)(tsx@4.23.16)(yaml@2.9.1)))(vite@7.3.8(@types/node@26.6.12)(jiti@2.7.0)(lightningcss@1.33.0)(tsx@4.23.16)(yaml@2.9.1))
 
   backend/computer-use:
     devDependencies:
@@ -339,8 +339,8 @@ importers:
         specifier: ^26.6.12
         version: 26.6.12
       typescript:
-        specifier: ^7.0.2
-        version: 7.0.2
+        specifier: ^7.1.2
+        version: 7.1.2
 
   backend/relay:
     devDependencies:
@@ -351,14 +351,14 @@ importers:
         specifier: ^26.6.12
         version: 26.6.12
       typescript:
-        specifier: ^7.0.2
-        version: 7.0.2
+        specifier: ^7.1.2
+        version: 7.1.2
 
   backend/runner:
     dependencies:
       '@hono/node-server':
         specifier: ^2.1.13
-        version: 2.1.13(hono@5.0.2)
+        version: 2.1.13(hono@5.0.3)
       '@novadeck/emulator':
         specifier: workspace:*
         version: link:../../libraries/emulator
@@ -421,10 +421,10 @@ importers:
         version: link:../../libraries/wire
       '@orpc/server':
         specifier: 'catalog:'
-        version: 1.17.4(ws@8.23.2)
+        version: 1.17.4(ws@8.23.4)
       hono:
-        specifier: ^5.0.2
-        version: 5.0.2
+        specifier: ^5.0.3
+        version: 5.0.3
       node-pty:
         specifier: 'catalog:'
         version: 1.2.0-beta.14(patch_hash=c78e0cc7eff2e13ea3521779288bbaad7b96df25030516a8aa8acd64fde92224)
@@ -433,7 +433,7 @@ importers:
         version: 0.1.3
       ws:
         specifier: 'catalog:'
-        version: 8.23.2
+        version: 8.23.4
       zod:
         specifier: 'catalog:'
         version: 4.6.7
@@ -451,17 +451,17 @@ importers:
         specifier: 8.18.2
         version: 8.18.2
       fast-check:
-        specifier: 4.11.0
-        version: 4.11.0
+        specifier: 5.0.1
+        version: 5.0.1
       tsx:
         specifier: ^4.23.16
         version: 4.23.16
       typescript:
-        specifier: ^7.0.2
-        version: 7.0.2
+        specifier: ^7.1.2
+        version: 7.1.2
       vitest:
         specifier: ^5.1.2
-        version: 5.1.2(@types/node@26.6.12)(@vitest/browser-playwright@5.1.2)(@vitest/ui@5.1.2)(jsdom@31.0.1(@noble/hashes@2.4.0))(msw@3.0.11(@types/node@26.6.12)(graphql@16.14.2)(supports-color@11.0.0)(typescript@7.0.2)(vite@7.3.8(@types/node@26.6.12)(jiti@2.7.0)(lightningcss@1.33.0)(tsx@4.23.16)(yaml@2.9.1)))(vite@7.3.8(@types/node@26.6.12)(jiti@2.7.0)(lightningcss@1.33.0)(tsx@4.23.16)(yaml@2.9.1))
+        version: 5.1.2(@types/node@26.6.12)(@vitest/browser-playwright@5.1.2)(@vitest/ui@5.1.2)(jsdom@31.0.1(@noble/hashes@2.4.0))(msw@3.0.12(@types/node@26.6.12)(graphql@16.14.2)(supports-color@11.0.0)(typescript@7.1.2)(vite@7.3.8(@types/node@26.6.12)(jiti@2.7.0)(lightningcss@1.33.0)(tsx@4.23.16)(yaml@2.9.1)))(vite@7.3.8(@types/node@26.6.12)(jiti@2.7.0)(lightningcss@1.33.0)(tsx@4.23.16)(yaml@2.9.1))
 
   backend/tour:
     dependencies:
@@ -488,11 +488,11 @@ importers:
         specifier: ^26.6.12
         version: 26.6.12
       typescript:
-        specifier: ^7.0.2
-        version: 7.0.2
+        specifier: ^7.1.2
+        version: 7.1.2
       vitest:
         specifier: ^5.1.2
-        version: 5.1.2(@types/node@26.6.12)(@vitest/browser-playwright@5.1.2)(@vitest/ui@5.1.2)(jsdom@31.0.1(@noble/hashes@2.4.0))(msw@3.0.11(@types/node@26.6.12)(graphql@16.14.2)(supports-color@11.0.0)(typescript@7.0.2)(vite@7.3.8(@types/node@26.6.12)(jiti@2.7.0)(lightningcss@1.33.0)(tsx@4.23.16)(yaml@2.9.1)))(vite@7.3.8(@types/node@26.6.12)(jiti@2.7.0)(lightningcss@1.33.0)(tsx@4.23.16)(yaml@2.9.1))
+        version: 5.1.2(@types/node@26.6.12)(@vitest/browser-playwright@5.1.2)(@vitest/ui@5.1.2)(jsdom@31.0.1(@noble/hashes@2.4.0))(msw@3.0.12(@types/node@26.6.12)(graphql@16.14.2)(supports-color@11.0.0)(typescript@7.1.2)(vite@7.3.8(@types/node@26.6.12)(jiti@2.7.0)(lightningcss@1.33.0)(tsx@4.23.16)(yaml@2.9.1)))(vite@7.3.8(@types/node@26.6.12)(jiti@2.7.0)(lightningcss@1.33.0)(tsx@4.23.16)(yaml@2.9.1))
 
   contract/protocol:
     dependencies:
@@ -510,11 +510,11 @@ importers:
         version: 4.6.7
     devDependencies:
       typescript:
-        specifier: ^7.0.2
-        version: 7.0.2
+        specifier: ^7.1.2
+        version: 7.1.2
       vitest:
         specifier: ^5.1.2
-        version: 5.1.2(@types/node@26.6.12)(@vitest/browser-playwright@5.1.2)(@vitest/ui@5.1.2)(jsdom@31.0.1(@noble/hashes@2.4.0))(msw@3.0.11(@types/node@26.6.12)(graphql@16.14.2)(supports-color@11.0.0)(typescript@7.0.2)(vite@7.3.8(@types/node@26.6.12)(jiti@2.7.0)(lightningcss@1.33.0)(tsx@4.23.16)(yaml@2.9.1)))(vite@7.3.8(@types/node@26.6.12)(jiti@2.7.0)(lightningcss@1.33.0)(tsx@4.23.16)(yaml@2.9.1))
+        version: 5.1.2(@types/node@26.6.12)(@vitest/browser-playwright@5.1.2)(@vitest/ui@5.1.2)(jsdom@31.0.1(@noble/hashes@2.4.0))(msw@3.0.12(@types/node@26.6.12)(graphql@16.14.2)(supports-color@11.0.0)(typescript@7.1.2)(vite@7.3.8(@types/node@26.6.12)(jiti@2.7.0)(lightningcss@1.33.0)(tsx@4.23.16)(yaml@2.9.1)))(vite@7.3.8(@types/node@26.6.12)(jiti@2.7.0)(lightningcss@1.33.0)(tsx@4.23.16)(yaml@2.9.1))
 
   contract/runner-client:
     dependencies:
@@ -527,13 +527,13 @@ importers:
     devDependencies:
       '@orpc/server':
         specifier: 'catalog:'
-        version: 1.17.4(ws@8.23.2)
+        version: 1.17.4(ws@8.23.4)
       typescript:
-        specifier: ^7.0.2
-        version: 7.0.2
+        specifier: ^7.1.2
+        version: 7.1.2
       vitest:
         specifier: ^5.1.2
-        version: 5.1.2(@types/node@26.6.12)(@vitest/browser-playwright@5.1.2)(@vitest/ui@5.1.2)(jsdom@31.0.1(@noble/hashes@2.4.0))(msw@3.0.11(@types/node@26.6.12)(graphql@16.14.2)(supports-color@11.0.0)(typescript@7.0.2)(vite@7.3.8(@types/node@26.6.12)(jiti@2.7.0)(lightningcss@1.33.0)(tsx@4.23.16)(yaml@2.9.1)))(vite@7.3.8(@types/node@26.6.12)(jiti@2.7.0)(lightningcss@1.33.0)(tsx@4.23.16)(yaml@2.9.1))
+        version: 5.1.2(@types/node@26.6.12)(@vitest/browser-playwright@5.1.2)(@vitest/ui@5.1.2)(jsdom@31.0.1(@noble/hashes@2.4.0))(msw@3.0.12(@types/node@26.6.12)(graphql@16.14.2)(supports-color@11.0.0)(typescript@7.1.2)(vite@7.3.8(@types/node@26.6.12)(jiti@2.7.0)(lightningcss@1.33.0)(tsx@4.23.16)(yaml@2.9.1)))(vite@7.3.8(@types/node@26.6.12)(jiti@2.7.0)(lightningcss@1.33.0)(tsx@4.23.16)(yaml@2.9.1))
 
   engines/ggml-build:
     devDependencies:
@@ -541,11 +541,11 @@ importers:
         specifier: ^26.6.12
         version: 26.6.12
       typescript:
-        specifier: ^7.0.2
-        version: 7.0.2
+        specifier: ^7.1.2
+        version: 7.1.2
       vitest:
         specifier: ^5.1.2
-        version: 5.1.2(@types/node@26.6.12)(@vitest/browser-playwright@5.1.2)(@vitest/ui@5.1.2)(jsdom@31.0.1(@noble/hashes@2.4.0))(msw@3.0.11(@types/node@26.6.12)(graphql@16.14.2)(supports-color@11.0.0)(typescript@7.0.2)(vite@7.3.8(@types/node@26.6.12)(jiti@2.7.0)(lightningcss@1.33.0)(tsx@4.23.16)(yaml@2.9.1)))(vite@7.3.8(@types/node@26.6.12)(jiti@2.7.0)(lightningcss@1.33.0)(tsx@4.23.16)(yaml@2.9.1))
+        version: 5.1.2(@types/node@26.6.12)(@vitest/browser-playwright@5.1.2)(@vitest/ui@5.1.2)(jsdom@31.0.1(@noble/hashes@2.4.0))(msw@3.0.12(@types/node@26.6.12)(graphql@16.14.2)(supports-color@11.0.0)(typescript@7.1.2)(vite@7.3.8(@types/node@26.6.12)(jiti@2.7.0)(lightningcss@1.33.0)(tsx@4.23.16)(yaml@2.9.1)))(vite@7.3.8(@types/node@26.6.12)(jiti@2.7.0)(lightningcss@1.33.0)(tsx@4.23.16)(yaml@2.9.1))
 
   engines/murmur:
     devDependencies:
@@ -556,8 +556,8 @@ importers:
         specifier: ^26.6.12
         version: 26.6.12
       typescript:
-        specifier: ^7.0.2
-        version: 7.0.2
+        specifier: ^7.1.2
+        version: 7.1.2
 
   engines/whisper:
     devDependencies:
@@ -568,11 +568,11 @@ importers:
         specifier: ^26.6.12
         version: 26.6.12
       typescript:
-        specifier: ^7.0.2
-        version: 7.0.2
+        specifier: ^7.1.2
+        version: 7.1.2
       vitest:
         specifier: ^5.1.2
-        version: 5.1.2(@types/node@26.6.12)(@vitest/browser-playwright@5.1.2)(@vitest/ui@5.1.2)(jsdom@31.0.1(@noble/hashes@2.4.0))(msw@3.0.11(@types/node@26.6.12)(graphql@16.14.2)(supports-color@11.0.0)(typescript@7.0.2)(vite@7.3.8(@types/node@26.6.12)(jiti@2.7.0)(lightningcss@1.33.0)(tsx@4.23.16)(yaml@2.9.1)))(vite@7.3.8(@types/node@26.6.12)(jiti@2.7.0)(lightningcss@1.33.0)(tsx@4.23.16)(yaml@2.9.1))
+        version: 5.1.2(@types/node@26.6.12)(@vitest/browser-playwright@5.1.2)(@vitest/ui@5.1.2)(jsdom@31.0.1(@noble/hashes@2.4.0))(msw@3.0.12(@types/node@26.6.12)(graphql@16.14.2)(supports-color@11.0.0)(typescript@7.1.2)(vite@7.3.8(@types/node@26.6.12)(jiti@2.7.0)(lightningcss@1.33.0)(tsx@4.23.16)(yaml@2.9.1)))(vite@7.3.8(@types/node@26.6.12)(jiti@2.7.0)(lightningcss@1.33.0)(tsx@4.23.16)(yaml@2.9.1))
 
   frontend/chat:
     dependencies:
@@ -592,8 +592,8 @@ importers:
         specifier: workspace:*
         version: link:../../libraries/viewers
       lucide-react:
-        specifier: ^1.93.0
-        version: 1.93.0(@types/react@19.3.4)(react@19.3.1)
+        specifier: ^1.94.0
+        version: 1.94.0(@types/react@19.3.4)(react@19.3.1)
       react:
         specifier: ^19.3.1
         version: 19.3.1
@@ -617,14 +617,14 @@ importers:
         specifier: ~31.0.1
         version: 31.0.1(@noble/hashes@2.4.0)
       typescript:
-        specifier: ^7.0.2
-        version: 7.0.2
+        specifier: ^7.1.2
+        version: 7.1.2
       vite:
         specifier: ^7.3.8
         version: 7.3.8(@types/node@26.6.12)(jiti@2.7.0)(lightningcss@1.33.0)(tsx@4.23.16)(yaml@2.9.1)
       vitest:
         specifier: ^5.1.2
-        version: 5.1.2(@types/node@26.6.12)(@vitest/browser-playwright@5.1.2)(@vitest/ui@5.1.2)(jsdom@31.0.1(@noble/hashes@2.4.0))(msw@3.0.11(@types/node@26.6.12)(graphql@16.14.2)(supports-color@11.0.0)(typescript@7.0.2)(vite@7.3.8(@types/node@26.6.12)(jiti@2.7.0)(lightningcss@1.33.0)(tsx@4.23.16)(yaml@2.9.1)))(vite@7.3.8(@types/node@26.6.12)(jiti@2.7.0)(lightningcss@1.33.0)(tsx@4.23.16)(yaml@2.9.1))
+        version: 5.1.2(@types/node@26.6.12)(@vitest/browser-playwright@5.1.2)(@vitest/ui@5.1.2)(jsdom@31.0.1(@noble/hashes@2.4.0))(msw@3.0.12(@types/node@26.6.12)(graphql@16.14.2)(supports-color@11.0.0)(typescript@7.1.2)(vite@7.3.8(@types/node@26.6.12)(jiti@2.7.0)(lightningcss@1.33.0)(tsx@4.23.16)(yaml@2.9.1)))(vite@7.3.8(@types/node@26.6.12)(jiti@2.7.0)(lightningcss@1.33.0)(tsx@4.23.16)(yaml@2.9.1))
 
   frontend/chat-contract:
     devDependencies:
@@ -677,14 +677,14 @@ importers:
         specifier: ^19.3.1
         version: 19.3.1
       typescript:
-        specifier: ^7.0.2
-        version: 7.0.2
+        specifier: ^7.1.2
+        version: 7.1.2
       vite:
         specifier: ^7.3.8
         version: 7.3.8(@types/node@26.6.12)(jiti@2.7.0)(lightningcss@1.33.0)(tsx@4.23.16)(yaml@2.9.1)
       vitest:
         specifier: ^5.1.2
-        version: 5.1.2(@types/node@26.6.12)(@vitest/browser-playwright@5.1.2)(@vitest/ui@5.1.2)(jsdom@31.0.1(@noble/hashes@2.4.0))(msw@3.0.11(@types/node@26.6.12)(graphql@16.14.2)(supports-color@11.0.0)(typescript@7.0.2)(vite@7.3.8(@types/node@26.6.12)(jiti@2.7.0)(lightningcss@1.33.0)(tsx@4.23.16)(yaml@2.9.1)))(vite@7.3.8(@types/node@26.6.12)(jiti@2.7.0)(lightningcss@1.33.0)(tsx@4.23.16)(yaml@2.9.1))
+        version: 5.1.2(@types/node@26.6.12)(@vitest/browser-playwright@5.1.2)(@vitest/ui@5.1.2)(jsdom@31.0.1(@noble/hashes@2.4.0))(msw@3.0.12(@types/node@26.6.12)(graphql@16.14.2)(supports-color@11.0.0)(typescript@7.1.2)(vite@7.3.8(@types/node@26.6.12)(jiti@2.7.0)(lightningcss@1.33.0)(tsx@4.23.16)(yaml@2.9.1)))(vite@7.3.8(@types/node@26.6.12)(jiti@2.7.0)(lightningcss@1.33.0)(tsx@4.23.16)(yaml@2.9.1))
 
   frontend/core:
     dependencies:
@@ -702,11 +702,11 @@ importers:
         specifier: ~31.0.1
         version: 31.0.1(@noble/hashes@2.4.0)
       typescript:
-        specifier: ^7.0.2
-        version: 7.0.2
+        specifier: ^7.1.2
+        version: 7.1.2
       vitest:
         specifier: ^5.1.2
-        version: 5.1.2(@types/node@26.6.12)(@vitest/browser-playwright@5.1.2)(@vitest/ui@5.1.2)(jsdom@31.0.1(@noble/hashes@2.4.0))(msw@3.0.11(@types/node@26.6.12)(graphql@16.14.2)(supports-color@11.0.0)(typescript@7.0.2)(vite@7.3.8(@types/node@26.6.12)(jiti@2.7.0)(lightningcss@1.33.0)(tsx@4.23.16)(yaml@2.9.1)))(vite@7.3.8(@types/node@26.6.12)(jiti@2.7.0)(lightningcss@1.33.0)(tsx@4.23.16)(yaml@2.9.1))
+        version: 5.1.2(@types/node@26.6.12)(@vitest/browser-playwright@5.1.2)(@vitest/ui@5.1.2)(jsdom@31.0.1(@noble/hashes@2.4.0))(msw@3.0.12(@types/node@26.6.12)(graphql@16.14.2)(supports-color@11.0.0)(typescript@7.1.2)(vite@7.3.8(@types/node@26.6.12)(jiti@2.7.0)(lightningcss@1.33.0)(tsx@4.23.16)(yaml@2.9.1)))(vite@7.3.8(@types/node@26.6.12)(jiti@2.7.0)(lightningcss@1.33.0)(tsx@4.23.16)(yaml@2.9.1))
 
   frontend/demo:
     dependencies:
@@ -726,8 +726,8 @@ importers:
         specifier: ^19.3.1
         version: 19.3.1
       react-router:
-        specifier: ^8.5.4
-        version: 8.5.4(@types/react-dom@19.3.0(@types/react@19.3.4))(@types/react@19.3.4)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+        specifier: ^8.5.5
+        version: 8.5.5(@types/react-dom@19.3.0(@types/react@19.3.4))(@types/react@19.3.4)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
     devDependencies:
       '@novadeck/build-kit':
         specifier: workspace:*
@@ -740,19 +740,19 @@ importers:
         version: 19.3.4
       '@vitest/browser-playwright':
         specifier: 5.1.2
-        version: 5.1.2(msw@3.0.11(@types/node@26.6.12)(graphql@16.14.2)(supports-color@11.0.0)(typescript@7.0.2)(vite@7.3.8(@types/node@26.6.12)(jiti@2.7.0)(lightningcss@1.33.0)(tsx@4.23.16)(yaml@2.9.1)))(playwright@1.66.0)(vite@7.3.8(@types/node@26.6.12)(jiti@2.7.0)(lightningcss@1.33.0)(tsx@4.23.16)(yaml@2.9.1))(vitest@5.1.2)
+        version: 5.1.2(msw@3.0.12(@types/node@26.6.12)(graphql@16.14.2)(supports-color@11.0.0)(typescript@7.1.2)(vite@7.3.8(@types/node@26.6.12)(jiti@2.7.0)(lightningcss@1.33.0)(tsx@4.23.16)(yaml@2.9.1)))(playwright@1.66.1)(vite@7.3.8(@types/node@26.6.12)(jiti@2.7.0)(lightningcss@1.33.0)(tsx@4.23.16)(yaml@2.9.1))(vitest@5.1.2)
       jsdom:
         specifier: ~31.0.1
         version: 31.0.1(@noble/hashes@2.4.0)
       typescript:
-        specifier: ^7.0.2
-        version: 7.0.2
+        specifier: ^7.1.2
+        version: 7.1.2
       vite:
         specifier: ^7.3.8
         version: 7.3.8(@types/node@26.6.12)(jiti@2.7.0)(lightningcss@1.33.0)(tsx@4.23.16)(yaml@2.9.1)
       vitest:
         specifier: ^5.1.2
-        version: 5.1.2(@types/node@26.6.12)(@vitest/browser-playwright@5.1.2)(@vitest/ui@5.1.2)(jsdom@31.0.1(@noble/hashes@2.4.0))(msw@3.0.11(@types/node@26.6.12)(graphql@16.14.2)(supports-color@11.0.0)(typescript@7.0.2)(vite@7.3.8(@types/node@26.6.12)(jiti@2.7.0)(lightningcss@1.33.0)(tsx@4.23.16)(yaml@2.9.1)))(vite@7.3.8(@types/node@26.6.12)(jiti@2.7.0)(lightningcss@1.33.0)(tsx@4.23.16)(yaml@2.9.1))
+        version: 5.1.2(@types/node@26.6.12)(@vitest/browser-playwright@5.1.2)(@vitest/ui@5.1.2)(jsdom@31.0.1(@noble/hashes@2.4.0))(msw@3.0.12(@types/node@26.6.12)(graphql@16.14.2)(supports-color@11.0.0)(typescript@7.1.2)(vite@7.3.8(@types/node@26.6.12)(jiti@2.7.0)(lightningcss@1.33.0)(tsx@4.23.16)(yaml@2.9.1)))(vite@7.3.8(@types/node@26.6.12)(jiti@2.7.0)(lightningcss@1.33.0)(tsx@4.23.16)(yaml@2.9.1))
 
   frontend/demo-debug:
     dependencies:
@@ -763,8 +763,8 @@ importers:
         specifier: workspace:*
         version: link:../demo
       lucide-react:
-        specifier: ^1.93.0
-        version: 1.93.0(@types/react@19.3.4)(react@19.3.1)
+        specifier: ^1.94.0
+        version: 1.94.0(@types/react@19.3.4)(react@19.3.1)
       react:
         specifier: ^19.3.1
         version: 19.3.1
@@ -785,14 +785,14 @@ importers:
         specifier: ~31.0.1
         version: 31.0.1(@noble/hashes@2.4.0)
       typescript:
-        specifier: ^7.0.2
-        version: 7.0.2
+        specifier: ^7.1.2
+        version: 7.1.2
       vite:
         specifier: ^7.3.8
         version: 7.3.8(@types/node@26.6.12)(jiti@2.7.0)(lightningcss@1.33.0)(tsx@4.23.16)(yaml@2.9.1)
       vitest:
         specifier: ^5.1.2
-        version: 5.1.2(@types/node@26.6.12)(@vitest/browser-playwright@5.1.2)(@vitest/ui@5.1.2)(jsdom@31.0.1(@noble/hashes@2.4.0))(msw@3.0.11(@types/node@26.6.12)(graphql@16.14.2)(supports-color@11.0.0)(typescript@7.0.2)(vite@7.3.8(@types/node@26.6.12)(jiti@2.7.0)(lightningcss@1.33.0)(tsx@4.23.16)(yaml@2.9.1)))(vite@7.3.8(@types/node@26.6.12)(jiti@2.7.0)(lightningcss@1.33.0)(tsx@4.23.16)(yaml@2.9.1))
+        version: 5.1.2(@types/node@26.6.12)(@vitest/browser-playwright@5.1.2)(@vitest/ui@5.1.2)(jsdom@31.0.1(@noble/hashes@2.4.0))(msw@3.0.12(@types/node@26.6.12)(graphql@16.14.2)(supports-color@11.0.0)(typescript@7.1.2)(vite@7.3.8(@types/node@26.6.12)(jiti@2.7.0)(lightningcss@1.33.0)(tsx@4.23.16)(yaml@2.9.1)))(vite@7.3.8(@types/node@26.6.12)(jiti@2.7.0)(lightningcss@1.33.0)(tsx@4.23.16)(yaml@2.9.1))
 
   frontend/items:
     dependencies:
@@ -821,8 +821,8 @@ importers:
         specifier: workspace:*
         version: link:../../libraries/viewers
       lucide-react:
-        specifier: ^1.93.0
-        version: 1.93.0(@types/react@19.3.4)(react@19.3.1)
+        specifier: ^1.94.0
+        version: 1.94.0(@types/react@19.3.4)(react@19.3.1)
       pdfjs-dist:
         specifier: ^6.5.438
         version: 6.5.438
@@ -852,14 +852,14 @@ importers:
         specifier: ~31.0.1
         version: 31.0.1(@noble/hashes@2.4.0)
       typescript:
-        specifier: ^7.0.2
-        version: 7.0.2
+        specifier: ^7.1.2
+        version: 7.1.2
       vite:
         specifier: ^7.3.8
         version: 7.3.8(@types/node@26.6.12)(jiti@2.7.0)(lightningcss@1.33.0)(tsx@4.23.16)(yaml@2.9.1)
       vitest:
         specifier: ^5.1.2
-        version: 5.1.2(@types/node@26.6.12)(@vitest/browser-playwright@5.1.2)(@vitest/ui@5.1.2)(jsdom@31.0.1(@noble/hashes@2.4.0))(msw@3.0.11(@types/node@26.6.12)(graphql@16.14.2)(supports-color@11.0.0)(typescript@7.0.2)(vite@7.3.8(@types/node@26.6.12)(jiti@2.7.0)(lightningcss@1.33.0)(tsx@4.23.16)(yaml@2.9.1)))(vite@7.3.8(@types/node@26.6.12)(jiti@2.7.0)(lightningcss@1.33.0)(tsx@4.23.16)(yaml@2.9.1))
+        version: 5.1.2(@types/node@26.6.12)(@vitest/browser-playwright@5.1.2)(@vitest/ui@5.1.2)(jsdom@31.0.1(@noble/hashes@2.4.0))(msw@3.0.12(@types/node@26.6.12)(graphql@16.14.2)(supports-color@11.0.0)(typescript@7.1.2)(vite@7.3.8(@types/node@26.6.12)(jiti@2.7.0)(lightningcss@1.33.0)(tsx@4.23.16)(yaml@2.9.1)))(vite@7.3.8(@types/node@26.6.12)(jiti@2.7.0)(lightningcss@1.33.0)(tsx@4.23.16)(yaml@2.9.1))
 
   frontend/requests:
     dependencies:
@@ -870,8 +870,8 @@ importers:
         specifier: workspace:*
         version: link:../toolkit
       lucide-react:
-        specifier: ^1.93.0
-        version: 1.93.0(@types/react@19.3.4)(react@19.3.1)
+        specifier: ^1.94.0
+        version: 1.94.0(@types/react@19.3.4)(react@19.3.1)
       react:
         specifier: ^19.3.1
         version: 19.3.1
@@ -892,14 +892,14 @@ importers:
         specifier: ~31.0.1
         version: 31.0.1(@noble/hashes@2.4.0)
       typescript:
-        specifier: ^7.0.2
-        version: 7.0.2
+        specifier: ^7.1.2
+        version: 7.1.2
       vite:
         specifier: ^7.3.8
         version: 7.3.8(@types/node@26.6.12)(jiti@2.7.0)(lightningcss@1.33.0)(tsx@4.23.16)(yaml@2.9.1)
       vitest:
         specifier: ^5.1.2
-        version: 5.1.2(@types/node@26.6.12)(@vitest/browser-playwright@5.1.2)(@vitest/ui@5.1.2)(jsdom@31.0.1(@noble/hashes@2.4.0))(msw@3.0.11(@types/node@26.6.12)(graphql@16.14.2)(supports-color@11.0.0)(typescript@7.0.2)(vite@7.3.8(@types/node@26.6.12)(jiti@2.7.0)(lightningcss@1.33.0)(tsx@4.23.16)(yaml@2.9.1)))(vite@7.3.8(@types/node@26.6.12)(jiti@2.7.0)(lightningcss@1.33.0)(tsx@4.23.16)(yaml@2.9.1))
+        version: 5.1.2(@types/node@26.6.12)(@vitest/browser-playwright@5.1.2)(@vitest/ui@5.1.2)(jsdom@31.0.1(@noble/hashes@2.4.0))(msw@3.0.12(@types/node@26.6.12)(graphql@16.14.2)(supports-color@11.0.0)(typescript@7.1.2)(vite@7.3.8(@types/node@26.6.12)(jiti@2.7.0)(lightningcss@1.33.0)(tsx@4.23.16)(yaml@2.9.1)))(vite@7.3.8(@types/node@26.6.12)(jiti@2.7.0)(lightningcss@1.33.0)(tsx@4.23.16)(yaml@2.9.1))
 
   frontend/runner-adapter:
     dependencies:
@@ -936,7 +936,7 @@ importers:
         version: link:../test-kit
       '@orpc/server':
         specifier: 'catalog:'
-        version: 1.17.4(ws@8.23.2)
+        version: 1.17.4(ws@8.23.4)
       '@types/node':
         specifier: ^26.6.12
         version: 26.6.12
@@ -944,14 +944,14 @@ importers:
         specifier: ~31.0.1
         version: 31.0.1(@noble/hashes@2.4.0)
       typescript:
-        specifier: ^7.0.2
-        version: 7.0.2
+        specifier: ^7.1.2
+        version: 7.1.2
       vite:
         specifier: ^7.3.8
         version: 7.3.8(@types/node@26.6.12)(jiti@2.7.0)(lightningcss@1.33.0)(tsx@4.23.16)(yaml@2.9.1)
       vitest:
         specifier: ^5.1.2
-        version: 5.1.2(@types/node@26.6.12)(@vitest/browser-playwright@5.1.2)(@vitest/ui@5.1.2)(jsdom@31.0.1(@noble/hashes@2.4.0))(msw@3.0.11(@types/node@26.6.12)(graphql@16.14.2)(supports-color@11.0.0)(typescript@7.0.2)(vite@7.3.8(@types/node@26.6.12)(jiti@2.7.0)(lightningcss@1.33.0)(tsx@4.23.16)(yaml@2.9.1)))(vite@7.3.8(@types/node@26.6.12)(jiti@2.7.0)(lightningcss@1.33.0)(tsx@4.23.16)(yaml@2.9.1))
+        version: 5.1.2(@types/node@26.6.12)(@vitest/browser-playwright@5.1.2)(@vitest/ui@5.1.2)(jsdom@31.0.1(@noble/hashes@2.4.0))(msw@3.0.12(@types/node@26.6.12)(graphql@16.14.2)(supports-color@11.0.0)(typescript@7.1.2)(vite@7.3.8(@types/node@26.6.12)(jiti@2.7.0)(lightningcss@1.33.0)(tsx@4.23.16)(yaml@2.9.1)))(vite@7.3.8(@types/node@26.6.12)(jiti@2.7.0)(lightningcss@1.33.0)(tsx@4.23.16)(yaml@2.9.1))
 
   frontend/specs:
     devDependencies:
@@ -1005,7 +1005,7 @@ importers:
         version: 5.2.0(supports-color@11.0.0)(vite@7.3.8(@types/node@26.6.12)(jiti@2.7.0)(lightningcss@1.33.0)(tsx@4.23.16)(yaml@2.9.1))
       '@vitest/browser-playwright':
         specifier: 5.1.2
-        version: 5.1.2(msw@3.0.11(@types/node@26.6.12)(graphql@16.14.2)(supports-color@11.0.0)(typescript@7.0.2)(vite@7.3.8(@types/node@26.6.12)(jiti@2.7.0)(lightningcss@1.33.0)(tsx@4.23.16)(yaml@2.9.1)))(playwright@1.66.0)(vite@7.3.8(@types/node@26.6.12)(jiti@2.7.0)(lightningcss@1.33.0)(tsx@4.23.16)(yaml@2.9.1))(vitest@5.1.2)
+        version: 5.1.2(msw@3.0.12(@types/node@26.6.12)(graphql@16.14.2)(supports-color@11.0.0)(typescript@7.1.2)(vite@7.3.8(@types/node@26.6.12)(jiti@2.7.0)(lightningcss@1.33.0)(tsx@4.23.16)(yaml@2.9.1)))(playwright@1.66.1)(vite@7.3.8(@types/node@26.6.12)(jiti@2.7.0)(lightningcss@1.33.0)(tsx@4.23.16)(yaml@2.9.1))(vitest@5.1.2)
       '@xyflow/react':
         specifier: ^12.12.1
         version: 12.12.1(@types/react-dom@19.3.0(@types/react@19.3.4))(@types/react@19.3.4)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
@@ -1013,8 +1013,8 @@ importers:
         specifier: ~31.0.1
         version: 31.0.1(@noble/hashes@2.4.0)
       playwright:
-        specifier: ^1.66.0
-        version: 1.66.0
+        specifier: ^1.66.1
+        version: 1.66.1
       react:
         specifier: ^19.3.1
         version: 19.3.1
@@ -1022,17 +1022,17 @@ importers:
         specifier: ^19.3.1
         version: 19.3.1(react@19.3.1)
       react-router:
-        specifier: ^8.5.4
-        version: 8.5.4(@types/react-dom@19.3.0(@types/react@19.3.4))(@types/react@19.3.4)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+        specifier: ^8.5.5
+        version: 8.5.5(@types/react-dom@19.3.0(@types/react@19.3.4))(@types/react@19.3.4)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       typescript:
-        specifier: ^7.0.2
-        version: 7.0.2
+        specifier: ^7.1.2
+        version: 7.1.2
       vite:
         specifier: ^7.3.8
         version: 7.3.8(@types/node@26.6.12)(jiti@2.7.0)(lightningcss@1.33.0)(tsx@4.23.16)(yaml@2.9.1)
       vitest:
         specifier: ^5.1.2
-        version: 5.1.2(@types/node@26.6.12)(@vitest/browser-playwright@5.1.2)(@vitest/ui@5.1.2)(jsdom@31.0.1(@noble/hashes@2.4.0))(msw@3.0.11(@types/node@26.6.12)(graphql@16.14.2)(supports-color@11.0.0)(typescript@7.0.2)(vite@7.3.8(@types/node@26.6.12)(jiti@2.7.0)(lightningcss@1.33.0)(tsx@4.23.16)(yaml@2.9.1)))(vite@7.3.8(@types/node@26.6.12)(jiti@2.7.0)(lightningcss@1.33.0)(tsx@4.23.16)(yaml@2.9.1))
+        version: 5.1.2(@types/node@26.6.12)(@vitest/browser-playwright@5.1.2)(@vitest/ui@5.1.2)(jsdom@31.0.1(@noble/hashes@2.4.0))(msw@3.0.12(@types/node@26.6.12)(graphql@16.14.2)(supports-color@11.0.0)(typescript@7.1.2)(vite@7.3.8(@types/node@26.6.12)(jiti@2.7.0)(lightningcss@1.33.0)(tsx@4.23.16)(yaml@2.9.1)))(vite@7.3.8(@types/node@26.6.12)(jiti@2.7.0)(lightningcss@1.33.0)(tsx@4.23.16)(yaml@2.9.1))
       vitest-browser-react:
         specifier: ^2.3.0
         version: 2.3.0(@types/react-dom@19.3.0(@types/react@19.3.4))(@types/react@19.3.4)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(vitest@5.1.2)
@@ -1057,19 +1057,19 @@ importers:
         version: link:../../tools/build-kit
       '@vitest/browser-playwright':
         specifier: 5.1.2
-        version: 5.1.2(msw@3.0.11(@types/node@26.6.12)(graphql@16.14.2)(supports-color@11.0.0)(typescript@7.0.2)(vite@7.3.8(@types/node@26.6.12)(jiti@2.7.0)(lightningcss@1.33.0)(tsx@4.23.16)(yaml@2.9.1)))(playwright@1.66.0)(vite@7.3.8(@types/node@26.6.12)(jiti@2.7.0)(lightningcss@1.33.0)(tsx@4.23.16)(yaml@2.9.1))(vitest@5.1.2)
+        version: 5.1.2(msw@3.0.12(@types/node@26.6.12)(graphql@16.14.2)(supports-color@11.0.0)(typescript@7.1.2)(vite@7.3.8(@types/node@26.6.12)(jiti@2.7.0)(lightningcss@1.33.0)(tsx@4.23.16)(yaml@2.9.1)))(playwright@1.66.1)(vite@7.3.8(@types/node@26.6.12)(jiti@2.7.0)(lightningcss@1.33.0)(tsx@4.23.16)(yaml@2.9.1))(vitest@5.1.2)
       jsdom:
         specifier: ~31.0.1
         version: 31.0.1(@noble/hashes@2.4.0)
       typescript:
-        specifier: ^7.0.2
-        version: 7.0.2
+        specifier: ^7.1.2
+        version: 7.1.2
       vite:
         specifier: ^7.3.8
         version: 7.3.8(@types/node@26.6.12)(jiti@2.7.0)(lightningcss@1.33.0)(tsx@4.23.16)(yaml@2.9.1)
       vitest:
         specifier: ^5.1.2
-        version: 5.1.2(@types/node@26.6.12)(@vitest/browser-playwright@5.1.2)(@vitest/ui@5.1.2)(jsdom@31.0.1(@noble/hashes@2.4.0))(msw@3.0.11(@types/node@26.6.12)(graphql@16.14.2)(supports-color@11.0.0)(typescript@7.0.2)(vite@7.3.8(@types/node@26.6.12)(jiti@2.7.0)(lightningcss@1.33.0)(tsx@4.23.16)(yaml@2.9.1)))(vite@7.3.8(@types/node@26.6.12)(jiti@2.7.0)(lightningcss@1.33.0)(tsx@4.23.16)(yaml@2.9.1))
+        version: 5.1.2(@types/node@26.6.12)(@vitest/browser-playwright@5.1.2)(@vitest/ui@5.1.2)(jsdom@31.0.1(@noble/hashes@2.4.0))(msw@3.0.12(@types/node@26.6.12)(graphql@16.14.2)(supports-color@11.0.0)(typescript@7.1.2)(vite@7.3.8(@types/node@26.6.12)(jiti@2.7.0)(lightningcss@1.33.0)(tsx@4.23.16)(yaml@2.9.1)))(vite@7.3.8(@types/node@26.6.12)(jiti@2.7.0)(lightningcss@1.33.0)(tsx@4.23.16)(yaml@2.9.1))
 
   frontend/test-kit:
     dependencies:
@@ -1099,11 +1099,11 @@ importers:
         specifier: ~31.0.1
         version: 31.0.1(@noble/hashes@2.4.0)
       typescript:
-        specifier: ^7.0.2
-        version: 7.0.2
+        specifier: ^7.1.2
+        version: 7.1.2
       vitest:
         specifier: ^5.1.2
-        version: 5.1.2(@types/node@26.6.12)(@vitest/browser-playwright@5.1.2)(@vitest/ui@5.1.2)(jsdom@31.0.1(@noble/hashes@2.4.0))(msw@3.0.11(@types/node@26.6.12)(graphql@16.14.2)(supports-color@11.0.0)(typescript@7.0.2)(vite@7.3.8(@types/node@26.6.12)(jiti@2.7.0)(lightningcss@1.33.0)(tsx@4.23.16)(yaml@2.9.1)))(vite@7.3.8(@types/node@26.6.12)(jiti@2.7.0)(lightningcss@1.33.0)(tsx@4.23.16)(yaml@2.9.1))
+        version: 5.1.2(@types/node@26.6.12)(@vitest/browser-playwright@5.1.2)(@vitest/ui@5.1.2)(jsdom@31.0.1(@noble/hashes@2.4.0))(msw@3.0.12(@types/node@26.6.12)(graphql@16.14.2)(supports-color@11.0.0)(typescript@7.1.2)(vite@7.3.8(@types/node@26.6.12)(jiti@2.7.0)(lightningcss@1.33.0)(tsx@4.23.16)(yaml@2.9.1)))(vite@7.3.8(@types/node@26.6.12)(jiti@2.7.0)(lightningcss@1.33.0)(tsx@4.23.16)(yaml@2.9.1))
 
   frontend/toolkit:
     dependencies:
@@ -1123,8 +1123,8 @@ importers:
         specifier: ^2.1.1
         version: 2.1.1
       lucide-react:
-        specifier: ^1.93.0
-        version: 1.93.0(@types/react@19.3.4)(react@19.3.1)
+        specifier: ^1.94.0
+        version: 1.94.0(@types/react@19.3.4)(react@19.3.1)
       react:
         specifier: ^19.3.1
         version: 19.3.1
@@ -1154,14 +1154,14 @@ importers:
         specifier: ~31.0.1
         version: 31.0.1(@noble/hashes@2.4.0)
       typescript:
-        specifier: ^7.0.2
-        version: 7.0.2
+        specifier: ^7.1.2
+        version: 7.1.2
       vite:
         specifier: ^7.3.8
         version: 7.3.8(@types/node@26.6.12)(jiti@2.7.0)(lightningcss@1.33.0)(tsx@4.23.16)(yaml@2.9.1)
       vitest:
         specifier: ^5.1.2
-        version: 5.1.2(@types/node@26.6.12)(@vitest/browser-playwright@5.1.2)(@vitest/ui@5.1.2)(jsdom@31.0.1(@noble/hashes@2.4.0))(msw@3.0.11(@types/node@26.6.12)(graphql@16.14.2)(supports-color@11.0.0)(typescript@7.0.2)(vite@7.3.8(@types/node@26.6.12)(jiti@2.7.0)(lightningcss@1.33.0)(tsx@4.23.16)(yaml@2.9.1)))(vite@7.3.8(@types/node@26.6.12)(jiti@2.7.0)(lightningcss@1.33.0)(tsx@4.23.16)(yaml@2.9.1))
+        version: 5.1.2(@types/node@26.6.12)(@vitest/browser-playwright@5.1.2)(@vitest/ui@5.1.2)(jsdom@31.0.1(@noble/hashes@2.4.0))(msw@3.0.12(@types/node@26.6.12)(graphql@16.14.2)(supports-color@11.0.0)(typescript@7.1.2)(vite@7.3.8(@types/node@26.6.12)(jiti@2.7.0)(lightningcss@1.33.0)(tsx@4.23.16)(yaml@2.9.1)))(vite@7.3.8(@types/node@26.6.12)(jiti@2.7.0)(lightningcss@1.33.0)(tsx@4.23.16)(yaml@2.9.1))
 
   frontend/tour:
     dependencies:
@@ -1175,8 +1175,8 @@ importers:
         specifier: workspace:*
         version: link:../toolkit
       lucide-react:
-        specifier: ^1.93.0
-        version: 1.93.0(@types/react@19.3.4)(react@19.3.1)
+        specifier: ^1.94.0
+        version: 1.94.0(@types/react@19.3.4)(react@19.3.1)
       react:
         specifier: ^19.3.1
         version: 19.3.1
@@ -1200,14 +1200,14 @@ importers:
         specifier: ~31.0.1
         version: 31.0.1(@noble/hashes@2.4.0)
       typescript:
-        specifier: ^7.0.2
-        version: 7.0.2
+        specifier: ^7.1.2
+        version: 7.1.2
       vite:
         specifier: ^7.3.8
         version: 7.3.8(@types/node@26.6.12)(jiti@2.7.0)(lightningcss@1.33.0)(tsx@4.23.16)(yaml@2.9.1)
       vitest:
         specifier: ^5.1.2
-        version: 5.1.2(@types/node@26.6.12)(@vitest/browser-playwright@5.1.2)(@vitest/ui@5.1.2)(jsdom@31.0.1(@noble/hashes@2.4.0))(msw@3.0.11(@types/node@26.6.12)(graphql@16.14.2)(supports-color@11.0.0)(typescript@7.0.2)(vite@7.3.8(@types/node@26.6.12)(jiti@2.7.0)(lightningcss@1.33.0)(tsx@4.23.16)(yaml@2.9.1)))(vite@7.3.8(@types/node@26.6.12)(jiti@2.7.0)(lightningcss@1.33.0)(tsx@4.23.16)(yaml@2.9.1))
+        version: 5.1.2(@types/node@26.6.12)(@vitest/browser-playwright@5.1.2)(@vitest/ui@5.1.2)(jsdom@31.0.1(@noble/hashes@2.4.0))(msw@3.0.12(@types/node@26.6.12)(graphql@16.14.2)(supports-color@11.0.0)(typescript@7.1.2)(vite@7.3.8(@types/node@26.6.12)(jiti@2.7.0)(lightningcss@1.33.0)(tsx@4.23.16)(yaml@2.9.1)))(vite@7.3.8(@types/node@26.6.12)(jiti@2.7.0)(lightningcss@1.33.0)(tsx@4.23.16)(yaml@2.9.1))
 
   frontend/ui:
     dependencies:
@@ -1254,8 +1254,8 @@ importers:
         specifier: ^1.20.6
         version: 1.20.6(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       lucide-react:
-        specifier: ^1.93.0
-        version: 1.93.0(@types/react@19.3.4)(react@19.3.1)
+        specifier: ^1.94.0
+        version: 1.94.0(@types/react@19.3.4)(react@19.3.1)
       react:
         specifier: ^19.3.1
         version: 19.3.1
@@ -1263,8 +1263,8 @@ importers:
         specifier: ^19.3.1
         version: 19.3.1(react@19.3.1)
       react-router:
-        specifier: ^8.5.4
-        version: 8.5.4(@types/react-dom@19.3.0(@types/react@19.3.4))(@types/react@19.3.4)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+        specifier: ^8.5.5
+        version: 8.5.5(@types/react-dom@19.3.0(@types/react@19.3.4))(@types/react@19.3.4)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       uqr:
         specifier: 0.1.3
         version: 0.1.3
@@ -1297,14 +1297,14 @@ importers:
         specifier: ^4.3.5
         version: 4.3.5
       typescript:
-        specifier: ^7.0.2
-        version: 7.0.2
+        specifier: ^7.1.2
+        version: 7.1.2
       vite:
         specifier: ^7.3.8
         version: 7.3.8(@types/node@26.6.12)(jiti@2.7.0)(lightningcss@1.33.0)(tsx@4.23.16)(yaml@2.9.1)
       vitest:
         specifier: ^5.1.2
-        version: 5.1.2(@types/node@26.6.12)(@vitest/browser-playwright@5.1.2)(@vitest/ui@5.1.2)(jsdom@31.0.1(@noble/hashes@2.4.0))(msw@3.0.11(@types/node@26.6.12)(graphql@16.14.2)(supports-color@11.0.0)(typescript@7.0.2)(vite@7.3.8(@types/node@26.6.12)(jiti@2.7.0)(lightningcss@1.33.0)(tsx@4.23.16)(yaml@2.9.1)))(vite@7.3.8(@types/node@26.6.12)(jiti@2.7.0)(lightningcss@1.33.0)(tsx@4.23.16)(yaml@2.9.1))
+        version: 5.1.2(@types/node@26.6.12)(@vitest/browser-playwright@5.1.2)(@vitest/ui@5.1.2)(jsdom@31.0.1(@noble/hashes@2.4.0))(msw@3.0.12(@types/node@26.6.12)(graphql@16.14.2)(supports-color@11.0.0)(typescript@7.1.2)(vite@7.3.8(@types/node@26.6.12)(jiti@2.7.0)(lightningcss@1.33.0)(tsx@4.23.16)(yaml@2.9.1)))(vite@7.3.8(@types/node@26.6.12)(jiti@2.7.0)(lightningcss@1.33.0)(tsx@4.23.16)(yaml@2.9.1))
 
   harnesses/agy:
     dependencies:
@@ -1325,11 +1325,11 @@ importers:
         specifier: ^26.6.12
         version: 26.6.12
       typescript:
-        specifier: ^7.0.2
-        version: 7.0.2
+        specifier: ^7.1.2
+        version: 7.1.2
       vitest:
         specifier: ^5.1.2
-        version: 5.1.2(@types/node@26.6.12)(@vitest/browser-playwright@5.1.2)(@vitest/ui@5.1.2)(jsdom@31.0.1(@noble/hashes@2.4.0))(msw@3.0.11(@types/node@26.6.12)(graphql@16.14.2)(supports-color@11.0.0)(typescript@7.0.2)(vite@7.3.8(@types/node@26.6.12)(jiti@2.7.0)(lightningcss@1.33.0)(tsx@4.23.16)(yaml@2.9.1)))(vite@7.3.8(@types/node@26.6.12)(jiti@2.7.0)(lightningcss@1.33.0)(tsx@4.23.16)(yaml@2.9.1))
+        version: 5.1.2(@types/node@26.6.12)(@vitest/browser-playwright@5.1.2)(@vitest/ui@5.1.2)(jsdom@31.0.1(@noble/hashes@2.4.0))(msw@3.0.12(@types/node@26.6.12)(graphql@16.14.2)(supports-color@11.0.0)(typescript@7.1.2)(vite@7.3.8(@types/node@26.6.12)(jiti@2.7.0)(lightningcss@1.33.0)(tsx@4.23.16)(yaml@2.9.1)))(vite@7.3.8(@types/node@26.6.12)(jiti@2.7.0)(lightningcss@1.33.0)(tsx@4.23.16)(yaml@2.9.1))
 
   harnesses/claude:
     dependencies:
@@ -1350,11 +1350,11 @@ importers:
         specifier: ^26.6.12
         version: 26.6.12
       typescript:
-        specifier: ^7.0.2
-        version: 7.0.2
+        specifier: ^7.1.2
+        version: 7.1.2
       vitest:
         specifier: ^5.1.2
-        version: 5.1.2(@types/node@26.6.12)(@vitest/browser-playwright@5.1.2)(@vitest/ui@5.1.2)(jsdom@31.0.1(@noble/hashes@2.4.0))(msw@3.0.11(@types/node@26.6.12)(graphql@16.14.2)(supports-color@11.0.0)(typescript@7.0.2)(vite@7.3.8(@types/node@26.6.12)(jiti@2.7.0)(lightningcss@1.33.0)(tsx@4.23.16)(yaml@2.9.1)))(vite@7.3.8(@types/node@26.6.12)(jiti@2.7.0)(lightningcss@1.33.0)(tsx@4.23.16)(yaml@2.9.1))
+        version: 5.1.2(@types/node@26.6.12)(@vitest/browser-playwright@5.1.2)(@vitest/ui@5.1.2)(jsdom@31.0.1(@noble/hashes@2.4.0))(msw@3.0.12(@types/node@26.6.12)(graphql@16.14.2)(supports-color@11.0.0)(typescript@7.1.2)(vite@7.3.8(@types/node@26.6.12)(jiti@2.7.0)(lightningcss@1.33.0)(tsx@4.23.16)(yaml@2.9.1)))(vite@7.3.8(@types/node@26.6.12)(jiti@2.7.0)(lightningcss@1.33.0)(tsx@4.23.16)(yaml@2.9.1))
 
   harnesses/codex:
     dependencies:
@@ -1378,11 +1378,11 @@ importers:
         specifier: ^26.6.12
         version: 26.6.12
       typescript:
-        specifier: ^7.0.2
-        version: 7.0.2
+        specifier: ^7.1.2
+        version: 7.1.2
       vitest:
         specifier: ^5.1.2
-        version: 5.1.2(@types/node@26.6.12)(@vitest/browser-playwright@5.1.2)(@vitest/ui@5.1.2)(jsdom@31.0.1(@noble/hashes@2.4.0))(msw@3.0.11(@types/node@26.6.12)(graphql@16.14.2)(supports-color@11.0.0)(typescript@7.0.2)(vite@7.3.8(@types/node@26.6.12)(jiti@2.7.0)(lightningcss@1.33.0)(tsx@4.23.16)(yaml@2.9.1)))(vite@7.3.8(@types/node@26.6.12)(jiti@2.7.0)(lightningcss@1.33.0)(tsx@4.23.16)(yaml@2.9.1))
+        version: 5.1.2(@types/node@26.6.12)(@vitest/browser-playwright@5.1.2)(@vitest/ui@5.1.2)(jsdom@31.0.1(@noble/hashes@2.4.0))(msw@3.0.12(@types/node@26.6.12)(graphql@16.14.2)(supports-color@11.0.0)(typescript@7.1.2)(vite@7.3.8(@types/node@26.6.12)(jiti@2.7.0)(lightningcss@1.33.0)(tsx@4.23.16)(yaml@2.9.1)))(vite@7.3.8(@types/node@26.6.12)(jiti@2.7.0)(lightningcss@1.33.0)(tsx@4.23.16)(yaml@2.9.1))
 
   harnesses/core:
     dependencies:
@@ -1400,11 +1400,11 @@ importers:
         specifier: ^26.6.12
         version: 26.6.12
       typescript:
-        specifier: ^7.0.2
-        version: 7.0.2
+        specifier: ^7.1.2
+        version: 7.1.2
       vitest:
         specifier: ^5.1.2
-        version: 5.1.2(@types/node@26.6.12)(@vitest/browser-playwright@5.1.2)(@vitest/ui@5.1.2)(jsdom@31.0.1(@noble/hashes@2.4.0))(msw@3.0.11(@types/node@26.6.12)(graphql@16.14.2)(supports-color@11.0.0)(typescript@7.0.2)(vite@7.3.8(@types/node@26.6.12)(jiti@2.7.0)(lightningcss@1.33.0)(tsx@4.23.16)(yaml@2.9.1)))(vite@7.3.8(@types/node@26.6.12)(jiti@2.7.0)(lightningcss@1.33.0)(tsx@4.23.16)(yaml@2.9.1))
+        version: 5.1.2(@types/node@26.6.12)(@vitest/browser-playwright@5.1.2)(@vitest/ui@5.1.2)(jsdom@31.0.1(@noble/hashes@2.4.0))(msw@3.0.12(@types/node@26.6.12)(graphql@16.14.2)(supports-color@11.0.0)(typescript@7.1.2)(vite@7.3.8(@types/node@26.6.12)(jiti@2.7.0)(lightningcss@1.33.0)(tsx@4.23.16)(yaml@2.9.1)))(vite@7.3.8(@types/node@26.6.12)(jiti@2.7.0)(lightningcss@1.33.0)(tsx@4.23.16)(yaml@2.9.1))
 
   harnesses/nova:
     dependencies:
@@ -1422,11 +1422,11 @@ importers:
         specifier: ^26.6.12
         version: 26.6.12
       typescript:
-        specifier: ^7.0.2
-        version: 7.0.2
+        specifier: ^7.1.2
+        version: 7.1.2
       vitest:
         specifier: ^5.1.2
-        version: 5.1.2(@types/node@26.6.12)(@vitest/browser-playwright@5.1.2)(@vitest/ui@5.1.2)(jsdom@31.0.1(@noble/hashes@2.4.0))(msw@3.0.11(@types/node@26.6.12)(graphql@16.14.2)(supports-color@11.0.0)(typescript@7.0.2)(vite@7.3.8(@types/node@26.6.12)(jiti@2.7.0)(lightningcss@1.33.0)(tsx@4.23.16)(yaml@2.9.1)))(vite@7.3.8(@types/node@26.6.12)(jiti@2.7.0)(lightningcss@1.33.0)(tsx@4.23.16)(yaml@2.9.1))
+        version: 5.1.2(@types/node@26.6.12)(@vitest/browser-playwright@5.1.2)(@vitest/ui@5.1.2)(jsdom@31.0.1(@noble/hashes@2.4.0))(msw@3.0.12(@types/node@26.6.12)(graphql@16.14.2)(supports-color@11.0.0)(typescript@7.1.2)(vite@7.3.8(@types/node@26.6.12)(jiti@2.7.0)(lightningcss@1.33.0)(tsx@4.23.16)(yaml@2.9.1)))(vite@7.3.8(@types/node@26.6.12)(jiti@2.7.0)(lightningcss@1.33.0)(tsx@4.23.16)(yaml@2.9.1))
 
   harnesses/opencode:
     dependencies:
@@ -1447,11 +1447,11 @@ importers:
         specifier: ^26.6.12
         version: 26.6.12
       typescript:
-        specifier: ^7.0.2
-        version: 7.0.2
+        specifier: ^7.1.2
+        version: 7.1.2
       vitest:
         specifier: ^5.1.2
-        version: 5.1.2(@types/node@26.6.12)(@vitest/browser-playwright@5.1.2)(@vitest/ui@5.1.2)(jsdom@31.0.1(@noble/hashes@2.4.0))(msw@3.0.11(@types/node@26.6.12)(graphql@16.14.2)(supports-color@11.0.0)(typescript@7.0.2)(vite@7.3.8(@types/node@26.6.12)(jiti@2.7.0)(lightningcss@1.33.0)(tsx@4.23.16)(yaml@2.9.1)))(vite@7.3.8(@types/node@26.6.12)(jiti@2.7.0)(lightningcss@1.33.0)(tsx@4.23.16)(yaml@2.9.1))
+        version: 5.1.2(@types/node@26.6.12)(@vitest/browser-playwright@5.1.2)(@vitest/ui@5.1.2)(jsdom@31.0.1(@noble/hashes@2.4.0))(msw@3.0.12(@types/node@26.6.12)(graphql@16.14.2)(supports-color@11.0.0)(typescript@7.1.2)(vite@7.3.8(@types/node@26.6.12)(jiti@2.7.0)(lightningcss@1.33.0)(tsx@4.23.16)(yaml@2.9.1)))(vite@7.3.8(@types/node@26.6.12)(jiti@2.7.0)(lightningcss@1.33.0)(tsx@4.23.16)(yaml@2.9.1))
 
   harnesses/pi:
     dependencies:
@@ -1472,11 +1472,11 @@ importers:
         specifier: ^26.6.12
         version: 26.6.12
       typescript:
-        specifier: ^7.0.2
-        version: 7.0.2
+        specifier: ^7.1.2
+        version: 7.1.2
       vitest:
         specifier: ^5.1.2
-        version: 5.1.2(@types/node@26.6.12)(@vitest/browser-playwright@5.1.2)(@vitest/ui@5.1.2)(jsdom@31.0.1(@noble/hashes@2.4.0))(msw@3.0.11(@types/node@26.6.12)(graphql@16.14.2)(supports-color@11.0.0)(typescript@7.0.2)(vite@7.3.8(@types/node@26.6.12)(jiti@2.7.0)(lightningcss@1.33.0)(tsx@4.23.16)(yaml@2.9.1)))(vite@7.3.8(@types/node@26.6.12)(jiti@2.7.0)(lightningcss@1.33.0)(tsx@4.23.16)(yaml@2.9.1))
+        version: 5.1.2(@types/node@26.6.12)(@vitest/browser-playwright@5.1.2)(@vitest/ui@5.1.2)(jsdom@31.0.1(@noble/hashes@2.4.0))(msw@3.0.12(@types/node@26.6.12)(graphql@16.14.2)(supports-color@11.0.0)(typescript@7.1.2)(vite@7.3.8(@types/node@26.6.12)(jiti@2.7.0)(lightningcss@1.33.0)(tsx@4.23.16)(yaml@2.9.1)))(vite@7.3.8(@types/node@26.6.12)(jiti@2.7.0)(lightningcss@1.33.0)(tsx@4.23.16)(yaml@2.9.1))
 
   libraries/emulator:
     dependencies:
@@ -1515,11 +1515,11 @@ importers:
         specifier: ~31.0.1
         version: 31.0.1(@noble/hashes@2.4.0)
       typescript:
-        specifier: ^7.0.2
-        version: 7.0.2
+        specifier: ^7.1.2
+        version: 7.1.2
       vitest:
         specifier: ^5.1.2
-        version: 5.1.2(@types/node@26.6.12)(@vitest/browser-playwright@5.1.2)(@vitest/ui@5.1.2)(jsdom@31.0.1(@noble/hashes@2.4.0))(msw@3.0.11(@types/node@26.6.12)(graphql@16.14.2)(supports-color@11.0.0)(typescript@7.0.2)(vite@7.3.8(@types/node@26.6.12)(jiti@2.7.0)(lightningcss@1.33.0)(tsx@4.23.16)(yaml@2.9.1)))(vite@7.3.8(@types/node@26.6.12)(jiti@2.7.0)(lightningcss@1.33.0)(tsx@4.23.16)(yaml@2.9.1))
+        version: 5.1.2(@types/node@26.6.12)(@vitest/browser-playwright@5.1.2)(@vitest/ui@5.1.2)(jsdom@31.0.1(@noble/hashes@2.4.0))(msw@3.0.12(@types/node@26.6.12)(graphql@16.14.2)(supports-color@11.0.0)(typescript@7.1.2)(vite@7.3.8(@types/node@26.6.12)(jiti@2.7.0)(lightningcss@1.33.0)(tsx@4.23.16)(yaml@2.9.1)))(vite@7.3.8(@types/node@26.6.12)(jiti@2.7.0)(lightningcss@1.33.0)(tsx@4.23.16)(yaml@2.9.1))
 
   libraries/forges:
     devDependencies:
@@ -1527,14 +1527,14 @@ importers:
         specifier: ^26.6.12
         version: 26.6.12
       msw:
-        specifier: ^3.0.11
-        version: 3.0.11(@types/node@26.6.12)(graphql@16.14.2)(supports-color@11.0.0)(typescript@7.0.2)(vite@7.3.8(@types/node@26.6.12)(jiti@2.7.0)(lightningcss@1.33.0)(tsx@4.23.16)(yaml@2.9.1))
+        specifier: ^3.0.12
+        version: 3.0.12(@types/node@26.6.12)(graphql@16.14.2)(supports-color@11.0.0)(typescript@7.1.2)(vite@7.3.8(@types/node@26.6.12)(jiti@2.7.0)(lightningcss@1.33.0)(tsx@4.23.16)(yaml@2.9.1))
       typescript:
-        specifier: ^7.0.2
-        version: 7.0.2
+        specifier: ^7.1.2
+        version: 7.1.2
       vitest:
         specifier: ^5.1.2
-        version: 5.1.2(@types/node@26.6.12)(@vitest/browser-playwright@5.1.2)(@vitest/ui@5.1.2)(jsdom@31.0.1(@noble/hashes@2.4.0))(msw@3.0.11(@types/node@26.6.12)(graphql@16.14.2)(supports-color@11.0.0)(typescript@7.0.2)(vite@7.3.8(@types/node@26.6.12)(jiti@2.7.0)(lightningcss@1.33.0)(tsx@4.23.16)(yaml@2.9.1)))(vite@7.3.8(@types/node@26.6.12)(jiti@2.7.0)(lightningcss@1.33.0)(tsx@4.23.16)(yaml@2.9.1))
+        version: 5.1.2(@types/node@26.6.12)(@vitest/browser-playwright@5.1.2)(@vitest/ui@5.1.2)(jsdom@31.0.1(@noble/hashes@2.4.0))(msw@3.0.12(@types/node@26.6.12)(graphql@16.14.2)(supports-color@11.0.0)(typescript@7.1.2)(vite@7.3.8(@types/node@26.6.12)(jiti@2.7.0)(lightningcss@1.33.0)(tsx@4.23.16)(yaml@2.9.1)))(vite@7.3.8(@types/node@26.6.12)(jiti@2.7.0)(lightningcss@1.33.0)(tsx@4.23.16)(yaml@2.9.1))
 
   libraries/log:
     dependencies:
@@ -1546,11 +1546,11 @@ importers:
         specifier: ^26.6.12
         version: 26.6.12
       typescript:
-        specifier: ^7.0.2
-        version: 7.0.2
+        specifier: ^7.1.2
+        version: 7.1.2
       vitest:
         specifier: ^5.1.2
-        version: 5.1.2(@types/node@26.6.12)(@vitest/browser-playwright@5.1.2)(@vitest/ui@5.1.2)(jsdom@31.0.1(@noble/hashes@2.4.0))(msw@3.0.11(@types/node@26.6.12)(graphql@16.14.2)(supports-color@11.0.0)(typescript@7.0.2)(vite@7.3.8(@types/node@26.6.12)(jiti@2.7.0)(lightningcss@1.33.0)(tsx@4.23.16)(yaml@2.9.1)))(vite@7.3.8(@types/node@26.6.12)(jiti@2.7.0)(lightningcss@1.33.0)(tsx@4.23.16)(yaml@2.9.1))
+        version: 5.1.2(@types/node@26.6.12)(@vitest/browser-playwright@5.1.2)(@vitest/ui@5.1.2)(jsdom@31.0.1(@noble/hashes@2.4.0))(msw@3.0.12(@types/node@26.6.12)(graphql@16.14.2)(supports-color@11.0.0)(typescript@7.1.2)(vite@7.3.8(@types/node@26.6.12)(jiti@2.7.0)(lightningcss@1.33.0)(tsx@4.23.16)(yaml@2.9.1)))(vite@7.3.8(@types/node@26.6.12)(jiti@2.7.0)(lightningcss@1.33.0)(tsx@4.23.16)(yaml@2.9.1))
 
   libraries/sandbox:
     devDependencies:
@@ -1558,11 +1558,11 @@ importers:
         specifier: ^26.6.12
         version: 26.6.12
       typescript:
-        specifier: ^7.0.2
-        version: 7.0.2
+        specifier: ^7.1.2
+        version: 7.1.2
       vitest:
         specifier: ^5.1.2
-        version: 5.1.2(@types/node@26.6.12)(@vitest/browser-playwright@5.1.2)(@vitest/ui@5.1.2)(jsdom@31.0.1(@noble/hashes@2.4.0))(msw@3.0.11(@types/node@26.6.12)(graphql@16.14.2)(supports-color@11.0.0)(typescript@7.0.2)(vite@7.3.8(@types/node@26.6.12)(jiti@2.7.0)(lightningcss@1.33.0)(tsx@4.23.16)(yaml@2.9.1)))(vite@7.3.8(@types/node@26.6.12)(jiti@2.7.0)(lightningcss@1.33.0)(tsx@4.23.16)(yaml@2.9.1))
+        version: 5.1.2(@types/node@26.6.12)(@vitest/browser-playwright@5.1.2)(@vitest/ui@5.1.2)(jsdom@31.0.1(@noble/hashes@2.4.0))(msw@3.0.12(@types/node@26.6.12)(graphql@16.14.2)(supports-color@11.0.0)(typescript@7.1.2)(vite@7.3.8(@types/node@26.6.12)(jiti@2.7.0)(lightningcss@1.33.0)(tsx@4.23.16)(yaml@2.9.1)))(vite@7.3.8(@types/node@26.6.12)(jiti@2.7.0)(lightningcss@1.33.0)(tsx@4.23.16)(yaml@2.9.1))
 
   libraries/secrets:
     devDependencies:
@@ -1570,11 +1570,11 @@ importers:
         specifier: ^26.6.12
         version: 26.6.12
       typescript:
-        specifier: ^7.0.2
-        version: 7.0.2
+        specifier: ^7.1.2
+        version: 7.1.2
       vitest:
         specifier: ^5.1.2
-        version: 5.1.2(@types/node@26.6.12)(@vitest/browser-playwright@5.1.2)(@vitest/ui@5.1.2)(jsdom@31.0.1(@noble/hashes@2.4.0))(msw@3.0.11(@types/node@26.6.12)(graphql@16.14.2)(supports-color@11.0.0)(typescript@7.0.2)(vite@7.3.8(@types/node@26.6.12)(jiti@2.7.0)(lightningcss@1.33.0)(tsx@4.23.16)(yaml@2.9.1)))(vite@7.3.8(@types/node@26.6.12)(jiti@2.7.0)(lightningcss@1.33.0)(tsx@4.23.16)(yaml@2.9.1))
+        version: 5.1.2(@types/node@26.6.12)(@vitest/browser-playwright@5.1.2)(@vitest/ui@5.1.2)(jsdom@31.0.1(@noble/hashes@2.4.0))(msw@3.0.12(@types/node@26.6.12)(graphql@16.14.2)(supports-color@11.0.0)(typescript@7.1.2)(vite@7.3.8(@types/node@26.6.12)(jiti@2.7.0)(lightningcss@1.33.0)(tsx@4.23.16)(yaml@2.9.1)))(vite@7.3.8(@types/node@26.6.12)(jiti@2.7.0)(lightningcss@1.33.0)(tsx@4.23.16)(yaml@2.9.1))
 
   libraries/terminal:
     dependencies:
@@ -1589,8 +1589,8 @@ importers:
         specifier: ^26.6.12
         version: 26.6.12
       fast-check:
-        specifier: 4.11.0
-        version: 4.11.0
+        specifier: 5.0.1
+        version: 5.0.1
       jsdom:
         specifier: ~31.0.1
         version: 31.0.1(@noble/hashes@2.4.0)
@@ -1598,11 +1598,11 @@ importers:
         specifier: 'catalog:'
         version: 1.2.0-beta.14(patch_hash=c78e0cc7eff2e13ea3521779288bbaad7b96df25030516a8aa8acd64fde92224)
       typescript:
-        specifier: ^7.0.2
-        version: 7.0.2
+        specifier: ^7.1.2
+        version: 7.1.2
       vitest:
         specifier: ^5.1.2
-        version: 5.1.2(@types/node@26.6.12)(@vitest/browser-playwright@5.1.2)(@vitest/ui@5.1.2)(jsdom@31.0.1(@noble/hashes@2.4.0))(msw@3.0.11(@types/node@26.6.12)(graphql@16.14.2)(supports-color@11.0.0)(typescript@7.0.2)(vite@7.3.8(@types/node@26.6.12)(jiti@2.7.0)(lightningcss@1.33.0)(tsx@4.23.16)(yaml@2.9.1)))(vite@7.3.8(@types/node@26.6.12)(jiti@2.7.0)(lightningcss@1.33.0)(tsx@4.23.16)(yaml@2.9.1))
+        version: 5.1.2(@types/node@26.6.12)(@vitest/browser-playwright@5.1.2)(@vitest/ui@5.1.2)(jsdom@31.0.1(@noble/hashes@2.4.0))(msw@3.0.12(@types/node@26.6.12)(graphql@16.14.2)(supports-color@11.0.0)(typescript@7.1.2)(vite@7.3.8(@types/node@26.6.12)(jiti@2.7.0)(lightningcss@1.33.0)(tsx@4.23.16)(yaml@2.9.1)))(vite@7.3.8(@types/node@26.6.12)(jiti@2.7.0)(lightningcss@1.33.0)(tsx@4.23.16)(yaml@2.9.1))
 
   libraries/tui-input:
     dependencies:
@@ -1614,11 +1614,11 @@ importers:
         specifier: ^26.6.12
         version: 26.6.12
       typescript:
-        specifier: ^7.0.2
-        version: 7.0.2
+        specifier: ^7.1.2
+        version: 7.1.2
       vitest:
         specifier: ^5.1.2
-        version: 5.1.2(@types/node@26.6.12)(@vitest/browser-playwright@5.1.2)(@vitest/ui@5.1.2)(jsdom@31.0.1(@noble/hashes@2.4.0))(msw@3.0.11(@types/node@26.6.12)(graphql@16.14.2)(supports-color@11.0.0)(typescript@7.0.2)(vite@7.3.8(@types/node@26.6.12)(jiti@2.7.0)(lightningcss@1.33.0)(tsx@4.23.16)(yaml@2.9.1)))(vite@7.3.8(@types/node@26.6.12)(jiti@2.7.0)(lightningcss@1.33.0)(tsx@4.23.16)(yaml@2.9.1))
+        version: 5.1.2(@types/node@26.6.12)(@vitest/browser-playwright@5.1.2)(@vitest/ui@5.1.2)(jsdom@31.0.1(@noble/hashes@2.4.0))(msw@3.0.12(@types/node@26.6.12)(graphql@16.14.2)(supports-color@11.0.0)(typescript@7.1.2)(vite@7.3.8(@types/node@26.6.12)(jiti@2.7.0)(lightningcss@1.33.0)(tsx@4.23.16)(yaml@2.9.1)))(vite@7.3.8(@types/node@26.6.12)(jiti@2.7.0)(lightningcss@1.33.0)(tsx@4.23.16)(yaml@2.9.1))
 
   libraries/viewers:
     dependencies:
@@ -1700,13 +1700,13 @@ importers:
         version: 0.187.0
       '@vitest/browser-playwright':
         specifier: 5.1.2
-        version: 5.1.2(msw@3.0.11(@types/node@26.6.12)(graphql@16.14.2)(supports-color@11.0.0)(typescript@7.0.2)(vite@7.3.8(@types/node@26.6.12)(jiti@2.7.0)(lightningcss@1.33.0)(tsx@4.23.16)(yaml@2.9.1)))(playwright@1.66.0)(vite@7.3.8(@types/node@26.6.12)(jiti@2.7.0)(lightningcss@1.33.0)(tsx@4.23.16)(yaml@2.9.1))(vitest@5.1.2)
+        version: 5.1.2(msw@3.0.12(@types/node@26.6.12)(graphql@16.14.2)(supports-color@11.0.0)(typescript@7.1.2)(vite@7.3.8(@types/node@26.6.12)(jiti@2.7.0)(lightningcss@1.33.0)(tsx@4.23.16)(yaml@2.9.1)))(playwright@1.66.1)(vite@7.3.8(@types/node@26.6.12)(jiti@2.7.0)(lightningcss@1.33.0)(tsx@4.23.16)(yaml@2.9.1))(vitest@5.1.2)
       electron:
         specifier: 'catalog:'
         version: 45.7.0(supports-color@11.0.0)
       playwright:
-        specifier: ^1.66.0
-        version: 1.66.0
+        specifier: ^1.66.1
+        version: 1.66.1
       react:
         specifier: ^19.3.1
         version: 19.3.1
@@ -1714,11 +1714,11 @@ importers:
         specifier: ^19.3.1
         version: 19.3.1(react@19.3.1)
       typescript:
-        specifier: ^7.0.2
-        version: 7.0.2
+        specifier: ^7.1.2
+        version: 7.1.2
       vitest:
         specifier: ^5.1.2
-        version: 5.1.2(@types/node@26.6.12)(@vitest/browser-playwright@5.1.2)(@vitest/ui@5.1.2)(jsdom@31.0.1(@noble/hashes@2.4.0))(msw@3.0.11(@types/node@26.6.12)(graphql@16.14.2)(supports-color@11.0.0)(typescript@7.0.2)(vite@7.3.8(@types/node@26.6.12)(jiti@2.7.0)(lightningcss@1.33.0)(tsx@4.23.16)(yaml@2.9.1)))(vite@7.3.8(@types/node@26.6.12)(jiti@2.7.0)(lightningcss@1.33.0)(tsx@4.23.16)(yaml@2.9.1))
+        version: 5.1.2(@types/node@26.6.12)(@vitest/browser-playwright@5.1.2)(@vitest/ui@5.1.2)(jsdom@31.0.1(@noble/hashes@2.4.0))(msw@3.0.12(@types/node@26.6.12)(graphql@16.14.2)(supports-color@11.0.0)(typescript@7.1.2)(vite@7.3.8(@types/node@26.6.12)(jiti@2.7.0)(lightningcss@1.33.0)(tsx@4.23.16)(yaml@2.9.1)))(vite@7.3.8(@types/node@26.6.12)(jiti@2.7.0)(lightningcss@1.33.0)(tsx@4.23.16)(yaml@2.9.1))
 
   libraries/wire:
     dependencies:
@@ -1737,7 +1737,7 @@ importers:
     devDependencies:
       '@orpc/server':
         specifier: 'catalog:'
-        version: 1.17.4(ws@8.23.2)
+        version: 1.17.4(ws@8.23.4)
       '@types/node':
         specifier: ^26.6.12
         version: 26.6.12
@@ -1748,14 +1748,14 @@ importers:
         specifier: 'catalog:'
         version: 45.7.0(supports-color@11.0.0)
       typescript:
-        specifier: ^7.0.2
-        version: 7.0.2
+        specifier: ^7.1.2
+        version: 7.1.2
       vitest:
         specifier: ^5.1.2
-        version: 5.1.2(@types/node@26.6.12)(@vitest/browser-playwright@5.1.2)(@vitest/ui@5.1.2)(jsdom@31.0.1(@noble/hashes@2.4.0))(msw@3.0.11(@types/node@26.6.12)(graphql@16.14.2)(supports-color@11.0.0)(typescript@7.0.2)(vite@7.3.8(@types/node@26.6.12)(jiti@2.7.0)(lightningcss@1.33.0)(tsx@4.23.16)(yaml@2.9.1)))(vite@7.3.8(@types/node@26.6.12)(jiti@2.7.0)(lightningcss@1.33.0)(tsx@4.23.16)(yaml@2.9.1))
+        version: 5.1.2(@types/node@26.6.12)(@vitest/browser-playwright@5.1.2)(@vitest/ui@5.1.2)(jsdom@31.0.1(@noble/hashes@2.4.0))(msw@3.0.12(@types/node@26.6.12)(graphql@16.14.2)(supports-color@11.0.0)(typescript@7.1.2)(vite@7.3.8(@types/node@26.6.12)(jiti@2.7.0)(lightningcss@1.33.0)(tsx@4.23.16)(yaml@2.9.1)))(vite@7.3.8(@types/node@26.6.12)(jiti@2.7.0)(lightningcss@1.33.0)(tsx@4.23.16)(yaml@2.9.1))
       ws:
         specifier: 'catalog:'
-        version: 8.23.2
+        version: 8.23.4
 
   tools/atlas:
     dependencies:
@@ -1769,8 +1769,8 @@ importers:
         specifier: ^2.1.1
         version: 2.1.1
       lucide-react:
-        specifier: ^1.93.0
-        version: 1.93.0(@types/react@19.3.4)(react@19.3.1)
+        specifier: ^1.94.0
+        version: 1.94.0(@types/react@19.3.4)(react@19.3.1)
       react:
         specifier: ^19.3.1
         version: 19.3.1
@@ -1778,8 +1778,8 @@ importers:
         specifier: ^19.3.1
         version: 19.3.1(react@19.3.1)
       react-router:
-        specifier: ^8.5.4
-        version: 8.5.4(@types/react-dom@19.3.0(@types/react@19.3.4))(@types/react@19.3.4)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+        specifier: ^8.5.5
+        version: 8.5.5(@types/react-dom@19.3.0(@types/react@19.3.4))(@types/react@19.3.4)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
     devDependencies:
       '@novadeck/protocol':
         specifier: workspace:*
@@ -1803,14 +1803,14 @@ importers:
         specifier: ^4.3.5
         version: 4.3.5
       typescript:
-        specifier: ^7.0.2
-        version: 7.0.2
+        specifier: ^7.1.2
+        version: 7.1.2
       vite:
         specifier: ^7.3.8
         version: 7.3.8(@types/node@26.6.12)(jiti@2.7.0)(lightningcss@1.33.0)(tsx@4.23.16)(yaml@2.9.1)
       vitest:
         specifier: ^5.1.2
-        version: 5.1.2(@types/node@26.6.12)(@vitest/browser-playwright@5.1.2)(@vitest/ui@5.1.2)(jsdom@31.0.1(@noble/hashes@2.4.0))(msw@3.0.11(@types/node@26.6.12)(graphql@16.14.2)(supports-color@11.0.0)(typescript@7.0.2)(vite@7.3.8(@types/node@26.6.12)(jiti@2.7.0)(lightningcss@1.33.0)(tsx@4.23.16)(yaml@2.9.1)))(vite@7.3.8(@types/node@26.6.12)(jiti@2.7.0)(lightningcss@1.33.0)(tsx@4.23.16)(yaml@2.9.1))
+        version: 5.1.2(@types/node@26.6.12)(@vitest/browser-playwright@5.1.2)(@vitest/ui@5.1.2)(jsdom@31.0.1(@noble/hashes@2.4.0))(msw@3.0.12(@types/node@26.6.12)(graphql@16.14.2)(supports-color@11.0.0)(typescript@7.1.2)(vite@7.3.8(@types/node@26.6.12)(jiti@2.7.0)(lightningcss@1.33.0)(tsx@4.23.16)(yaml@2.9.1)))(vite@7.3.8(@types/node@26.6.12)(jiti@2.7.0)(lightningcss@1.33.0)(tsx@4.23.16)(yaml@2.9.1))
       zod:
         specifier: 'catalog:'
         version: 4.6.7
@@ -1824,14 +1824,14 @@ importers:
         specifier: 0.28.2
         version: 0.28.2
       typescript:
-        specifier: ^7.0.2
-        version: 7.0.2
+        specifier: ^7.1.2
+        version: 7.1.2
       vite:
         specifier: ^7.3.8
         version: 7.3.8(@types/node@26.6.12)(jiti@2.7.0)(lightningcss@1.33.0)(tsx@4.23.16)(yaml@2.9.1)
       vitest:
         specifier: ^5.1.2
-        version: 5.1.2(@types/node@26.6.12)(@vitest/browser-playwright@5.1.2)(@vitest/ui@5.1.2)(jsdom@31.0.1(@noble/hashes@2.4.0))(msw@3.0.11(@types/node@26.6.12)(graphql@16.14.2)(supports-color@11.0.0)(typescript@7.0.2)(vite@7.3.8(@types/node@26.6.12)(jiti@2.7.0)(lightningcss@1.33.0)(tsx@4.23.16)(yaml@2.9.1)))(vite@7.3.8(@types/node@26.6.12)(jiti@2.7.0)(lightningcss@1.33.0)(tsx@4.23.16)(yaml@2.9.1))
+        version: 5.1.2(@types/node@26.6.12)(@vitest/browser-playwright@5.1.2)(@vitest/ui@5.1.2)(jsdom@31.0.1(@noble/hashes@2.4.0))(msw@3.0.12(@types/node@26.6.12)(graphql@16.14.2)(supports-color@11.0.0)(typescript@7.1.2)(vite@7.3.8(@types/node@26.6.12)(jiti@2.7.0)(lightningcss@1.33.0)(tsx@4.23.16)(yaml@2.9.1)))(vite@7.3.8(@types/node@26.6.12)(jiti@2.7.0)(lightningcss@1.33.0)(tsx@4.23.16)(yaml@2.9.1))
 
 packages:
 
@@ -1980,6 +1980,10 @@ packages:
 
   '@conventional-changelog/template@1.4.0':
     resolution: {integrity: sha512-aalGyl7dbB5PArRebDIX43ZvBlXrYm9uWzGJ26t+4SzJVPsOuvfILGGbw5X4yX7i50YEmJ8zvbiWnqH/AAnZqg==}
+    engines: {node: '>=22'}
+
+  '@conventional-changelog/template@1.4.2':
+    resolution: {integrity: sha512-yi7WlxTPq/SzXDCAKAo5IaaacwUh7qiWyosGKbnBrSUIs3gh/ygQ4kV1AQ7OoVDQBF9qmwGxpfvyEosws9abKQ==}
     engines: {node: '>=22'}
 
   '@dimforge/rapier3d-compat@0.12.0':
@@ -2441,103 +2445,103 @@ packages:
   '@jridgewell/trace-mapping@0.3.31':
     resolution: {integrity: sha512-zzNR+SdQSDJzc8joaeP8QQoCQr8NuYx2dIIytl1QeBEZHJ9uW6hebsrYgbz8hJwUQao3TWCMtmfV8Nu1twOLAw==}
 
-  '@koromix/koffi-android-arm64@3.5.0':
-    resolution: {integrity: sha512-OlO3+WVHnJnOi3+1r8itk19zU+0GOfU2gTnnE8NXJ6LSZthLPUXGqCWwOmEiNX2BIrTsaGN8Vaw7AXB2vU8UGA==}
+  '@koromix/koffi-android-arm64@3.5.1':
+    resolution: {integrity: sha512-9SmF2Loz4vhZKLjS4bN7pj5q+d1sDjRzJd99QPHVu+lDVh7TEKbFl3ByFz81GagwDgHZ+cJzd77L6Uu+d883CQ==}
     cpu: [arm64]
     os: [android]
 
-  '@koromix/koffi-android-x64@3.5.0':
-    resolution: {integrity: sha512-nYvSjkGhTbJd3FeccSLvcNnlebd8yU+xC/abFlIYMe4gYL96Rk3phVFluN6btEzEyrdppofP7uiL7EWcHAmVsg==}
+  '@koromix/koffi-android-x64@3.5.1':
+    resolution: {integrity: sha512-pg3IC66VGprYxqhhno203EzLmkpVPCm5h5Y2L1WnRIL4U/NOIYxgQ2156R3o0tJjhm7vXzFruGwVZ+/ffC3pzg==}
     cpu: [x64]
     os: [android]
 
-  '@koromix/koffi-darwin-arm64@3.5.0':
-    resolution: {integrity: sha512-EGWvbal8+RnOKZeHSI1QNlTq6Ce+H0CTwKalN2Up7WmM+GkjQZMXc9nR7Ozj2cezgYko7Q5uP+FZD1XkE8e41w==}
+  '@koromix/koffi-darwin-arm64@3.5.1':
+    resolution: {integrity: sha512-zG+PeEzi0EKVWmN8dQZE8SYNmtrj95si2Lg5jqV+lh7QQDd4xTIAazkyS2iRTGMGpXfFNlvzC6V8nqND5ucZSA==}
     cpu: [arm64]
     os: [darwin]
 
-  '@koromix/koffi-darwin-x64@3.5.0':
-    resolution: {integrity: sha512-Fni2JGhIkzg5Zd9+R18fMeoSxDn70JxIPebv+F+TiWitPg8k/aF4POH0XO1GCjOdc9IVkulcP+s9fpiH8Is1yQ==}
+  '@koromix/koffi-darwin-x64@3.5.1':
+    resolution: {integrity: sha512-vM0VWeSvfMRwDlEd2X+/cAiroe5EYweHMJLfFLNRDehYJnZ/2XPBmTZtJDD+JJZbgB7uOTlmg4YVBMsdI91ZwQ==}
     cpu: [x64]
     os: [darwin]
 
-  '@koromix/koffi-freebsd-arm64@3.5.0':
-    resolution: {integrity: sha512-CiMrWyYIAFyxozCpGModg3ekxPp+K3H3SUXkDuRkyETEr5vLXJmG6T7aelU0B6XgAEq3z4o4WuL3A/2ehGDdIg==}
+  '@koromix/koffi-freebsd-arm64@3.5.1':
+    resolution: {integrity: sha512-sf7BV1avmqdPFU0ZtG4a+CrCJyjtJ8CYTjOLgeJIEh5wn34X/uolyPJ0HM7AQpR8eh7ufrhOMGx2NCAXvi2etA==}
     cpu: [arm64]
     os: [freebsd]
 
-  '@koromix/koffi-freebsd-ia32@3.5.0':
-    resolution: {integrity: sha512-75N6YRf2Ha6QDFNuJjRl8/ZEKVUcnrbwqaN5owZBosWeCC0kT6OfdX73AG2CkN6NbRHRga4CqWjIOYW+MFJ2pA==}
+  '@koromix/koffi-freebsd-ia32@3.5.1':
+    resolution: {integrity: sha512-42txNGzZbk80NRUJ4OALX5DX/w7Xn88nyROb84qonwsd4A3stEmj9pZLPi9u5XlfgfjWpt26i1Gpt4Wj65u6NA==}
     cpu: [ia32]
     os: [freebsd]
 
-  '@koromix/koffi-freebsd-x64@3.5.0':
-    resolution: {integrity: sha512-76B0IUhXCJQ20eN8xGUoQriPvum8tS2XIAp0XnWOF2JeJ9pj3qGFeF0wy4RS16IhUmojjwMz6KzLw44Gh8r6Pw==}
+  '@koromix/koffi-freebsd-x64@3.5.1':
+    resolution: {integrity: sha512-KGo2WGkP7Pv+m0Kuc56I8cfRFsgmUmKDJq+km6mkj9sj3+i3Raup42PJlJ8dDXZbBLdGtoTbzXdcxJdv4I4kAA==}
     cpu: [x64]
     os: [freebsd]
 
-  '@koromix/koffi-linux-arm64@3.5.0':
-    resolution: {integrity: sha512-uZp7bpbzcoPz5dYD4dsAlcxDDA7FWUCKWQBCuUa2/jME/gOvkkAg44QtyNeg4/aHqJkuOdM+yjowVFU69o7Oig==}
+  '@koromix/koffi-linux-arm64@3.5.1':
+    resolution: {integrity: sha512-8vw6pFLGK4qkdY5q4NiWPOFKs0sNTREkxdyi41EpCSusGEEPmCIdJ5bbGxviY4ccoE2+P5VHqFZbl+y6hqkQWA==}
     cpu: [arm64]
     os: [linux]
 
-  '@koromix/koffi-linux-arm@3.5.0':
-    resolution: {integrity: sha512-c+pVeVBz7fn0GcMBbjtwRz3ejCBzM9bLW0nBxHfypIY7jgOEPooDer4a/6lOsw8DpEQ1Oq4R0qNF4t8Ft5mUQg==}
+  '@koromix/koffi-linux-arm@3.5.1':
+    resolution: {integrity: sha512-SWR3bbOt22u3+kPrxIo7i6bbt4viYKorr6IiXHXQ2CDsM74PB1ANby91e3RqKdriH4QW5dV4uxOaU45zOTxfQw==}
     cpu: [arm]
     os: [linux]
 
-  '@koromix/koffi-linux-ia32@3.5.0':
-    resolution: {integrity: sha512-ic8TLb5dFEWnMPjAG7WK3hjmUwVsH63bBn4rDJ85AGT9NTPDtYmzcmSuSa6GNrM+6X1CO5lDRpwcPh5kS0dykA==}
+  '@koromix/koffi-linux-ia32@3.5.1':
+    resolution: {integrity: sha512-zH8fzOj7R1Aa2ZlPMGIYK4T7PhdzEY6nE6cNNqRGhvD9FA4sCMlYjuuveAF9tnREEBuHrUKpITyoYatoItIL6g==}
     cpu: [ia32]
     os: [linux]
 
-  '@koromix/koffi-linux-loong64@3.5.0':
-    resolution: {integrity: sha512-KLx8Vceu9xneLOR79yRkkIPFNfNzmyAgSlmbgMvPyzyR7UaIp3ngHFjlbeAy7pGk/6h6Ujdo9cQdWtX2U4f6LA==}
+  '@koromix/koffi-linux-loong64@3.5.1':
+    resolution: {integrity: sha512-6wm1ksHAIk3uIRrY/rodqu9p4sS573SWYDf4uRWqg/1twXpBpT1XHfCoJ9aYqPWvk26er1UyQUB3QGtPKrFE/A==}
     cpu: [loong64]
     os: [linux]
 
-  '@koromix/koffi-linux-ppc64@3.5.0':
-    resolution: {integrity: sha512-bbmdfwn1jPJEXMZX6u7p7ZAdWgR3PzAsrQj5G/3qpWxQlw+huNjgz6mPNnPkBk5udubCr2WevIZChH5+doQ73g==}
+  '@koromix/koffi-linux-ppc64@3.5.1':
+    resolution: {integrity: sha512-/Z3IQjhEtD4EgIuqIS9AxP4/OCIywMXsZX2x6jTrrv1JlU+s9X3LVEuQsI5kUh9d92QBQ6kNy09o+fx5z3qKHg==}
     cpu: [ppc64]
     os: [linux]
 
-  '@koromix/koffi-linux-riscv64@3.5.0':
-    resolution: {integrity: sha512-ld4vS+s+SBBOWTjP4iXagqv7HXAZESKX9wd6TWRnKirUoWDawPILJZZ9YyG2qxnbIxbWtcPdLVKkMSK678DQBg==}
+  '@koromix/koffi-linux-riscv64@3.5.1':
+    resolution: {integrity: sha512-etfo9ETdwizSMbcQIPdurV/sI649HkX65EPGBL/eWWIYq928839QbBrQHbnBIjIkN7euI2fNZEWKFkcGwUJn9w==}
     cpu: [riscv64]
     os: [linux]
 
-  '@koromix/koffi-linux-x64@3.5.0':
-    resolution: {integrity: sha512-X7PbJvrqh9M6Z+lQsZB9Mr9YbOYlHVoUUdrS1wfXhAvXB3NYzPcqpoMHZMbdAbjoB8poW6/xCkZcOiPgjFEtNg==}
+  '@koromix/koffi-linux-x64@3.5.1':
+    resolution: {integrity: sha512-JgonkVeXsic592tPyo7SWPouzxYRUi3dwHZwa7YY+Vkji1IYhz5CtmRzu8OP2wEINinPi1LtNDsvpa0y+a8MwA==}
     cpu: [x64]
     os: [linux]
 
-  '@koromix/koffi-openbsd-arm64@3.5.0':
-    resolution: {integrity: sha512-0xdyotNdhLXLSuv17Vhn6ZzlTRkmvtyHlgVrt5+OscgCe+Ppf/lfBV14IGbXrv4HUteT5MrHAniVmx3ZSckAZA==}
+  '@koromix/koffi-openbsd-arm64@3.5.1':
+    resolution: {integrity: sha512-aEt5RfpvAQujqoNbN3EqHPGYAnmB3SNyKqNlHhhuQ5lJ42mqikmonsTKrtsezoCRSbJkZ8DtdY46pkSepnSB1g==}
     cpu: [arm64]
     os: [openbsd]
 
-  '@koromix/koffi-openbsd-ia32@3.5.0':
-    resolution: {integrity: sha512-vIpUqhFwLBtGD+O4/RRoSQeWXAM9bAdryJhjVwaGnUOFNZJpTaTOCRWmXE2xP+jPA7y7V23rzsiUXds36HuK6A==}
+  '@koromix/koffi-openbsd-ia32@3.5.1':
+    resolution: {integrity: sha512-wghRnmYxbpBOUBb4Rxbs0FIfgaDKrgBf3lSdv40jTzvIrXerdL4/awI/M0W6yhDd0tSIJXmB4mDJcFegqz6VnQ==}
     cpu: [ia32]
     os: [openbsd]
 
-  '@koromix/koffi-openbsd-x64@3.5.0':
-    resolution: {integrity: sha512-poy+SQKuI2Fm52LNAJXvVoo39B6o3BIlUyQKewXinq1WEPorNgaJC1yDvupSSc752ZjV1v6XxBT3ezPlU8n58Q==}
+  '@koromix/koffi-openbsd-x64@3.5.1':
+    resolution: {integrity: sha512-CDE74dKKx012JfJtaCiBSrVGSR/SdSu8Ie4FeyM/f5jLlMyCtLjQrJQH42UKFVexotfoFBjm0652GqacvKJRfg==}
     cpu: [x64]
     os: [openbsd]
 
-  '@koromix/koffi-win32-arm64@3.5.0':
-    resolution: {integrity: sha512-Pnny5h5NiVdD1eIPsdUpaKKMJzYOjGjiSQ3pZM3GvR3TJYD+npGCQVJtxrTbwsD4o8c8AKt+YAZyZeiGxRpJdg==}
+  '@koromix/koffi-win32-arm64@3.5.1':
+    resolution: {integrity: sha512-C4KUSK9lwmug57dP22nKDt88+FE7pzVC4fMeZCMAbVW36Erta5I5avJpb5Lkt1i6I5Lh0hmJ0KMMc3OefZ0hTA==}
     cpu: [arm64]
     os: [win32]
 
-  '@koromix/koffi-win32-ia32@3.5.0':
-    resolution: {integrity: sha512-0FvQaDyPa3IUk1odhFEspirPu/Pw9s+YbaRwqfjW1bllvWxahp0oeuLazJiY3wzNhF/hcgPGve/B3WezepxC1A==}
+  '@koromix/koffi-win32-ia32@3.5.1':
+    resolution: {integrity: sha512-/MrHkUUE5bhQeW1tSfBeOnF7BGYZ8v77nfLNDXEEhbjm92ZKBdBdKmA0t94IY/ULPh2c9SJzNCSSIm1C4jK5BA==}
     cpu: [ia32]
     os: [win32]
 
-  '@koromix/koffi-win32-x64@3.5.0':
-    resolution: {integrity: sha512-eiQ6mC8nEPL9VzEk6PgvglH4CV/vEl0eSvkwGFg2XCTQeZ/9FpQBm5dB0kzCiiIfhfVdRrU4oHwi/AJRKHOUcg==}
+  '@koromix/koffi-win32-x64@3.5.1':
+    resolution: {integrity: sha512-bQum9wgEKRQKlMSRdbt2AMFO14SJLgOqKiJUdoQLwQXu1Qx9nbj8lAVezayDk68ZbSSI+CyXLQYp0PD2OI06yg==}
     cpu: [x64]
     os: [win32]
 
@@ -2603,8 +2607,8 @@ packages:
   '@msw/url@0.1.3':
     resolution: {integrity: sha512-IvN0kCVRFtr12gBS3Nk8PRqjWjE/80ydze2DNQ0Z74ZjnMDWibVoaYFqGv9vR2LoiUfcVgEVaBWLFyp15M5YJg==}
 
-  '@mswjs/interceptors@0.45.15':
-    resolution: {integrity: sha512-/coXOxUYnMMs9qo89dvi7wi+H8KZScaCxM5I7M66Sy6ftIYrHsoO5XbHr3Y598ybwHhKgZhy5NjHg7lPvPRv3A==}
+  '@mswjs/interceptors@0.45.16':
+    resolution: {integrity: sha512-OHIAaRTqvQcYe1NUvVS18qJh77oDeuXxylu+2ND65KinKxn4sPdYkKKjs/6XCj3Y03/mVnCzMJLQ2koQw0M3mQ==}
     engines: {node: '>=22'}
 
   '@napi-rs/lzma-linux-x64-gnu@1.5.1':
@@ -3394,33 +3398,33 @@ packages:
     peerDependencies:
       vite: ^5.2.0 || ^6 || ^7 || ^8
 
-  '@turbo/darwin-64@2.11.16':
-    resolution: {integrity: sha512-aAr51BpWcjhMxKGZVvwW7pndXpG1VpZChdxmsCkx1s76QfppWn5Fk+KNdnkZcgssYZ16VtY6+9JAh6YSrZEPLg==}
+  '@turbo/darwin-64@2.11.17':
+    resolution: {integrity: sha512-MpAFeWLH3DSXtT/N47Ix8LceqMuFXiPc9PBkRSu7vcx+0rUcQwzWP0SOfhxeceKxcoyT15H4LTxKb8JCwtrE8Q==}
     cpu: [x64]
     os: [darwin]
 
-  '@turbo/darwin-arm64@2.11.16':
-    resolution: {integrity: sha512-tLBvoJGvPmO+nTzmJJo+UENn1n376IngVZYHekygs8cgeVr9cKlDeGAwY+Q8vUbs7LRamO/BETa/VwWe7BWO6Q==}
+  '@turbo/darwin-arm64@2.11.17':
+    resolution: {integrity: sha512-vlLEfRblrxKhhe+V2GjogzaLK0r1KmHljcnll+ZPtfJ8Ywt9RANhey1i7P6wFgxU30My0MBW2Ud+aYiyXe0Gig==}
     cpu: [arm64]
     os: [darwin]
 
-  '@turbo/linux-64@2.11.16':
-    resolution: {integrity: sha512-i/zM+F63oz669vC7QkpINstE+L/7QiQEImMUBWV6QEcVvjeSr7ZEQmM0o0pW13JYglyc321nEHLRNHj0FGW4nQ==}
+  '@turbo/linux-64@2.11.17':
+    resolution: {integrity: sha512-5mMPoTqd0t/ysG/C8MwVzGtYvEd6D5X7TfUfLho7sgHwVkpo4qZCuK2xvkpA03dr54yVSDS0PDqdiR8eDylEaA==}
     cpu: [x64]
     os: [android, linux]
 
-  '@turbo/linux-arm64@2.11.16':
-    resolution: {integrity: sha512-1dvIrhaHQXxqF4+b7kJ6F+3vul9VlzpveZVvZS/1SA5b6iDsSa1kbpgCdDw3KoYLK0x6MssxzevpEMIvnmsNlQ==}
+  '@turbo/linux-arm64@2.11.17':
+    resolution: {integrity: sha512-Zn6KWvQHJXdhionK/dshA7AQSdu6x/vwpG2COXWJo6za3b93bHVYJnHilKbGtTuom+X1qMtmyySC2iLnKtW/Lw==}
     cpu: [arm64]
     os: [android, linux]
 
-  '@turbo/windows-64@2.11.16':
-    resolution: {integrity: sha512-6AA1QU64VK9lrs02s7KjR2NhzKZorpuFMKPFV/VkOY+O0aQ8jplQ0zT3TO2AlDAllZohn6cyu26xrPnT5Eid4A==}
+  '@turbo/windows-64@2.11.17':
+    resolution: {integrity: sha512-KMDGd+pWezbzjY8u7ThpDTUdAjMq0joj+SlfjgFCiMTf0vuQgvFE1YEd4vQydeHWYao7MZrvYIf2fJMrkA9IUw==}
     cpu: [x64]
     os: [win32]
 
-  '@turbo/windows-arm64@2.11.16':
-    resolution: {integrity: sha512-YVaD0/pmFWUXy/CrgI35vASCRpyIAJmvyY7oZ/nXJYtYSFmfrZWErofckpnMaTgJMSAgV1oJr+Pv6/0izMKpeA==}
+  '@turbo/windows-arm64@2.11.17':
+    resolution: {integrity: sha512-5/uqWt1QcGV9uMcIhAwVmr3iN4KiQNV6a16+MgXjl77Qqcg+guwerDfwvWoJ6vqEIz3oY6srD+NLbUWSNcGScQ==}
     cpu: [arm64]
     os: [win32]
 
@@ -3529,122 +3533,128 @@ packages:
   '@types/ws@8.18.2':
     resolution: {integrity: sha512-67MQl+fpWKVTT1NYdnmo3U4sc/xPo/zQBncVnI74qmQa0z/b+1g6iYqNmGCPbxO+zz2aklb08a0oHfegiVd0/w==}
 
-  '@typescript/typescript-aix-ppc64@7.0.2':
-    resolution: {integrity: sha512-MTKKkWB7p/0E9xi1d1tHtZ5PiLkGEMIq88pK2CubZjOsLtYTLqhgIgi6zepFa+9GHZ6h05NMCkQxGKiPXMxXtQ==}
+  '@typescript/typescript-aix-ppc64@7.1.2':
+    resolution: {integrity: sha512-YsNgZa+GznqU44qLeZgixR7cwSCJO9WHuI0bf7CtPV8Z1knfzy5kIU/I+P5b4BLtNNLyz6OAbDHLzCFN+jJLpg==}
     engines: {node: '>=16.20.0'}
     cpu: [ppc64]
     os: [aix]
 
-  '@typescript/typescript-darwin-arm64@7.0.2':
-    resolution: {integrity: sha512-gowzar9MwS/aRWp6f3a4KUqzRjAZjOsmGNCM6LcTgXum+dBfgsBVMN+AgvOCCbguXyick6LJhpBszxMebJ8syA==}
+  '@typescript/typescript-android-arm64@7.1.2':
+    resolution: {integrity: sha512-n2PyVOnlJtU4vqVxi2U3DknIcKjuGwGgXBiOjo3UOmF2isK3a14iZGTeNBjUZSGcmaU2t8OBuEXOtq3oPv5Iqw==}
+    engines: {node: '>=16.20.0'}
+    cpu: [arm64]
+    os: [android]
+
+  '@typescript/typescript-darwin-arm64@7.1.2':
+    resolution: {integrity: sha512-ROVgh8dtipoZEPF/9iT0KXjmSYYqEvJkE0lZ04hCOXuJM7aaZk/cqorkjTTxTg5flNNmgTkinIMKLso7xsqQAA==}
     engines: {node: '>=16.20.0'}
     cpu: [arm64]
     os: [darwin]
 
-  '@typescript/typescript-darwin-x64@7.0.2':
-    resolution: {integrity: sha512-SZ9xZInqApNlNGc9s0W1VSsktYSOe9cFqNOIqmN1Gs8SmkjKZYFt017G4VwPxASInODuAdbTW7sXiFUf893RgA==}
+  '@typescript/typescript-darwin-x64@7.1.2':
+    resolution: {integrity: sha512-M6lYqP/RRk/R7qhC1/1w529Ta9j+xPmPC07VVqJffPRDcSeV6gapFu3z6kpjv8pt5D3ukjjonG7OZ+6laa4A9Q==}
     engines: {node: '>=16.20.0'}
     cpu: [x64]
     os: [darwin]
 
-  '@typescript/typescript-freebsd-arm64@7.0.2':
-    resolution: {integrity: sha512-W5NH4y/J0plIIS5b2xvTEkU7JFxyqdMAOgf+Ilhl0vHQXKO5dZoxd+C/jEtq56c4F3wk71RB4BMRQ2XdI+bwYQ==}
+  '@typescript/typescript-freebsd-arm64@7.1.2':
+    resolution: {integrity: sha512-HwXqnoIqGZw5Tqkg6rErOfs2LSsvQDJ1+QwoPVVVlS5UI9mUIc0/h+yAO6guvSn4gg9RqfcvxP2kcIIV4CxGGw==}
     engines: {node: '>=16.20.0'}
     cpu: [arm64]
     os: [freebsd]
 
-  '@typescript/typescript-freebsd-x64@7.0.2':
-    resolution: {integrity: sha512-UMGDx5sTpzNw3WiPebH7l90IWfJggEd+egHt/q6p7/Cm3zqoV7VxkGXt+3DxPIw8CcmvAB0j3sVVfbhX+M4Tpw==}
+  '@typescript/typescript-freebsd-x64@7.1.2':
+    resolution: {integrity: sha512-rrb0b6dPAgqvLCu6/dz7+urwmnikpWlbo7f75GjZTL1yZzM0KTiDH3o+2uKorWW0U2+EoUHnzDxMKKWOFXB/0A==}
     engines: {node: '>=16.20.0'}
     cpu: [x64]
     os: [freebsd]
 
-  '@typescript/typescript-linux-arm64@7.0.2':
-    resolution: {integrity: sha512-Qh4eU4/y3yDjnfjjyPYihMj5/ODIlmt+Bzu17OI+fiSRDW57QmU5SiN63exPRNJPKUzcc1INa1NXdrJ+MqHjUQ==}
+  '@typescript/typescript-linux-arm64@7.1.2':
+    resolution: {integrity: sha512-zq0kYEeJC23DfgGqh8muxOJEAhNxbWpsHpjz1iSex7sO7mX5tGZsLPmIGQO7IkJPQYNLxSQRX4FHpvH094uT1w==}
     engines: {node: '>=16.20.0'}
     cpu: [arm64]
     os: [linux]
 
-  '@typescript/typescript-linux-arm@7.0.2':
-    resolution: {integrity: sha512-gffT3xPz9sR7j/YJExkyPntrI0P2EP9XbOyWzth2/Gs0RstK+90RBcO0ncXoXy/beYll1SXw846Nf2zdnEz0QQ==}
+  '@typescript/typescript-linux-arm@7.1.2':
+    resolution: {integrity: sha512-FyanH4+/SarhqHEKDgTEObfKxoIWAlyMCwU37gAoZY9S3Fz6IOttqXQzL4QWac2hGZglbLw8RWyNiDcU9gGO0Q==}
     engines: {node: '>=16.20.0'}
     cpu: [arm]
     os: [linux]
 
-  '@typescript/typescript-linux-loong64@7.0.2':
-    resolution: {integrity: sha512-uEHck9i8hoAzXPiYRib1O7miOnz23SxIeVl6F4LXox+qov1K35jHcEW6VHKvZI+pyvl7fZEP4MCU5LYvIq1GuQ==}
+  '@typescript/typescript-linux-loong64@7.1.2':
+    resolution: {integrity: sha512-0KSGwfqibTsLMvWZ7Y7jqZNeGYLpi8ckcbW9Ucm9/nuyIrbo305TcQcpDw0Cr+Mq5+LNnCLyYBjAsqtOb9q13w==}
     engines: {node: '>=16.20.0'}
     cpu: [loong64]
     os: [linux]
 
-  '@typescript/typescript-linux-mips64el@7.0.2':
-    resolution: {integrity: sha512-R4KvAMnE43W5Qeqb0Ly56O3mWMWIAgsMyz36DCaycd5nbg/9kzm0liw3JocfRqyJY0KPmzFjbswozXyW0DnIYA==}
+  '@typescript/typescript-linux-mips64el@7.1.2':
+    resolution: {integrity: sha512-XOOBsphHfdsTli6N7YE7NjkEVimdEABnlM1uebgI7nkmPJfJNjWcx9+y90UnKL/vY6w84XriVtClZySTb4VUTQ==}
     engines: {node: '>=16.20.0'}
     cpu: [mips64el]
     os: [linux]
 
-  '@typescript/typescript-linux-ppc64@7.0.2':
-    resolution: {integrity: sha512-DORx5b3sd/4S7eayxm4FQv+A7CrkUIGRaHiwI8oiHTAI1fAPWhF4J0vAlkC8biAlHSVVwxMQ3tjZ2/DVbnQiiA==}
+  '@typescript/typescript-linux-ppc64@7.1.2':
+    resolution: {integrity: sha512-39qp4v0NxL4XMmTpFks6IMSgsDmJnXKXCF7X/QQav3saRdETDIqd2CVN+z3zr/h9xywlwSt3/d+Wf7lmcn3Yow==}
     engines: {node: '>=16.20.0'}
     cpu: [ppc64]
     os: [linux]
 
-  '@typescript/typescript-linux-riscv64@7.0.2':
-    resolution: {integrity: sha512-wf0jqEDOjrPRnKwYRyyJDRo11KMbvMFrU+q4zqKyChODBzvlkbhNQfKvLxQCcwTpdDaXSHZTVuh0JoCrKCUMHQ==}
+  '@typescript/typescript-linux-riscv64@7.1.2':
+    resolution: {integrity: sha512-DLoZiLLG20x0PijSJ6dNzxrrzyTNRSzxg5tJQitP1kUp7noNuaZgVR2LGBnv0/wZQzvTNJZZ1JY5Accsu5GLXQ==}
     engines: {node: '>=16.20.0'}
     cpu: [riscv64]
     os: [linux]
 
-  '@typescript/typescript-linux-s390x@7.0.2':
-    resolution: {integrity: sha512-IkwJc3L7yhytWd/ewjyxNDfOmswCm9GWMJT/ue/dU4aZNbwZeYAetq42VyLmsmSjvoX7z74X6ZaYCtzAr0EuGw==}
+  '@typescript/typescript-linux-s390x@7.1.2':
+    resolution: {integrity: sha512-QM2qw0r6ipAknjGP+MAudLz8A6AWOy+Omy0MI7sFGRfP4XqcHOStZLS4IQa24wyfB6IilEo0jBnEcBpmIcRwyQ==}
     engines: {node: '>=16.20.0'}
     cpu: [s390x]
     os: [linux]
 
-  '@typescript/typescript-linux-x64@7.0.2':
-    resolution: {integrity: sha512-EYdf2cNg7rgCWJnxCdJ+F3V39O8ihb37eHAu1LK8oAFizgTQbPOK7zHHXbPt8rX24COqODXeI3sIf0fCXG7H/A==}
+  '@typescript/typescript-linux-x64@7.1.2':
+    resolution: {integrity: sha512-LSv/JtN5OWFCbptROBUlqgGaYF1f7oF8jDCvrZiGIUQJZZEfCWI6QPVzV3L/o8at0PavPSzrjVhfUPdpJvg0cg==}
     engines: {node: '>=16.20.0'}
     cpu: [x64]
     os: [linux]
 
-  '@typescript/typescript-netbsd-arm64@7.0.2':
-    resolution: {integrity: sha512-+polYF4MF04aPpO5FTkHran9yUQDSXqy5GiSDKpsll5jy3l3+g9QLhpf39T+ePtefhXLOGrLl0QIjkQP6VnelA==}
+  '@typescript/typescript-netbsd-arm64@7.1.2':
+    resolution: {integrity: sha512-SIdelBM3Ez7gnKRKX7E+G3amRZxOfFOXNBG1+ctQ2o1WwXu1xv9vFUJZMNtEphmAA+X/kn1qMICra3Ere6xnBw==}
     engines: {node: '>=16.20.0'}
     cpu: [arm64]
     os: [netbsd]
 
-  '@typescript/typescript-netbsd-x64@7.0.2':
-    resolution: {integrity: sha512-8YIT0EHM/3dq10ZOVF/A7pc/YSMtbcecct4rWtexrnSCHOPcpC2KTLXfTCR6vDpnSiY12heNb1GiN/wu+T/FyA==}
+  '@typescript/typescript-netbsd-x64@7.1.2':
+    resolution: {integrity: sha512-2ARc0RcV2C4ZMk5IGY2F7CwxQG109haDqKhW/ipjcqwcpirBA6Hsco80Fd1BEmEsEZZxRCNRsOTYDmry4hmvjg==}
     engines: {node: '>=16.20.0'}
     cpu: [x64]
     os: [netbsd]
 
-  '@typescript/typescript-openbsd-arm64@7.0.2':
-    resolution: {integrity: sha512-APT8+ClYnuYm1u9+kgGXoMj2VzWzcymwh2gNSQVySHfkRDGOTVkoWLjCmOQSaO+PoqQ57B0flRp9SA+7GnnkzQ==}
+  '@typescript/typescript-openbsd-arm64@7.1.2':
+    resolution: {integrity: sha512-7jGJg4ONS55EDZ1XM9NjAh8KMzs12d8Z5D9fNmXZCENUV9w9DsbTi6+tuJkZz+duv/2qwG4DN/uAjl/Hjld/mw==}
     engines: {node: '>=16.20.0'}
     cpu: [arm64]
     os: [openbsd]
 
-  '@typescript/typescript-openbsd-x64@7.0.2':
-    resolution: {integrity: sha512-yX7s+Q0Dln0Dt9tEzZsAjXXR/+ytBM7AlglaqyeMPxQszJ1JhlJdZ6jLA+IzldHtflX81em7lDao1xXu+aRRkg==}
+  '@typescript/typescript-openbsd-x64@7.1.2':
+    resolution: {integrity: sha512-9eVxgWWbFYKitj1QdWooGuGtkRi9/G0voRkavzDSofnCeKk66fGTRnpl77JoeQvrQURQu2NdbE6W+1giO6Mpnw==}
     engines: {node: '>=16.20.0'}
     cpu: [x64]
     os: [openbsd]
 
-  '@typescript/typescript-sunos-x64@7.0.2':
-    resolution: {integrity: sha512-dLJDGaLZ1D4HPQn62u1n8mBDkJREwMsAkCdkwd4Ieqw+x3TUyTsqY0YiBCtE6H6OzzgGk3iuZ3vFWRS+E8/d1g==}
+  '@typescript/typescript-sunos-x64@7.1.2':
+    resolution: {integrity: sha512-o38jupUDH8Q+JE1i8CKZU4Qo54LTmpwXec0zajQ9L/hxSR/C/9NRYWa1oTM5KOBIAiPKThx5zCWNs0UNEfIeLg==}
     engines: {node: '>=16.20.0'}
     cpu: [x64]
     os: [sunos]
 
-  '@typescript/typescript-win32-arm64@7.0.2':
-    resolution: {integrity: sha512-Gyl1Vy6OsWesLzmq+EP0Fb7b4Nid5232AvcA2SFcdYreldpNtYFFofPjnt62y9hQy7VTaZp65ICJjuAQRaVcIQ==}
+  '@typescript/typescript-win32-arm64@7.1.2':
+    resolution: {integrity: sha512-rX04yghyJ/j+MHeTZ4tF+UEGxJd5ou3vN8/MhEP1HyiGwxDx+di6AWv7jfQppBW5L31d9eIraIgkI64SDwYiFA==}
     engines: {node: '>=16.20.0'}
     cpu: [arm64]
     os: [win32]
 
-  '@typescript/typescript-win32-x64@7.0.2':
-    resolution: {integrity: sha512-0BQ3HkAHHlKLSp1qRvf3SUhGpGsDuhB/jgFw75guyqbxJqEaS0Cw/VFO8i2nHglJUzQCRtMMR/IBAKE3ETMC4g==}
+  '@typescript/typescript-win32-x64@7.1.2':
+    resolution: {integrity: sha512-SNVdGaIOq1Ju3DwgbFp6ZgO3mLjR2Glav8VZkTVcfl3yrVVnU5XXKHLHzSNuuQzh/eB72A/+ekqeJ3vr8ofvgQ==}
     engines: {node: '>=16.20.0'}
     cpu: [x64]
     os: [win32]
@@ -4302,8 +4312,8 @@ packages:
     resolution: {integrity: sha512-HdxRxuS8bBXVIuo4V82gvSwAXT0vYQUizrjs/izmPg5JdDstr8v8I5hduGL3iQbG+o310dUDxC4+LetuS5hu9w==}
     engines: {node: '>=22'}
 
-  conventional-changelog-conventionalcommits@10.4.1:
-    resolution: {integrity: sha512-jS1LRFSbRoAr6JbhhRy1JYfNNUj5LM3+v49hRE03CgccsiYqgdVj/RTmrw4J1rylrqijHwdOlJWiJa61JHOgHg==}
+  conventional-changelog-conventionalcommits@10.4.2:
+    resolution: {integrity: sha512-kc3D84Ljlocr3NR2vvz0CNoaZAjHZq2T6dN61gsXB81jowO9nc1ucQr3xmVPnwfyfABWi3gf3eUbN0ZoF8/iHw==}
     engines: {node: '>=22'}
 
   conventional-changelog-preset-loader@6.0.1:
@@ -4649,9 +4659,9 @@ packages:
   exsolve@1.1.1:
     resolution: {integrity: sha512-9U/jZUgjnSGyntRr6y5Muu1MJcwFl6kPu7k8qLF0IMNfLqvw0NZ4nnVDq0RVoZ0RvCyumib4Ez3KYrVfilrw+g==}
 
-  fast-check@4.11.0:
-    resolution: {integrity: sha512-V4Uc238rhQOdQlc+Gz7JG6SGBtrWnWL8d/6RyiBeCMcNKMhF6DZ0KkAVHJSyNV5r4lA0PmIpZ6iRpTVoz4qjoA==}
-    engines: {node: '>=12.17.0'}
+  fast-check@5.0.1:
+    resolution: {integrity: sha512-QhqzI5HwDBlYie0+RelgFvb/M8vadSaq23nAGsVU8KDYrVAog+2xMJ7OOLLhQEsCR4hjQ+UMSNMXaBBnKjZ7fA==}
+    engines: {node: '>=22.12.0'}
 
   fast-deep-equal@3.1.3:
     resolution: {integrity: sha512-f3qQ9oQy9j2AhBe/H9VC91wLmKBCCU/gDOnKNAYG5hswO7BLKj09Hc5HYNz9cGI++xlpDCIgDaitVs03ATR84Q==}
@@ -4834,8 +4844,8 @@ packages:
   headers-polyfill@5.0.1:
     resolution: {integrity: sha512-1TJ6Fih/b8h5TIcv+1+Hw0PDQWJTKDKzFZzcKOiW1wJza3XoAQlkCuXLbymPYB8+ZQyw8mHvdw560e8zVFIWyA==}
 
-  hono@5.0.2:
-    resolution: {integrity: sha512-vaAqPgcBs82Oe037YZbFX8gzufCZ6iUQWuRRbAdOI1Gw2CWXaJ0Ytdi0BAFyiKfMn6t7HimkOWtpldE9ne547w==}
+  hono@5.0.3:
+    resolution: {integrity: sha512-2xMH6gh8+aX9cAOtx+IflNZIwEHP5tvs7ENACWW07kyAIAdSqKl3XkfcTvZLfIgmAuPvhOSVcCW6toMOMpHANw==}
     engines: {node: '>=22.12.0'}
 
   hosted-git-info@4.1.0:
@@ -5035,8 +5045,8 @@ packages:
     resolution: {integrity: sha512-o+NO+8WrRiQEE4/7nwRJhN1HWpVmJm511pBHUxPLtp0BUISzlBplORYSmTclCnJvQq2tKu/sgl3xVpkc7ZWuQQ==}
     engines: {node: '>=6'}
 
-  koffi@3.5.0:
-    resolution: {integrity: sha512-1csUJlk/M0evwpzrppEldrjExoNW+MHDOIfiunvNaWNL6bi9TlQxE/eUjKDSfKrW8Wy3QHjILd+1hYLh1dM5Lw==}
+  koffi@3.5.1:
+    resolution: {integrity: sha512-pCmXjnf0KQWd0b6mUwQiN0Rgf5DBqKiCDHa/zxNDFuQIOTg42GZPSXNohER/kvwZNFKxLXmFZz4Frv74VsYOkg==}
 
   lazy-val@1.0.5:
     resolution: {integrity: sha512-0/BnGCCfyUMkBpeDgWihanIAF9JmZhHBgUhEqzvf+adhNGLoP6TaiI5oF8oyb3I45P+PcnrqihSf01M0l0G5+Q==}
@@ -5169,8 +5179,8 @@ packages:
     resolution: {integrity: sha512-jumlc0BIUrS3qJGgIkWZsyfAM7NCWiBcCDhnd+3NNM5KbBmLTgHVfWBcg6W+rLUsIpzpERPsvwUP7CckAQSOoA==}
     engines: {node: '>=12'}
 
-  lucide-react@1.93.0:
-    resolution: {integrity: sha512-/G3G0jHhAYLAvx693YoDupWHSZlheTIF66t25dnhxi8vfd2DrT6DcsuF1toZyst6iQLLGDp15Q6PKDb7tdwoyQ==}
+  lucide-react@1.94.0:
+    resolution: {integrity: sha512-24k8ZpNKUwjFWDVjNwywaE6Do7tWZNidqAk2oRWxvRd8u6xVOnmrcqUHpnwAJey76Kv3HHGZb0F/doLvuunJSQ==}
     peerDependencies:
       '@types/react': '*'
       react: ^16.5.1 || ^17.0.0 || ^18.0.0 || ^19.0.0
@@ -5261,8 +5271,8 @@ packages:
   ms@2.1.3:
     resolution: {integrity: sha512-6FlzubTLZG3J2a/NVCAleEhjzq5oxgHyaCU9yYXvcLsvoVaHJq/s5xXI6/XXP6tz7R9xAOtHnSO/tXtF3WRTlA==}
 
-  msw@3.0.11:
-    resolution: {integrity: sha512-+GcjqNEEo8Z1v6xtGI1+4b8zMmqBjb8najJKKfqXSRHn08uuwVrSdls3R/K9at0JGASzkahJ08n6b3irThS+BA==}
+  msw@3.0.12:
+    resolution: {integrity: sha512-GzSeNZMpgbo52yi4cthsRtrUdUlHKluJYk48rzGmCzckZgTtFB6SWzupa4zyOdEx8DEQv9HMaJAiqeHY0un6ZQ==}
     engines: {node: '>=22.12.0'}
     hasBin: true
     peerDependencies:
@@ -5486,13 +5496,13 @@ packages:
     resolution: {integrity: sha512-emEcLuomt2j03vxD54giVB4SxTjnsqkU692xZOZXHDVoYyypEm+b3jpiTcc+Cf+myooc+/Ly0z01jqeNHVgJGw==}
     engines: {node: '>=16.0.0'}
 
-  playwright-core@1.66.0:
-    resolution: {integrity: sha512-VjAtmvoI0E5oNYeas7l4sVNybr2Q0fW67YLQGdXQgYvG4YV2DivtSDRaKnVuJuRYhqE6lBs/Mbq7B0FELupSjA==}
+  playwright-core@1.66.1:
+    resolution: {integrity: sha512-lP5efAl+gYWinAxY57w9Nmrx84KG5xTxwNkMp+wygEFVXHLLjSIoVqRqW0DgJlLcTdr4qOKjyiyMb3tLHxJBAg==}
     engines: {node: '>=20'}
     hasBin: true
 
-  playwright@1.66.0:
-    resolution: {integrity: sha512-GG19jftmeefQi14e+ovv4xQP+ZSZubqV7ZMcszvP27vE9Ke2SX/RlwmToHvq+IWCTZnidHuEWgdG3j8tqgwTfg==}
+  playwright@1.66.1:
+    resolution: {integrity: sha512-dc9JMi1mUPTn0lNKkxLZQBFbFV3pU2xJjjCKx6mNi20ipII36WjWGsf+Yh/J7HrL5dxl4QtR3G892K/FLabMPw==}
     engines: {node: '>=20'}
     hasBin: true
 
@@ -5613,8 +5623,8 @@ packages:
     resolution: {integrity: sha512-QgT5//D3jfjJb6Gsjxv0Slpj23ip+HtOpnNgnb2S5zU3CB26G/IDPGoy4RJB42wzFE46DRsstbW6tKHoKbhAxw==}
     engines: {node: '>=0.10.0'}
 
-  react-router@8.5.4:
-    resolution: {integrity: sha512-3ZBpdF373JnGSbLLCleX0lLtBlazee2wglvSiyA1R0WARYs/hXHgWpkvkPBaysDYXnAYtRoaOsZtrwAV5SrQlQ==}
+  react-router@8.5.5:
+    resolution: {integrity: sha512-32uuYM/Yc647w2J5x/nbT+WNZbdoqGdUegH0Pg51nXEGdrt5VppHQzQ1V4cACcFMpdf00ohQw16eCGZwpJvATg==}
     engines: {node: '>=22.22.0'}
     peerDependencies:
       '@types/react': '>=19.2.0'
@@ -5648,8 +5658,8 @@ packages:
     resolution: {integrity: sha512-Kko+Y5XQ6fM+Ce3dq3m9YGxnacYZYl9cA1wZjaF3Vbry2L3i1qVg8+CAgNPsXRArPMUMCaOR7oa9Nqntc43JKA==}
     engines: {node: '>= 20.19.0'}
 
-  release-it@21.2.0:
-    resolution: {integrity: sha512-3VQ4bfHm89eG1dFtlfITE065w2VXysJ7dtMaYvrghV91nG+blpDHWSLx+lcAbY0eQ1pVwy9hRtbShNWhbTv4ow==}
+  release-it@21.3.0:
+    resolution: {integrity: sha512-VxZgLND3X79Hdwpf7IOayKJJO7QYEAcxdFoi3cLeG5x3gLSf6V/wh8XGmg3TQp0eBsBI94uwNmp46svSHFl52g==}
     engines: {node: ^22.22.2 || ^24.15.0 || >=26.0.0}
     hasBin: true
 
@@ -5996,8 +6006,8 @@ packages:
     engines: {node: '>=18.0.0'}
     hasBin: true
 
-  turbo@2.11.16:
-    resolution: {integrity: sha512-Ut0tuEUux6VniivDtLdxKN/qWNZGck/kVId1niAco5XXt4xJjeUMJ1OubOEf5ueBOGenTy4l/yBB1QBvZZpBsQ==}
+  turbo@2.11.17:
+    resolution: {integrity: sha512-ISA2d/v3zKaj1OCzV+KX6kAzjU44x0+1p6YrP+NYWzxm7L4CoXwxFAJhzpWEsMmTwOs8bFiV8ms8olpu8QTY0w==}
     hasBin: true
 
   type-fest@0.13.1:
@@ -6015,8 +6025,8 @@ packages:
   typedarray@0.0.6:
     resolution: {integrity: sha512-/aCDEGatGvZ2BIk+HmLf4ifCJFwvKFNb9/JeZPMulfgFracn9QFcAf5GO8B/mweUjSoblS5In0cWhqpfs/5PQA==}
 
-  typescript@7.0.2:
-    resolution: {integrity: sha512-8FYau96o3NKOhbjKi/qNvG/W5jhzxkbdm5sj9AbZ/5T5sWqn3hJgLfGx27sRKZWTvyzCP8dLRBTf5tBTSRVUNA==}
+  typescript@7.1.2:
+    resolution: {integrity: sha512-cdQgy9zeZD9/O33DgeCRmRCC2Krndfwy28I/iE3smiIe94nXIxVHOHTWDa/uVFOXVjsUlc6IWAgtn7cGAVIEog==}
     engines: {node: '>=16.20.0'}
     hasBin: true
 
@@ -6254,6 +6264,18 @@ packages:
 
   ws@8.23.2:
     resolution: {integrity: sha512-k8Zc7HsqpROHbKpQHKLrwhmxCjtQjinQaM0+9KTmMvwl+kKvLKS3DZWvJYcBVcc1bRX0lo9T0zgVwmmclQ9V7g==}
+    engines: {node: '>=10.0.0'}
+    peerDependencies:
+      bufferutil: ^4.0.1
+      utf-8-validate: '>=5.0.2'
+    peerDependenciesMeta:
+      bufferutil:
+        optional: true
+      utf-8-validate:
+        optional: true
+
+  ws@8.23.4:
+    resolution: {integrity: sha512-fCvBW950sCPQdxt9hnxMvBNfEuoVX+yoX47AfFV1lrNkH2UVa51ek9M44MbNYqJ8yL6akB3JNdzSYGjeDv3DMw==}
     engines: {node: '>=10.0.0'}
     peerDependencies:
       bufferutil: ^4.0.1
@@ -6630,6 +6652,8 @@ snapshots:
 
   '@conventional-changelog/template@1.4.0': {}
 
+  '@conventional-changelog/template@1.4.2': {}
+
   '@dimforge/rapier3d-compat@0.12.0': {}
 
   '@discourse/jxr@1.0.0': {}
@@ -6870,9 +6894,9 @@ snapshots:
 
   '@fontsource/share-tech-mono@5.3.1': {}
 
-  '@hono/node-server@2.1.13(hono@5.0.2)':
+  '@hono/node-server@2.1.13(hono@5.0.3)':
     dependencies:
-      hono: 5.0.2
+      hono: 5.0.3
 
   '@inquirer/ansi@2.1.2': {}
 
@@ -7099,64 +7123,64 @@ snapshots:
       '@jridgewell/resolve-uri': 3.1.2
       '@jridgewell/sourcemap-codec': 1.6.0
 
-  '@koromix/koffi-android-arm64@3.5.0':
+  '@koromix/koffi-android-arm64@3.5.1':
     optional: true
 
-  '@koromix/koffi-android-x64@3.5.0':
+  '@koromix/koffi-android-x64@3.5.1':
     optional: true
 
-  '@koromix/koffi-darwin-arm64@3.5.0':
+  '@koromix/koffi-darwin-arm64@3.5.1':
     optional: true
 
-  '@koromix/koffi-darwin-x64@3.5.0':
+  '@koromix/koffi-darwin-x64@3.5.1':
     optional: true
 
-  '@koromix/koffi-freebsd-arm64@3.5.0':
+  '@koromix/koffi-freebsd-arm64@3.5.1':
     optional: true
 
-  '@koromix/koffi-freebsd-ia32@3.5.0':
+  '@koromix/koffi-freebsd-ia32@3.5.1':
     optional: true
 
-  '@koromix/koffi-freebsd-x64@3.5.0':
+  '@koromix/koffi-freebsd-x64@3.5.1':
     optional: true
 
-  '@koromix/koffi-linux-arm64@3.5.0':
+  '@koromix/koffi-linux-arm64@3.5.1':
     optional: true
 
-  '@koromix/koffi-linux-arm@3.5.0':
+  '@koromix/koffi-linux-arm@3.5.1':
     optional: true
 
-  '@koromix/koffi-linux-ia32@3.5.0':
+  '@koromix/koffi-linux-ia32@3.5.1':
     optional: true
 
-  '@koromix/koffi-linux-loong64@3.5.0':
+  '@koromix/koffi-linux-loong64@3.5.1':
     optional: true
 
-  '@koromix/koffi-linux-ppc64@3.5.0':
+  '@koromix/koffi-linux-ppc64@3.5.1':
     optional: true
 
-  '@koromix/koffi-linux-riscv64@3.5.0':
+  '@koromix/koffi-linux-riscv64@3.5.1':
     optional: true
 
-  '@koromix/koffi-linux-x64@3.5.0':
+  '@koromix/koffi-linux-x64@3.5.1':
     optional: true
 
-  '@koromix/koffi-openbsd-arm64@3.5.0':
+  '@koromix/koffi-openbsd-arm64@3.5.1':
     optional: true
 
-  '@koromix/koffi-openbsd-ia32@3.5.0':
+  '@koromix/koffi-openbsd-ia32@3.5.1':
     optional: true
 
-  '@koromix/koffi-openbsd-x64@3.5.0':
+  '@koromix/koffi-openbsd-x64@3.5.1':
     optional: true
 
-  '@koromix/koffi-win32-arm64@3.5.0':
+  '@koromix/koffi-win32-arm64@3.5.1':
     optional: true
 
-  '@koromix/koffi-win32-ia32@3.5.0':
+  '@koromix/koffi-win32-ia32@3.5.1':
     optional: true
 
-  '@koromix/koffi-win32-x64@3.5.0':
+  '@koromix/koffi-win32-x64@3.5.1':
     optional: true
 
   '@lezer/common@1.5.7': {}
@@ -7261,7 +7285,7 @@ snapshots:
 
   '@msw/url@0.1.3': {}
 
-  '@mswjs/interceptors@0.45.15(supports-color@11.0.0)':
+  '@mswjs/interceptors@0.45.16(supports-color@11.0.0)':
     dependencies:
       '@open-draft/until': 3.0.1
       '@types/debug': 4.1.13
@@ -7384,7 +7408,7 @@ snapshots:
 
   '@orpc/interop@1.17.4': {}
 
-  '@orpc/server@1.17.4(ws@8.23.2)':
+  '@orpc/server@1.17.4(ws@8.23.4)':
     dependencies:
       '@orpc/client': 1.17.4
       '@orpc/contract': 1.17.4
@@ -7398,7 +7422,7 @@ snapshots:
       '@orpc/standard-server-peer': 1.17.4
       cookie: 1.1.1
     optionalDependencies:
-      ws: 8.23.2
+      ws: 8.23.4
     transitivePeerDependencies:
       - '@opentelemetry/api'
       - fastify
@@ -7597,15 +7621,15 @@ snapshots:
 
   '@preact/signals-core@1.15.0': {}
 
-  '@release-it/conventional-changelog@12.0.2(conventional-commits-filter@6.0.1)(conventional-commits-parser@7.1.2)(release-it@21.2.0(@types/node@26.6.12)(supports-color@11.0.0))':
+  '@release-it/conventional-changelog@12.0.2(conventional-commits-filter@6.0.1)(conventional-commits-parser@7.1.2)(release-it@21.3.0(@types/node@26.6.12)(supports-color@11.0.0))':
     dependencies:
       '@conventional-changelog/git-client': 3.1.2(conventional-commits-filter@6.0.1)(conventional-commits-parser@7.1.2)
       concat-stream: 2.0.0
       conventional-changelog: 8.1.3
       conventional-changelog-angular: 9.4.0
-      conventional-changelog-conventionalcommits: 10.4.1
+      conventional-changelog-conventionalcommits: 10.4.2
       conventional-recommended-bump: 12.1.0
-      release-it: 21.2.0(@types/node@26.6.12)(supports-color@11.0.0)
+      release-it: 21.3.0(@types/node@26.6.12)(supports-color@11.0.0)
       semver: 7.8.5
     transitivePeerDependencies:
       - conventional-commits-filter
@@ -7828,22 +7852,22 @@ snapshots:
       tailwindcss: 4.3.5
       vite: 7.3.8(@types/node@26.6.12)(jiti@2.7.0)(lightningcss@1.33.0)(tsx@4.23.16)(yaml@2.9.1)
 
-  '@turbo/darwin-64@2.11.16':
+  '@turbo/darwin-64@2.11.17':
     optional: true
 
-  '@turbo/darwin-arm64@2.11.16':
+  '@turbo/darwin-arm64@2.11.17':
     optional: true
 
-  '@turbo/linux-64@2.11.16':
+  '@turbo/linux-64@2.11.17':
     optional: true
 
-  '@turbo/linux-arm64@2.11.16':
+  '@turbo/linux-arm64@2.11.17':
     optional: true
 
-  '@turbo/windows-64@2.11.16':
+  '@turbo/windows-64@2.11.17':
     optional: true
 
-  '@turbo/windows-arm64@2.11.16':
+  '@turbo/windows-arm64@2.11.17':
     optional: true
 
   '@tweenjs/tween.js@23.1.3': {}
@@ -7975,64 +7999,67 @@ snapshots:
     dependencies:
       '@types/node': 26.6.12
 
-  '@typescript/typescript-aix-ppc64@7.0.2':
+  '@typescript/typescript-aix-ppc64@7.1.2':
     optional: true
 
-  '@typescript/typescript-darwin-arm64@7.0.2':
+  '@typescript/typescript-android-arm64@7.1.2':
     optional: true
 
-  '@typescript/typescript-darwin-x64@7.0.2':
+  '@typescript/typescript-darwin-arm64@7.1.2':
     optional: true
 
-  '@typescript/typescript-freebsd-arm64@7.0.2':
+  '@typescript/typescript-darwin-x64@7.1.2':
     optional: true
 
-  '@typescript/typescript-freebsd-x64@7.0.2':
+  '@typescript/typescript-freebsd-arm64@7.1.2':
     optional: true
 
-  '@typescript/typescript-linux-arm64@7.0.2':
+  '@typescript/typescript-freebsd-x64@7.1.2':
     optional: true
 
-  '@typescript/typescript-linux-arm@7.0.2':
+  '@typescript/typescript-linux-arm64@7.1.2':
     optional: true
 
-  '@typescript/typescript-linux-loong64@7.0.2':
+  '@typescript/typescript-linux-arm@7.1.2':
     optional: true
 
-  '@typescript/typescript-linux-mips64el@7.0.2':
+  '@typescript/typescript-linux-loong64@7.1.2':
     optional: true
 
-  '@typescript/typescript-linux-ppc64@7.0.2':
+  '@typescript/typescript-linux-mips64el@7.1.2':
     optional: true
 
-  '@typescript/typescript-linux-riscv64@7.0.2':
+  '@typescript/typescript-linux-ppc64@7.1.2':
     optional: true
 
-  '@typescript/typescript-linux-s390x@7.0.2':
+  '@typescript/typescript-linux-riscv64@7.1.2':
     optional: true
 
-  '@typescript/typescript-linux-x64@7.0.2':
+  '@typescript/typescript-linux-s390x@7.1.2':
     optional: true
 
-  '@typescript/typescript-netbsd-arm64@7.0.2':
+  '@typescript/typescript-linux-x64@7.1.2':
     optional: true
 
-  '@typescript/typescript-netbsd-x64@7.0.2':
+  '@typescript/typescript-netbsd-arm64@7.1.2':
     optional: true
 
-  '@typescript/typescript-openbsd-arm64@7.0.2':
+  '@typescript/typescript-netbsd-x64@7.1.2':
     optional: true
 
-  '@typescript/typescript-openbsd-x64@7.0.2':
+  '@typescript/typescript-openbsd-arm64@7.1.2':
     optional: true
 
-  '@typescript/typescript-sunos-x64@7.0.2':
+  '@typescript/typescript-openbsd-x64@7.1.2':
     optional: true
 
-  '@typescript/typescript-win32-arm64@7.0.2':
+  '@typescript/typescript-sunos-x64@7.1.2':
     optional: true
 
-  '@typescript/typescript-win32-x64@7.0.2':
+  '@typescript/typescript-win32-arm64@7.1.2':
+    optional: true
+
+  '@typescript/typescript-win32-x64@7.1.2':
     optional: true
 
   '@vitejs/plugin-react@5.2.0(supports-color@11.0.0)(vite@7.3.8(@types/node@26.6.12)(jiti@2.7.0)(lightningcss@1.33.0)(tsx@4.23.16)(yaml@2.9.1))':
@@ -8047,30 +8074,30 @@ snapshots:
     transitivePeerDependencies:
       - supports-color
 
-  '@vitest/browser-playwright@5.1.2(msw@3.0.11(@types/node@26.6.12)(graphql@16.14.2)(supports-color@11.0.0)(typescript@7.0.2)(vite@7.3.8(@types/node@26.6.12)(jiti@2.7.0)(lightningcss@1.33.0)(tsx@4.23.16)(yaml@2.9.1)))(playwright@1.66.0)(vite@7.3.8(@types/node@26.6.12)(jiti@2.7.0)(lightningcss@1.33.0)(tsx@4.23.16)(yaml@2.9.1))(vitest@5.1.2)':
+  '@vitest/browser-playwright@5.1.2(msw@3.0.12(@types/node@26.6.12)(graphql@16.14.2)(supports-color@11.0.0)(typescript@7.1.2)(vite@7.3.8(@types/node@26.6.12)(jiti@2.7.0)(lightningcss@1.33.0)(tsx@4.23.16)(yaml@2.9.1)))(playwright@1.66.1)(vite@7.3.8(@types/node@26.6.12)(jiti@2.7.0)(lightningcss@1.33.0)(tsx@4.23.16)(yaml@2.9.1))(vitest@5.1.2)':
     dependencies:
-      '@vitest/browser': 5.1.2(msw@3.0.11(@types/node@26.6.12)(graphql@16.14.2)(supports-color@11.0.0)(typescript@7.0.2)(vite@7.3.8(@types/node@26.6.12)(jiti@2.7.0)(lightningcss@1.33.0)(tsx@4.23.16)(yaml@2.9.1)))(vite@7.3.8(@types/node@26.6.12)(jiti@2.7.0)(lightningcss@1.33.0)(tsx@4.23.16)(yaml@2.9.1))(vitest@5.1.2)
-      '@vitest/mocker': 5.1.2(msw@3.0.11(@types/node@26.6.12)(graphql@16.14.2)(supports-color@11.0.0)(typescript@7.0.2)(vite@7.3.8(@types/node@26.6.12)(jiti@2.7.0)(lightningcss@1.33.0)(tsx@4.23.16)(yaml@2.9.1)))(vite@7.3.8(@types/node@26.6.12)(jiti@2.7.0)(lightningcss@1.33.0)(tsx@4.23.16)(yaml@2.9.1))
-      playwright: 1.66.0
+      '@vitest/browser': 5.1.2(msw@3.0.12(@types/node@26.6.12)(graphql@16.14.2)(supports-color@11.0.0)(typescript@7.1.2)(vite@7.3.8(@types/node@26.6.12)(jiti@2.7.0)(lightningcss@1.33.0)(tsx@4.23.16)(yaml@2.9.1)))(vite@7.3.8(@types/node@26.6.12)(jiti@2.7.0)(lightningcss@1.33.0)(tsx@4.23.16)(yaml@2.9.1))(vitest@5.1.2)
+      '@vitest/mocker': 5.1.2(msw@3.0.12(@types/node@26.6.12)(graphql@16.14.2)(supports-color@11.0.0)(typescript@7.1.2)(vite@7.3.8(@types/node@26.6.12)(jiti@2.7.0)(lightningcss@1.33.0)(tsx@4.23.16)(yaml@2.9.1)))(vite@7.3.8(@types/node@26.6.12)(jiti@2.7.0)(lightningcss@1.33.0)(tsx@4.23.16)(yaml@2.9.1))
+      playwright: 1.66.1
       tinyrainbow: 3.2.0
-      vitest: 5.1.2(@types/node@26.6.12)(@vitest/browser-playwright@5.1.2)(@vitest/ui@5.1.2)(jsdom@31.0.1(@noble/hashes@2.4.0))(msw@3.0.11(@types/node@26.6.12)(graphql@16.14.2)(supports-color@11.0.0)(typescript@7.0.2)(vite@7.3.8(@types/node@26.6.12)(jiti@2.7.0)(lightningcss@1.33.0)(tsx@4.23.16)(yaml@2.9.1)))(vite@7.3.8(@types/node@26.6.12)(jiti@2.7.0)(lightningcss@1.33.0)(tsx@4.23.16)(yaml@2.9.1))
+      vitest: 5.1.2(@types/node@26.6.12)(@vitest/browser-playwright@5.1.2)(@vitest/ui@5.1.2)(jsdom@31.0.1(@noble/hashes@2.4.0))(msw@3.0.12(@types/node@26.6.12)(graphql@16.14.2)(supports-color@11.0.0)(typescript@7.1.2)(vite@7.3.8(@types/node@26.6.12)(jiti@2.7.0)(lightningcss@1.33.0)(tsx@4.23.16)(yaml@2.9.1)))(vite@7.3.8(@types/node@26.6.12)(jiti@2.7.0)(lightningcss@1.33.0)(tsx@4.23.16)(yaml@2.9.1))
     transitivePeerDependencies:
       - bufferutil
       - msw
       - utf-8-validate
       - vite
 
-  '@vitest/browser@5.1.2(msw@3.0.11(@types/node@26.6.12)(graphql@16.14.2)(supports-color@11.0.0)(typescript@7.0.2)(vite@7.3.8(@types/node@26.6.12)(jiti@2.7.0)(lightningcss@1.33.0)(tsx@4.23.16)(yaml@2.9.1)))(vite@7.3.8(@types/node@26.6.12)(jiti@2.7.0)(lightningcss@1.33.0)(tsx@4.23.16)(yaml@2.9.1))(vitest@5.1.2)':
+  '@vitest/browser@5.1.2(msw@3.0.12(@types/node@26.6.12)(graphql@16.14.2)(supports-color@11.0.0)(typescript@7.1.2)(vite@7.3.8(@types/node@26.6.12)(jiti@2.7.0)(lightningcss@1.33.0)(tsx@4.23.16)(yaml@2.9.1)))(vite@7.3.8(@types/node@26.6.12)(jiti@2.7.0)(lightningcss@1.33.0)(tsx@4.23.16)(yaml@2.9.1))(vitest@5.1.2)':
     dependencies:
       '@blazediff/core': 1.10.0
-      '@vitest/mocker': 5.1.2(msw@3.0.11(@types/node@26.6.12)(graphql@16.14.2)(supports-color@11.0.0)(typescript@7.0.2)(vite@7.3.8(@types/node@26.6.12)(jiti@2.7.0)(lightningcss@1.33.0)(tsx@4.23.16)(yaml@2.9.1)))(vite@7.3.8(@types/node@26.6.12)(jiti@2.7.0)(lightningcss@1.33.0)(tsx@4.23.16)(yaml@2.9.1))
+      '@vitest/mocker': 5.1.2(msw@3.0.12(@types/node@26.6.12)(graphql@16.14.2)(supports-color@11.0.0)(typescript@7.1.2)(vite@7.3.8(@types/node@26.6.12)(jiti@2.7.0)(lightningcss@1.33.0)(tsx@4.23.16)(yaml@2.9.1)))(vite@7.3.8(@types/node@26.6.12)(jiti@2.7.0)(lightningcss@1.33.0)(tsx@4.23.16)(yaml@2.9.1))
       '@vitest/ui': 5.1.2(vitest@5.1.2)
       '@vitest/utils': 5.1.2
       magic-string: 1.5.0
       pngjs: 7.0.0
       sirv: 3.0.2
       tinyrainbow: 3.2.0
-      vitest: 5.1.2(@types/node@26.6.12)(@vitest/browser-playwright@5.1.2)(@vitest/ui@5.1.2)(jsdom@31.0.1(@noble/hashes@2.4.0))(msw@3.0.11(@types/node@26.6.12)(graphql@16.14.2)(supports-color@11.0.0)(typescript@7.0.2)(vite@7.3.8(@types/node@26.6.12)(jiti@2.7.0)(lightningcss@1.33.0)(tsx@4.23.16)(yaml@2.9.1)))(vite@7.3.8(@types/node@26.6.12)(jiti@2.7.0)(lightningcss@1.33.0)(tsx@4.23.16)(yaml@2.9.1))
+      vitest: 5.1.2(@types/node@26.6.12)(@vitest/browser-playwright@5.1.2)(@vitest/ui@5.1.2)(jsdom@31.0.1(@noble/hashes@2.4.0))(msw@3.0.12(@types/node@26.6.12)(graphql@16.14.2)(supports-color@11.0.0)(typescript@7.1.2)(vite@7.3.8(@types/node@26.6.12)(jiti@2.7.0)(lightningcss@1.33.0)(tsx@4.23.16)(yaml@2.9.1)))(vite@7.3.8(@types/node@26.6.12)(jiti@2.7.0)(lightningcss@1.33.0)(tsx@4.23.16)(yaml@2.9.1))
       ws: 8.23.2
     transitivePeerDependencies:
       - bufferutil
@@ -8078,14 +8105,14 @@ snapshots:
       - utf-8-validate
       - vite
 
-  '@vitest/mocker@5.1.2(msw@3.0.11(@types/node@26.6.12)(graphql@16.14.2)(supports-color@11.0.0)(typescript@7.0.2)(vite@7.3.8(@types/node@26.6.12)(jiti@2.7.0)(lightningcss@1.33.0)(tsx@4.23.16)(yaml@2.9.1)))(vite@7.3.8(@types/node@26.6.12)(jiti@2.7.0)(lightningcss@1.33.0)(tsx@4.23.16)(yaml@2.9.1))':
+  '@vitest/mocker@5.1.2(msw@3.0.12(@types/node@26.6.12)(graphql@16.14.2)(supports-color@11.0.0)(typescript@7.1.2)(vite@7.3.8(@types/node@26.6.12)(jiti@2.7.0)(lightningcss@1.33.0)(tsx@4.23.16)(yaml@2.9.1)))(vite@7.3.8(@types/node@26.6.12)(jiti@2.7.0)(lightningcss@1.33.0)(tsx@4.23.16)(yaml@2.9.1))':
     dependencies:
       '@jridgewell/trace-mapping': 0.3.31
       '@vitest/spy': 5.1.2
       estree-walker: 3.0.3
       magic-string: 1.5.0
     optionalDependencies:
-      msw: 3.0.11(@types/node@26.6.12)(graphql@16.14.2)(supports-color@11.0.0)(typescript@7.0.2)(vite@7.3.8(@types/node@26.6.12)(jiti@2.7.0)(lightningcss@1.33.0)(tsx@4.23.16)(yaml@2.9.1))
+      msw: 3.0.12(@types/node@26.6.12)(graphql@16.14.2)(supports-color@11.0.0)(typescript@7.1.2)(vite@7.3.8(@types/node@26.6.12)(jiti@2.7.0)(lightningcss@1.33.0)(tsx@4.23.16)(yaml@2.9.1))
       vite: 7.3.8(@types/node@26.6.12)(jiti@2.7.0)(lightningcss@1.33.0)(tsx@4.23.16)(yaml@2.9.1)
 
   '@vitest/pretty-format@5.1.2':
@@ -8102,7 +8129,7 @@ snapshots:
       pathe: 2.0.3
       sirv: 3.0.2
       tinyrainbow: 3.2.0
-      vitest: 5.1.2(@types/node@26.6.12)(@vitest/browser-playwright@5.1.2)(@vitest/ui@5.1.2)(jsdom@31.0.1(@noble/hashes@2.4.0))(msw@3.0.11(@types/node@26.6.12)(graphql@16.14.2)(supports-color@11.0.0)(typescript@7.0.2)(vite@7.3.8(@types/node@26.6.12)(jiti@2.7.0)(lightningcss@1.33.0)(tsx@4.23.16)(yaml@2.9.1)))(vite@7.3.8(@types/node@26.6.12)(jiti@2.7.0)(lightningcss@1.33.0)(tsx@4.23.16)(yaml@2.9.1))
+      vitest: 5.1.2(@types/node@26.6.12)(@vitest/browser-playwright@5.1.2)(@vitest/ui@5.1.2)(jsdom@31.0.1(@noble/hashes@2.4.0))(msw@3.0.12(@types/node@26.6.12)(graphql@16.14.2)(supports-color@11.0.0)(typescript@7.1.2)(vite@7.3.8(@types/node@26.6.12)(jiti@2.7.0)(lightningcss@1.33.0)(tsx@4.23.16)(yaml@2.9.1)))(vite@7.3.8(@types/node@26.6.12)(jiti@2.7.0)(lightningcss@1.33.0)(tsx@4.23.16)(yaml@2.9.1))
 
   '@vitest/utils@5.1.2':
     dependencies:
@@ -9078,9 +9105,9 @@ snapshots:
     dependencies:
       '@conventional-changelog/template': 1.4.0
 
-  conventional-changelog-conventionalcommits@10.4.1:
+  conventional-changelog-conventionalcommits@10.4.2:
     dependencies:
-      '@conventional-changelog/template': 1.4.0
+      '@conventional-changelog/template': 1.4.2
 
   conventional-changelog-preset-loader@6.0.1: {}
 
@@ -9474,7 +9501,7 @@ snapshots:
 
   exsolve@1.1.1: {}
 
-  fast-check@4.11.0:
+  fast-check@5.0.1:
     dependencies:
       pure-rand: 8.4.2
 
@@ -9698,7 +9725,7 @@ snapshots:
       '@types/set-cookie-parser': 2.4.10
       set-cookie-parser: 3.2.3
 
-  hono@5.0.2: {}
+  hono@5.0.3: {}
 
   hosted-git-info@4.1.0:
     dependencies:
@@ -9893,28 +9920,28 @@ snapshots:
 
   kleur@4.1.5: {}
 
-  koffi@3.5.0:
+  koffi@3.5.1:
     optionalDependencies:
-      '@koromix/koffi-android-arm64': 3.5.0
-      '@koromix/koffi-android-x64': 3.5.0
-      '@koromix/koffi-darwin-arm64': 3.5.0
-      '@koromix/koffi-darwin-x64': 3.5.0
-      '@koromix/koffi-freebsd-arm64': 3.5.0
-      '@koromix/koffi-freebsd-ia32': 3.5.0
-      '@koromix/koffi-freebsd-x64': 3.5.0
-      '@koromix/koffi-linux-arm': 3.5.0
-      '@koromix/koffi-linux-arm64': 3.5.0
-      '@koromix/koffi-linux-ia32': 3.5.0
-      '@koromix/koffi-linux-loong64': 3.5.0
-      '@koromix/koffi-linux-ppc64': 3.5.0
-      '@koromix/koffi-linux-riscv64': 3.5.0
-      '@koromix/koffi-linux-x64': 3.5.0
-      '@koromix/koffi-openbsd-arm64': 3.5.0
-      '@koromix/koffi-openbsd-ia32': 3.5.0
-      '@koromix/koffi-openbsd-x64': 3.5.0
-      '@koromix/koffi-win32-arm64': 3.5.0
-      '@koromix/koffi-win32-ia32': 3.5.0
-      '@koromix/koffi-win32-x64': 3.5.0
+      '@koromix/koffi-android-arm64': 3.5.1
+      '@koromix/koffi-android-x64': 3.5.1
+      '@koromix/koffi-darwin-arm64': 3.5.1
+      '@koromix/koffi-darwin-x64': 3.5.1
+      '@koromix/koffi-freebsd-arm64': 3.5.1
+      '@koromix/koffi-freebsd-ia32': 3.5.1
+      '@koromix/koffi-freebsd-x64': 3.5.1
+      '@koromix/koffi-linux-arm': 3.5.1
+      '@koromix/koffi-linux-arm64': 3.5.1
+      '@koromix/koffi-linux-ia32': 3.5.1
+      '@koromix/koffi-linux-loong64': 3.5.1
+      '@koromix/koffi-linux-ppc64': 3.5.1
+      '@koromix/koffi-linux-riscv64': 3.5.1
+      '@koromix/koffi-linux-x64': 3.5.1
+      '@koromix/koffi-openbsd-arm64': 3.5.1
+      '@koromix/koffi-openbsd-ia32': 3.5.1
+      '@koromix/koffi-openbsd-x64': 3.5.1
+      '@koromix/koffi-win32-arm64': 3.5.1
+      '@koromix/koffi-win32-ia32': 3.5.1
+      '@koromix/koffi-win32-x64': 3.5.1
 
   lazy-val@1.0.5: {}
 
@@ -10006,7 +10033,7 @@ snapshots:
 
   lru-cache@7.18.3: {}
 
-  lucide-react@1.93.0(@types/react@19.3.4)(react@19.3.1):
+  lucide-react@1.94.0(@types/react@19.3.4)(react@19.3.1):
     dependencies:
       react: 19.3.1
     optionalDependencies:
@@ -10076,11 +10103,11 @@ snapshots:
 
   ms@2.1.3: {}
 
-  msw@3.0.11(@types/node@26.6.12)(graphql@16.14.2)(supports-color@11.0.0)(typescript@7.0.2)(vite@7.3.8(@types/node@26.6.12)(jiti@2.7.0)(lightningcss@1.33.0)(tsx@4.23.16)(yaml@2.9.1)):
+  msw@3.0.12(@types/node@26.6.12)(graphql@16.14.2)(supports-color@11.0.0)(typescript@7.1.2)(vite@7.3.8(@types/node@26.6.12)(jiti@2.7.0)(lightningcss@1.33.0)(tsx@4.23.16)(yaml@2.9.1)):
     dependencies:
       '@inquirer/confirm': 6.4.2(@types/node@26.6.12)
       '@msw/url': 0.1.3
-      '@mswjs/interceptors': 0.45.15(supports-color@11.0.0)
+      '@mswjs/interceptors': 0.45.16(supports-color@11.0.0)
       cookie: 2.0.2
       headers-polyfill: 5.0.1
       is-node-process: 1.2.0
@@ -10092,7 +10119,7 @@ snapshots:
       yargs: 18.2.1
     optionalDependencies:
       graphql: 16.14.2
-      typescript: 7.0.2
+      typescript: 7.1.2
       vite: 7.3.8(@types/node@26.6.12)(jiti@2.7.0)(lightningcss@1.33.0)(tsx@4.23.16)(yaml@2.9.1)
     transitivePeerDependencies:
       - '@types/node'
@@ -10346,11 +10373,11 @@ snapshots:
       pvutils: 1.2.0
       tslib: 2.9.1
 
-  playwright-core@1.66.0: {}
+  playwright-core@1.66.1: {}
 
-  playwright@1.66.0:
+  playwright@1.66.1:
     dependencies:
-      playwright-core: 1.66.0
+      playwright-core: 1.66.1
 
   plist@3.1.0:
     dependencies:
@@ -10458,7 +10485,7 @@ snapshots:
 
   react-refresh@0.18.0: {}
 
-  react-router@8.5.4(@types/react-dom@19.3.0(@types/react@19.3.4))(@types/react@19.3.4)(react-dom@19.3.1(react@19.3.1))(react@19.3.1):
+  react-router@8.5.5(@types/react-dom@19.3.0(@types/react@19.3.4))(@types/react@19.3.4)(react-dom@19.3.1(react@19.3.1))(react@19.3.1):
     dependencies:
       '@remix-run/route-pattern': 0.22.1
       cookie-es: 3.1.1
@@ -10494,7 +10521,7 @@ snapshots:
 
   readdirp@5.1.1: {}
 
-  release-it@21.2.0(@types/node@26.6.12)(supports-color@11.0.0):
+  release-it@21.3.0(@types/node@26.6.12)(supports-color@11.0.0):
     dependencies:
       '@inquirer/prompts': 8.8.2(@types/node@26.6.12)
       '@octokit/rest': 22.0.1
@@ -10866,14 +10893,14 @@ snapshots:
     optionalDependencies:
       fsevents: 2.3.3
 
-  turbo@2.11.16:
+  turbo@2.11.17:
     optionalDependencies:
-      '@turbo/darwin-64': 2.11.16
-      '@turbo/darwin-arm64': 2.11.16
-      '@turbo/linux-64': 2.11.16
-      '@turbo/linux-arm64': 2.11.16
-      '@turbo/windows-64': 2.11.16
-      '@turbo/windows-arm64': 2.11.16
+      '@turbo/darwin-64': 2.11.17
+      '@turbo/darwin-arm64': 2.11.17
+      '@turbo/linux-64': 2.11.17
+      '@turbo/linux-arm64': 2.11.17
+      '@turbo/windows-64': 2.11.17
+      '@turbo/windows-arm64': 2.11.17
 
   type-fest@0.13.1:
     optional: true
@@ -10886,28 +10913,29 @@ snapshots:
 
   typedarray@0.0.6: {}
 
-  typescript@7.0.2:
+  typescript@7.1.2:
     optionalDependencies:
-      '@typescript/typescript-aix-ppc64': 7.0.2
-      '@typescript/typescript-darwin-arm64': 7.0.2
-      '@typescript/typescript-darwin-x64': 7.0.2
-      '@typescript/typescript-freebsd-arm64': 7.0.2
-      '@typescript/typescript-freebsd-x64': 7.0.2
-      '@typescript/typescript-linux-arm': 7.0.2
-      '@typescript/typescript-linux-arm64': 7.0.2
-      '@typescript/typescript-linux-loong64': 7.0.2
-      '@typescript/typescript-linux-mips64el': 7.0.2
-      '@typescript/typescript-linux-ppc64': 7.0.2
-      '@typescript/typescript-linux-riscv64': 7.0.2
-      '@typescript/typescript-linux-s390x': 7.0.2
-      '@typescript/typescript-linux-x64': 7.0.2
-      '@typescript/typescript-netbsd-arm64': 7.0.2
-      '@typescript/typescript-netbsd-x64': 7.0.2
-      '@typescript/typescript-openbsd-arm64': 7.0.2
-      '@typescript/typescript-openbsd-x64': 7.0.2
-      '@typescript/typescript-sunos-x64': 7.0.2
-      '@typescript/typescript-win32-arm64': 7.0.2
-      '@typescript/typescript-win32-x64': 7.0.2
+      '@typescript/typescript-aix-ppc64': 7.1.2
+      '@typescript/typescript-android-arm64': 7.1.2
+      '@typescript/typescript-darwin-arm64': 7.1.2
+      '@typescript/typescript-darwin-x64': 7.1.2
+      '@typescript/typescript-freebsd-arm64': 7.1.2
+      '@typescript/typescript-freebsd-x64': 7.1.2
+      '@typescript/typescript-linux-arm': 7.1.2
+      '@typescript/typescript-linux-arm64': 7.1.2
+      '@typescript/typescript-linux-loong64': 7.1.2
+      '@typescript/typescript-linux-mips64el': 7.1.2
+      '@typescript/typescript-linux-ppc64': 7.1.2
+      '@typescript/typescript-linux-riscv64': 7.1.2
+      '@typescript/typescript-linux-s390x': 7.1.2
+      '@typescript/typescript-linux-x64': 7.1.2
+      '@typescript/typescript-netbsd-arm64': 7.1.2
+      '@typescript/typescript-netbsd-x64': 7.1.2
+      '@typescript/typescript-openbsd-arm64': 7.1.2
+      '@typescript/typescript-openbsd-x64': 7.1.2
+      '@typescript/typescript-sunos-x64': 7.1.2
+      '@typescript/typescript-win32-arm64': 7.1.2
+      '@typescript/typescript-win32-x64': 7.1.2
 
   undici-types@7.24.6: {}
 
@@ -10982,15 +11010,15 @@ snapshots:
     dependencies:
       react: 19.3.1
       react-dom: 19.3.1(react@19.3.1)
-      vitest: 5.1.2(@types/node@26.6.12)(@vitest/browser-playwright@5.1.2)(@vitest/ui@5.1.2)(jsdom@31.0.1(@noble/hashes@2.4.0))(msw@3.0.11(@types/node@26.6.12)(graphql@16.14.2)(supports-color@11.0.0)(typescript@7.0.2)(vite@7.3.8(@types/node@26.6.12)(jiti@2.7.0)(lightningcss@1.33.0)(tsx@4.23.16)(yaml@2.9.1)))(vite@7.3.8(@types/node@26.6.12)(jiti@2.7.0)(lightningcss@1.33.0)(tsx@4.23.16)(yaml@2.9.1))
+      vitest: 5.1.2(@types/node@26.6.12)(@vitest/browser-playwright@5.1.2)(@vitest/ui@5.1.2)(jsdom@31.0.1(@noble/hashes@2.4.0))(msw@3.0.12(@types/node@26.6.12)(graphql@16.14.2)(supports-color@11.0.0)(typescript@7.1.2)(vite@7.3.8(@types/node@26.6.12)(jiti@2.7.0)(lightningcss@1.33.0)(tsx@4.23.16)(yaml@2.9.1)))(vite@7.3.8(@types/node@26.6.12)(jiti@2.7.0)(lightningcss@1.33.0)(tsx@4.23.16)(yaml@2.9.1))
     optionalDependencies:
       '@types/react': 19.3.4
       '@types/react-dom': 19.3.0(@types/react@19.3.4)
 
-  vitest@5.1.2(@types/node@26.6.12)(@vitest/browser-playwright@5.1.2)(@vitest/ui@5.1.2)(jsdom@31.0.1(@noble/hashes@2.4.0))(msw@3.0.11(@types/node@26.6.12)(graphql@16.14.2)(supports-color@11.0.0)(typescript@7.0.2)(vite@7.3.8(@types/node@26.6.12)(jiti@2.7.0)(lightningcss@1.33.0)(tsx@4.23.16)(yaml@2.9.1)))(vite@7.3.8(@types/node@26.6.12)(jiti@2.7.0)(lightningcss@1.33.0)(tsx@4.23.16)(yaml@2.9.1)):
+  vitest@5.1.2(@types/node@26.6.12)(@vitest/browser-playwright@5.1.2)(@vitest/ui@5.1.2)(jsdom@31.0.1(@noble/hashes@2.4.0))(msw@3.0.12(@types/node@26.6.12)(graphql@16.14.2)(supports-color@11.0.0)(typescript@7.1.2)(vite@7.3.8(@types/node@26.6.12)(jiti@2.7.0)(lightningcss@1.33.0)(tsx@4.23.16)(yaml@2.9.1)))(vite@7.3.8(@types/node@26.6.12)(jiti@2.7.0)(lightningcss@1.33.0)(tsx@4.23.16)(yaml@2.9.1)):
     dependencies:
       '@types/chai': 5.2.3
-      '@vitest/mocker': 5.1.2(msw@3.0.11(@types/node@26.6.12)(graphql@16.14.2)(supports-color@11.0.0)(typescript@7.0.2)(vite@7.3.8(@types/node@26.6.12)(jiti@2.7.0)(lightningcss@1.33.0)(tsx@4.23.16)(yaml@2.9.1)))(vite@7.3.8(@types/node@26.6.12)(jiti@2.7.0)(lightningcss@1.33.0)(tsx@4.23.16)(yaml@2.9.1))
+      '@vitest/mocker': 5.1.2(msw@3.0.12(@types/node@26.6.12)(graphql@16.14.2)(supports-color@11.0.0)(typescript@7.1.2)(vite@7.3.8(@types/node@26.6.12)(jiti@2.7.0)(lightningcss@1.33.0)(tsx@4.23.16)(yaml@2.9.1)))(vite@7.3.8(@types/node@26.6.12)(jiti@2.7.0)(lightningcss@1.33.0)(tsx@4.23.16)(yaml@2.9.1))
       chai: 6.3.0
       es-module-lexer: 2.3.2
       expect-type: 1.4.0
@@ -11005,7 +11033,7 @@ snapshots:
       why-is-node-running: 3.2.1
     optionalDependencies:
       '@types/node': 26.6.12
-      '@vitest/browser-playwright': 5.1.2(msw@3.0.11(@types/node@26.6.12)(graphql@16.14.2)(supports-color@11.0.0)(typescript@7.0.2)(vite@7.3.8(@types/node@26.6.12)(jiti@2.7.0)(lightningcss@1.33.0)(tsx@4.23.16)(yaml@2.9.1)))(playwright@1.66.0)(vite@7.3.8(@types/node@26.6.12)(jiti@2.7.0)(lightningcss@1.33.0)(tsx@4.23.16)(yaml@2.9.1))(vitest@5.1.2)
+      '@vitest/browser-playwright': 5.1.2(msw@3.0.12(@types/node@26.6.12)(graphql@16.14.2)(supports-color@11.0.0)(typescript@7.1.2)(vite@7.3.8(@types/node@26.6.12)(jiti@2.7.0)(lightningcss@1.33.0)(tsx@4.23.16)(yaml@2.9.1)))(playwright@1.66.1)(vite@7.3.8(@types/node@26.6.12)(jiti@2.7.0)(lightningcss@1.33.0)(tsx@4.23.16)(yaml@2.9.1))(vitest@5.1.2)
       '@vitest/ui': 5.1.2(vitest@5.1.2)
       jsdom: 31.0.1(@noble/hashes@2.4.0)
     transitivePeerDependencies:
@@ -11074,6 +11102,8 @@ snapshots:
   wrappy@1.0.2: {}
 
   ws@8.23.2: {}
+
+  ws@8.23.4: {}
 
   wsl-utils@1.0.0:
     dependencies:

@@ -81,6 +81,7 @@ import {
   type TourPrepared,
   type SliceChange,
   type TerminalChange,
+  type TerminalControl,
   type TerminalMessages,
   type TerminalRings,
   type TerminalRequest,
@@ -1264,7 +1265,7 @@ export const connectRunner = async (
   const followControls = (): void => {
     if (controlling) return
     controlling = true
-    const events = followSession(connection, (client, signal) =>
+    const events = followSession<TerminalControl>(connection, (client, signal) =>
       client.terminals.controls(undefined, { signal }),
     )
     void (async () => {
