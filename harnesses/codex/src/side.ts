@@ -79,3 +79,29 @@ export const spawnedRollout = async (path: string): Promise<boolean | undefined>
  */
 export const aside = async (event: SessionObserved): Promise<boolean> =>
   event.transcript !== undefined && (await sideRollout(event.transcript)) === true
+
+/**
+ * Whether the thread is kept beside the root, by its rollout: a side conversation or a spawned
+ * agent. Undefined as for `sideRollout`.
+ */
+export const besideRollout = async (path: string): Promise<boolean | undefined> => {
+  const side = await sideRollout(path)
+  return side === false ? spawnedRollout(path) : side
+}
+
+/**
+ * Whether a thread whose `SessionStart` says `startup` is a root the person started, as `/new`
+ * does with its first prompt (seen 2026-12-23, 0.180.0): its rollout says it is none kept beside
+ * the root. Looked for a few times, as the hook may come while Codex writes the first record.
+ */
+export const freshRoot = async ({ transcript }: SessionObserved): Promise<boolean> => {
+  if (transcript === undefined) return false
+  for (let look = 0; look < 5; look += 1) {
+    // eslint-disable-next-line no-await-in-loop -- Each look waits for the one before.
+    if (look > 0) await new Promise((resolve) => setTimeout(resolve, 100))
+    // eslint-disable-next-line no-await-in-loop -- As above.
+    const beside = await besideRollout(transcript)
+    if (beside !== undefined) return !beside
+  }
+  return false
+}

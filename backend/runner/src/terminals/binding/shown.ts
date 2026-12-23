@@ -16,6 +16,7 @@ import { tellInterrupted } from "../interrupted.js"
 import type { Record } from "../record.js"
 import type { Typing } from "../typing.js"
 import type { Bindings } from "./facts.js"
+import { leftBehind } from "./reports.js"
 
 /** How long after the person's last key an untrusted agent's hooks are asked about again. */
 const trustRecheckMs = 1000
@@ -334,7 +335,7 @@ export class Shown {
       .messaging()
       .shown(id, agent, sessionPrefix ?? null, true, shown.startedAt, shown.firedAt)
     this.host.bindings().endBinding(record, replaced)
-    record.replaced = replaced
+    leftBehind(record, binding)
     this.host.typing().settleBox(record)
   }
 

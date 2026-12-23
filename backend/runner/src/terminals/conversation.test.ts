@@ -2,6 +2,7 @@ import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 
+import type { SessionObserved } from "@novadeck/harness-core/events"
 import type { AgentName } from "@novadeck/protocol"
 
 import { started } from "../harnesses/activity.js"
@@ -97,8 +98,9 @@ describe("the conversation of a resumed agent before its first hook", () => {
 })
 
 describe("a session left while its turn runs on", () => {
-  it("comes back by the person's switch, never by its own compaction", () => {
-    const binding = { agent: "codex", sessionId: "old", instance: "2" } as const
+  it("comes back by the person's switch, never by its own compaction, and lets no nested agent in", () => {
+    const instance = String(process.pid)
+    const binding = { agent: "codex", sessionId: "old", instance } as const
     const record = {
       ...resumed("codex"),
       summary: { id: "t1" },
@@ -119,22 +121,50 @@ describe("a session left while its turn runs on", () => {
       "old",
     )
     expect(record.bound).toBeNull()
-    const late = (event: { readonly sessionId: string; readonly compacted?: true }) =>
+    const late = (event: Partial<SessionObserved>) =>
       Reports.prototype.late(record, {
         type: "session-observed",
         agent: "codex",
-        instance: "2",
+        instance,
+        sessionId: "nested",
         startedAt: 3,
         evidence: "native-switch",
         ...event,
       })
+    // An agent the old turn runs in its shell, before the next session binds.
+    expect(late({ agent: "claude", instance: "9", evidence: "startup" })).toBe(true)
+    expect(late({ instance: "9", evidence: "startup" })).toBe(true)
+    expect(late({ evidence: "startup" })).toBe(false)
     expect(late({ sessionId: "old", compacted: true })).toBe(true)
     // The person resumes it, or the new session compacts: each its own.
     expect(late({ sessionId: "old" })).toBe(false)
     expect(late({ sessionId: "new", compacted: true })).toBe(false)
+    // Left for another in turn, neither comes back by compacting.
+    record.bound = {
+      binding: { ...binding, sessionId: "new" },
+      activity: started(4),
+      telemetry: null,
+    }
+    shown.showPrompt(
+      record,
+      {
+        type: "prompt-shown",
+        agent: "codex",
+        instance: null,
+        startedAt: 5,
+        sessionPrefix: "third",
+      },
+      "new",
+    )
+    expect(late({ sessionId: "old", compacted: true })).toBe(true)
+    expect(late({ sessionId: "new", compacted: true })).toBe(true)
     // Back at it, its compactions are the bound session's again.
-    record.bound = { binding, activity: started(4), telemetry: null }
+    record.bound = { binding, activity: started(6), telemetry: null }
     expect(late({ sessionId: "old", compacted: true })).toBe(false)
+    // The shell's prompt back, whatever the person starts next binds.
+    record.bound = null
+    record.promptedAt = Date.now() + 1
+    expect(late({ agent: "claude", instance: "9", evidence: "startup" })).toBe(false)
   })
 })
 

@@ -6,6 +6,7 @@ import type { Install } from "@novadeck/harness-core/harness"
 import { afterEach } from "vitest"
 import { describe, expect, it } from "vitest"
 
+import { freshRoot } from "./side.js"
 import { confirmingPrefix, startedSession, title, titleSetting, titleWorking } from "./title.js"
 
 describe("Codex's terminal title", () => {
@@ -128,10 +129,9 @@ describe("a thread Codex just started", () => {
     )
     mkdirSync(day, { recursive: true })
     const record = { type: "session_meta", payload: { id: thread, source: "cli", ...meta } }
-    writeFileSync(
-      join(day, `rollout-2026-10-01T00-00-00-${thread}.jsonl`),
-      `${JSON.stringify(record)}\n`,
-    )
+    const path = join(day, `rollout-2026-10-01T00-00-00-${thread}.jsonl`)
+    writeFileSync(path, `${JSON.stringify(record)}\n`)
+    return path
   }
 
   it("is no new root where its rollout says it is a /side conversation kept with the root", async () => {
@@ -168,6 +168,39 @@ describe("a thread Codex just started", () => {
       // eslint-disable-next-line no-await-in-loop -- Each case has its own folder and moment.
       expect(await startedSession(spawned, shown, now, undefined, true, 0)).toBe(false)
     }
+  })
+
+  it("looks again at a rollout with no first record yet while a turn runs", async () => {
+    const now = Date.now()
+    const where = home([{ id: thread, at: now }])
+    const path = rollout(where, {})
+    writeFileSync(path, "")
+    setTimeout(() => rollout(where, { thread_source: "subagent" }), 50)
+    expect(await startedSession(where, shown, now, undefined, true, 0)).toBe(false)
+  })
+
+  it("is a root its SessionStart may switch to only where its rollout says so", async () => {
+    const start = (transcript?: string) =>
+      freshRoot({
+        type: "session-observed",
+        agent: "codex",
+        sessionId: thread,
+        instance: "7",
+        startedAt: 1,
+        evidence: "startup",
+        ...(transcript !== undefined && { transcript }),
+      })
+    const where = home([])
+    expect(await start(rollout(where, { thread_source: "user" }))).toBe(true)
+    expect(await start(rollout(where, { thread_source: "tui_side_chat" }))).toBe(false)
+    const path = rollout(where, { source: { subagent: "review" } })
+    expect(await start(path)).toBe(false)
+    // Its first record comes a moment after the hook, or never.
+    writeFileSync(path, "")
+    setTimeout(() => rollout(where, { thread_source: "user" }), 50)
+    expect(await start(path)).toBe(true)
+    expect(await start(join(where.home, "none.jsonl"))).toBe(false)
+    expect(await start()).toBe(false)
   })
 
   it("waits a moment for a lock made just after the title", async () => {

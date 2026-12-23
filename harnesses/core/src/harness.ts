@@ -424,6 +424,13 @@ export type Harness = {
    */
   readonly aside?: (event: SessionObserved) => Promise<boolean>
   /**
+   * Whether a session its hooks name as freshly started is a root of its own, by its
+   * transcript, not one kept beside the root nor an agent it spawned: asked of one started by
+   * the process of the bound session, which such a root replaces, as Codex's `/new` does.
+   * Where omitted, a fresh start never replaces a bound session.
+   */
+  readonly freshRoot?: (event: SessionObserved) => Promise<boolean>
+  /**
    * The variables of its process that say where it lives and which program it runs (as
    * Codex's `CODEX_HOME`), read from the terminal's own process where the platform tells,
    * for asking it about its hooks and sessions.

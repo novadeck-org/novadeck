@@ -6,7 +6,7 @@ import type { Install } from "@novadeck/harness-core/harness"
 
 import { liveRollout } from "./conversation.js"
 import { codexHome } from "./home.js"
-import { sideRollout, spawnedRollout } from "./side.js"
+import { besideRollout } from "./side.js"
 
 /**
  * The items Novadeck's shim gives Codex's terminal title, as one `-c` setting: its run
@@ -69,17 +69,20 @@ const spawnedWithinMs = 500
  * its lock and before the thread is there to show (`live_writer::create_thread` persists an
  * `attached_thread`'s, 0.171.0 source), so a title naming it comes after. A new root's comes only
  * with its first prompt: no rollout is no such thread, and waiting for one would hold every
- * `/clear` up. While a turn runs (`turning`), as it may be spawning agents, one is looked for once
- * more after a moment.
+ * `/clear` up. While a turn runs (`turning`), as it may be spawning agents, one not there yet, or
+ * whose first record isn't, is looked for once more after a moment.
  */
 const besideRoot = async (where: Install, session: string, turning: boolean): Promise<boolean> => {
-  let path = await liveRollout(where, session)
-  if (path === undefined && turning) {
-    await new Promise((resolve) => setTimeout(resolve, spawnedWithinMs))
-    path = await liveRollout(where, session)
+  const look = async () => {
+    const path = await liveRollout(where, session)
+    return path === undefined ? undefined : besideRollout(path)
   }
-  if (path === undefined) return false
-  return (await sideRollout(path)) === true || (await spawnedRollout(path)) === true
+  let beside = await look()
+  if (beside === undefined && turning) {
+    await new Promise((resolve) => setTimeout(resolve, spawnedWithinMs))
+    beside = await look()
+  }
+  return beside === true
 }
 
 /**

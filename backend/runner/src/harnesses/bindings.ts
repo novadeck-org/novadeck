@@ -83,7 +83,9 @@ export type Facts = {
  * can: with the same session, a switch it announced itself (/clear, /resume), or a
  * conversation it observed (Antigravity reports no source). Another process of the same
  * harness is a nested one, as is a fresh start while a session is bound: a subagent's, a
- * Codex started by another Codex, or an agent run from the one in the foreground. Where
+ * Codex started by another Codex, or an agent run from the one in the foreground; but not one
+ * its harness says is a root of the bound process (`root`), as Codex's /new starts with its
+ * first prompt. Where
  * the platform hides the process, the harness alone has to do. A report that can't tell
  * its process while the bound one is known, as from a hook outliving its agent, refreshes
  * the bound session at most: it may be a nested run's that just ended, as a nested
@@ -105,7 +107,11 @@ const replaces = (binding: Binding, event: SessionObserved, busy: boolean): bool
     return false
   if (binding.instance !== null && event.instance === null)
     return binding.sessionId === event.sessionId
-  return binding.sessionId === event.sessionId || event.evidence !== "startup"
+  return (
+    binding.sessionId === event.sessionId ||
+    event.evidence !== "startup" ||
+    (event.root === true && binding.instance === event.instance)
+  )
 }
 
 const launchUnits = (words: readonly string[]): [string, string[]][] => {

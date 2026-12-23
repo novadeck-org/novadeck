@@ -2972,8 +2972,14 @@ From 0.180.0 Codex takes `/new` while a turn runs (it still refuses `/clear` the
 names the new thread, Ready, at once, and the old thread's turn runs on behind it, with no
 `turn_aborted`, its hooks from the same process (probed 2026-12-23, `e2e/codex.e2e.ts`). The
 terminal leaves the old session for the new one: the Enter that ran the command queued
-nothing, so the new prompt is Ready unless the person had queued a prompt before it, and the
-old thread's compaction, whose `SessionStart` would name it, binds nothing.
+nothing, so the new prompt is Ready unless the person had queued a prompt before it. A first
+prompt sent before the title is confirmed switches by itself: its `SessionStart`, a `startup` of
+the same process whose rollout is neither a side conversation's nor a spawned agent's, replaces
+the bound session. What the old turn does from there binds nothing: its compaction, whose
+`SessionStart` names its session, and, till the new session's first prompt, any agent it runs in
+its shell. Two things of it still show as the terminal's or not at all: its calls of Novadeck's
+tools are the terminal's, so an answer to its `send` reaches the new session, and an approval it
+asks for shows neither in Novadeck nor on Codex's screen until the person goes back to it.
 
 For Codex and Antigravity, also unprobed: Codex's in-app `/resume` (whose title should name
 its thread as `/clear`'s did), and Antigravity's in-app `/resume`
