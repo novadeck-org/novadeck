@@ -112,6 +112,7 @@ const terminal = (
   const screensAt: number[] = []
   let boxReads = 0
   const emptiedAt: number[] = []
+  const failedAt: number[] = []
   const streamer =
     options.streamMs === undefined
       ? undefined
@@ -172,6 +173,7 @@ const terminal = (
       if (ringing !== nonce) return
       ringing = undefined
       failed.push(nonce)
+      failedAt.push(Date.now())
       // A failed ring leaves the terminal Unknown, idle with its messages waiting.
       stalled = true
     },
@@ -263,6 +265,7 @@ const terminal = (
     ringLeftovers,
     asked,
     emptiedAt,
+    failedAt,
     bump: () => (stamp += 1),
     // The person pressed a key that left the screen as it was, as a click on a TUI that
     // tracks the mouse: a new stamp, and a read from before it no longer counts.
@@ -794,17 +797,15 @@ describe("the doorbell on an idle terminal its state keeps from ringing", () => 
   })
 
   it("rings again after a failed ring leaves it Unknown, with longer waits each time", async () => {
-    const { host, written, failed, emptied, emptiedAt } = terminal({ takes: "nothing" })
+    const { host, written, failed, emptied, emptiedAt, failedAt } = terminal({ takes: "nothing" })
     const doorbell = new Doorbell(host, host.queue, recheck)
     doorbell.changed("t")
-    await vi.waitFor(() => expect(failed).toHaveLength(1), { interval: 1 })
-    const failedAt = Date.now()
     // Unknown, idle, its box empty again: Ready and rung once more, not stranded, but not
     // at once.
     await vi.waitFor(() => expect(failed.length).toBeGreaterThanOrEqual(2), { timeout: 2_000 })
     expect(emptied).toHaveLength(1)
     // The wait is 40 ms; Windows' timers run in 15.6 ms ticks, so a little less may pass.
-    expect(emptiedAt[0]! - failedAt).toBeGreaterThanOrEqual(20)
+    expect(emptiedAt[0]! - failedAt[0]!).toBeGreaterThanOrEqual(20)
     expect(enters(written)).toBe(0)
     doorbell.close()
   })

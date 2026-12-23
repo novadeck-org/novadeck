@@ -57,6 +57,11 @@ const relay = async (options: { bufferBytes?: number } = {}) => {
   return { ...far, page, outcomes, handle }
 }
 
+// A server answers the handshake, so a test does once it has it: an answer sent as the socket
+// connects can land with the upgrade, before anyone listens, and is lost.
+const handshaken = (received: readonly unknown[]) =>
+  vi.waitFor(() => expect(received).toHaveLength(1))
+
 describe("relaySocket", () => {
   it("sets the token in the page's handshake, over any the page sent", async () => {
     const { page, received } = await relay()
@@ -101,18 +106,18 @@ describe("relaySocket", () => {
   })
 
   it("reports a proven server, and forwards its answer", async () => {
-    const { page, sockets, outcomes } = await relay()
+    const { page, received, sockets, outcomes } = await relay()
     page.receive(handshake())
-    await vi.waitFor(() => expect(sockets).toHaveLength(1))
+    await handshaken(received)
     sockets[0]!.send(proof())
     await vi.waitFor(() => expect(outcomes).toEqual([{ type: "proven" }]))
     expect(page.sent).toEqual([proof()])
   })
 
   it("closes both ends on another server's answer, telling the page nothing of it", async () => {
-    const { page, sockets, outcomes } = await relay()
+    const { page, received, sockets, outcomes } = await relay()
     page.receive(handshake())
-    await vi.waitFor(() => expect(sockets).toHaveLength(1))
+    await handshaken(received)
     sockets[0]!.send(proof("0a0a0a0a-0a0a-4a0a-8a0a-0a0a0a0a0a0a"))
     await vi.waitFor(() => expect(outcomes).toEqual([{ type: otherServer }]))
     expect(page.sent).toEqual([])
@@ -123,9 +128,9 @@ describe("relaySocket", () => {
     ["revoked", { type: "refused", reason: "revoked" }],
     [undefined, { type: "refused" }],
   ])("reports a refused credential, reason %s", async (reason, expected) => {
-    const { page, sockets, outcomes } = await relay()
+    const { page, received, sockets, outcomes } = await relay()
     page.receive(handshake())
-    await vi.waitFor(() => expect(sockets).toHaveLength(1))
+    await handshaken(received)
     const data = reason === undefined ? undefined : { reason }
     const refusal = answer(
       { defined: true, code: "UNAUTHORIZED", status: 401, message: "no", data },
@@ -137,9 +142,9 @@ describe("relaySocket", () => {
   })
 
   it("reports a server that finds the page's client too old or too new", async () => {
-    const { page, sockets, outcomes } = await relay()
+    const { page, received, sockets, outcomes } = await relay()
     page.receive(handshake())
-    await vi.waitFor(() => expect(sockets).toHaveLength(1))
+    await handshaken(received)
     sockets[0]!.send(
       answer({ defined: true, code: "INCOMPATIBLE_PROTOCOL", status: 409, message: "old" }, 409),
     )

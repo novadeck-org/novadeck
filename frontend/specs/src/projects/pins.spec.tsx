@@ -165,7 +165,7 @@ describe("pinned project shortcuts", () => {
       pinInOrder()
       await openWorkspace()
       await workspaceSwitcher().click()
-      await page.getByRole("button", { name: "Remove storefront" }).click({ force: true })
+      await page.getByRole("button", { name: "Remove storefront" }).click()
       const confirm = page.getByRole("alertdialog", { name: "Remove this project?" })
       await expect.element(confirm).toBeVisible()
 
