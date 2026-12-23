@@ -474,6 +474,9 @@ describe("the links a markdown document shows", () => {
   ].join("\n")
   const link = (pane: HTMLElement, words: string) =>
     [...pane.querySelectorAll<HTMLElement>(".cm-md-link")].find((at) => at.textContent === words)
+  // ⌘↵ on a Mac, Ctrl+Enter elsewhere, as the editor reads its keys.
+  const mod = navigator.platform.includes("Mac") ? "Meta" : "Control"
+  const modEnter = `{${mod}>}{Enter}{/${mod}}`
   const lineOf = (pane: HTMLElement) =>
     [...pane.querySelectorAll(".cm-line")].find((line) => line.textContent.startsWith("Go to"))!
 
@@ -538,7 +541,7 @@ describe("the links a markdown document shows", () => {
     const { view } = mount({ text }, { onOpenFile: (name) => opened.push(name) })
     view.focus()
     view.dispatch({ selection: { anchor: text.indexOf("a file") + 2 } })
-    await userEvent.keyboard("{Control>}{Enter}{/Control}")
+    await userEvent.keyboard(modEnter)
     expect(opened).toEqual(["docs/a.md"])
     expect(view.state.doc.toString()).toBe(text)
   })
@@ -635,7 +638,7 @@ describe("the links a markdown document shows", () => {
     const { view } = mount({ text: "see [x](y.md)" }, { onOpenFile: (name) => opened.push(name) })
     view.focus()
     view.dispatch({ selection: { anchor: 13 } })
-    await userEvent.keyboard("{Control>}{Enter}{/Control}")
+    await userEvent.keyboard(modEnter)
     expect(opened).toEqual([])
     expect(view.state.doc.lines).toBe(2)
   })
