@@ -3,6 +3,7 @@ import type { FolderEntry } from "@novadeck/core/items"
 import { context, describe, expect, it } from "../../test"
 import {
   absoluteOf,
+  besideOf,
   arrive,
   crumbsOf,
   durationText,
@@ -87,6 +88,14 @@ describe("a folder's listing", () => {
       expect(parentOf("old-runs/notes")).toBe("old-runs")
       expect(parentOf("old-runs")).toBe("")
       expect(parentOf("")).toBeNull()
+    })
+
+    it("finds the file a document's link names from the document's folder", () => {
+      expect(besideOf("/p/docs/a.md", "b.md")).toBe("/p/docs/b.md")
+      expect(besideOf("/p/docs/a.md", "./x/../../b.md")).toBe("/p/b.md")
+      expect(besideOf("/a.md", "../../b.md")).toBe("/b.md")
+      expect(besideOf("/p/a.md", "/etc/b.md")).toBe("/etc/b.md")
+      expect(besideOf("C:\\p\\docs\\a.md", "../b.md")).toBe("C:\\p\\b.md")
     })
 
     it("names a file by its absolute path, in the separator the folder is written in", () => {

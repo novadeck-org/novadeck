@@ -28,7 +28,12 @@ export type PreviewProps = {
   // or picture): undefined where it can't be read, or once the signal stops it. Absent where the
   // backend can't.
   readonly beside?: ReadBeside | undefined
+  // Opens a file the one shown links to, by its name from its folder, or absolute. Rejects where
+  // it can't be opened. Absent where the viewer is drawn with no app to open it.
+  readonly openBeside?: OpenBeside | undefined
 }
+
+export type OpenBeside = (name: string) => Promise<unknown>
 
 export type ReadBeside = (
   name: string,

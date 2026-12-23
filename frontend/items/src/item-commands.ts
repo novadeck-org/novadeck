@@ -9,4 +9,12 @@ export type BodyCommands = Pick<CompanionActions, "closeItem" | "openBarTab" | "
 
 export const ItemCommandsContext = createContext<BodyCommands | undefined>(undefined)
 
+// Opens the file at an absolute path in place of the one shown, for a place that has no bar to
+// open one beside it: the project window. Rejects where it can't be opened.
+export type OpenFile = (path: string) => Promise<unknown>
+
+export const OpenFileContext = createContext<OpenFile | undefined>(undefined)
+
+export const useOpenFile = (): OpenFile | undefined => useContext(OpenFileContext)
+
 export const useItemCommands = (): BodyCommands | undefined => useContext(ItemCommandsContext)

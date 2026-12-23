@@ -33,6 +33,9 @@ hand back as `saved` to the next viewer of the same thing.
 - `./image.css`: the image viewer's looks, themed through `--image-*`.
 - `./markdown`: `mountMarkdown`, a text formatted as a document and edited in place:
   formatting marks show on the lines being edited, tables edit cell by cell, task lists tick.
+  Links read as their words and open on a click, or Mod-Enter with the cursor in one: one to a
+  heading (`#some-section`) scrolls to it, a web page opens in the browser, and a file is
+  `onOpenFile`'s, without which it reads as plain words.
   Outside changes apply as a minimal line diff, outside undo history, with the cursor kept;
   the person's edits alone reach `onEdit`. The text breaks its lines with `\n`: an app whose
   file uses `\r\n` converts on the way in and out, as offsets count `\n` as one character.

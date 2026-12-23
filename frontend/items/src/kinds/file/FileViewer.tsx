@@ -12,10 +12,18 @@ import {
 } from "react"
 
 import type { ArtifactBodyProps } from "../../ArtifactViewer"
+import { useOpenFile } from "../../item-commands"
 import { PaneTools, type PaneTool } from "../../pane-row"
 import { readBeside } from "../../parts/beside"
 import { useViewerSlot } from "../../ViewerSlot"
-import { previewFor, type FilePreview, type ReadBeside, type ToSource } from "./previews"
+import { besideOf, terminalOf } from "../folder/model"
+import {
+  previewFor,
+  type FilePreview,
+  type OpenBeside,
+  type ReadBeside,
+  type ToSource,
+} from "./previews"
 import { PreviewToolsSetter } from "./previews/tools"
 import { useFileView } from "./view-choice"
 
@@ -125,11 +133,13 @@ const PreviewedFile = ({
   content,
   preview,
   beside,
+  openBeside,
 }: {
   item: Item
   content: FileContent
   preview: FilePreview
   beside: ReadBeside | undefined
+  openBeside: OpenBeside | undefined
 }): React.JSX.Element => {
   const [view, choose] = useFileView(item.id, content.path)
   const [tools, setTools] = useState<readonly PaneTool[]>([])
@@ -203,6 +213,7 @@ const PreviewedFile = ({
             content={content}
             toSource={toSource}
             beside={beside}
+            openBeside={openBeside}
           />
         </PreviewToolsSetter>
       )}
@@ -235,6 +246,23 @@ const useBeside = (
   )
 }
 
+// Opens the files the one shown links to: in the project window, in its place; elsewhere, on the
+// bar of the terminal it is beside, as an item of its own kind. Undefined where there's neither.
+const useOpenBeside = (
+  item: Item,
+  itemStore: ArtifactBodyProps<"file">["itemStore"],
+  target: ArtifactBodyProps<"file">["target"],
+  path: string,
+): OpenBeside | undefined => {
+  const openFile = useOpenFile()
+  const terminal = terminalOf(item)
+  return useMemo(() => {
+    if (openFile) return async (name) => openFile(besideOf(path, name))
+    if (terminal === undefined) return undefined
+    return async (name) => itemStore.attach(target, terminal, besideOf(path, name))
+  }, [openFile, itemStore, target, path, terminal])
+}
+
 // A file: one with a preview shows it, with a switch to its source; anything else as code.
 export const FileViewer = ({
   item,
@@ -244,8 +272,15 @@ export const FileViewer = ({
 }: ArtifactBodyProps<"file">): React.JSX.Element => {
   const preview = previewFor(content.path)
   const beside = useBeside(item.id, itemStore.part, target)
+  const openBeside = useOpenBeside(item, itemStore, target, item.path ?? content.path)
   return preview ? (
-    <PreviewedFile item={item} content={content} preview={preview} beside={beside} />
+    <PreviewedFile
+      item={item}
+      content={content}
+      preview={preview}
+      beside={beside}
+      openBeside={openBeside}
+    />
   ) : (
     <CodeViewer id={item.id} content={content} />
   )

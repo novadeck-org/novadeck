@@ -1,14 +1,26 @@
 import { syntaxTree } from "@codemirror/language"
-import { StateEffect, type Range } from "@codemirror/state"
+import { Prec, StateEffect, type EditorState, type Range } from "@codemirror/state"
 import {
   Decoration,
   EditorView,
+  keymap,
   ViewPlugin,
   WidgetType,
   type DecorationSet,
   type ViewUpdate,
 } from "@codemirror/view"
+import type { SyntaxNode } from "@lezer/common"
 
+import { codeClass } from "./inline.js"
+import {
+  addressAt,
+  followLink,
+  linkAttributes,
+  linkOf,
+  opensFiles,
+  plainPress,
+  type Link,
+} from "./links.js"
 import { PictureUrls, pictureOf, referencesIn, type Pictures } from "./pictures.js"
 import { rangedLines } from "./ranges.js"
 import { tables } from "./table-widget.js"
@@ -84,6 +96,8 @@ class PictureWidget extends WidgetType {
     readonly title: string | undefined,
     readonly address: string,
     readonly at: ReturnType<PictureUrls["at"]>,
+    // What makes it a link, where it's one's words, as a badge is.
+    readonly link: ReturnType<typeof linkAttributes> | undefined,
   ) {
     super()
   }
@@ -92,17 +106,27 @@ class PictureWidget extends WidgetType {
       other.alt === this.alt &&
       other.title === this.title &&
       other.address === this.address &&
+      JSON.stringify(other.link) === JSON.stringify(this.link) &&
       ("url" in other.at ? other.at.url : other.at.state) ===
         ("url" in this.at ? this.at.url : this.at.state)
     )
   }
   override toDOM(view: EditorView): HTMLElement {
     const holder = document.createElement("span")
-    holder.className = "cm-md-picture"
+    for (const [name, value] of Object.entries(this.link ?? {})) holder.setAttribute(name, value)
+    holder.classList.add("cm-md-picture")
+    // Its presses are its own: the editor hears none from a picture.
+    holder.addEventListener("mousedown", (event) => {
+      if (addressAt(holder) !== undefined && !view.state.readOnly) event.preventDefault()
+    })
+    holder.addEventListener("click", (event) => {
+      const address = addressAt(holder)
+      if (address !== undefined && plainPress(event)) followLink(view, address)
+    })
     const words = (state: string): void => {
       holder.replaceChildren(this.alt || this.address.split(/[\\/]/).pop() || this.address)
       holder.dataset.state = state
-      holder.title = this.title ?? this.address
+      if (!this.link) holder.title = this.title ?? this.address
     }
     if (!("url" in this.at)) {
       words(this.at.state)
@@ -144,6 +168,33 @@ const activeLines = (view: EditorView): Set<number> => {
   return lines
 }
 
+// Draws a link as its words, to press, hiding its address and marks. On a line being edited
+// they show, dimmed, as other marks do; a document that takes no edits keeps it a link where
+// it's clicked. One whose marks wrap onto another line stays as written.
+const drawLink = (
+  state: EditorState,
+  written: { readonly from: number; readonly to: number },
+  link: Link,
+  editing: boolean,
+  into: { readonly ranges: Range<Decoration>[]; readonly atomic: Range<Decoration>[] },
+): void => {
+  const marks = [
+    { from: written.from, to: link.from },
+    { from: link.to, to: written.to },
+  ].filter((each) => each.from < each.to)
+  const { doc } = state
+  if (marks.some((each) => doc.lineAt(each.from).number !== doc.lineAt(each.to).number)) return
+  const raw = editing && !state.readOnly
+  const words = raw
+    ? mark("cm-md-link")
+    : Decoration.mark({ attributes: linkAttributes(state, link) })
+  into.ranges.push(words.range(link.from, link.to))
+  for (const each of marks) {
+    into.ranges.push((raw ? mark("cm-md-syntax") : hide).range(each.from, each.to))
+    if (!raw) into.atomic.push(hide.range(each.from, each.to))
+  }
+}
+
 type Rendered = { decorations: DecorationSet; atomic: DecorationSet }
 
 const decorate = (view: EditorView): Rendered => {
@@ -160,8 +211,9 @@ const decorate = (view: EditorView): Rendered => {
     }
   }
   const pictures = picturesOf.get(view)
-  // The addresses the document's labels stand for, read only once a picture asks.
-  let references: ReturnType<typeof referencesIn> | undefined
+  // The addresses the document's labels stand for, read only once a picture or a link asks.
+  let labels: ReturnType<typeof referencesIn> | undefined
+  const references = () => (labels ??= referencesIn(syntaxTree(view.state), doc))
   for (const { from, to } of view.visibleRanges) {
     syntaxTree(view.state).iterate({
       from,
@@ -232,9 +284,10 @@ const decorate = (view: EditorView): Rendered => {
           // written: a document that takes no edits keeps it drawn where it's clicked. A
           // picture past a line's end, as one whose text wraps, stays text.
           if (doc.lineAt(node.from).number !== doc.lineAt(node.to).number) return false
-          references ??= referencesIn(syntaxTree(view.state), doc)
-          const picture = pictureOf(node.node, doc, references)
+          const picture = pictureOf(node.node, doc, references())
           if (!picture) return false
+          const { parent } = node.node
+          const link = parent?.name === "Link" ? linkOf(parent, doc, references) : undefined
           ranges.push(
             Decoration.replace({
               widget: new PictureWidget(
@@ -242,22 +295,26 @@ const decorate = (view: EditorView): Rendered => {
                 picture.title,
                 picture.address,
                 pictures.at(picture.address),
+                link && linkAttributes(view.state, link),
               ),
             }).range(node.from, node.to),
           )
           atomic.push(hide.range(node.from, node.to))
           return false
         } else if (name === "Table") return false
-        else if (name === "StrongEmphasis")
+        else if (name === "Link" || name === "Autolink" || name === "URL") {
+          const link = linkOf(node.node, doc, references)
+          if (link)
+            drawLink(view.state, node, link, editing(node.from) || editing(node.to), {
+              ranges,
+              atomic,
+            })
+        } else if (name === "StrongEmphasis")
           ranges.push(mark("cm-md-strong").range(node.from, node.to))
         else if (name === "Emphasis") ranges.push(mark("cm-md-em").range(node.from, node.to))
         else if (name === "InlineCode") {
-          const code = doc.sliceString(node.from, node.to)
           ranges.push(
-            mark(/[/.]\w/.test(code) ? "cm-md-code cm-md-path" : "cm-md-code").range(
-              node.from,
-              node.to,
-            ),
+            mark(codeClass(doc.sliceString(node.from, node.to))).range(node.from, node.to),
           )
         } else if (name === "ListItem") {
           // Wrapped item text hangs under the item's text, not its marker.
@@ -309,6 +366,8 @@ const preview = ViewPlugin.fromClass(
         update.viewportChanged ||
         update.selectionSet ||
         update.focusChanged ||
+        update.startState.readOnly !== update.state.readOnly ||
+        update.startState.facet(opensFiles) !== update.state.facet(opensFiles) ||
         update.transactions.some((transaction) =>
           transaction.effects.some((effect) => effect.is(picturesChanged)),
         ) ||
@@ -322,9 +381,14 @@ const preview = ViewPlugin.fromClass(
   {
     decorations: (plugin) => plugin.rendered.decorations,
     eventHandlers: {
-      // A checkbox flips its marker in the text, as typing would.
+      // A checkbox flips its marker in the text, as typing would. A press on a link in a text
+      // being edited stays the link's: the cursor put there would show how it's written instead.
       mousedown: (event, view) => {
         const target = event.target as HTMLElement
+        if (addressAt(target) !== undefined && event.button === 0 && !view.state.readOnly) {
+          event.preventDefault()
+          return true
+        }
         if (!target.classList.contains("cm-md-checkbox")) return false
         const at = view.posAtDOM(target)
         const marker = view.state.doc.sliceString(at, at + 3)
@@ -334,11 +398,39 @@ const preview = ViewPlugin.fromClass(
         })
         return true
       },
+      // A link opens on a click, not as text is selected over it.
+      click: (event, view) => {
+        const address = addressAt(event.target)
+        if (address === undefined || !plainPress(event)) return false
+        if (view.state.readOnly && !view.state.selection.main.empty) return false
+        return followLink(view, address)
+      },
     },
   },
 )
 
+// Opens the link the cursor is in, by key.
+const followAtCursor = (view: EditorView): boolean => {
+  const { doc, selection } = view.state
+  const { head } = selection.main
+  for (const side of [-1, 1] as const)
+    for (
+      let node: SyntaxNode | null = syntaxTree(view.state).resolveInner(head, side);
+      node;
+      node = node.parent
+    ) {
+      // At its end, the key is the editor's, which adds a line there.
+      if (node.from >= head || node.to <= head) continue
+      if (node.name !== "Link" && node.name !== "Autolink" && node.name !== "URL") continue
+      const link = linkOf(node, doc, () => referencesIn(syntaxTree(view.state), doc))
+      if (link) return followLink(view, link.address)
+    }
+  return false
+}
+
 export const livePreview = [
+  // Before the editor's own keys, whose Mod-Enter adds a line.
+  Prec.high(keymap.of([{ key: "Mod-Enter", run: followAtCursor }])),
   preview,
   tables,
   rangedLines,

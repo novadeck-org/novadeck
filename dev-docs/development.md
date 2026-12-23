@@ -97,7 +97,9 @@ text doesn't move. Note wrappers never show. The note icon in the margin adds a
 note under a line, written into the file as an HTML comment; Backspace in an empty
 note removes it. Tables always render as tables: click a cell to edit it, Tab and
 Shift+Tab move between cells, Enter moves down, Escape cancels, and only that
-cell's text changes in the file. While a cell is being edited, a toolbar adds a
+cell's text changes in the file. A cell with formatting or links in it reads formatted
+until you edit it. A link reads as its words: click it to go to the heading it names or to
+open the web page; ⌘↵ or Ctrl+Enter follows the one the cursor is in. While a cell is being edited, a toolbar adds a
 row below or a column to the right and deletes the current row or column; Tab past
 the last cell starts a new row. Every row has its own note button: a row's note is
 written inside the row, at the end of its last cell, and shows under it; the
@@ -129,7 +131,8 @@ which; on macOS, passkeys saved in iCloud Keychain don't show yet. Each gets an 
 several of a kind (images, files, pages, or plans) stacked under one; only Messages
 never stack. A markdown file the agent shows reads as a document, formatted like a plan
 with its outline, but read-only: it's the agent's file, not a plan to edit or note (the
-demo's Codex has shown `docs/brand-voice.md`). The pane shows one icon's worth at a time:
+demo's Codex has shown `docs/brand-voice.md`). Its links to other files open them too: beside
+the terminal, or, in the window a file from Files opens in, in its place. The pane shows one icon's worth at a time:
 the last thing opened, by you or by the agent when you asked for it, and for a stack the
 rest of that icon's things as tabs under its header, each with its ×, Delete closing the
 tab with focus. The arrow keys, Home and End move along the tabs, and Ctrl+PageDown and
@@ -606,7 +609,9 @@ Agents:
   sample is a file in code (`frontend/demo/src/showcase/markdown-samples.ts`), its pictures read by
   the name the file writes, as the runner reads them: "Show a Markdown file with pictures" is
   `sheet.md`, three panels side by side under X1, a sun read by an absolute path, and a picture on
-  the web and one not saved, which show their words in a dashed frame; "Show a Markdown file whose
+  the web and one not saved, which show their words in a dashed frame; "Show a Markdown file with links" is
+  `guide.md`, a contents table over long sections, with links to them, to a web page and to other
+  files, and one that opens nothing; "Show a Markdown file whose
   pictures load slowly" reads each 0.9 s apart, its words faint till it's in; "Save the sheet's
   first picture again" writes `X1/load.svg` again with another sky (a new stamp each time), and
   the pane draws that picture again in place.

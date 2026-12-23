@@ -2,6 +2,7 @@ import "./markdown.css"
 import { undo } from "@codemirror/commands"
 import { EditorView } from "@codemirror/view"
 import { afterEach, describe, expect, it, vi } from "vitest"
+import { userEvent } from "vitest/browser"
 
 import type { Viewer, ViewerState } from "./index.js"
 import { mountMarkdown, type ClassedRange, type MarkdownContent } from "./markdown.js"
@@ -32,7 +33,13 @@ const mount = (
     pane = paneIn(),
     editable = true,
     saved,
-  }: { pane?: HTMLElement; editable?: boolean; saved?: ViewerState } = {},
+    onOpenFile,
+  }: {
+    pane?: HTMLElement
+    editable?: boolean
+    saved?: ViewerState
+    onOpenFile?: (name: string) => void
+  } = {},
 ) => {
   const edits: Edit[] = []
   const viewer = mountMarkdown(pane, {
@@ -40,6 +47,7 @@ const mount = (
     label: "Notes",
     editable,
     ...(saved === undefined ? {} : { saved }),
+    ...(onOpenFile && { onOpenFile }),
     onEdit: (text, ranges) => edits.push({ text, ranges }),
   })
   viewers.push(viewer)
@@ -445,5 +453,193 @@ describe("the pictures a markdown document shows", () => {
     view.dispatch({ selection: { anchor: text.indexOf("X1/load") } })
     expect(pane.querySelector(".cm-md-picture")).toBeNull()
     expect(pane.querySelector(".cm-content")!.textContent).toContain("![X1 load](X1/load.svg)")
+  })
+})
+
+describe("the links a markdown document shows", () => {
+  const steps = Array.from({ length: 60 }, (_, step) => `Step ${step}.`).join("\n\n")
+  const text = [
+    "| Section | About |",
+    "| --- | --- |",
+    "| [Some section](#some-section) | **Bold**, `code` and [the brief][b] |",
+    "| plain | words |",
+    "",
+    'Go to [the *section*](#some-section "There"), [a file](docs/a.md) or [mail](mailto:a@b.test).',
+    "",
+    steps,
+    "",
+    "## Some section",
+    "",
+    "[b]: ../brief.md",
+  ].join("\n")
+  const link = (pane: HTMLElement, words: string) =>
+    [...pane.querySelectorAll<HTMLElement>(".cm-md-link")].find((at) => at.textContent === words)
+  // ⌘↵ on a Mac, Ctrl+Enter elsewhere, as the editor reads its keys.
+  const mod = navigator.platform.includes("Mac") ? "Meta" : "Control"
+  const modEnter = `{${mod}>}{Enter}{/${mod}}`
+  const lineOf = (pane: HTMLElement) =>
+    [...pane.querySelectorAll(".cm-line")].find((line) => line.textContent.startsWith("Go to"))!
+
+  it("reads each as its words", () => {
+    const { pane } = mount({ text }, { editable: false, onOpenFile: () => {} })
+    expect(lineOf(pane).textContent).toBe("Go to the section, a file or mail.")
+    // It's marked as a link by what it opens; a mail address opens nothing here.
+    expect(link(pane, "a file")).toBeDefined()
+    expect(link(pane, "mail")).toBeUndefined()
+    // Hovering shows where it goes.
+    expect(pane.querySelector<HTMLElement>('.cm-line [title^="There"]')!.title).toBe(
+      "There\n#some-section",
+    )
+  })
+
+  it("reads a table's cells formatted, with their links", () => {
+    const { pane } = mount({ text }, { editable: false, onOpenFile: () => {} })
+    const cells = [...pane.querySelectorAll(".cm-md-cell-reading")]
+    expect(cells.map((cell) => cell.textContent)).toEqual([
+      "Some section",
+      "Bold, code and the brief",
+    ])
+    expect(cells[1]!.querySelector(".cm-md-strong")!.textContent).toBe("Bold")
+    expect(cells[1]!.querySelector(".cm-md-code")!.textContent).toBe("code")
+    expect(link(pane, "the brief")!.dataset.address).toBe("../brief.md")
+  })
+
+  it("scrolls to the heading one names, from the text and from a table", async () => {
+    for (const words of ["Some section", "the section"]) {
+      const { pane } = mount({ text }, { editable: false })
+      expect(pane.scrollTop).toBe(0)
+      // eslint-disable-next-line no-await-in-loop -- One document after the other.
+      await userEvent.click(link(pane, words)!)
+      // eslint-disable-next-line no-await-in-loop -- The same.
+      await expect.poll(() => pane.scrollTop).toBeGreaterThan(400)
+    }
+  })
+
+  it("gives a file to the app to open, and reads as words where it opens none", async () => {
+    const opened: string[] = []
+    const { pane } = mount({ text }, { editable: false, onOpenFile: (name) => opened.push(name) })
+    await userEvent.click(link(pane, "a file")!)
+    await userEvent.click(link(pane, "the brief")!)
+    expect(opened).toEqual(["docs/a.md", "../brief.md"])
+    const none = mount({ text }, { editable: false })
+    expect(link(none.pane, "a file")).toBeUndefined()
+    expect(lineOf(none.pane).textContent).toContain("a file")
+  })
+
+  it("opens one while editing too, and shows how it's written on the cursor's line", async () => {
+    const opened: string[] = []
+    const { pane, view } = mount({ text }, { onOpenFile: (name) => opened.push(name) })
+    await userEvent.click(link(pane, "a file")!)
+    expect(opened).toEqual(["docs/a.md"])
+    view.focus()
+    view.dispatch({ selection: { anchor: text.indexOf("a file") + 2 } })
+    expect(lineOf(pane).textContent).toContain("[a file](docs/a.md)")
+  })
+
+  it("follows the link at the cursor by key", async () => {
+    const opened: string[] = []
+    const { view } = mount({ text }, { onOpenFile: (name) => opened.push(name) })
+    view.focus()
+    view.dispatch({ selection: { anchor: text.indexOf("a file") + 2 } })
+    await userEvent.keyboard(modEnter)
+    expect(opened).toEqual(["docs/a.md"])
+    expect(view.state.doc.toString()).toBe(text)
+  })
+
+  it("edits a formatted cell as it's written", async () => {
+    const { pane, view } = mount({ text })
+    const reading = pane.querySelectorAll<HTMLElement>(".cm-md-cell-reading")[1]!
+    const field = reading.parentElement!.querySelector("textarea")!
+    await userEvent.click(reading)
+    expect(document.activeElement).toBe(field)
+    expect(getComputedStyle(reading).display).toBe("none")
+    expect(field.value).toBe("**Bold**, `code` and [the brief][b]")
+    field.value = "*Lean*"
+    field.dispatchEvent(new Event("input", { bubbles: true }))
+    field.blur()
+    expect(view.state.doc.toString()).toContain("| *Lean* |")
+    expect(pane.querySelector(".cm-md-cell-reading .cm-md-em")!.textContent).toBe("Lean")
+  })
+
+  it("keeps what's typed in a cell as the address of a link beside it changes outside", async () => {
+    const before = "| one | [x][b] |\n| --- | --- |\n\n[b]: a.md\n"
+    const { pane, view, viewer } = mount({ text: before }, { onOpenFile: () => {} })
+    const field = pane.querySelector("textarea")!
+    await userEvent.click(field)
+    await userEvent.keyboard("DRAFT")
+    viewer.update({ text: before.replace("a.md", "c.md") + "[c]: z.md\n" })
+    expect(document.activeElement).toBe(field)
+    expect(link(pane, "x")!.dataset.address).toBe("c.md")
+    field.blur()
+    expect(view.state.doc.toString()).toContain("| oneDRAFT |")
+  })
+
+  it("opens a link in a table while another cell is edited, once, and keeps the draft", async () => {
+    const opened: string[] = []
+    const { pane, view } = mount(
+      { text: "| one | [x](a.md) |\n| --- | --- |\n" },
+      { onOpenFile: (name) => opened.push(name) },
+    )
+    await userEvent.click(pane.querySelector("textarea")!)
+    await userEvent.keyboard("DRAFT")
+    await userEvent.dblClick(link(pane, "x")!)
+    expect(opened).toEqual(["a.md"])
+    pane.querySelector("textarea")!.blur()
+    expect(view.state.doc.toString()).toContain("| oneDRAFT |")
+  })
+
+  it("has a table's tools act on the row of the link with focus", async () => {
+    const { pane, view } = mount({
+      text: "| h |\n| --- |\n| one |\n| [three](#h) |\n",
+    })
+    await userEvent.click(pane.querySelectorAll("textarea")[1]!)
+    link(pane, "three")!.focus()
+    const remove = [...pane.querySelectorAll("button")].find(
+      (button) => button.textContent === "Delete row",
+    )!
+    await userEvent.click(remove)
+    expect(view.state.doc.toString()).toBe("| h |\n| --- |\n| one |\n")
+  })
+
+  it("goes from cell to link by Tab in a table that takes no edits", async () => {
+    const { pane } = mount(
+      { text: "| x | [y](#a) | z |\n| --- | --- | --- |\n" },
+      { editable: false },
+    )
+    const [x, , z] = pane.querySelectorAll("textarea")
+    x!.focus()
+    await userEvent.keyboard("{Tab}")
+    expect(document.activeElement).toBe(link(pane, "y"))
+    await userEvent.keyboard("{Tab}")
+    expect(document.activeElement).toBe(z)
+  })
+
+  it("keeps a table's words selected in one that takes no edits", async () => {
+    const { pane } = mount({ text: "| **words** |\n| --- |\n" }, { editable: false })
+    await userEvent.dblClick(pane.querySelector(".cm-md-strong")!)
+    await new Promise((resolve) => setTimeout(resolve, 300))
+    expect(document.getSelection()!.toString()).toBe("words")
+  })
+
+  it("opens a linked picture, as a badge is", async () => {
+    const opened: string[] = []
+    const { pane } = mount(
+      { text: "[![Build](https://x.test/b.svg)](ci.md)\n", pictures: new Map() },
+      { editable: false, onOpenFile: (name) => opened.push(name) },
+    )
+    const badge = pane.querySelector<HTMLElement>(".cm-md-picture")!
+    expect(badge.textContent).toBe("Build")
+    await userEvent.click(badge)
+    expect(opened).toEqual(["ci.md"])
+  })
+
+  it("adds a line by key at a link's end", async () => {
+    const opened: string[] = []
+    const { view } = mount({ text: "see [x](y.md)" }, { onOpenFile: (name) => opened.push(name) })
+    view.focus()
+    view.dispatch({ selection: { anchor: 13 } })
+    await userEvent.keyboard(modEnter)
+    expect(opened).toEqual([])
+    expect(view.state.doc.lines).toBe(2)
   })
 })

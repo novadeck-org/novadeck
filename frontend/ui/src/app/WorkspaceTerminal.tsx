@@ -185,7 +185,7 @@ const WorkspaceWindow = memo(
     readonly window: CompanionWindowMeta
     readonly controls: TerminalLayoutControls
   }): React.JSX.Element => {
-    const { itemStore } = useWorkspaceServices()
+    const { itemStore, commands } = useWorkspaceServices()
     const frame = useWindowFrame(window, controls)
     const target = useWorkspaceState(currentTarget, sameTarget)
     const item = useWorkspaceState((workspace) =>
@@ -211,6 +211,7 @@ const WorkspaceWindow = memo(
               target={target}
               item={item}
               Preview={previewing ? FilePreviewHost : undefined}
+              onOpenFile={commands.openProjectFile}
             />
           ) : (
             <UndockedWindow itemStore={itemStore} target={target} item={item} />

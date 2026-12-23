@@ -46,6 +46,44 @@ describe("a Markdown file's document", () => {
     ).toEqual(["Words"])
   })
 
+  context("when it links to another file", () => {
+    const linked = async (openBeside?: (name: string) => Promise<unknown>) => {
+      const { container, unmount } = render(
+        createElement(DocumentViewer, {
+          id: "voice",
+          name: "brand-voice.md",
+          content: { ...content, lines: ["See [the brief](../brief.md)."], total: 1, to: 1 },
+          openBeside,
+        }),
+      )
+      unmounts.push(unmount)
+      await act(async () => {
+        await vi.dynamicImportSettled()
+      })
+      return container
+    }
+
+    it("opens it, and says so where it can't", async () => {
+      const open = vi.fn<(name: string) => Promise<unknown>>(() =>
+        Promise.reject(new Error("no such file")),
+      )
+      const container = await linked(open)
+      await act(async () => {
+        container.querySelector<HTMLElement>(".cm-md-link")!.click()
+      })
+      expect(open).toHaveBeenCalledWith("../brief.md")
+      expect(container.querySelector('[role="alert"]')?.textContent).toBe(
+        "../brief.md couldn't be opened.",
+      )
+    })
+
+    it("reads the link as its words where nothing opens files", async () => {
+      const container = await linked()
+      expect(container.querySelector(".cm-md-link")).toBeNull()
+      expect(container.querySelector(".cm-line")?.textContent).toBe("See the brief.")
+    })
+  })
+
   it("is labelled by the file's name", async () => {
     const { container, unmount } = render(
       createElement(DocumentViewer, { id: "voice", name: "brand-voice.md", content }),

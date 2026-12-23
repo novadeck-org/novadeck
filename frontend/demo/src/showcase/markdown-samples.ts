@@ -28,7 +28,7 @@ const pictures = (sky: string): ReadonlyMap<string, Uint8Array<ArrayBuffer>> =>
     ],
   ])
 
-const lines = [
+const sheet: readonly string[] = [
   "# Closing shots",
   "",
   "Each run's last three screens, side by side.",
@@ -58,13 +58,20 @@ const readOf =
 
 const sample = (
   sky: string,
-  { stamp = "1", delay = 0, name = "sheet.md", id = "studio-sheet" } = {},
+  {
+    stamp = "1",
+    delay = 0,
+    name = "sheet.md",
+    id = "studio-sheet",
+    detail = "Markdown, 4 pictures",
+    lines = sheet,
+  } = {},
 ): SampleArtifact => ({
   item: {
     id,
     kind: "file",
     name,
-    detail: "Markdown, 4 pictures",
+    detail,
     path: `${folder}/${name}`,
     url: null,
     lines: null,
@@ -84,7 +91,47 @@ export const sheetSky = "#bfd8e8"
 /** The sheet again, as its first picture was saved again: a new stamp, and that picture's sky another colour. */
 export const sheetAgain = (stamp: string, sky: string): SampleArtifact => sample(sky, { stamp })
 
+// A guide with links in it: a contents table whose cells link to its sections, beside bold and
+// inline code; and in its text, links to a section, a web page, a file beside it, one by a label,
+// one the browser isn't asked for and one to a section it doesn't have.
+const guide: readonly string[] = [
+  "# Studio guide",
+  "",
+  "| Section | What's in it |",
+  "| --- | --- |",
+  "| [Getting started](#getting-started) | Install with `pnpm install`, **once** |",
+  "| [Shots & takes](#shots--takes) | How a take is named |",
+  "| [Handing over](#handing-over) | See [the sheet](sheet.md) and [the brand voice][voice] |",
+  "",
+  'Start at [Getting started](#getting-started), or read [the *whole* story](https://example.com/story "The story").',
+  "",
+  "## Getting started",
+  "",
+  ...Array.from(
+    { length: 24 },
+    (_, step) => `${step + 1}. Step ${step + 1} of setting the studio up.`,
+  ),
+  "",
+  "## Shots & takes",
+  "",
+  "Every take goes in [the sheet](sheet.md). The web's own: <https://example.com/takes>.",
+  "",
+  ...Array.from({ length: 24 }, (_, take) => `- Take ${take + 1}`),
+  "",
+  "## Handing over",
+  "",
+  "Write to [the studio](mailto:studio@example.com), or go [nowhere](#nowhere).",
+  "",
+  "[voice]: ../docs/brand-voice.md 'How the studio sounds'",
+]
+
 export const markdownSamples = {
+  linked: sample(sheetSky, {
+    name: "guide.md",
+    id: "studio-guide",
+    detail: "Markdown, with links",
+    lines: guide,
+  }),
   shown: sample(sheetSky),
   // Its pictures come a moment apart: each shows its words faintly until it's in.
   slow: sample(sheetSky, { delay: 900, name: "slow-sheet.md", id: "studio-sheet-slow" }),

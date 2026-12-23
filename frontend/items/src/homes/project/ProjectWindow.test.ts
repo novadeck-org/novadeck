@@ -16,7 +16,11 @@ afterEach(() => unmounts.splice(0).forEach((unmount) => unmount()))
 const target = { projectId: "project", workspaceSessionId: "initial" }
 
 // The window over a file the backend reports as `load`, which no terminal shows.
-const opened = async (item: ReturnType<typeof itemFixture>, load: ItemContent) => {
+const opened = async (
+  item: ReturnType<typeof itemFixture>,
+  load: ItemContent,
+  onOpenFile?: (path: string) => Promise<unknown>,
+) => {
   const companions: Companions = {
     follow: (_target, _id, _options, on) => {
       on(load)
@@ -30,7 +34,7 @@ const opened = async (item: ReturnType<typeof itemFixture>, load: ItemContent) =
   )
   const itemStore = createItemStore({ companions, workspace })
   unmounts.push(itemStore.connect())
-  const rendered = render(createElement(ProjectWindow, { itemStore, target, item }))
+  const rendered = render(createElement(ProjectWindow, { itemStore, target, item, onOpenFile }))
   unmounts.push(rendered.unmount)
   await act(async () => {
     await vi.dynamicImportSettled()
@@ -63,6 +67,40 @@ describe("the project window", () => {
       })
       expect(container.querySelector("section.pane-reader[data-workspace-companion]")).toBeNull()
       expect(container.querySelector(".cm-content")?.getAttribute("aria-label")).toBe("README.md")
+    })
+  })
+
+  context("a Markdown file that links to another", () => {
+    it("opens it in the window, by its path from the file's folder", async () => {
+      const item = itemFixture("linking", "01", {
+        kind: "file",
+        name: "README.md",
+        path: "/p/docs/README.md",
+      })
+      const open = vi.fn<(path: string) => Promise<unknown>>(async () => {})
+      const { container } = await opened(
+        item,
+        {
+          state: "ready",
+          stamp: "1",
+          content: {
+            kind: "file",
+            path: "/p/docs/README.md",
+            firstLine: 1,
+            lines: ["See [the logo](../assets/logo.png)."],
+            from: 1,
+            to: 1,
+            total: 1,
+            clamped: false,
+            truncated: false,
+          },
+        },
+        open,
+      )
+      await act(async () => {
+        container.querySelector<HTMLElement>(".cm-md-link")!.click()
+      })
+      expect(open).toHaveBeenCalledWith("/p/assets/logo.png")
     })
   })
 

@@ -1,6 +1,7 @@
 import type { Text } from "@codemirror/state"
 import type { Tree, SyntaxNode } from "@lezer/common"
-import { GFM, parser } from "@lezer/markdown"
+
+import { grammar } from "./grammar.js"
 
 // The pictures a Markdown document shows (`![alt](address)`, or `![alt][label]` with the label's
 // address written below), which the app reads for it: those it names by a path, from the
@@ -70,13 +71,36 @@ export const addressOf = (address: string): Address => {
   return path === "" || /^[\\/]{2}/.test(path) ? { kind: "external" } : { kind: "file", name: path }
 }
 
-const markdown = parser.configure(GFM)
+const entities: Readonly<Record<string, string>> = {
+  amp: "&",
+  lt: "<",
+  gt: ">",
+  quot: '"',
+  apos: "'",
+  nbsp: "\u00a0",
+}
 
-// An address as it's written, without the angle brackets that let it hold spaces.
-const bare = (written: string): string => written.replace(/^<(.*)>$/s, "$1").trim()
+/** Text as it reads: its escapes (`\\_`) and the entities Markdown is written with (`&amp;`) undone. */
+export const unescaped = (written: string): string =>
+  written.replace(
+    /\\([!-/:-@[-`{-~])|&(?:#(\d{1,7})|#x([\da-f]{1,6})|(amp|lt|gt|quot|apos|nbsp));/gi,
+    (whole, mark?: string, decimal?: string, hex?: string, name?: string) => {
+      if (mark !== undefined) return mark
+      if (name !== undefined) return entities[name.toLowerCase()] ?? whole
+      const code = decimal === undefined ? parseInt(hex!, 16) : Number(decimal)
+      return code > 0 && code <= 0x10ffff ? String.fromCodePoint(code) : whole
+    },
+  )
+
+// An address as it's written, without the angle brackets that let it hold spaces. A Windows
+// path's backslashes are its own, not escapes.
+const bare = (written: string): string => {
+  const address = written.replace(/^<(.*)>$/s, "$1").trim()
+  return /^(?:[a-z]:)?\\/i.test(address) ? address : unescaped(address)
+}
 
 // A title without its quotes or parentheses.
-const unquoted = (written: string): string => written.slice(1, -1)
+const unquoted = (written: string): string => unescaped(written.slice(1, -1))
 
 /** The addresses the document's labels stand for (`[label]: address`), by their lowercased label. */
 export const referencesIn = (tree: Tree, doc: Text): ReadonlyMap<string, Picture> => {
@@ -116,7 +140,8 @@ export const pictureOf = (
   const close = marks[1]
   if (!open || !close) return undefined
   const alt = doc.sliceString(open.to, close.from).replace(/[*_`]/g, "").replace(/\s+/g, " ").trim()
-  const url = node.getChild("URL")
+  // The address after the words, which may hold one of their own: `[https://a.b](https://a.b#c)`.
+  const url = node.getChildren("URL").find((each) => each.from >= close.to)
   if (url) {
     const title = node.getChild("LinkTitle")
     return {
@@ -125,10 +150,12 @@ export const pictureOf = (
       title: title ? unquoted(doc.sliceString(title.from, title.to)) : undefined,
     }
   }
-  // `![alt][label]`, or `![alt]` alone, which is its own label.
+  // `![alt][label]`, or `![alt][]` or `![alt]` alone, which is its own label.
   const label = node.getChild("LinkLabel")
   const key = (
-    label ? doc.sliceString(label.from + 1, label.to - 1) : doc.sliceString(open.to, close.from)
+    label && label.to - label.from > 2
+      ? doc.sliceString(label.from + 1, label.to - 1)
+      : doc.sliceString(open.to, close.from)
   )
     .trim()
     .toLowerCase()
@@ -138,7 +165,7 @@ export const pictureOf = (
 
 /** Every picture a document's text shows, in order, each address once. */
 export const picturesIn = (text: string): readonly Picture[] => {
-  const tree = markdown.parse(text)
+  const tree = grammar.parse(text)
   // A text, as the syntax helpers read it.
   const doc = { sliceString: (from: number, to: number) => text.slice(from, to) } as Text
   const references = referencesIn(tree, doc)
