@@ -641,8 +641,10 @@ for (const setup of setups) {
       t1.resize(40, 14)
       await sleep(1_200)
       const mark = t1.mark()
+      // Its line breaks are returns, as a person's paste and Novadeck's own have them. Codex on
+      // Windows gets a paste as keys, a line feed as Ctrl+J, and on a busy machine loses one.
       run.deck.terminals.write(
-        { terminalId: t1.id, data: `\x1b[200~first line\n${"─".repeat(30)}\nlast line\x1b[201~` },
+        { terminalId: t1.id, data: `\x1b[200~first line\r${"─".repeat(30)}\rlast line\x1b[201~` },
         "e2e",
       )
       await t1.until("last line")
