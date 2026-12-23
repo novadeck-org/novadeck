@@ -557,4 +557,86 @@ describe("the links a markdown document shows", () => {
     expect(view.state.doc.toString()).toContain("| *Lean* |")
     expect(pane.querySelector(".cm-md-cell-reading .cm-md-em")!.textContent).toBe("Lean")
   })
+
+  it("keeps what's typed in a cell as the address of a link beside it changes outside", async () => {
+    const before = "| one | [x][b] |\n| --- | --- |\n\n[b]: a.md\n"
+    const { pane, view, viewer } = mount({ text: before }, { onOpenFile: () => {} })
+    const field = pane.querySelector("textarea")!
+    await userEvent.click(field)
+    await userEvent.keyboard("DRAFT")
+    viewer.update({ text: before.replace("a.md", "c.md") + "[c]: z.md\n" })
+    expect(document.activeElement).toBe(field)
+    expect(link(pane, "x")!.dataset.address).toBe("c.md")
+    field.blur()
+    expect(view.state.doc.toString()).toContain("| oneDRAFT |")
+  })
+
+  it("opens a link in a table while another cell is edited, once, and keeps the draft", async () => {
+    const opened: string[] = []
+    const { pane, view } = mount(
+      { text: "| one | [x](a.md) |\n| --- | --- |\n" },
+      { onOpenFile: (name) => opened.push(name) },
+    )
+    await userEvent.click(pane.querySelector("textarea")!)
+    await userEvent.keyboard("DRAFT")
+    await userEvent.dblClick(link(pane, "x")!)
+    expect(opened).toEqual(["a.md"])
+    pane.querySelector("textarea")!.blur()
+    expect(view.state.doc.toString()).toContain("| oneDRAFT |")
+  })
+
+  it("has a table's tools act on the row of the link with focus", async () => {
+    const { pane, view } = mount({
+      text: "| h |\n| --- |\n| one |\n| [three](#h) |\n",
+    })
+    await userEvent.click(pane.querySelectorAll("textarea")[1]!)
+    link(pane, "three")!.focus()
+    const remove = [...pane.querySelectorAll("button")].find(
+      (button) => button.textContent === "Delete row",
+    )!
+    await userEvent.click(remove)
+    expect(view.state.doc.toString()).toBe("| h |\n| --- |\n| one |\n")
+  })
+
+  it("goes from cell to link by Tab in a table that takes no edits", async () => {
+    const { pane } = mount(
+      { text: "| x | [y](#a) | z |\n| --- | --- | --- |\n" },
+      { editable: false },
+    )
+    const [x, , z] = pane.querySelectorAll("textarea")
+    x!.focus()
+    await userEvent.keyboard("{Tab}")
+    expect(document.activeElement).toBe(link(pane, "y"))
+    await userEvent.keyboard("{Tab}")
+    expect(document.activeElement).toBe(z)
+  })
+
+  it("keeps a table's words selected in one that takes no edits", async () => {
+    const { pane } = mount({ text: "| **words** |\n| --- |\n" }, { editable: false })
+    await userEvent.dblClick(pane.querySelector(".cm-md-strong")!)
+    await new Promise((resolve) => setTimeout(resolve, 300))
+    expect(document.getSelection()!.toString()).toBe("words")
+  })
+
+  it("opens a linked picture, as a badge is", async () => {
+    const opened: string[] = []
+    const { pane } = mount(
+      { text: "[![Build](https://x.test/b.svg)](ci.md)\n", pictures: new Map() },
+      { editable: false, onOpenFile: (name) => opened.push(name) },
+    )
+    const badge = pane.querySelector<HTMLElement>(".cm-md-picture")!
+    expect(badge.textContent).toBe("Build")
+    await userEvent.click(badge)
+    expect(opened).toEqual(["ci.md"])
+  })
+
+  it("adds a line by key at a link's end", async () => {
+    const opened: string[] = []
+    const { view } = mount({ text: "see [x](y.md)" }, { onOpenFile: (name) => opened.push(name) })
+    view.focus()
+    view.dispatch({ selection: { anchor: 13 } })
+    await userEvent.keyboard("{Control>}{Enter}{/Control}")
+    expect(opened).toEqual([])
+    expect(view.state.doc.lines).toBe(2)
+  })
 })

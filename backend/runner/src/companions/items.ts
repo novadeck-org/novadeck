@@ -873,12 +873,14 @@ export class CompanionItems {
     if (this.stopping) throw new DomainError("CLOSING")
     const folder = this.options.project(input.sessionId)
     if (folder === undefined) throw new DomainError("NOT_FOUND", "Session not found")
-    const pointed = await pointAt(input.path, folder, this.environment())
+    // As `attach` reads it: a document may link to a file by `~/…`.
+    const path = expandHome(input.path)
+    const pointed = await pointAt(path, folder, this.environment())
     if (!pointed.ok) throw new DomainError("INVALID_FILE", pointed.reason)
     if (pointed.kind === "folder")
       throw new DomainError("INVALID_FILE", "A folder opens in a terminal's pane, not in a window.")
     if (this.stopping) throw new DomainError("CLOSING")
-    const pointer = this.filePointer(pointed, input.path, folder, folder)
+    const pointer = this.filePointer(pointed, path, folder, folder)
     const own = this.records.windows(input.sessionId).find((window) => window.home === "project")
     const before = own && this.records.item(own.itemId)
     if (own && before) {

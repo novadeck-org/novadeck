@@ -12,7 +12,15 @@ import {
 import type { SyntaxNode } from "@lezer/common"
 
 import { codeClass } from "./inline.js"
-import { addressAt, followLink, linkAttributes, linkOf, opensFiles, type Link } from "./links.js"
+import {
+  addressAt,
+  followLink,
+  linkAttributes,
+  linkOf,
+  opensFiles,
+  plainPress,
+  type Link,
+} from "./links.js"
 import { PictureUrls, pictureOf, referencesIn, type Pictures } from "./pictures.js"
 import { rangedLines } from "./ranges.js"
 import { tables } from "./table-widget.js"
@@ -88,6 +96,8 @@ class PictureWidget extends WidgetType {
     readonly title: string | undefined,
     readonly address: string,
     readonly at: ReturnType<PictureUrls["at"]>,
+    // What makes it a link, where it's one's words, as a badge is.
+    readonly link: ReturnType<typeof linkAttributes> | undefined,
   ) {
     super()
   }
@@ -96,17 +106,27 @@ class PictureWidget extends WidgetType {
       other.alt === this.alt &&
       other.title === this.title &&
       other.address === this.address &&
+      JSON.stringify(other.link) === JSON.stringify(this.link) &&
       ("url" in other.at ? other.at.url : other.at.state) ===
         ("url" in this.at ? this.at.url : this.at.state)
     )
   }
   override toDOM(view: EditorView): HTMLElement {
     const holder = document.createElement("span")
-    holder.className = "cm-md-picture"
+    for (const [name, value] of Object.entries(this.link ?? {})) holder.setAttribute(name, value)
+    holder.classList.add("cm-md-picture")
+    // Its presses are its own: the editor hears none from a picture.
+    holder.addEventListener("mousedown", (event) => {
+      if (addressAt(holder) !== undefined && !view.state.readOnly) event.preventDefault()
+    })
+    holder.addEventListener("click", (event) => {
+      const address = addressAt(holder)
+      if (address !== undefined && plainPress(event)) followLink(view, address)
+    })
     const words = (state: string): void => {
       holder.replaceChildren(this.alt || this.address.split(/[\\/]/).pop() || this.address)
       holder.dataset.state = state
-      holder.title = this.title ?? this.address
+      if (!this.link) holder.title = this.title ?? this.address
     }
     if (!("url" in this.at)) {
       words(this.at.state)
@@ -147,10 +167,6 @@ const activeLines = (view: EditorView): Set<number> => {
   }
   return lines
 }
-
-// A press that follows a link, rather than one that selects or asks for a menu.
-const plainPress = (event: MouseEvent): boolean =>
-  event.button === 0 && !event.shiftKey && !event.altKey
 
 // Draws a link as its words, to press, hiding its address and marks. On a line being edited
 // they show, dimmed, as other marks do; a document that takes no edits keeps it a link where
@@ -270,6 +286,8 @@ const decorate = (view: EditorView): Rendered => {
           if (doc.lineAt(node.from).number !== doc.lineAt(node.to).number) return false
           const picture = pictureOf(node.node, doc, references())
           if (!picture) return false
+          const { parent } = node.node
+          const link = parent?.name === "Link" ? linkOf(parent, doc, references) : undefined
           ranges.push(
             Decoration.replace({
               widget: new PictureWidget(
@@ -277,6 +295,7 @@ const decorate = (view: EditorView): Rendered => {
                 picture.title,
                 picture.address,
                 pictures.at(picture.address),
+                link && linkAttributes(view.state, link),
               ),
             }).range(node.from, node.to),
           )
@@ -366,7 +385,7 @@ const preview = ViewPlugin.fromClass(
       // being edited stays the link's: the cursor put there would show how it's written instead.
       mousedown: (event, view) => {
         const target = event.target as HTMLElement
-        if (addressAt(target) !== undefined && plainPress(event) && !view.state.readOnly) {
+        if (addressAt(target) !== undefined && event.button === 0 && !view.state.readOnly) {
           event.preventDefault()
           return true
         }
@@ -400,6 +419,8 @@ const followAtCursor = (view: EditorView): boolean => {
       node;
       node = node.parent
     ) {
+      // At its end, the key is the editor's, which adds a line there.
+      if (node.from >= head || node.to <= head) continue
       if (node.name !== "Link" && node.name !== "Autolink" && node.name !== "URL") continue
       const link = linkOf(node, doc, () => referencesIn(syntaxTree(view.state), doc))
       if (link) return followLink(view, link.address)

@@ -4,7 +4,7 @@ import type { SyntaxNode } from "@lezer/common"
 
 import { safeHref } from "../markdown-blocks.js"
 import { grammar } from "./grammar.js"
-import { addressOf, pictureOf, type Picture } from "./pictures.js"
+import { addressOf, pictureOf, unescaped, type Picture } from "./pictures.js"
 
 // The links a Markdown document writes (`[words](address)`, `[words][label]`, `<address>` and a
 // bare address), where each goes, and going there. A heading of the document (`#some-section`)
@@ -16,6 +16,13 @@ export type Link = {
   readonly to: number
   readonly address: string
   readonly title: string | undefined
+}
+
+// Whether a node is part of a link or a picture, whose address is its own.
+const isPart = (node: SyntaxNode): boolean => {
+  for (let up = node.parent; up; up = up.parent)
+    if (/^(?:Link|LinkReference|Image|Autolink)$/.test(up.name)) return true
+  return false
 }
 
 /**
@@ -32,18 +39,22 @@ export const linkOf = (
     const [open, close] = node.getChildren("LinkMark")
     if (!open || !close || open.to >= close.from) return undefined
     // Written as a picture is, but for the `!`.
-    const found = pictureOf(node, doc, node.getChild("URL") ? new Map() : references())
+    const found = pictureOf(node, doc, references())
     if (!found) return undefined
     return { from: open.to, to: close.from, address: found.address, title: found.title }
   }
   const url = node.name === "Autolink" ? node.getChild("URL") : node
-  if (!url || (node.name === "URL" && /^(?:Link|Image|Autolink)/.test(node.parent?.name ?? "")))
-    return undefined
+  if (!url || isPart(node)) return undefined
   const written = doc.sliceString(url.from, url.to)
   return {
     from: url.from,
     to: url.to,
-    address: /^www\./i.test(written) ? `http://${written}` : written,
+    address: /^www\./i.test(written)
+      ? `http://${written}`
+      : // An address with no scheme and an `@` is someone's mail.
+        /^[^/:]+@/.test(written)
+        ? `mailto:${written}`
+        : written,
     title: undefined,
   }
 }
@@ -66,7 +77,8 @@ export const destinationOf = (address: string): Destination | undefined => {
 const wordsOf = (node: SyntaxNode, text: string): string => {
   if (/Mark$|^(?:Image|HTMLTag|Comment|LinkTitle|LinkLabel)$/.test(node.name)) return ""
   if (node.name === "URL" && node.parent?.name === "Link") return ""
-  if (node.name === "Escape") return text.slice(node.from + 1, node.to)
+  if (node.name === "Escape" || node.name === "Entity")
+    return unescaped(text.slice(node.from, node.to))
   let words = ""
   let at = node.from
   for (let child = node.firstChild; child; child = child.nextSibling) {
@@ -169,6 +181,13 @@ export const linkAttributes = (
     ? { class: "cm-md-link", role: "link", "data-address": address, title: shown }
     : { title: shown }
 }
+
+/**
+ * Whether a press or click opens a link, rather than selects or asks for a menu. A double-click
+ * opens it once.
+ */
+export const plainPress = (event: MouseEvent): boolean =>
+  event.button === 0 && !event.shiftKey && !event.altKey && event.detail < 2
 
 /** The address of the followable link an event is on. */
 export const addressAt = (target: EventTarget | null): string | undefined =>

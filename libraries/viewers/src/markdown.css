@@ -303,6 +303,12 @@
   /* Grows with its text, so a long cell wraps like the table's other cells. */
   field-sizing: content;
 }
+.cm-md-cell[hidden] {
+  display: none;
+}
+.cm-md-cell-reading:focus {
+  outline: none;
+}
 .cm-md-cell:focus {
   box-shadow: inset 0 0 0 1.5px var(--md-cell-focus-ring-color, var(--md-fg, currentColor));
   background-color: var(--md-cell-focus-bg, var(--_soft));

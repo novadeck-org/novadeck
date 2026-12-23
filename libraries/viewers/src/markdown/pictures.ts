@@ -71,11 +71,36 @@ export const addressOf = (address: string): Address => {
   return path === "" || /^[\\/]{2}/.test(path) ? { kind: "external" } : { kind: "file", name: path }
 }
 
-// An address as it's written, without the angle brackets that let it hold spaces.
-const bare = (written: string): string => written.replace(/^<(.*)>$/s, "$1").trim()
+const entities: Readonly<Record<string, string>> = {
+  amp: "&",
+  lt: "<",
+  gt: ">",
+  quot: '"',
+  apos: "'",
+  nbsp: "\u00a0",
+}
+
+/** Text as it reads: its escapes (`\\_`) and the entities Markdown is written with (`&amp;`) undone. */
+export const unescaped = (written: string): string =>
+  written.replace(
+    /\\([!-/:-@[-`{-~])|&(?:#(\d{1,7})|#x([\da-f]{1,6})|(amp|lt|gt|quot|apos|nbsp));/gi,
+    (whole, mark?: string, decimal?: string, hex?: string, name?: string) => {
+      if (mark !== undefined) return mark
+      if (name !== undefined) return entities[name.toLowerCase()] ?? whole
+      const code = decimal === undefined ? parseInt(hex!, 16) : Number(decimal)
+      return code > 0 && code <= 0x10ffff ? String.fromCodePoint(code) : whole
+    },
+  )
+
+// An address as it's written, without the angle brackets that let it hold spaces. A Windows
+// path's backslashes are its own, not escapes.
+const bare = (written: string): string => {
+  const address = written.replace(/^<(.*)>$/s, "$1").trim()
+  return /^(?:[a-z]:)?\\/i.test(address) ? address : unescaped(address)
+}
 
 // A title without its quotes or parentheses.
-const unquoted = (written: string): string => written.slice(1, -1)
+const unquoted = (written: string): string => unescaped(written.slice(1, -1))
 
 /** The addresses the document's labels stand for (`[label]: address`), by their lowercased label. */
 export const referencesIn = (tree: Tree, doc: Text): ReadonlyMap<string, Picture> => {
@@ -115,7 +140,8 @@ export const pictureOf = (
   const close = marks[1]
   if (!open || !close) return undefined
   const alt = doc.sliceString(open.to, close.from).replace(/[*_`]/g, "").replace(/\s+/g, " ").trim()
-  const url = node.getChild("URL")
+  // The address after the words, which may hold one of their own: `[https://a.b](https://a.b#c)`.
+  const url = node.getChildren("URL").find((each) => each.from >= close.to)
   if (url) {
     const title = node.getChild("LinkTitle")
     return {

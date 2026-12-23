@@ -884,6 +884,24 @@ describe("a file pointed at another file", () => {
 })
 
 describe("the project window", () => {
+  it("opens a file by its path from the home folder, as attaching one does", async ({
+    fixture,
+  }) => {
+    vi.stubEnv("HOME", fixture.directory)
+    vi.stubEnv("USERPROFILE", fixture.directory)
+    writeFileSync(join(fixture.directory, "notes.md"), "# Notes\n")
+    try {
+      const opened = await fixture.items.openInProject({
+        sessionId: fixture.sessionId,
+        path: "~/notes.md",
+        windowId: randomUUID(),
+      })
+      expect(opened.item.path).toBe(join(fixture.directory, "notes.md"))
+    } finally {
+      vi.unstubAllEnvs()
+    }
+  })
+
   it("is made by the first file opened in it, held by no terminal and shown by no agent", async ({
     fixture,
   }) => {

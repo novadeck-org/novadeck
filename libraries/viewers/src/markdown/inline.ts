@@ -3,7 +3,7 @@ import type { SyntaxNode } from "@lezer/common"
 
 import { grammar } from "./grammar.js"
 import { linkAttributes, linkOf } from "./links.js"
-import type { Picture } from "./pictures.js"
+import { pictureOf, type Picture } from "./pictures.js"
 
 // A table cell's text as the document's own text reads: bold, italics, inline code and links,
 // without the marks that write them. Drawn element by element, never as HTML.
@@ -70,7 +70,14 @@ export const drawInline = (
         // Reached by Tab, as the text around it is no editor's.
         if (drawn.dataset.address !== undefined) drawn.tabIndex = 0
       }
-    } else fill(parent, node, node.from, node.to)
+    } else if (name === "Image" && node.parent?.name === "Link")
+      // A linked picture, as a badge is, reads as its words.
+      parent.appendChild(
+        document.createTextNode(
+          pictureOf(node, doc, references)?.alt ?? source.slice(node.from, node.to),
+        ),
+      )
+    else fill(parent, node, node.from, node.to)
   }
 
   const drawn = document.createDocumentFragment()

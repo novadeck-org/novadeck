@@ -46,6 +46,38 @@ describe("the links a document writes", () => {
     ])
   })
 
+  it("go to their address where their words are one too", () => {
+    const text = [
+      "[https://a.test](https://a.test#c1) [www.a.test](docs/a.md) [**https://a.test**](https://b.test)",
+      "",
+      "[https://a.test][b]",
+      "",
+      "[b]: ../brief.md",
+    ].join("\n")
+    expect(linksIn(text).map(([, address]) => address)).toEqual([
+      "https://a.test#c1",
+      "docs/a.md",
+      "https://b.test",
+      "../brief.md",
+    ])
+  })
+
+  it("have a mail address's scheme, so none is taken for a file", () => {
+    const addresses = linksIn("me@a.test <me@a.test> [me@a.test](mailto:me@a.test)").map(
+      ([, address]) => address,
+    )
+    expect(addresses).toEqual(Array(3).fill("mailto:me@a.test"))
+    expect(destinationOf("mailto:me@a.test")).toBeUndefined()
+  })
+
+  it("have their escapes and entities undone, but for a Windows path's backslashes", () => {
+    expect(
+      linksIn("[a](my\\_file.md) [b](https://a.test/?a=1&amp;b=2) [c](C:\\_x\\a.md)").map(
+        ([, address]) => address,
+      ),
+    ).toEqual(["my_file.md", "https://a.test/?a=1&b=2", "C:\\_x\\a.md"])
+  })
+
   it("leave out brackets that link nowhere, and a picture's address", () => {
     expect(linksIn("[ ] [note] [^1] [](#a) ![shot](https://a.test/a.png)")).toEqual([])
   })
@@ -96,6 +128,7 @@ describe("the heading an address names", () => {
     expect(at(text, "pnpm-dev-how-it-runs")).toContain("pnpm dev")
     expect(at(text, "za%C5%BC%C3%B3%C5%82%C4%87_g%C4%99%C5%9Bl%C4%85")).toContain("Zażółć")
     expect(at(text, "Set-Up")).toBe("Set up")
+    expect(at("## Q&amp;A\n", "qa")).toBe("## Q&amp;A")
   })
 
   it("is the one numbered for a heading written again", () => {
