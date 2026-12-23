@@ -25,7 +25,7 @@ catalog:
   # Electron PRs don't automerge for that reason (.github/dependabot.yml).
   electron: 45.2.2
   node-pty: 1.2.0-beta.14
-  ws: 8.23.2
+  ws: 8.23.4
   zod: 4.6.7
 
 # pdf.js renders in the browser's own canvas; its optional Node canvas is a native module

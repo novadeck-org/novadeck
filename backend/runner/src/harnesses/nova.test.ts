@@ -445,11 +445,6 @@ describe("Nova behind its Experimental switch", () => {
 
 describe("fetching Nova over the network", () => {
   const server = setupServer(
-    http.get("https://release.test/stall/pi-linux-x64.tar.gz", () => {
-      // Headers, then nothing.
-      const body = new ReadableStream({ start: () => {} })
-      return new HttpResponse(body)
-    }),
     http.get("https://release.test/down/pi-linux-x64.tar.gz", () => HttpResponse.error()),
     http.get("https://release.test/counted/pi-linux-x64.tar.gz", () => {
       archives += 1
@@ -460,7 +455,9 @@ describe("fetching Nova over the network", () => {
   let archives = 0
   let slow = new Uint8Array()
   // A real server on this machine sending the release's archive a tenth at a time, each request
-  // on its own connection, as the release's is.
+  // on its own connection, as the release's is. Under `stall/` it sends headers, then nothing:
+  // msw's own sockets make `fetch` throw outside any test when a timer ends a request whose body
+  // is still open (mswjs/interceptors#893).
   const slowServer = createServer((request, response) => {
     const step = Math.ceil(slow.length / 10)
     let at = 0
@@ -472,6 +469,7 @@ describe("fetching Nova over the network", () => {
       setTimeout(send, 40)
     }
     response.writeHead(200, { "content-type": "application/octet-stream" })
+    if (request.url?.startsWith("/stall/")) return void response.flushHeaders()
     send()
   })
   let slowSource = ""
@@ -598,7 +596,7 @@ describe("fetching Nova over the network", () => {
         data,
         ...linux,
         ...release,
-        source: "https://release.test/stall/",
+        source: `${slowSource}stall/`,
         stallMs: 200,
       }),
     ).rejects.toThrow("The download stalled")
