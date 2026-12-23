@@ -639,6 +639,15 @@
       ]
     },
     {
+      "id": "runner-captures-late-record",
+      "jobs": ["^Test \\((?:macOS|Linux|Windows)(, (?:[12][/-]2|[1-3][/-]3))?\\)$"],
+      "test": "src/harnesses/captures.test.ts > finding the capture of a shell > waits for a record written after the rollout line",
+      "signature": "AssertionError: expected \\[\\] to deeply equal \\[ Array\\(1\\) \\]",
+      "status": "fixed",
+      "cause": "The test's own. It wrote the record 25 ms into a search of five looks 10 ms apart, so a machine that took some 15 ms more to write it had used up the looks. Reproduced by writing it at 150 ms. The search now has 1000 looks, and ends at the first that finds the record; the app's own has 24, 250 ms apart.",
+      "seen": ["#1686 run 51414376828 job 158866506448 (Linux, 2/3), retried and passed"]
+    },
+    {
       "id": "runner-plugins-hook-launcher-gone-windows",
       "jobs": ["^Test \\(Windows(, (?:[12][/-]2|[1-3][/-]3))?\\)$"],
       "test": "src/shell/plugins.test.ts > agent plugin hook commands > do nothing where the launcher is set but gone for claude, as one that outlived its Novadeck",
