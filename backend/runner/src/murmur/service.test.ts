@@ -1687,6 +1687,7 @@ describe("what a failed install says", () => {
     const { store, directory, manifest } = first
     await first.murmur.close()
     for (const entry of await readdir(directory))
+      // eslint-disable-next-line no-await-in-loop -- One entry after another.
       if (entry !== "models") await rm(join(directory, entry), { recursive: true, force: true })
     store.settings.saveMurmurSettings({ enabled: true })
     store.settings.saveMurmurUnsupported({

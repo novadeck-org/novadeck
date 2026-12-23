@@ -1526,6 +1526,7 @@ export class PoolAdmissions {
               await this.send(id, this.preview(record), input.edge)
               for (const route of record.tree)
                 if (route.runnerId !== this.options.here)
+                  // eslint-disable-next-line no-await-in-loop -- One runner after another, in the tree's order.
                   await this.forward(record, route.runnerId, {
                     kind: "admission",
                     request,

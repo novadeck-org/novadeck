@@ -170,6 +170,7 @@ export const powershellChecks = [
 export const powershellUsable = async (
   run: (command: string) => Promise<boolean>,
 ): Promise<boolean> => {
+  // eslint-disable-next-line no-await-in-loop -- The second only once the first passed.
   for (const command of powershellChecks) if (!(await run(command))) return false
   return true
 }

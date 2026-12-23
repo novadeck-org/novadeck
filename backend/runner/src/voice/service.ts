@@ -150,6 +150,7 @@ export class Voice {
     const models: VoiceModel[] = []
     if (manifest)
       for (const model of ["turbo", "small"] as const)
+        // eslint-disable-next-line no-await-in-loop -- One file after another, in the models' order.
         if ((await exists(this.modelPath(model))) && (await exists(this.vadPath())))
           models.push(model)
     const { ready, folder } = await engineStatus(this.directory, manifest, engineProgram)

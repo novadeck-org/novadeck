@@ -124,6 +124,7 @@ export const unpack = async (
   }
   for (const entry of await readdir(enginesIn(directory)))
     if (join(enginesIn(directory), entry) !== target)
+      // eslint-disable-next-line no-await-in-loop -- One folder after another.
       await rm(join(enginesIn(directory), entry), { recursive: true, force: true })
   return target
 }

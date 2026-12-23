@@ -70,7 +70,7 @@ export const ChangesViewer = ({
   // What the files' diffs are read at: the content's stamp, kept where only the files
   // read changed, so marking one read does not read the open file's diff again.
   const shape = useMemo(() => JSON.stringify({ ...content, read: [] }), [content])
-  // eslint-disable-next-line react-hooks/exhaustive-deps -- The stamp of the shape's first sight.
+  // eslint-disable-next-line react/memo-dependencies, react-hooks/exhaustive-deps -- The stamp of the shape's first sight.
   const diffStamp = useMemo(() => stamp, [shape])
   const ids = useMemo(() => idsOf(content.layers), [content.layers])
   const selected = useMemo(() => selectedOf(ids, view.picked), [ids, view.picked])
@@ -183,6 +183,7 @@ export const ChangesViewer = ({
         anchor.getBoundingClientRect().top - Math.max(was.top, box.getBoundingClientRect().top)
     if (move.kind === "expand") expandFrom(box, move.from)
     else collapseFrom(box, move.from)
+    // oxlint-disable-next-line react/exhaustive-effect-dependencies -- Also as `expanded` turns.
   }, [expanded, order])
   const shutFile = useCallback(
     (path: string) =>

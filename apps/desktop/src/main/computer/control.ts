@@ -25,7 +25,7 @@ class Hold {
   constructor(
     readonly lease: string,
     private readonly helper: Helper,
-    private readonly options: Options,
+    options: Options,
     private readonly stop: (reason: string, revoked?: boolean) => void,
   ) {
     const revoke = () => stop("Computer use stopped.", true)
