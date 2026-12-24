@@ -72,6 +72,17 @@ export type Record = {
    * own pid, so it binds all the same.
    */
   left?: Binding
+  /**
+   * The sessions the terminal left for others its harness process started, last at `at`, whose
+   * turns may run on behind them in that process (Codex's /new): what they do binds nothing
+   * (see `Reports.late`). In memory only.
+   */
+  replaced?: {
+    readonly agent: AgentName
+    readonly instance: string | null
+    readonly sessions: ReadonlySet<string>
+    readonly at: number
+  }
   /** Stops following the bound session's own sources, as its transcript. */
   watching: AbortController | null
   /**

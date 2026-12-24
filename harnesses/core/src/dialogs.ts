@@ -22,6 +22,11 @@ export type RequestFacts = {
   /** The tool's input as the hook gave it, where it gave one: questions, a command, a plan. */
   readonly input: unknown
   /**
+   * The session that asks it, where known, so an adapter can tell what its harness's hooks said
+   * of that session's calls since (Antigravity's identical queued commands).
+   */
+  readonly session?: string
+  /**
    * The session's working directory from its binding, where known, so an adapter can
    * resolve the paths a dialog shows (a relative file, `~`).
    */

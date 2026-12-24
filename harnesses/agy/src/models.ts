@@ -7,9 +7,10 @@ const effortOf = (id: string): readonly Effort[] => {
   return efforts.filter((effort) => effort === suffix)
 }
 
-// The ids Antigravity offers (1.5.23, 2026-12-12): `agy models` lists those the account may use,
-// which differ by account and plan (Gemini 4 Hydrogen alone on the one checked), so beside them
-// are the rest its client names: Gemini 3.8 Flash, Claude Opus 5.5 and Sonnet 5.5. Claude 4.6
+// The ids Antigravity offers (1.6.3, 2026-12-23): `agy models` lists those the account may use,
+// which differ by account and plan (Gemini 4 Hydrogen alone on the one checked, 1.5.23), so beside
+// them are others its client names: Gemini Helium, Gemini 3.8 Flash, Claude Opus 5.5 and
+// Sonnet 5.5. Claude 4.6
 // and gpt-oss, which 1.5.17 listed, left its client. The list is kept by hand, and only hints:
 // Novadeck doesn't run `agy models` to ask, as it starts Antigravity's language server, which,
 // signed in, starts every plugin's MCP server; an id it doesn't list starts all the same.
@@ -18,6 +19,10 @@ const ids = [
   "gemini-4-hydrogen-xhigh",
   "gemini-4-hydrogen-medium",
   "gemini-4-hydrogen-low",
+  "gemini-helium-xhigh",
+  "gemini-helium-high",
+  "gemini-helium-medium",
+  "gemini-helium-low",
   "gemini-3.8-flash-high",
   "gemini-3.8-flash-medium",
   "gemini-3.8-flash-low",

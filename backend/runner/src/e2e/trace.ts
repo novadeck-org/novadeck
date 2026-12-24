@@ -334,9 +334,9 @@ export const startTrace = (name: string, model: FakeModel, failed: () => boolean
       restoreTitles.push(() => {
         observing.startedSession = original
       })
-      observing.startedSession = async (where, prefix, since, holds) => {
+      observing.startedSession = async (where, prefix, since, holds, turning) => {
         const probe = titles.getStore()
-        if (!probe) return original(where, prefix, since, holds)
+        if (!probe) return original(where, prefix, since, holds, turning)
         titleLine(probe, `${agent} startedSession asks ${brief(prefix, 80)} since ${at(since)}`)
         const watched =
           holds &&
@@ -345,7 +345,7 @@ export const startTrace = (name: string, model: FakeModel, failed: () => boolean
             titleLine(probe, `holds ${brief(basename(path), 100)}: ${String(result)}`)
             return result
           })
-        const result = await original(where, prefix, since, watched)
+        const result = await original(where, prefix, since, watched, turning)
         titleLine(probe, `${agent} startedSession: ${result}; current ${titleState(probe)}`)
         if (active && !result && agent === "codex")
           void locksAfter(probe, where, prefix, since).catch(() => {

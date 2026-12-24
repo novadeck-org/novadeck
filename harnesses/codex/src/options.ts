@@ -1,5 +1,5 @@
 /**
- * Codex's options that take a value, as its `--help` lists them (0.164.0 to 0.178.0), and those
+ * Codex's options that take a value, as its `--help` lists them (0.164.0 to 0.180.0), and those
  * among them that take a list: what tells an option's value from a word of its own, as Novadeck
  * reads a launch (`nonSession` in `index.ts`) and its shims find the subcommand (`shim.ts`).
  */

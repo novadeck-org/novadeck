@@ -397,6 +397,19 @@ process.on("SIGURG", () => {
   if (process.env.CODEX_HOME) {
     fs.mkdirSync(process.env.CODEX_HOME + "/thread-writer-locks", { recursive: true })
     held.push(fs.openSync(process.env.CODEX_HOME + "/thread-writer-locks/" + agent + ".lock", "w"))
+    // Its rollout, filed by the day its id tells, comes right after its lock (probed 0.180.0).
+    const made = new Date(parseInt(agent.replaceAll("-", "").slice(0, 12), 16))
+    const pad = (value) => String(value).padStart(2, "0")
+    const day = [made.getFullYear(), pad(made.getMonth() + 1), pad(made.getDate())]
+    const folder = process.env.CODEX_HOME + "/sessions/" + day.join("/")
+    fs.mkdirSync(folder, { recursive: true })
+    fs.writeFileSync(
+      folder + "/rollout-" + day.join("-") + "T00-00-00-" + agent + ".jsonl",
+      JSON.stringify({
+        type: "session_meta",
+        payload: { id: agent, parent_thread_id: current, thread_source: "subagent" },
+      }) + "\n",
+    )
   }
   process.stdout.write("\x1b]0;Ready | " + agent.slice(0, 29) + "...\x07")
 })

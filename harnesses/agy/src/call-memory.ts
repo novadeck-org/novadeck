@@ -179,6 +179,13 @@ export const forget = (conversation: string): void => {
   unaccounted(conversation, counted.get(conversation) ?? 0)
 }
 
+// How many times each command of each conversation's running turn ended, as its hooks said.
+const finished = new Map<string, Map<string, number>>()
+
+/** How many times the conversation's hooks said a run of `command` ended within its turn. */
+export const finishedRuns = (conversation: string, command: string): number =>
+  finished.get(conversation)?.get(command) ?? 0
+
 /**
  * A call over: its PostToolUse at step `step`, which comes at the end of a backgrounded
  * one, so a job done is no longer waited on.
@@ -189,6 +196,14 @@ export const ended = (base: EventBase<"agy">, step: number): HarnessEvent[] => {
   const call = calls?.get(id)
   if (!calls || !call) return []
   calls.delete(id)
+  // One a Stop saw ran on in the background: its end says nothing of what the turn asks now.
+  if (call.command !== "" && !call.seen) {
+    const runs = keep(finished, base.sessionId, finished.get(base.sessionId) ?? new Map())
+    const count = (runs.get(call.command) ?? 0) + 1
+    runs.delete(call.command)
+    runs.set(call.command, count)
+    trim(runs, maxCalls)
+  }
   return [over(base, call)]
 }
 

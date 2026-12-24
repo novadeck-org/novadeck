@@ -25,7 +25,7 @@ import { connect, connected, disconnect, files, hook, hookDialect, installed } f
 import { followRollout, followSubagent, rolloutPlans } from "./rollout.js"
 import { conversational, shapes } from "./shapes.js"
 import { cmdShim, posixShim, resumeMark } from "./shim.js"
-import { aside } from "./side.js"
+import { aside, freshRoot } from "./side.js"
 import { heldScreen } from "./startup.js"
 import { startedSession, title, titleWorking } from "./title.js"
 import { transcripts } from "./transcripts.js"
@@ -361,6 +361,7 @@ export const codex = {
   screenMarker: bannerMarker,
   startedSession,
   aside,
+  freshRoot,
   heldScreen,
   hooksTrusted,
   // Where it keeps its threads' locks and its configuration, and how it is found.

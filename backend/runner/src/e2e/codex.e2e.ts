@@ -240,6 +240,135 @@ describe.skipIf(!supported)("Codex", () => {
   })
   // A spawned agent runs on with the root idle, its activity still listing it (#325): a
   // message sent then rings the root at its empty box, delivered once, the agent held.
+  // From 0.180.0 Codex takes `/new` while a turn runs: it shows the new thread's prompt at once, and
+  // the old thread's turn runs on behind it, its hooks from the same process.
+  it("leaves its session for the one /new starts while a turn runs", async ({ e2e: run }) => {
+    const finishing = gate()
+    run.model.use(
+      own(async (call) => {
+        if (!asked(call, "Hold the line")) return undefined
+        await finishing.opened
+        return { text: "Held it." }
+      }),
+      sends("Ask moth for the word", "moth", "Which word did you keep?"),
+      own((call) => (sent(call, "moth") ? { text: "Asked." } : undefined)),
+      own((call) => (delivered(call, "fox") ? { text: "None, I am new here." } : undefined)),
+    )
+    const t1 = await start(run, codex)
+    const calls = run.model.mark()
+    await t1.submit("Hold the line")
+    await run.model.waitFor((call) => !call.side && asked(call, "Hold the line"), { after: calls })
+    await t1.reached("working")
+    const before = (await t1.detail()).sessionId
+    expect(before).not.toBeNull()
+    const mark = t1.mark()
+
+    await t1.submit("/new")
+    await t1.reached("ready", { after: mark })
+    await t1.poll(
+      async () => ((await t1.detail()).sessionId !== before ? true : undefined),
+      "the session whose turn runs on to be left",
+    )
+
+    // The old turn ends unseen: nothing it reports brings its session back.
+    finishing.open()
+    await sleep(quiet)
+    expect((await t1.detail()).sessionId).not.toBe(before)
+    expect(t1.history().at(-1)?.delivery).toBe("ready")
+
+    const t2 = await start(run, codex)
+    await t2.submit("Ask moth for the word")
+    const rung = await run.model.waitFor((call) => delivered(call, "fox"), { after: calls })
+    expect(
+      rung.turns.some((one) => one.role === "user" && one.text.includes("Hold the line")),
+    ).toBe(false)
+    await t1.until("None, I am new here.")
+    const after = (await t1.detail()).sessionId
+    expect(after).not.toBeNull()
+    expect(after).not.toBe(before)
+  })
+
+  // A prompt pasted or sent from the chat right after `/new` beats the check of the title: the
+  // new thread's `SessionStart`, a `startup` of the same process, tells instead.
+  it("binds the session /new starts by a first prompt that comes at once", async ({ e2e: run }) => {
+    const finishing = gate()
+    const answering = gate()
+    run.model.use(
+      own(async (call) => {
+        if (!asked(call, "Hold the line")) return undefined
+        await finishing.opened
+        return { text: "Held it." }
+      }),
+      own(async (call) => {
+        if (!asked(call, "First words")) return undefined
+        await answering.opened
+        return { text: "Heard them." }
+      }),
+    )
+    const t1 = await start(run, codex)
+    const calls = run.model.mark()
+    await t1.submit("Hold the line")
+    await run.model.waitFor((call) => !call.side && asked(call, "Hold the line"), { after: calls })
+    await t1.reached("working")
+    const before = (await t1.detail()).sessionId
+
+    await t1.submit("/new")
+    await t1.submit("First words")
+    await run.model.waitFor((call) => !call.side && asked(call, "First words"), { after: calls })
+    const after = await t1.poll(async () => {
+      const { sessionId } = await t1.detail()
+      return sessionId !== null && sessionId !== before ? sessionId : undefined
+    }, "the new session bound")
+    finishing.open()
+    await sleep(quiet)
+    expect((await t1.detail()).sessionId).toBe(after)
+    expect(t1.history().at(-1)?.delivery).toBe("working")
+    const mark = t1.mark()
+    answering.open()
+    await t1.reached("settled", { after: mark })
+    expect((await t1.detail()).sessionId).toBe(after)
+  })
+
+  it("never goes back to a session whose turn compacts behind two later ones", async ({
+    e2e: run,
+  }) => {
+    const finishing = gate()
+    let steps = 0
+    run.model.use(
+      own(async (call) => {
+        if (!call.turns.some((one) => one.role === "user" && one.text.includes("Hold the line")))
+          return undefined
+        steps += 1
+        if (steps === 1) await finishing.opened
+        return steps < 4 ? codex.shell!.run(call, `echo step ${steps}`) : { text: "Held it." }
+      }),
+      replies("First words", "Heard them."),
+    )
+    // Every call of the old turn is over the limit, so it compacts between its steps.
+    const t1 = await run.deck.open("codex -c model_auto_compact_token_limit=1")
+    await t1.reached("ready", { timeoutMs: 60_000 })
+    await t1.submit("Hold the line")
+    await t1.reached("working")
+    await t1.poll(() => (steps > 0 ? true : undefined), "the old turn's first call")
+    let mark = t1.mark()
+    await t1.submit("/new")
+    await t1.reached("ready", { after: mark })
+    mark = t1.mark()
+    await t1.submit("First words")
+    await t1.until("Heard them.")
+    await t1.reached("settled", { after: mark })
+    const second = (await t1.detail()).sessionId
+    mark = t1.mark()
+    await t1.submit("/new")
+    await t1.reached("ready", { after: mark })
+    finishing.open()
+    await t1.poll(() => (steps >= 4 ? true : undefined), "the old turn to run on")
+    await sleep(quiet)
+    expect(second).not.toBeNull()
+    expect((await t1.detail()).sessionId).toBeNull()
+    expect(t1.history().at(-1)?.delivery).toBe("ready")
+  })
+
   it("rings it while an agent it spawned runs on, delivering once", async ({ e2e: run }) => {
     const finishing = gate()
     const task = "Helper task: wait for the build"

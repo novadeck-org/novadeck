@@ -9,6 +9,7 @@ describe("Antigravity's models", () => {
     const models = await agy.launch.models(install)
     expect(models).toContainEqual({ id: "gemini-4-hydrogen-xhigh", efforts: ["xhigh"] })
     expect(models).toContainEqual({ id: "gemini-4-hydrogen-low", efforts: ["low"] })
+    expect(models).toContainEqual({ id: "gemini-helium-xhigh", efforts: ["xhigh"] })
     expect(models).toContainEqual({ id: "gemini-3.8-flash-high", efforts: ["high"] })
     expect(models).toContainEqual({ id: "gemini-3.8-flash-low", efforts: ["low"] })
     expect(models).toContainEqual({ id: "claude-opus-5-5-max", efforts: ["max"] })

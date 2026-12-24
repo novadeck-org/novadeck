@@ -44,7 +44,8 @@ export type SessionObserved = EventBase &
     readonly transcript?: string
     /**
      * Whether the harness names this its root session, as Antigravity's status line does;
-     * its hooks name subagents' conversations alike.
+     * its hooks name subagents' conversations alike. For a fresh start, that the person
+     * started it in the bound session's process (`Harness.freshRoot`).
      */
     readonly root?: boolean
     /**

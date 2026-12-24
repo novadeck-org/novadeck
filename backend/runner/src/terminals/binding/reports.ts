@@ -80,6 +80,63 @@ export const withoutAside = async (
   return events.filter((_, at) => kept[at])
 }
 
+/** Notes the session of `binding` as one the terminal left for another of the same process. */
+export const leftBehind = (record: Record, { agent, instance, sessionId }: Binding): void => {
+  const { replaced } = record
+  const same = replaced?.agent === agent && replaced.instance === instance
+  record.replaced = {
+    agent,
+    instance,
+    sessions: new Set([...(same ? replaced.sessions : []), sessionId]),
+    at: Date.now(),
+  }
+}
+
+/** Whether the terminal left a session for another since its shell's prompt last showed. */
+const leftSince = ({ replaced, promptedAt }: Record): Record["replaced"] =>
+  replaced && replaced.at > (promptedAt ?? 0) ? replaced : undefined
+
+/**
+ * Whether a report comes from another process than the one whose session the terminal left,
+ * while the session that replaced it has yet to bind: that process still holds the terminal,
+ * so what else reports there is nested in it, as an agent the left session's turn runs in its
+ * shell. With a session bound, that one keeps others out itself (`observe`).
+ */
+const nested = (
+  record: Record,
+  report: { readonly agent: AgentName; readonly instance: string | null },
+): boolean => {
+  const left = leftSince(record)
+  return (
+    left !== undefined &&
+    record.bound === null &&
+    left.instance !== null &&
+    (report.agent !== left.agent || report.instance !== left.instance) &&
+    alive(left.instance)
+  )
+}
+
+/**
+ * The facts, a fresh start of another session than the bound one marked `root` where its
+ * harness says it is one the person started in the same process (`Harness.freshRoot`).
+ */
+const withFreshRoot = (
+  events: readonly HarnessEvent[],
+  binding: Binding | undefined,
+): Promise<readonly HarnessEvent[]> =>
+  Promise.all(
+    events.map(async (event) =>
+      event.type === "session-observed" &&
+      event.evidence === "startup" &&
+      binding?.agent === event.agent &&
+      binding.instance === event.instance &&
+      binding.sessionId !== event.sessionId &&
+      (await harnesses[event.agent].freshRoot?.(event)) === true
+        ? { ...event, root: true }
+        : event,
+    ),
+  )
+
 /** Whether a terminal's own resume claims a session (`agent:session`), its binding not ended since. */
 const claims = (record: Record | undefined, key: string): boolean =>
   record?.resumeClaim === key && !record.resumeEnded
@@ -307,9 +364,12 @@ export class Reports {
       this.host.bindings().learnTranscript(record, named.sessionId, named.transcript)
     const scheduling = scheduleChange(report)
     if (scheduling) trackSchedules(record, scheduling)
-    const decoded = await withoutAside(
-      firedFacts(harnesses[report.agent].decode(report), report),
-      harnesses[report.agent].aside,
+    const decoded = await withFreshRoot(
+      await withoutAside(
+        firedFacts(harnesses[report.agent].decode(report), report),
+        harnesses[report.agent].aside,
+      ),
+      record.bound?.binding,
     )
     // Antigravity's alone: the others never run a conversation another terminal has.
     if (
@@ -386,7 +446,12 @@ export class Reports {
     }
     // Its prompt shows, as the agent holding the terminal tells, as for a session it names;
     // one whose hooks its harness says don't run there can take no message.
-    if (shown && foreground !== true && (process.platform !== "win32" || record.submitted)) {
+    if (
+      shown &&
+      foreground !== true &&
+      (process.platform !== "win32" || record.submitted) &&
+      !nested(record, report)
+    ) {
       const trust = await this.host
         .shown()
         .promptTrust(
@@ -489,6 +554,13 @@ export class Reports {
         boundProgram(record, next.binding.agent)
       }
       changed = true
+      if (
+        before?.binding.instance === next.binding?.instance &&
+        before?.binding.agent === next.binding?.agent &&
+        before &&
+        !same
+      )
+        leftBehind(record, before.binding)
       if (!same) {
         // What the starting process drew, which stays with it for a later session of it.
         const drawn = next.binding && bannerSeen(record, next.binding.agent)
@@ -985,9 +1057,22 @@ export class Reports {
     return root !== undefined && root.startedAt > observed + 50 ? binding : undefined
   }
 
-  /** Whether an observation is a late one of the session whose process was found gone. */
+  /**
+   * Whether an observation is no session of the terminal's to bind, for one it left: any of one
+   * whose process was found gone, or, as its turn may run on behind the session that replaced it,
+   * its compaction, which starts and switches to nothing, and what is `nested` in its process.
+   */
   late(record: Record, event: SessionObserved): boolean {
     const { left } = record
+    const replaced = leftSince(record)
+    if (
+      event.compacted &&
+      replaced?.agent === event.agent &&
+      replaced.sessions.has(event.sessionId) &&
+      event.sessionId !== record.bound?.binding.sessionId
+    )
+      return true
+    if (nested(record, event)) return true
     return (
       left !== undefined &&
       left.agent === event.agent &&

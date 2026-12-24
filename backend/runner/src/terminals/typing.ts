@@ -1012,7 +1012,9 @@ export class Typing {
 
   /** What the dialog adapters need of a pending request: what it asks, and where. */
   private factsOf(record: Record, request: Activity["pending"][number]): RequestFacts {
-    return requestFacts(request, record.summary.cwd, record.bound?.activity, this.home)
+    const facts = requestFacts(request, record.summary.cwd, record.bound?.activity, this.home)
+    const session = record.bound?.binding.sessionId
+    return session === undefined ? facts : { ...facts, session }
   }
 
   /** The request of a terminal's bound agent that a ref names, with its facts. */

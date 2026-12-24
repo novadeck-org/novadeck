@@ -468,11 +468,13 @@ const arrived = (delivery: Delivery): Counts => {
  * their text there, and one during a turn queued a prompt the harness may still hold.
  * After an abnormal end, where the turn may have run on, an Enter just before the new
  * session is the command that replaced the old one: what it might have queued was the
- * old session's, now gone, as one Enter can't both queue a prompt and run a /clear.
+ * old session's, now gone, as one Enter can't both queue a prompt and run a /clear. So is one
+ * just before a prompt `shown` replacing a session whose turn runs on, which only the person's
+ * command does (Codex's /new, from 0.180.0).
  */
 const atPrompt = (
   delivery: Delivery,
-  event: { readonly at: number; readonly firedAt?: number },
+  event: { readonly type: string; readonly at: number; readonly firedAt?: number },
   slackMs: number,
 ): Delivery => {
   const next = arrived(delivery)
@@ -481,8 +483,8 @@ const atPrompt = (
   const entered = pendingEnter(delivery, fired.at, fired.windowMs) !== undefined
   // Only when that Enter is the one that set `queuing`: one before it queued a prompt that
   // may stay.
-  const queuing =
-    box.queuing && !(delivery.state === "unknown" && entered && box.queuingSince === box.enteredAt)
+  const commanded = delivery.state === "unknown" || (event.type === "shown" && running(delivery))
+  const queuing = box.queuing && !(commanded && entered && box.queuingSince === box.enteredAt)
   const kept = delivery.state !== "unbound" && (queuing || box.queued || (!box.empty && !entered))
   return next.box.typedSinceEnter || kept
     ? {

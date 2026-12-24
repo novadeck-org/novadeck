@@ -6,7 +6,7 @@ import type { Install } from "@novadeck/harness-core/harness"
 
 import { liveRollout } from "./conversation.js"
 import { codexHome } from "./home.js"
-import { sideRollout } from "./side.js"
+import { besideRollout } from "./side.js"
 
 /**
  * The items Novadeck's shim gives Codex's terminal title, as one `-c` setting: its run
@@ -59,17 +59,30 @@ export const titleWorking = (text: string): boolean => {
  */
 export const confirmingPrefix = 23
 
+// How long a thread shown while a turn runs has to write its rollout: a spawned agent's came some
+// 5 ms after its lock (probed 2026-12-23, 0.180.0).
+const spawnedWithinMs = 500
+
 /**
- * Whether the thread is a side conversation kept with its root, by its rollout (`sideRollout`),
- * looked at once: Codex writes a kept side conversation's rollout as it makes the thread, right
- * after its lock and before the thread is there to show (`live_writer::create_thread` persists
- * an `attached_thread`'s, 0.171.0 source), so a title naming it comes after. A new root's comes
- * only with its first prompt: no rollout is no side conversation, and waiting for one would hold
- * every `/clear` up.
+ * Whether the thread is kept beside the root, by its rollout: a side conversation (`sideRollout`)
+ * or a spawned agent (`spawnedRollout`). Codex writes either's as it makes the thread, right after
+ * its lock and before the thread is there to show (`live_writer::create_thread` persists an
+ * `attached_thread`'s, 0.171.0 source), so a title naming it comes after. A new root's comes only
+ * with its first prompt: no rollout is no such thread, and waiting for one would hold every
+ * `/clear` up. While a turn runs (`turning`), as it may be spawning agents, one not there yet, or
+ * whose first record isn't, is looked for once more after a moment.
  */
-const sideConversation = async (where: Install, session: string): Promise<boolean> => {
-  const path = await liveRollout(where, session)
-  return path !== undefined && (await sideRollout(path)) === true
+const besideRoot = async (where: Install, session: string, turning: boolean): Promise<boolean> => {
+  const look = async () => {
+    const path = await liveRollout(where, session)
+    return path === undefined ? undefined : besideRollout(path)
+  }
+  let beside = await look()
+  if (beside === undefined && turning) {
+    await new Promise((resolve) => setTimeout(resolve, spawnedWithinMs))
+    beside = await look()
+  }
+  return beside === true
 }
 
 /**
@@ -78,17 +91,19 @@ const sideConversation = async (where: Install, session: string): Promise<boolea
  * (`live_writer::create_thread`, 0.159.3): a new or cleared root, but also an agent it
  * spawns (with `parent_thread_id`); none for an ephemeral `/side` fork (0.170.0's by default), whose id its title
  * shows alike, but one from 0.171.0 for a `/side` fork it keeps, whose rollout says so
- * (`sideConversation`). So the lock must be made from a second before the title to a moment after
+ * (`besideRoot`). So the lock must be made from a second before the title to a moment after
  * it (an agent's was made at its spawn, inside an earlier turn), and, where `holds` can
  * tell, held by a process of the terminal's foreground group, where its Codex runs (a
- * wrapper may run the program that holds it). The caller rules out a turn running as the title
- * came, as agents are spawned only within one.
+ * wrapper may run the program that holds it). From 0.180.0 the person may start one while a turn
+ * runs (`/new`), as `turning` says one did as the title came: agents are spawned only within one,
+ * so there the thread's rollout must not name it one.
  */
 export const startedSession = async (
   where: Install,
   prefix: string,
   since: number,
   holds?: (path: string) => Promise<boolean | undefined>,
+  turning = false,
   waitMs = 2_000,
 ): Promise<boolean> => {
   if (prefix.length < confirmingPrefix) return false
@@ -110,7 +125,7 @@ export const startedSession = async (
       // eslint-disable-next-line no-await-in-loop -- As above.
       if ((await holds?.(path)) === false) continue
       // eslint-disable-next-line no-await-in-loop -- As above.
-      if (!(await sideConversation(where, name.slice(0, -".lock".length)))) return true
+      if (!(await besideRoot(where, name.slice(0, -".lock".length), turning))) return true
     }
     if (Date.now() >= until) return false
     // eslint-disable-next-line no-await-in-loop -- As above.

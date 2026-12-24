@@ -169,11 +169,11 @@ again without it. These tests skip anywhere else. Its traces upload as
 
 | Harness     | Published as                                                                               | Version |
 | ----------- | ------------------------------------------------------------------------------------------ | ------- |
-| Claude Code | npm, `@anthropic-ai/claude-code`                                                           | 2.1.353 |
-| Codex       | npm, `@openai/codex`                                                                       | 0.179.0 |
-| Antigravity | an archive, by its address and SHA-512 (Linux, macOS, Windows; x86-64, and arm64 on macOS) | 1.6.1   |
+| Claude Code | npm, `@anthropic-ai/claude-code`                                                           | 2.1.357 |
+| Codex       | npm, `@openai/codex`                                                                       | 0.180.0 |
+| Antigravity | an archive, by its address and SHA-512 (Linux, macOS, Windows; x86-64, and arm64 on macOS) | 1.6.3   |
 | opencode    | npm, `opencode-ai`                                                                         | 1.19.6  |
-| pi          | npm, `@earendil-works/pi-coding-agent`                                                     | 1.10.0  |
+| pi          | npm, `@earendil-works/pi-coding-agent`                                                     | 1.11.0  |
 
 `install.ts` installs each harness into `<cache>/<harness>-<version>`, staging it first
 in a folder with a random name so an interrupted install never counts as done, and
@@ -1216,7 +1216,7 @@ transcript says.
 - **Seeding.** `CODEX_HOME` is `<sandbox home>/.codex`. Its `config.toml` defines a
   model provider of its own (`wire_api = "responses"`, `base_url` at the fake model,
   the fake credential in `NOVADECK_E2E_CODEX_KEY`), points `chatgpt_base_url` at the
-  fake model, switches off update checks, analytics and metrics, and trusts the
+  fake model, switches off update checks, analytics, metrics and remote feature switches, and trusts the
   project. An empty copy of OpenAI's curated plugins keeps Codex from downloading them
   from chatgpt.com. A rule of its execution policy (`rules/default.rules`,
   `prefix_rule(pattern = ["codex", "exec"], decision = "allow")`) lets `codex exec` run

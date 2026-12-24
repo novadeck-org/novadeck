@@ -1,14 +1,14 @@
 import { efforts, type Model } from "@novadeck/harness-core/harness"
 
 // Claude Code's aliases, which it resolves to the latest model of each family, then the full
-// names of the latest models (2.1.346, 2026-12-12). `--model` takes any other full name too.
+// names of the latest models (2.1.357, 2026-12-23). `--model` takes any other full name too.
 const ids = [
   "opus",
   "sonnet",
   "haiku",
   "fable",
-  "claude-opus-5-5",
-  "claude-sonnet-5-5",
+  "claude-opus-5-6",
+  "claude-sonnet-5-6",
   "claude-haiku-5-5",
   "claude-fable-5-2",
 ]

@@ -51,6 +51,18 @@ describe("observing a harness session", () => {
     })
   })
 
+  it("takes a fresh start for the bound session only as a root of the same process", () => {
+    const codex: Sessions = {
+      ...running,
+      binding: { agent: "codex", sessionId: "a", instance: "7" },
+    }
+    const start = seen({ agent: "codex", sessionId: "b", instance: "7" })
+    expect(observe(codex, start, facts)).toBeUndefined()
+    expect(observe(codex, { ...start, root: true }, facts)?.binding?.sessionId).toBe("b")
+    expect(observe(codex, { ...start, root: true, instance: "8" }, facts)).toBeUndefined()
+    expect(observe(codex, { ...start, root: true, instance: null }, facts)).toBeUndefined()
+  })
+
   it("refuses an observation older than the one it has", () => {
     const state = { ...idle, sessions: { claude: { sessionId: "b", seq: 3_000 } } }
     expect(observe(state, seen({ evidence: "native-switch" }), facts)).toBeUndefined()
