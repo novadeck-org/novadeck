@@ -1236,7 +1236,13 @@ export class Prompts {
     let last: string | undefined
     let since = 0
     let unexpanded = false
-    while (Date.now() < until && holding()) {
+    // When the text first showed. While it shows it has as long again from then to be read steady,
+    // as a stall of the host's own may have used up the time before the first look (6 s on Linux
+    // CI, 2026-12-17).
+    let shownAt: number | undefined
+    const steadyBy = () =>
+      last === undefined || shownAt === undefined ? until : Math.max(until, shownAt + this.pasteMs)
+    while (Date.now() < steadyBy() && holding()) {
       // eslint-disable-next-line no-await-in-loop -- The screen is looked at in turn.
       await sleep(this.pollMs)
       // eslint-disable-next-line no-await-in-loop -- As above.
@@ -1268,6 +1274,7 @@ export class Prompts {
       const key = fits ? `${box.first}:${box.last}:${box.text}` : undefined
       if (key !== undefined && key === last && Date.now() - since >= hold) return holding()
       if (key !== last) since = Date.now()
+      if (key !== undefined) shownAt ??= since
       last = key
     }
     return unexpanded ? "unexpanded" : false

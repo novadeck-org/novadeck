@@ -792,9 +792,12 @@
       "jobs": ["^Test \\(Windows(?:, (?:[12][/-]2|[1-3][/-]3))?\\)$"],
       "test": "src/launcher.test.ts > nova, in the shims' folder > ",
       "signature": "Test timed out in \\d+ms",
-      "status": "known",
-      "cause": "Windows only, a loaded runner. \"runs another nova on PATH while Nova is off\" takes 1.8 to 3.3 s on Windows (runs 48366448289 and 48342144493) and ran past its 20 s once (#1547 run 48338467979 job 148426664835, Windows 1/3), then passed in about 7 s on its retry. Not the shim's `where $PATH:nova` over the runner's whole PATH: \"says how to turn Nova on\" does the same scan in 0.4 to 0.5 s. That job ran it in the first `turbo run test` step, which has no concurrency limit, with about ten packages' Vitest suites at once on a 4-vCPU windows-latest runner, as ui-workspace-terminal-surface-windows-timeout's starved worker. Suspected: Windows Defender's real-time scanning of the new scripts each test writes and runs; not proven. A failure prints each step's time beside the worker's CPU (NOVA_SHIM_STEPS).",
-      "seen": ["#1547 run 48338467979 job 148426664835 (Windows, 1/3), retried and passed"]
+      "status": "fixed",
+      "cause": "Windows only, a loaded runner past a limit of 20 s, where the runner's own tests have 60 s; this package has 60 s there now. \"runs another nova on PATH while Nova is off\" takes 1.8 to 3.3 s on Windows (runs 48366448289 and 48342144493) and ran past its 20 s once (#1547 run 48338467979 job 148426664835, Windows 1/3), then passed in about 7 s on its retry. Not the shim's `where $PATH:nova` over the runner's whole PATH: \"says how to turn Nova on\" does the same scan in 0.4 to 0.5 s. That job ran it in the first `turbo run test` step, which has no concurrency limit, with about ten packages' Vitest suites at once on a 4-vCPU windows-latest runner, as ui-workspace-terminal-surface-windows-timeout's starved worker. Suspected: Windows Defender's real-time scanning of the new scripts each test writes and runs; not proven. A failure prints each step's time beside the worker's CPU (NOVA_SHIM_STEPS).",
+      "seen": [
+        "#1547 run 48338467979 job 148426664835 (Windows, 1/3), retried and passed",
+        "#1635 run 49744991201 job 153247622035 (Windows, 1/3), retried and passed"
+      ]
     },
     {
       "id": "harness-nova-launcher-in-place-windows-timeout",
@@ -1657,6 +1660,82 @@
       "cause": "Suspected, not reproduced (Linux reads /proc): an idle agent didn't rest within the test's 15 s wait, and its retry rested at once. Each hibernation sweep reads the system's processes, on macOS by `ps` bounded at listMs (300 ms); a loaded Mac runs `ps` for seconds, and while it does every sweep reads nothing (veto `unread`) and the agent stays awake. #1602 widened only the one-time baseline's read (10 s). A sweep's listing now has its own bound, sweepListMs (2 s, as its other read, hasChildProcess, has), which covers `ps` up to 2 s; past that the jobs' read gives up too (veto `beside`). A wait that runs out says the veto by the last tree a sweep read, whether the baseline was taken, and how many of the sweeps' listings gave nothing: a test starving the listing fails with `awake: unread; baseline taken; sweeps' listings that gave nothing: 147 of 147`. The old wait's message is kept in the signature for branches from before the fix.",
       "seen": [
         "fix/codex-auto-review-denial (#1616) run 49094705433 (macOS, 12-13): stops an idle agent, rests its session, and wakes it by a message on the same session, retried and passed"
+      ]
+    },
+    {
+      "id": "runner-works-due-passes-windows",
+      "jobs": ["^Test \\((?:macOS|Linux|Windows)(, (?:[12][/-]2|[1-3][/-]3))?\\)$"],
+      "test": "src/works/works.test.ts > the works of tracked worktrees > reads a checkout on every pass it is due, though the poll's timer comes before the clock",
+      "signature": "AssertionError: expected \\d+ to be greater than or equal to 6",
+      "status": "fixed",
+      "cause": "The test's own. It waited 10 s for six passes, each a read of some 20 git runs, which take 3.4 to 3.8 s in all on a Windows runner; a loaded one made five. It now waits for four and judges three: with the pass's wake time left out (the bug it is for) two of those three read nothing, 3 runs of 3.",
+      "seen": ["#1688 run 51465372641 job 159041328609 (Windows), retried and passed"]
+    },
+    {
+      "id": "runner-pool-130-collisions-windows-timeout",
+      "jobs": ["^Test \\(Windows(, (?:[12][/-]2|[1-3][/-]3))?\\)$"],
+      "test": "src/tunnel/pool-network.test.ts > membership recovery through real pool participants > keeps a durable vote through 130 lock collisions and accepts the next valid proposal",
+      "signature": "Test timed out in 15000ms",
+      "status": "fixed",
+      "cause": "The test's own limit, 15 s, was below the 60 s the runner's tests have on Windows. It takes 1.1 s on Linux, some 5 to 6 s on each retry on Windows, and ran past 15 s on a loaded runner. It now has the package's limit.",
+      "seen": [
+        "#1618 run 49108500186 jobs 151062721883 and 151074546746 (Windows), retried and passed in both",
+        "#1675 run 51260970549 job 158343408893 (Windows), retried and passed"
+      ]
+    },
+    {
+      "id": "atlas-working-files-windows-timeout",
+      "jobs": ["^Test \\(Windows(, (?:[12][/-]2|[1-3][/-]3))?\\)$"],
+      "test": "extract/files.test.ts > lists the working tree's files, as the folder scans see them",
+      "signature": "Test timed out in 5000ms",
+      "status": "fixed",
+      "cause": "The test's own limit, Vitest's default 5 s, for five git runs: 0.6 to 1 s in all on a Windows runner, where on a loaded one each can take over a second. It has 60 s now, as the runner's git tests have there.",
+      "seen": ["#1668 run 50455861306 (Windows, 1/3), retried twice and passed"]
+    },
+    {
+      "id": "runner-hibernation-late-shell-prompt",
+      "jobs": ["^Test \\((?:macOS|Linux)(, (?:[12][/-]2|[1-3][/-]3))?\\)$"],
+      "test": "src/shell/integration-hibernation.test.ts > bash shell integration: hibernating agents > ",
+      "signature": "awake: plain; baseline (?:none|taken); sweeps' listings that gave nothing: 0 of 0",
+      "status": "fixed",
+      "cause": "The test's own. It typed its stand-in agent's command before the runner had handled the shell's first prompt. A prompt handled after the agent's first hook ends its binding, so the agent never rests. Reproduced on Linux by handling that prompt 80 to 500 ms late: 9 runs of 9 failed with CI's message, and none once the test waits for the prompt (atPrompt). The app's own startup commands are immune: the shell integration holds back its prompt report until such a command exits.",
+      "seen": [
+        "#1594 run 49742432314 job 153234036212 (Linux, 1/3), retried and passed",
+        "#1643 run 49775163537 job 153355018683 (macOS, 1/3), retried and passed"
+      ]
+    },
+    {
+      "id": "e2e-codex-clear-title-late",
+      "jobs": [
+        "^Codex \\((?:Windows|macOS)?(?: quirks)?(?:, )?(?:[1-3][/-][1-3])?\\)$",
+        "^Core scenarios \\(macOS\\)$"
+      ],
+      "test": "src/e2e/lifecycle.e2e.ts > Codex > is rung in the new session after /clear, which never sees the old conversation",
+      "signature": "can't reach ready: timed out after \\d+ ms\\. \\w+: settled → drafting",
+      "status": "fixed",
+      "cause": "The product's. A new thread's title counted as a new root only where Codex had locked the thread within a second before it. On a loaded Windows runner the titles came 1.00 and 1.03 s after the lock (the run's trace), so the /clear was never followed and the terminal kept its old session until the next prompt. The lock may be five seconds older now; a spawned agent's rollout still tells it apart.",
+      "seen": ["#1652 run 49995483804 job 154109253439 (Windows quirks), retried and passed"]
+    },
+    {
+      "id": "e2e-codex-paste-shown-after-stall",
+      "jobs": ["^Codex \\([1-3][/-][1-3]\\)$"],
+      "test": "src/e2e/answers.e2e.ts > Codex > answers a permission yes from the chat, and the tool runs",
+      "signature": "The prompt did not show in the agent's input box",
+      "status": "fixed",
+      "cause": "The product's, on a runner whose disk stalled: saving a terminal blocked everything for 5.9 s, which used up the 5 s a pasted prompt has to show. The first look after it found the text in the box (the run's trace), but a text must read the same twice, and the time was up. A text that shows now has the time again, from when it first showed, to be read steady.",
+      "seen": [
+        "main's pinned E2E run 50050430753 job 154295480055 (Codex (2/3)), retried and passed"
+      ]
+    },
+    {
+      "id": "e2e-codex-macos-stop-at-turn-start",
+      "jobs": ["^Codex \\(macOS(?:, [1-3][/-][1-3])?\\)$"],
+      "test": "src/e2e/interrupt.e2e.ts > Codex > presses one Escape for a double Stop, leaving an empty prompt with no picker, and takes the next prompt",
+      "signature": "not to contain 'Too late\\.'",
+      "status": "known",
+      "cause": "Unknown, seen once (0.179.0, macOS): Stop's Escape went out 65 ms after the prompt's hook, on a frame half drawn that already showed `Working (0s • esc to interrupt)`, and Codex ran the turn on to its end, as if it never took the key. Not the window escapeHold covers, where the screen shows the prompt alone (box.ts). Not reproduced: on 0.180.0, sharing one CPU with six busy loops (e2e/probes/codex-early-escape.e2e.ts), none of 14 Stops was lost, two of them sent with that row up.",
+      "seen": [
+        "main's pinned E2E run 50781472852 job 156716420525 (Codex (macOS, 1/2)), retried and passed"
       ]
     }
   ]

@@ -569,6 +569,25 @@ describe("prompts", () => {
     expect(written).toEqual([])
   })
 
+  it("press Enter once the box shows the text though a stall used up the time to look", async () => {
+    const { host, written } = terminal()
+    // The first look after the paste comes back past `pasteMs`, the text long on the screen.
+    let stalled = false
+    const slow: PromptHost = {
+      ...host,
+      screen: async () => {
+        if (written.length > 0 && !stalled) {
+          stalled = true
+          await sleep(2 * lapsing.pasteMs)
+        }
+        return host.screen("t")
+      },
+    }
+    await new Prompts(slow, host.queue, lapsing).prompt("t", "Hello")
+    expect(stalled).toBe(true)
+    expect(written).toEqual(["\x1b[200~Hello\x1b[201~", "\r"])
+  })
+
   it("abandon a prompt whose hold lapsed before its Enter, pressing nothing", async () => {
     const { host, written } = terminal({ lapsesOnPaste: true })
     // The lapse comes with the paste, while the screen is looked at, before it has held still.

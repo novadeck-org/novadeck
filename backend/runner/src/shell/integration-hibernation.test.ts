@@ -9,6 +9,7 @@ import type { Terminals } from "../terminals/index.js"
 import { describe, expect } from "../test.js"
 import { unsealed } from "../testing/sealing.js"
 import { bash, create, fakeAgent, it, type Fixture } from "./integration.test-support.js"
+import { atPrompt } from "./stand-ins.test-support.js"
 
 type Options = {
   /** A process it starts at once, as an MCP server is, before it is recorded. */
@@ -101,6 +102,7 @@ const listed = (manager: Terminals, shell: Fixture, id: string): TerminalSummary
 /** Starts the stand-in in a new terminal, waits until it has reported its turn. */
 const started = async (shell: Fixture, manager: Terminals, input = "hib-agent") => {
   const terminal = await create(manager, shell)
+  await atPrompt(manager, terminal.id)
   manager.write({ terminalId: terminal.id, data: `${input}\r` }, "owner")
   await shell.until(manager, terminal.id, "hib-agent reported")
   return terminal.id

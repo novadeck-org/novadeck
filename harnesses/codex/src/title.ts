@@ -85,14 +85,20 @@ const besideRoot = async (where: Install, session: string, turning: boolean): Pr
   return beside === true
 }
 
+// How long before its title came a new thread's lock may be made: Codex sets the title once the
+// thread is up, and on a loaded Windows runner a `/clear`'s came 1.03 s after its lock (2026-12-17,
+// 0.178.0). A clock that rounds is well within it.
+const lockedWithinMs = 5_000
+
 /**
  * Whether Codex just started, as a new root thread, the thread whose id starts with
  * `prefix`. It writes and holds a lock for each thread it starts through its thread store
  * (`live_writer::create_thread`, 0.159.3): a new or cleared root, but also an agent it
  * spawns (with `parent_thread_id`); none for an ephemeral `/side` fork (0.170.0's by default), whose id its title
  * shows alike, but one from 0.171.0 for a `/side` fork it keeps, whose rollout says so
- * (`besideRoot`). So the lock must be made from a second before the title to a moment after
- * it (an agent's was made at its spawn, inside an earlier turn), and, where `holds` can
+ * (`besideRoot`). So the lock must be made from a few seconds before the title
+ * (`lockedWithinMs`) to a moment after it (an agent's was made at its spawn, inside an earlier
+ * turn, and its rollout names it one however lately), and, where `holds` can
  * tell, held by a process of the terminal's foreground group, where its Codex runs (a
  * wrapper may run the program that holds it). From 0.180.0 the person may start one while a turn
  * runs (`/new`), as `turning` says one did as the title came: agents are spawned only within one,
@@ -120,8 +126,8 @@ export const startedSession = async (
         (file) => file.mtimeMs,
         () => 0,
       )
-      // A second of slack either way for clocks that round.
-      if (made < since - 1_000 || made > since + waitMs + 1_000) continue
+      // A second of slack after it for clocks that round.
+      if (made < since - lockedWithinMs || made > since + waitMs + 1_000) continue
       // eslint-disable-next-line no-await-in-loop -- As above.
       if ((await holds?.(path)) === false) continue
       // eslint-disable-next-line no-await-in-loop -- As above.
