@@ -1,10 +1,11 @@
 import { existsSync } from "node:fs"
 import { mkdir } from "node:fs/promises"
 import { join } from "node:path"
+import { setTimeout as sleep } from "node:timers/promises"
 
 import { buildFor, pinnedPi } from "@novadeck/harness-nova/pin"
 
-import { download } from "../engines/download.js"
+import { download, DownloadError } from "../engines/download.js"
 import { cacheFolder, type Installed } from "./install.js"
 
 // Nova (harnesses/nova.ts) is not installed from npm: the runner downloads the
@@ -19,19 +20,25 @@ export const ownInstalled: Installed = { bin: "", version: pinnedPi.version }
 // The copies in this process, so one file's tests share one download.
 let cached: Promise<{ readonly source: string; readonly licence: string }> | undefined
 
+// How long to wait before each further try at a download: GitHub answers 503 now and then, and one
+// fails a whole CI job (Mixed, 2026-12-24).
+const pauses = [2_000, 10_000]
+
 // Saves what is at `from` as `to`, unless it is there: `download` renames a file into place once it
 // hashes right, so one that is there is whole, and the runner checks the same sums again as it
 // unpacks from it.
 const fetched = async (from: string, to: string, sha256: string, size: number): Promise<void> => {
   if (existsSync(to)) return
-  await download({
-    from,
-    to,
-    sha256,
-    size,
-    signal: new AbortController().signal,
-    progress: () => {},
-  })
+  const signal = new AbortController().signal
+  for (const pause of [...pauses, undefined])
+    try {
+      // eslint-disable-next-line no-await-in-loop -- Tried again only once the last try failed.
+      return await download({ from, to, sha256, size, signal, progress: () => {} })
+    } catch (error) {
+      if (pause === undefined || !(error instanceof DownloadError)) throw error
+      // eslint-disable-next-line no-await-in-loop -- As above.
+      await sleep(pause)
+    }
 }
 
 const fetchCopy = async (): Promise<{ readonly source: string; readonly licence: string }> => {
