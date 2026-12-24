@@ -8,8 +8,7 @@
 // it is when `x64ArchFiles` in electron-builder.yml names it. This reads the binaries' own
 // headers, so it needs neither macOS nor lipo.
 import { closeSync, openSync, readdirSync, readSync } from "node:fs"
-import { join, relative, resolve } from "node:path"
-import { fileURLToPath } from "node:url"
+import { join, relative } from "node:path"
 
 /** What a universal app's binaries each carry. */
 export const universal = ["arm64", "x86_64"] as const
@@ -67,34 +66,44 @@ const files = (folder: string): string[] =>
     return entry.isFile() ? [path] : []
   })
 
-/**
- * The binaries under `bundle` that lack one of `wanted`, by their path in the bundle, with
- * what each holds.
- */
-export const partial = (
-  bundle: string,
-  wanted: readonly string[] = universal,
-): { path: string; holds: string[] }[] =>
+/** Each binary under `bundle`, by its path in the bundle, with the architectures it holds. */
+export const binaries = (bundle: string): { path: string; holds: string[] }[] =>
   files(bundle)
     .toSorted()
     .flatMap((path) => {
       const holds = architectures(head(path))
-      if (!holds || wanted.every((architecture) => holds.includes(architecture))) return []
-      return [{ path: relative(bundle, path), holds }]
+      return holds ? [{ path: relative(bundle, path), holds }] : []
     })
 
-if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+/** The binaries under `bundle` that lack one of `wanted`. */
+export const partial = (
+  bundle: string,
+  wanted: readonly string[] = universal,
+): { path: string; holds: string[] }[] =>
+  binaries(bundle).filter(
+    ({ holds }) => !wanted.every((architecture) => holds.includes(architecture)),
+  )
+
+// Not `process.argv[1]` against this file's path: the two differ through a linked folder,
+// and the check would then pass without running.
+if (import.meta.main) {
   const bundle = process.argv[2]
   if (!bundle) {
     console.error("Usage: node scripts/mac-architectures.ts <the .app bundle>")
     process.exit(2)
   }
-  const found = partial(bundle)
-  for (const { path, holds } of found) {
+  const found = binaries(bundle)
+  // An app holds its own executable at least: none read means the wrong folder, not a pass.
+  if (found.length === 0) {
+    console.error(`::error::No binary was found in ${bundle}.`)
+    process.exit(1)
+  }
+  const lacking = partial(bundle)
+  for (const { path, holds } of lacking) {
     console.error(
       `::error::${path} holds ${holds.join(", ")} alone, not ${universal.join(" and ")}.`,
     )
   }
-  if (found.length > 0) process.exit(1)
-  console.log(`Every binary in ${bundle} holds ${universal.join(" and ")}.`)
+  if (lacking.length > 0) process.exit(1)
+  console.log(`Each of the ${found.length} binaries in ${bundle} holds ${universal.join(" and ")}.`)
 }

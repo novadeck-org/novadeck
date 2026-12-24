@@ -160,7 +160,7 @@ mac:
   # build packs, x64 and arm64, puts its own prebuild in both folders, so the merge finds
   # two architectures of every file and joins them: the app then holds no binary for Intel
   # alone, which macOS 26.4 and later warn about on Apple silicon ("Support Ending for
-  # Intel-based Apps"), nor one an Intel Mac can't run. scripts/mac-architectures.mjs checks it.
+  # Intel-based Apps"), nor one an Intel Mac can't run. scripts/mac-architectures.ts checks it.
   files:
     - "!node_modules/node-pty/prebuilds{,/**}"
     - from: node_modules/node-pty/prebuilds/darwin-${arch}

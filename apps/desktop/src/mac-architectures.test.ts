@@ -1,12 +1,15 @@
+import { spawnSync } from "node:child_process"
 import { chmodSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
+import { fileURLToPath } from "node:url"
 
 import { afterEach } from "vitest"
 
-import { architectures, partial } from "../scripts/mac-architectures"
+import { architectures, binaries, partial } from "../scripts/mac-architectures"
 import { describe, expect, it } from "./test"
 
+const script = fileURLToPath(new URL("../scripts/mac-architectures.ts", import.meta.url))
 const x86_64 = 0x01000007
 const arm64 = 0x0100000c
 
@@ -97,6 +100,26 @@ describe("a universal app's binaries", () => {
       [`${pty}/darwin-x64/pty.node`, ["x86_64"]],
       [`${pty}/darwin-x64/spawn-helper`, ["x86_64"]],
     ])
+  })
+
+  it("finds none where there is no binary, which the check takes for the wrong folder", () => {
+    const root = bundle({ "Contents/Info.plist": new TextEncoder().encode("<plist/>") })
+    expect(binaries(root)).toEqual([])
+    const run = spawnSync(process.execPath, [script, root], { encoding: "utf8" })
+    expect(run.status).toBe(1)
+    expect(run.stderr).toContain("No binary was found")
+  })
+
+  it("fails as a command on a binary for one architecture, and passes without one", () => {
+    const root = bundle({ "Contents/MacOS/novadeck": fat([x86_64, arm64]) })
+    const passed = spawnSync(process.execPath, [script, root], { encoding: "utf8" })
+    expect(passed.stderr).toBe("")
+    expect(passed.status).toBe(0)
+    expect(passed.stdout).toContain("Each of the 1 binaries")
+    writeFileSync(join(root, "Contents/MacOS/helper"), thin(x86_64))
+    const failed = spawnSync(process.execPath, [script, root], { encoding: "utf8" })
+    expect(failed.status).toBe(1)
+    expect(failed.stderr).toMatch(/helper holds x86_64 alone/)
   })
 
   it.skipIf(process.platform === "win32")("reads a linked file once, where it is", () => {
