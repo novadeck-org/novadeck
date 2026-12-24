@@ -569,23 +569,32 @@ describe("prompts", () => {
     expect(written).toEqual([])
   })
 
-  it("press Enter once the box shows the text though a stall used up the time to look", async () => {
-    const { host, written } = terminal()
-    // The first look after the paste comes back past `pasteMs`, the text long on the screen.
+  // The first look after what is typed comes back past `pasteMs`, with what the screen showed
+  // before it or after it; the later looks come in time.
+  const stalling = (host: PromptHost, written: readonly string[], drawn: boolean): PromptHost => {
     let stalled = false
-    const slow: PromptHost = {
+    return {
       ...host,
       screen: async () => {
-        if (written.length > 0 && !stalled) {
-          stalled = true
-          await sleep(2 * lapsing.pasteMs)
-        }
-        return host.screen("t")
+        if (written.length === 0 || stalled) return host.screen("t")
+        stalled = true
+        await sleep(2 * lapsing.pasteMs)
+        return drawn ? host.screen("t") : terminal().host.screen("t")
       },
     }
-    await new Prompts(slow, host.queue, lapsing).prompt("t", "Hello")
-    expect(stalled).toBe(true)
-    expect(written).toEqual(["\x1b[200~Hello\x1b[201~", "\r"])
+  }
+
+  for (const drawn of [true, false])
+    it(`press Enter though a stall used up the time to look, the text ${drawn ? "drawn by then" : "drawn just after"}`, async () => {
+      const { host, written } = terminal()
+      await new Prompts(stalling(host, written, drawn), host.queue, lapsing).prompt("t", "Hello")
+      expect(written).toEqual(["\x1b[200~Hello\x1b[201~", "\r"])
+    })
+
+  it("run a command though a stall used up the time to see the box switch", async () => {
+    const { host, written } = terminal({ shell: true })
+    await new Prompts(stalling(host, written, false), host.queue, lapsing).prompt("t", "!ls")
+    expect(written).toEqual(["!", "\x1b[200~ls\x1b[201~", "\r"])
   })
 
   it("abandon a prompt whose hold lapsed before its Enter, pressing nothing", async () => {

@@ -285,8 +285,10 @@ describe.skipIf(process.platform === "win32" || !existsSync(bash))(
       const bin = standIn(shell.home, "hib-session-5")
       const manager = hibernating(shell, bin)
       const terminal = await create(manager, shell)
+      await atPrompt(manager, terminal.id)
       manager.write({ terminalId: terminal.id, data: "sleep 600 & echo $! > job.pid\r" }, "owner")
       await vi.waitFor(() => expect(existsSync(join(shell.home, "job.pid"))).toBe(true))
+      await atPrompt(manager, terminal.id)
       manager.write({ terminalId: terminal.id, data: "hib-agent\r" }, "owner")
       await shell.until(manager, terminal.id, "hib-agent reported")
       // Many looks pass; the job `npm run dev &` stands for keeps it.

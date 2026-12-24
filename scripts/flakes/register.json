@@ -1698,7 +1698,7 @@
       "test": "src/shell/integration-hibernation.test.ts > bash shell integration: hibernating agents > ",
       "signature": "awake: plain; baseline (?:none|taken); sweeps' listings that gave nothing: 0 of 0",
       "status": "fixed",
-      "cause": "The test's own. It typed its stand-in agent's command before the runner had handled the shell's first prompt. A prompt handled after the agent's first hook ends its binding, so the agent never rests. Reproduced on Linux by handling that prompt 80 to 500 ms late: 9 runs of 9 failed with CI's message, and none once the test waits for the prompt (atPrompt). The app's own startup commands are immune: the shell integration holds back its prompt report until such a command exits.",
+      "cause": "The test's own. Two places in the file typed the stand-in agent's command before the runner had handled the shell's prompt. A prompt handled after the agent's first hook ends its binding, so the agent never rests. Reproduced on Linux by handling that prompt 80 to 500 ms late: 9 runs of 9 failed with CI's message, and none once the test waits for the prompt (atPrompt). The app's own startup commands are immune: the shell integration holds back its prompt report until such a command exits.",
       "seen": [
         "#1594 run 49742432314 job 153234036212 (Linux, 1/3), retried and passed",
         "#1643 run 49775163537 job 153355018683 (macOS, 1/3), retried and passed"
@@ -1722,7 +1722,7 @@
       "test": "src/e2e/answers.e2e.ts > Codex > answers a permission yes from the chat, and the tool runs",
       "signature": "The prompt did not show in the agent's input box",
       "status": "fixed",
-      "cause": "The product's, on a runner whose disk stalled: saving a terminal blocked everything for 5.9 s, which used up the 5 s a pasted prompt has to show. The first look after it found the text in the box (the run's trace), but a text must read the same twice, and the time was up. A text that shows now has the time again, from when it first showed, to be read steady.",
+      "cause": "The product's, on a runner whose disk stalled: saving a terminal blocked everything for 5.9 s, which used up the 5 s a pasted prompt has to show. The first look after it found the text in the box (the run's trace), but a text must read the same twice, and the time was up. Each such wait now looks at least twelve times, however late, so a text drawn just after the first look counts too; an image and a command's `!` were waited for the same way.",
       "seen": [
         "main's pinned E2E run 50050430753 job 154295480055 (Codex (2/3)), retried and passed"
       ]

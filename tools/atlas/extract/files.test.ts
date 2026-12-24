@@ -30,7 +30,7 @@ test("reads the packages under frontend/ and apps/, past entries that are no pac
 // Areas and links read the same files the folder scans do: a file not yet added counts, one
 // deleted but not yet `git rm`ed doesn't, ignored files never do, and a name outside ASCII
 // comes through whole.
-// Six git runs, each of which can take over a second on a loaded Windows runner.
+// Five git runs, each of which can take over a second on a loaded Windows runner.
 test("lists the working tree's files, as the folder scans see them", { timeout: 60_000 }, () => {
   repo = mkdtempSync(join(tmpdir(), "atlas-files-"))
   const git = (...args: string[]) =>
