@@ -1674,7 +1674,7 @@
     {
       "id": "relay-status-line-hook-windows-slow-shell",
       "jobs": ["^Test \\(Windows(, (?:[12][/-]2|[1-3][/-]3))?\\)$"],
-      "signature": "panicked at tests.relay\\.rs:\\d+:\\d+:\\n(?:assertion .left == right. failed\\n\\s*left: \"\"\\n|the status line started: not within )[\\s\\S]*\\nfailures:\\n(?:\\s+(?:a_status_line_\\w+|a_relay_ended_as_it_starts_a_status_line_\\w+|shows_the_persons_status_line_\\w+)\\n)+\\s*\\ntest result: FAILED\\.",
+      "signature": "^(?![\\s\\S]*outlived its relay)[\\s\\S]*panicked at tests.relay\\.rs:\\d+:\\d+:\\n(?:assertion .left == right. failed\\n\\s*left: \"\"\\n|the status line started: not within )[\\s\\S]*\\nfailures:\\n(?:\\s+(?:a_status_line_\\w+|a_relay_ended_as_it_starts_a_status_line_\\w+|shows_the_persons_status_line_\\w+)\\n)+\\s*\\ntest result: FAILED\\.",
       "status": "known",
       "cause": "Windows only, relay-status-line-windows-no-output's kind in the built relay's own tests (tests/relay.rs), a Rust test matched by the job's log, and only where cargo's list of failures names its status line tests alone. Two failed together on a loaded runner: one's Git Bash status line printed nothing by the five seconds the relay gives it, and the other's hadn't started 20 s on (the relay had ended it at five, so the longer wait could never be met). Why Git Bash starts that slowly there isn't known. Mitigated on feat/usage-pills-without-terminals as the unit tests were: the tests that start a status line run one at a time, the plain one runs once more should it print nothing, and the one that waits for its start starts it once more should six seconds pass without it.",
       "seen": [

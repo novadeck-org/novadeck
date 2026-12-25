@@ -140,6 +140,21 @@ describe("the known-flake register", () => {
     })
   })
 
+  context("when a relay's status line outlived it beside one that started slowly", () => {
+    it("takes it for no flake, as that is the leak its tests are there to catch", () => {
+      const job = "Test (Windows, 1/3)"
+      const slow = fixture("relay-status-line-hook-windows-slow-shell")
+      expect(judgeJob(register, job, slow).flakes).toEqual([
+        "relay-status-line-hook-windows-slow-shell",
+      ])
+      const leaked = slow.replace(
+        "the status line started: not within 20s",
+        "the status line outlived its relay",
+      )
+      expect(judgeJob(register, job, leaked).flakes).toEqual([])
+    })
+  })
+
   context("when its job runs in halves", () => {
     it("knows a flake by any part's job, as it knew the whole one", () => {
       const log = fixture("ui-agents-pinned-drag-top")

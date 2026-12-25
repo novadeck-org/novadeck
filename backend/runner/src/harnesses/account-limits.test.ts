@@ -183,6 +183,26 @@ describe("asking each agent for its account with no terminal open", () => {
     }
   })
 
+  it("asks at once where the clock was set back to before its last ask", async () => {
+    vi.useFakeTimers()
+    try {
+      const { readings, accounts, tick } = setup()
+      const first = new AbortController()
+      readings.followed(first.signal)
+      await vi.advanceTimersByTimeAsync(0)
+      first.abort()
+      expect(accounts()).toHaveLength(3)
+      tick(-every * 30)
+      const second = new AbortController()
+      readings.followed(second.signal)
+      await vi.advanceTimersByTimeAsync(0)
+      expect(accounts()).toHaveLength(6)
+      second.abort()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it("ends the asks under way as the runner stops, and asks no more", async () => {
     vi.useFakeTimers()
     try {
@@ -202,15 +222,15 @@ describe("asking each agent for its account with no terminal open", () => {
     }
   })
 
-  it("keeps a model's own window an answer leaves out, until it resets", async () => {
+  it("keeps a model's own window a partial answer says nothing of, until it resets", async () => {
     vi.useFakeTimers()
     try {
       const fable = { minutes: 10_080, used: 0.3, resetsAt: 1_000 + every * 2, scope: "Fable" }
       const { readings, tick } = setup({
         claude: [
           { limits: [...weekly(0.4), fable] },
-          { limits: weekly(0.5) },
-          { limits: weekly(0.6) },
+          { limits: weekly(0.5), partial: true },
+          { limits: weekly(0.6), partial: true },
         ],
       })
       const client = new AbortController()
@@ -226,6 +246,25 @@ describe("asking each agent for its account with no terminal open", () => {
       expect(readings.list()).toEqual([
         { agent: "claude", limits: weekly(0.6), at: 1_000 + every * 2 },
       ])
+      client.abort()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it("drops a model's own window a whole answer leaves out, as one of another account", async () => {
+    vi.useFakeTimers()
+    try {
+      const fable = { minutes: 10_080, used: 1, resetsAt: 1_000 + every * 9, scope: "Fable" }
+      const { readings, tick } = setup({
+        claude: [{ limits: [...weekly(0.4), fable] }, { limits: weekly(0) }],
+      })
+      const client = new AbortController()
+      readings.followed(client.signal)
+      await vi.advanceTimersByTimeAsync(0)
+      tick(every)
+      await vi.advanceTimersByTimeAsync(every)
+      expect(readings.list()).toEqual([{ agent: "claude", limits: weekly(0), at: 1_000 + every }])
       client.abort()
     } finally {
       vi.useRealTimers()

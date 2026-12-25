@@ -502,11 +502,16 @@ the account has none to tell (not signed in) drops what was kept; no answer, or 
 leaves it as it was, with the time it was read, so the footer shows how old it is. Claude
 Code offline answers `rate_limits: null` with `rate_limits_available: true` (probed
 2026-12-25, 2.1.358), which is an ask that failed, not an account with none. A model's or a
-quota's own window an answer leaves out, as Claude Code's does where it answers from what it
-remembers, stays as last read until it resets. Antigravity signed out or offline prints an
+quota's own window stays as last read until it resets where the answer is a partial one, as
+Claude Code's from what it remembers, which leaves its model windows out. Any other answer is
+the whole account, so a window it lists no more is gone, as after signing in to another
+account. Antigravity signed out or offline prints an
 error in place of its answer, so its last reading stays, dimmed, until its window resets. A
-session in another home than the person's keeps telling its own account through its
-terminal, as before.
+session in another home than the person's still tells its own account through its terminal,
+and the footer has one pill for each agent: it merges that terminal's windows with the
+person's own account's, as it merges two terminals of two accounts, so each window shows
+whichever of them resets later. Telling the two accounts apart needs each reading to name
+its account, which neither does yet.
 
 The footer takes two readings of one window whose resets are under a minute apart as the
 same window's, the more used one standing: a status line tells a reset to the second, the

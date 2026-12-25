@@ -79,6 +79,12 @@ export const askProgram = <T>(
           detached: platform !== "win32",
           windowsHide: true,
         })
+    // With no file descriptor left for its pipes the program never started, and has no
+    // streams to read: its error, told later, is all there is.
+    if (!child.stdin || !child.stdout) {
+      child.on("error", () => {})
+      return resolve(null)
+    }
     let output = ""
     let settled = false
     let exited = false

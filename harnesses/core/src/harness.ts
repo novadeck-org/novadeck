@@ -74,9 +74,14 @@ export type LimitsReading = {
  * What a harness's program answered when asked for its account's windows: the windows; `none`
  * for an answer that says the account has none to tell, as one not signed in or paid by an API
  * key; or `failed` for an answer that couldn't say, as with no network, which leaves what was
- * known as it was.
+ * known as it was. `partial` for windows that say nothing of a model's or a quota's own, as
+ * Claude Code's answer from what it remembers: those last read stand until they reset. Any
+ * other answer is the whole account, and a window it leaves out is one the account has no more.
  */
-export type AccountAnswer = { readonly limits: AgentTelemetry["limits"] } | "none" | "failed"
+export type AccountAnswer =
+  | { readonly limits: AgentTelemetry["limits"]; readonly partial?: true }
+  | "none"
+  | "failed"
 
 /**
  * How to ask a harness's program for its account's rate-limit windows with no session of it

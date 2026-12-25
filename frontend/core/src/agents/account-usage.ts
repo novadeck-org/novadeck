@@ -56,6 +56,9 @@ export type AccountReading = {
 // second, the account's own answer to the microsecond, each a little off the other.
 const sameReset = minute
 
+// The least used of a window that shows as used at all: less rounds to 0%.
+const leastShown = 0.005
+
 // How old the reading of an account with no running terminal gets before it is stale.
 export const staleAfter = 15 * minute
 
@@ -155,7 +158,8 @@ const rank = (account: AgentAccount, order: readonly string[]): number => {
 // resetting later is the newer, and of two resetting together, within a minute, the one
 // used more. A window
 // whose reset has passed says nothing until its agent reports again. An account with no
-// running terminal shows while something of it is used, from its reading alone. Terminals
+// running terminal shows while something of it is used, as much as rounds to 1%, from its
+// reading alone. Terminals
 // that report no limits, as an API-key account's don't, leave their agent out where the
 // runner read none. A window is matched across terminals by its length and scope; two of
 // the same length and scope in one reading are two quotas all the same, so they stay apart,
@@ -231,7 +235,7 @@ export const accountUsage = (
     add(at, reading.limits)
   }
   for (const [place, windows] of byAgent)
-    if (!running.has(place) && ![...windows.values()].some(({ used }) => used > 0)) {
+    if (!running.has(place) && ![...windows.values()].some(({ used }) => used >= leastShown)) {
       byAgent.delete(place)
       places.delete(place)
     }

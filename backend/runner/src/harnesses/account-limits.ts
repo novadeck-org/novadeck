@@ -68,8 +68,10 @@ const fileStamp = (program: string): Promise<string> =>
  * runner nobody looks at. An answer with windows is kept, with when it was read; one that
  * says the account has none, as when the person isn't signed in, drops what was kept; no
  * answer, or one that couldn't say, leaves it as it was, so a client sees how old it is. A
- * model's or a quota's own window an answer leaves out, as Claude Code's does when it
- * answers from what it remembers, stays as last read until it resets. An agent that isn't
+ * model's or a quota's own window a partial answer says nothing of, as Claude Code's when it
+ * answers from what it remembers, stays as last read until it resets; any other answer is the
+ * whole account, so a window it leaves out is gone, as after signing in to another. An agent
+ * that isn't
  * installed, or whose release is older than its ask, isn't asked. The account is the one
  * the person's login environment names.
  */
@@ -154,7 +156,9 @@ export class AccountReadings {
       const reading = harnesses[agent].accountReading
       // One being asked sets the timer again as its ask ends.
       if (!reading || this.asking.has(agent)) continue
-      const due = (this.askedAt.get(agent) ?? Number.NEGATIVE_INFINITY) + this.everyMs
+      const asked = this.askedAt.get(agent) ?? Number.NEGATIVE_INFINITY
+      // A last ask ahead of the clock was made before the clock was set back: due now.
+      const due = asked > this.now() ? Number.NEGATIVE_INFINITY : asked + this.everyMs
       if (due > this.now()) {
         next = Math.min(next, due)
         continue
@@ -227,13 +231,13 @@ export class AccountReadings {
       if (!this.held.delete(agent)) return
     } else {
       const at = this.now()
-      // An answer that names no model's or quota's own window says nothing of those last
-      // read, which stand until they reset.
-      const left = answer.limits.some(own)
-        ? []
-        : (this.held.get(agent)?.limits ?? []).filter(
+      // A partial answer says nothing of the models' and quotas' own windows last read,
+      // which stand until they reset. A whole one that leaves them out has none.
+      const left = answer.partial
+        ? (this.held.get(agent)?.limits ?? []).filter(
             (limit) => own(limit) && (limit.resetsAt === null || limit.resetsAt > at),
           )
+        : []
       const limits = [...answer.limits, ...left].slice(0, telemetryLimits.windows)
       this.held.set(agent, { agent, limits, at })
     }

@@ -146,14 +146,25 @@ describe("Claude Code's whole account, asked with no session running", () => {
     })
   })
 
-  it("leaves out a window none is under way in, and keeps the rest from a cached answer", () => {
+  it("leaves out a window none is under way in, and says a cached answer is partial", () => {
     const cached = answer((limits) =>
       Object.fromEntries(
         Object.entries({ ...limits, five_hour: null }).filter(([key]) => key !== "model_scoped"),
       ),
     )
-    expect(accountAnswer(cached)).toEqual({
+    expect(accountAnswer(cached)).toStrictEqual({
       limits: [{ minutes: 10_080, used: 0.21, resetsAt: Date.parse("2026-11-16T14:00:00Z") }],
+      partial: true,
+    })
+  })
+
+  it("says an answer that lists no model window is the whole account's", () => {
+    const none = answer((limits) => ({ ...limits, model_scoped: [], seven_day_sonnet: null }))
+    expect(accountAnswer(none)).toStrictEqual({
+      limits: [
+        { minutes: 300, used: 0.4, resetsAt: Date.parse("2026-11-13T15:40:00Z") },
+        { minutes: 10_080, used: 0.21, resetsAt: Date.parse("2026-11-16T14:00:00Z") },
+      ],
     })
   })
 

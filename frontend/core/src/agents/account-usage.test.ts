@@ -439,8 +439,10 @@ describe("an account the runner read", () => {
       expect(account!.busiest.used).toBe(0.3)
     })
 
-    it("is left out with nothing used", () => {
+    it("is left out with nothing used, or too little to show as 1%", () => {
       expect(read([reading(0)])).toEqual([])
+      expect(read([reading(0.004)])).toEqual([])
+      expect(read([reading(0.005)])).toHaveLength(1)
     })
 
     it("is left out once its used window has reset", () => {

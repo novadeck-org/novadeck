@@ -1,4 +1,4 @@
-import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs"
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 
@@ -265,15 +265,17 @@ process.stdin.on("end", () => {
     resources.defer(() => rmSync(folder, { recursive: true, force: true }))
     const script = join(folder, "silent.mjs")
     const ended = join(folder, "ended")
+    const started = join(folder, "started")
     writeFileSync(
       script,
       `import { writeFileSync } from "node:fs"
 process.on("exit", () => writeFileSync(${JSON.stringify(ended)}, "by itself"))
+writeFileSync(${JSON.stringify(started)}, String(process.pid))
 setInterval(() => {}, 1_000)
 `,
     )
     const stop = new AbortController()
-    const started = Date.now()
+    const asked = Date.now()
     const answer = askProgram(
       process.execPath,
       { args: [script], input: "", read: reading(script).read },
@@ -282,11 +284,13 @@ setInterval(() => {}, 1_000)
       60_000,
       stop.signal,
     )
-    setTimeout(() => stop.abort(), 300)
+    await vi.waitFor(() => expect(existsSync(started)).toBe(true), { timeout: 20_000 })
+    const pid = Number(readFileSync(started, "utf8"))
+    stop.abort()
     expect(await answer).toBeNull()
-    expect(Date.now() - started).toBeLessThan(10_000)
-    // Killed, not left to end by itself: its own exit never ran.
-    await new Promise((resolve) => setTimeout(resolve, 300))
+    expect(Date.now() - asked).toBeLessThan(30_000)
+    // Killed, not left running or to end by itself: it is gone, and its own exit never ran.
+    await vi.waitFor(() => expect(() => process.kill(pid, 0)).toThrow(), { timeout: 10_000 })
     expect(existsSync(ended)).toBe(false)
   })
 
