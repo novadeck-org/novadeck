@@ -112,10 +112,10 @@ extraMetadata:
 mac:
   # The app and disk image icon; builder uses an .icns as it is.
   icon: resources/icon.icns
-  # node-pty ships prebuilds for both architectures, and both Rust binaries are universal; the
-  # universal merge sees them unchanged in the x64 and arm64 copies, and each runs the
-  # architecture of the computer it runs on.
-  x64ArchFiles: "{Contents/Resources/app.asar.unpacked/node_modules/node-pty/prebuilds/darwin-*/*,Contents/Resources/relay/*,Contents/Resources/computer-use/*,Contents/Helpers/Novadeck Computer Use.app/Contents/MacOS/*}"
+  # Both Rust binaries are universal already: the universal merge sees them unchanged in the
+  # x64 and arm64 copies. Nothing else may be the same in both: the merge fails on a binary
+  # for one architecture that it finds in both copies and that this doesn't name.
+  x64ArchFiles: "{Contents/Resources/relay/*,Contents/Resources/computer-use/*,Contents/Helpers/Novadeck Computer Use.app/Contents/MacOS/*}"
   extendInfo:
     NSMicrophoneUsageDescription: Novadeck uses the microphone for voice input, transcribed on this computer.
     # What macOS shows when a program run in a terminal asks; see the entitlements.
@@ -155,9 +155,18 @@ mac:
       filter:
         - "*.wav"
   # Only this platform's PTY binaries: signing would otherwise reach the Linux and Windows
-  # prebuilds, which codesign cannot sign as code.
+  # prebuilds, which codesign cannot sign as code. node-pty ships one prebuild for each
+  # architecture and loads the folder named after the one it runs as. Each copy the universal
+  # build packs, x64 and arm64, puts its own prebuild in both folders, so the merge finds
+  # two architectures of every file and joins them: the app then holds no binary for Intel
+  # alone, which macOS 26.4 and later warn about on Apple silicon ("Support Ending for
+  # Intel-based Apps"), nor one an Intel Mac can't run. scripts/mac-architectures.ts checks it.
   files:
-    - "!node_modules/node-pty/prebuilds/{linux,win32}-*{,/**}"
+    - "!node_modules/node-pty/prebuilds{,/**}"
+    - from: node_modules/node-pty/prebuilds/darwin-${arch}
+      to: node_modules/node-pty/prebuilds/darwin-x64
+    - from: node_modules/node-pty/prebuilds/darwin-${arch}
+      to: node_modules/node-pty/prebuilds/darwin-arm64
     - "!node_modules/node-pty/third_party{,/**}"
     # koffi is loaded on Windows only, so no other build carries it or its binaries.
     - "!node_modules/{koffi,@koromix}{,/**}"

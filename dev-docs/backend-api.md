@@ -38,7 +38,14 @@ source rebuild would take precedence over them without the bundled ConPTY files.
 release workflow runs `pnpm --filter @novadeck/desktop smoke` against each unpacked
 package. It checks that the Windows package ships `conpty.dll` and `OpenConsole.exe`
 and has no source-built node-pty, runs a real shell through the packaged runner, and on
-Windows confirms that `OpenConsole.exe` hosts it.
+Windows confirms that `OpenConsole.exe` hosts it. node-pty ships its macOS prebuilds one
+architecture each, and loads the folder named after the one it runs as. The universal
+macOS app holds both folders with both architectures in every file: each copy the build
+packs puts its own prebuild under both names (`mac.files` in
+`apps/desktop/electron-builder.yml`) and the universal merge joins them. A file for Intel
+alone would make macOS 26.4 and later tell people on Apple silicon that Novadeck
+"includes a component that will not work with a future release of macOS". The Package
+workflow checks every binary in the app with `apps/desktop/scripts/mac-architectures.ts`.
 
 From the repository root:
 
