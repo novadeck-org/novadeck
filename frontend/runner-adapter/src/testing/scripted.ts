@@ -4,6 +4,7 @@ import type { TerminalShell, TerminalShells } from "@novadeck/core/shells"
 import { createTerminalState, workspaceReducer, type WorkspaceAction } from "@novadeck/core/state"
 import type { CanvasLayout, Workspace } from "@novadeck/core/types"
 import type {
+  AccountLimits,
   AgentIntegration,
   ComputerState,
   FeedbackDraft,
@@ -299,6 +300,7 @@ export const scriptedRunner = ({
   const computerChanges = channel<ComputerState>()
   const settingsChanges = channel<RunnerSettingsState>()
   const agentChanges = channel<AgentIntegration[]>()
+  const limitChanges = channel<AccountLimits[]>()
   const preferenceChanges = channel<PreferenceChange>()
   const changes = channel<TerminalWatchItem>()
   const items = channel<CompanionWatchItem>()
@@ -322,7 +324,10 @@ export const scriptedRunner = ({
     supports: (path: string) =>
       (computerUse !== undefined && (path === "computer.watch" || path === "computer.stop")) ||
       (follows &&
-        (path === "settings.watch" || path === "preferences.get" || path === "agents.watch")),
+        (path === "settings.watch" ||
+          path === "preferences.get" ||
+          path === "agents.watch" ||
+          path === "agents.limits")),
     preferences: {
       get: unused,
       set: note("preference", () => answers.preference()),
@@ -364,6 +369,7 @@ export const scriptedRunner = ({
     agents: {
       list: listAgents as never,
       watch: () => agentChanges.iterator,
+      limits: () => limitChanges.iterator,
       // No agent is followed here; `prompt`, `interrupt` and `answer` are noted and take.
       detail: () => channel<never>().iterator,
       transcript: () => channel<never>().iterator,
@@ -531,6 +537,8 @@ export const scriptedRunner = ({
       settingsChanges,
       // What the test pushes as `agents.watch` (with `follows`).
       agentChanges,
+      // What the test pushes as `agents.limits` (with `follows`).
+      limitChanges,
       preferenceChanges,
       // Changes how the runner answers `preferences.set` from now on.
       answerPreference: (answer: () => Promise<number>) => {

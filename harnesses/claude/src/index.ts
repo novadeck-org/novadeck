@@ -27,7 +27,7 @@ import { allowNovadeck, cmdShim, commands, many, posixShim, valued } from "./shi
 import { heldScreen, hooksTrusted, signedOut } from "./startup.js"
 import { followSubagent, followTranscript, transcriptPlans } from "./transcript-watch.js"
 import { transcripts } from "./transcripts.js"
-import { limitsReading } from "./usage.js"
+import { accountReading, limitsReading } from "./usage.js"
 
 // What a hook prints to hand the model `delivery` as context.
 const context = (event: string, delivery: string): string =>
@@ -241,6 +241,7 @@ export const claude = {
   connect,
   disconnect,
   limitsReading,
+  accountReading,
   hookDialect,
   hook,
   files,

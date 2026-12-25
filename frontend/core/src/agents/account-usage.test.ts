@@ -1,17 +1,20 @@
 import { createTerminalState } from "../state"
-import { describe, expect, it } from "../test"
+import { context, describe, expect, it } from "../test"
 import { terminalFixture, workspaceFixture } from "../testing"
 import type { AgentUsage, TerminalMetadata, Workspace } from "../types"
 import {
   accountKey,
   accountUsage,
   movedOrder,
-  nextAccountReset,
+  nextAccountChange,
+  staleAfter,
+  type AccountReading,
   resetText,
   runningSeats,
   sameAccounts,
   sameSeats,
 } from "./account-usage"
+import { noTelemetry, setUsage } from "./telemetry"
 
 const hour = 3_600_000
 
@@ -176,7 +179,7 @@ describe("the account's subscription usage", () => {
       ],
       0,
     )
-    expect(nextAccountReset(accounts)).toBe(hour)
+    expect(nextAccountChange(accounts)).toBe(hour)
   })
 
   it("says when a window resets: how long from now within a day, the weekday further off", () => {
@@ -405,5 +408,118 @@ describe("the terminals that report to the account", () => {
     expect(sameAccounts(reading(0.4, hour), reading(0.5, hour))).toBe(false)
     expect(sameAccounts(reading(0.4, hour), reading(0.4, 2 * hour))).toBe(false)
     expect(sameAccounts(reading(0.4, hour), [])).toBe(false)
+  })
+})
+
+describe("an account the runner read", () => {
+  const at = 1_000_000
+  const reading = (
+    used: number,
+    change: Partial<AccountReading> = {},
+    resetsAt = at + 10 * hour,
+  ): AccountReading => ({
+    program: "codex",
+    at,
+    limits: [{ minutes: 300, used, resetsAt }],
+    ...change,
+  })
+  const read = (readings: readonly AccountReading[], now = at) =>
+    accountUsage([], noTelemetry, now, [], { words: {} }, readings)
+  const running = (program: string, machine?: string) => ({
+    context: "p/s",
+    id: "1",
+    program,
+    ...(machine !== undefined && { machine }),
+  })
+
+  context("with no terminal running", () => {
+    it("shows while something of it is used, saying when it was read", () => {
+      const [account] = read([reading(0.3)])
+      expect(account).toMatchObject({ program: "codex", reading: { at, stale: false } })
+      expect(account!.busiest.used).toBe(0.3)
+    })
+
+    it("is left out with nothing used", () => {
+      expect(read([reading(0)])).toEqual([])
+    })
+
+    it("is left out once its used window has reset", () => {
+      expect(read([reading(0.3, {}, at)])).toEqual([])
+    })
+
+    it("is left out for an agent Novadeck doesn't know", () => {
+      expect(read([reading(0.3, { program: "newer" })])).toEqual([])
+    })
+
+    it("turns stale once its reading is older than fifteen minutes", () => {
+      expect(read([reading(0.3)], at + staleAfter)[0]!.reading!.stale).toBe(false)
+      expect(read([reading(0.3)], at + staleAfter + 1)[0]!.reading!.stale).toBe(true)
+    })
+
+    it("changes next as it turns stale, then as its window resets", () => {
+      expect(nextAccountChange(read([reading(0.3)]))).toBe(at + staleAfter)
+      expect(nextAccountChange(read([reading(0.3)], at + staleAfter + 1))).toBe(at + 10 * hour)
+    })
+  })
+
+  context("with a terminal of it running", () => {
+    const telemetry = setUsage(noTelemetry, "p/s", "1", {
+      context: null,
+      limits: [{ minutes: 300, used: 0.2, resetsAt: at + 10 * hour }],
+      model: null,
+      effort: null,
+    })
+    const merged = (readings: readonly AccountReading[], now = at) =>
+      accountUsage([running("codex")], telemetry, now, [], { words: {} }, readings)
+
+    it("takes of each window the newer reading, or the more used one", () => {
+      expect(merged([reading(0.5)])[0]!.busiest.used).toBe(0.5)
+      expect(merged([reading(0.1)])[0]!.busiest.used).toBe(0.2)
+      expect(merged([reading(0.1, {}, at + 11 * hour)])[0]!.busiest.used).toBe(0.1)
+    })
+
+    it("takes a reset told a moment apart as the same window's, so the more used one stands", () => {
+      // The terminal's older report tells the reset a little later than the fresh reading.
+      expect(merged([reading(0.8, {}, at + 10 * hour - 1_000)])[0]!.busiest.used).toBe(0.8)
+      expect(merged([reading(0.8, {}, at + 10 * hour + 400)])[0]!.busiest.used).toBe(0.8)
+      expect(merged([reading(0.1, {}, at + 10 * hour + 400)])[0]!.busiest.used).toBe(0.2)
+    })
+
+    it("is never stale", () => {
+      expect(merged([reading(0.5)], at + hour)[0]).not.toHaveProperty("reading")
+    })
+
+    it("shows with nothing used, as its terminals report it", () => {
+      const seats = [running("codex")]
+      const shown = accountUsage(seats, noTelemetry, at, [], { words: {} }, [reading(0)])
+      expect(shown.map((account) => account.program)).toEqual(["codex"])
+    })
+  })
+
+  context("of another machine", () => {
+    const machines = { here: "me", words: { vps: "vps" } }
+
+    it("is apart from the own one, named by its machine", () => {
+      const shown = accountUsage([], noTelemetry, at, [], machines, [
+        reading(0.3),
+        reading(0.4, { machine: "vps" }),
+      ])
+      expect(shown.map((account) => account.name)).toEqual(["Codex", "Codex on vps"])
+    })
+
+    it("takes this machine's id as the own one", () => {
+      const shown = accountUsage([], noTelemetry, at, [], machines, [
+        reading(0.3, { machine: "me" }),
+      ])
+      expect(shown.map(accountKey)).toEqual(["codex"])
+    })
+
+    it("turns stale though the own machine's terminal of that agent runs", () => {
+      const shown = accountUsage([running("codex")], noTelemetry, at + hour, [], machines, [
+        reading(0.3),
+        reading(0.4, { machine: "vps" }),
+      ])
+      expect(shown.map((account) => account.reading?.stale)).toEqual([undefined, true])
+    })
   })
 })

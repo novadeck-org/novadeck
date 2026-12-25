@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs"
+import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 
@@ -219,5 +219,90 @@ process.stdin.on("end", () => setTimeout(() => {
     expect(
       await askProgram(process.execPath, reading(slow), process.env, process.platform, 200),
     ).toBeNull()
+  })
+
+  it("holds its input open for a program that ends with it, and closes it once it answers", async ({
+    resources,
+  }) => {
+    const folder = mkdtempSync(join(tmpdir(), "novadeck-limits-"))
+    resources.defer(() => rmSync(folder, { recursive: true, force: true }))
+    // A server: it answers a while after it is asked, unless its input has ended by then,
+    // and ends with its input.
+    const script = join(folder, "server.mjs")
+    const ended = join(folder, "ended")
+    writeFileSync(
+      script,
+      `import { writeFileSync } from "node:fs"
+let open = true
+process.stdin.on("data", () => setTimeout(() => open && process.stdout.write("answer 0.5\\n"), 150))
+process.stdin.on("end", () => {
+  open = false
+  writeFileSync(${JSON.stringify(ended)}, "")
+})
+`,
+    )
+    const closing = { args: [script], input: "ask\n", read: reading(script).read }
+    expect(
+      await askProgram(process.execPath, closing, process.env, process.platform, 2_000),
+    ).toBeNull()
+    rmSync(ended)
+    expect(
+      await askProgram(
+        process.execPath,
+        { ...closing, held: true },
+        process.env,
+        process.platform,
+        10_000,
+      ),
+    ).toEqual(fable(0.5))
+    await vi.waitFor(() => expect(existsSync(ended)).toBe(true), { timeout: 5_000 })
+  })
+
+  it("ends a program that hasn't answered once it is told to, with no answer", async ({
+    resources,
+  }) => {
+    const folder = mkdtempSync(join(tmpdir(), "novadeck-limits-"))
+    resources.defer(() => rmSync(folder, { recursive: true, force: true }))
+    const script = join(folder, "silent.mjs")
+    const ended = join(folder, "ended")
+    writeFileSync(
+      script,
+      `import { writeFileSync } from "node:fs"
+process.on("exit", () => writeFileSync(${JSON.stringify(ended)}, "by itself"))
+setInterval(() => {}, 1_000)
+`,
+    )
+    const stop = new AbortController()
+    const started = Date.now()
+    const answer = askProgram(
+      process.execPath,
+      { args: [script], input: "", read: reading(script).read },
+      process.env,
+      process.platform,
+      60_000,
+      stop.signal,
+    )
+    setTimeout(() => stop.abort(), 300)
+    expect(await answer).toBeNull()
+    expect(Date.now() - started).toBeLessThan(10_000)
+    // Killed, not left to end by itself: its own exit never ran.
+    await new Promise((resolve) => setTimeout(resolve, 300))
+    expect(existsSync(ended)).toBe(false)
+  })
+
+  it("reads an answer the program left without ending its line", async ({ resources }) => {
+    const folder = mkdtempSync(join(tmpdir(), "novadeck-limits-"))
+    resources.defer(() => rmSync(folder, { recursive: true, force: true }))
+    const script = join(folder, "unended.mjs")
+    writeFileSync(script, `process.stdout.write("noise\\nanswer 0.75")\n`)
+    expect(
+      await askProgram(
+        process.execPath,
+        { args: [script], input: "", read: reading(script).read },
+        process.env,
+        process.platform,
+        10_000,
+      ),
+    ).toEqual(fable(0.75))
   })
 })

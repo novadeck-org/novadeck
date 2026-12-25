@@ -70,6 +70,35 @@ export type LimitsReading = {
   ) => { readonly key: string; readonly env: Readonly<Record<string, string | undefined>> }
 }
 
+/**
+ * What a harness's program answered when asked for its account's windows: the windows; `none`
+ * for an answer that says the account has none to tell, as one not signed in or paid by an API
+ * key; or `failed` for an answer that couldn't say, as with no network, which leaves what was
+ * known as it was.
+ */
+export type AccountAnswer = { readonly limits: AgentTelemetry["limits"] } | "none" | "failed"
+
+/**
+ * How to ask a harness's program for its account's rate-limit windows with no session of it
+ * running, so the account shows whichever terminals are open, and usage from outside Novadeck
+ * counts: the program, run from a folder of no project with `args`, is written `input` and
+ * read line by line, and what it left unended as it exits, until `read` finds the answer
+ * (undefined for a line that isn't it). Where `held`, its input stays open until it answers,
+ * as for a server that ends with its input. `env` are the variables that point it at the
+ * person's own account, set over their login environment, where one undefined is unset.
+ * `since` is the oldest release that has the ask, where older ones may take its words for
+ * something else, as a prompt: the program is asked its `--version` first, and one older, or
+ * that names none, isn't asked. The ask spends nothing and leaves no session behind.
+ */
+export type AccountReading = {
+  readonly args: readonly string[]
+  readonly input: string
+  readonly held?: true
+  readonly read: (line: string) => AccountAnswer | undefined
+  readonly env: (install: Install) => Readonly<Record<string, string | undefined>>
+  readonly since?: string
+}
+
 /** One of a harness's plugin commands; a failing one marked `optional` is skipped. */
 export type Command = { readonly argv: readonly string[]; readonly optional?: boolean }
 
@@ -198,6 +227,11 @@ export type Harness = {
   readonly limited?: (install: Install) => Promise<AgentIntegration["limited"]>
   /** Asking it for the usage windows its records leave out; none where they tell them all. */
   readonly limitsReading?: LimitsReading
+  /**
+   * Asking it for its account's windows with no session running; none where its program has
+   * nothing to ask, as a harness that runs on other makers' accounts.
+   */
+  readonly accountReading?: AccountReading
   /**
    * Changes its own settings once connected, and puts them back before disconnecting, for
    * what it offers no way to set per launch, as Antigravity's status line.

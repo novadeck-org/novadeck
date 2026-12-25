@@ -19,11 +19,26 @@ const log = logs.for("harnesses")
 const maxOutput = 1 << 20
 
 /**
- * Asks a harness's program for its windows as `reading` says (`LimitsReading`): run from
- * the system's temporary folder, which is no project's, with `env`, its input written and
- * closed at once, so it answers and ends by itself (Claude Code does, probed 2026-11-13,
- * 2.1.323). Its answer, or null where it gave none: it failed, ended first, or took longer
- * than `timeoutMs`, past which it ends with all it started. Through cmd on Windows for an
+ * What a program is asked and how its answer is read: its arguments, what is written to its
+ * input, and `read`, which finds the answer in a line of its output (undefined for a line
+ * that isn't it). Where `held`, its input stays open until it answers, as for a server that
+ * ends with its input.
+ */
+export type ProgramAsk<T> = {
+  readonly args: readonly string[]
+  readonly input: string
+  readonly held?: true
+  readonly read: (line: string) => T | undefined
+}
+
+/**
+ * Asks a harness's program as `reading` says: run from the system's temporary folder, which
+ * is no project's, with `env`, its input written and closed at once, so it answers and ends
+ * by itself (Claude Code does, probed 2026-11-13, 2.1.323), or held open until it answers
+ * and closed then (`held`, as Codex's app-server needs, probed 2026-12-25, 0.179.0). Its
+ * output is read line by line, and what it left unended as it exits. Its answer, or null
+ * where it gave none: it failed, ended first, or took longer than `timeoutMs`, past which it
+ * ends with all it started, as it does once `signal` aborts. Through cmd on Windows for an
  * agent installed as a .cmd file, as its plugin commands are run.
  */
 export type Ask = (
@@ -37,8 +52,16 @@ export type Ask = (
 // How long a program that answered may take to end by itself before it is ended.
 const lingerMs = 5_000
 
-export const askProgram: Ask = (program, reading, env, platform, timeoutMs) =>
+export const askProgram = <T>(
+  program: string,
+  reading: ProgramAsk<T>,
+  env: NodeJS.ProcessEnv,
+  platform: NodeJS.Platform,
+  timeoutMs: number,
+  signal?: AbortSignal,
+): Promise<T | null> =>
   new Promise((resolve) => {
+    if (signal?.aborted) return resolve(null)
     const script = platform === "win32" && /\.(cmd|bat)$/i.test(program)
     const child = script
       ? spawn(cmdPath(env), ["/d", "/s", "/c", `"${cmdLine([program, ...reading.args])}"`], {
@@ -61,26 +84,33 @@ export const askProgram: Ask = (program, reading, env, platform, timeoutMs) =>
     let exited = false
     // One that answered and lingers is ended all the same, so none is left behind.
     let linger: NodeJS.Timeout | undefined
-    const settle = (limits: Limits | null) => {
+    const settle = (answer: T | null) => {
       if (settled) return
       settled = true
       clearTimeout(timer)
+      signal?.removeEventListener("abort", cut)
       child.stdout.destroy()
+      // An input held open closes now, which ends a program that waits on it.
+      child.stdin.end()
       if (!exited) {
         linger = setTimeout(() => killTree(child.pid, platform), lingerMs)
         linger.unref()
       }
-      resolve(limits)
+      resolve(answer)
     }
-    const timer = setTimeout(() => {
+    const cut = () => {
       killTree(child.pid, platform)
       settle(null)
-    }, timeoutMs)
+    }
+    const timer = setTimeout(cut, timeoutMs)
+    signal?.addEventListener("abort", cut, { once: true })
     child.on("error", () => settle(null))
     child.on("close", () => {
       exited = true
       clearTimeout(linger)
-      settle(null)
+      // Its last line, where it ended without ending the line.
+      const last = settled || output === "" ? undefined : reading.read(output)
+      settle(last ?? null)
     })
     child.stdin.on("error", () => {})
     child.stdout.setEncoding("utf8")
@@ -93,11 +123,12 @@ export const askProgram: Ask = (program, reading, env, platform, timeoutMs) =>
       }
       if (output.length > maxOutput) settle(null)
     })
-    child.stdin.end(reading.input)
+    if (reading.held) child.stdin.write(reading.input)
+    else child.stdin.end(reading.input)
   })
 
-// The person's environment with an account's variables: a value set, an undefined one unset.
-const environment = (
+/** The person's environment with an account's variables: a value set, an undefined one unset. */
+export const environment = (
   base: NodeJS.ProcessEnv,
   account: Readonly<Record<string, string | undefined>>,
 ): NodeJS.ProcessEnv => {
