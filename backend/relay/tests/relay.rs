@@ -5,6 +5,7 @@
 use std::io::{BufRead, BufReader, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
+use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -67,12 +68,30 @@ fn status_line_hook(dir: &Path) -> Child {
     hook
 }
 
-fn wait_until(what: &str, within: Duration, mut done: impl FnMut() -> bool) {
-    let until = Instant::now() + within;
+/// Whether `done` came to hold within `time`.
+fn within(time: Duration, mut done: impl FnMut() -> bool) -> bool {
+    let until = Instant::now() + time;
     while !done() {
-        assert!(Instant::now() < until, "{what}: not within {within:?}");
+        if Instant::now() >= until {
+            return false;
+        }
         thread::sleep(Duration::from_millis(20));
     }
+    true
+}
+
+fn wait_until(what: &str, time: Duration, done: impl FnMut() -> bool) {
+    assert!(within(time, done), "{what}: not within {time:?}");
+}
+
+static ALONE: Mutex<()> = Mutex::new(());
+
+/// Held by a test while its status line runs, so they run one at a time: Git Bash (MSYS)
+/// shells starting together on a busy Windows runner have printed nothing, or not started
+/// in the five seconds the relay gives a status line (two tests at once, run 51785552145,
+/// as src/status_line.rs's own tests had before).
+fn alone() -> MutexGuard<'static, ()> {
+    ALONE.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
 /// Ends the relay as Claude Code ends a status line it no longer needs: SIGTERM, as Node's
@@ -100,11 +119,18 @@ fn a_status_line_ends_with_a_relay_ended_before_its_deadline() {
             sh(&mark)
         ),
     );
+    let _alone = alone();
     let mut hook = status_line_hook(&dir);
-    // Git Bash can be slow to start on a busy Windows runner.
-    wait_until("the status line started", Duration::from_secs(20), || {
-        started.exists()
-    });
+    // Git Bash can be slow to start on a busy Windows runner, and the relay ends a status
+    // line at its five seconds: one that hasn't started by then is started once more.
+    if !within(Duration::from_secs(6), || started.exists()) {
+        end(&mut hook);
+        let _ = std::fs::remove_file(&started);
+        hook = status_line_hook(&dir);
+        wait_until("the status line started", Duration::from_secs(6), || {
+            started.exists()
+        });
+    }
     end(&mut hook);
     thread::sleep(Duration::from_secs(4));
     assert!(!mark.exists(), "the status line outlived its relay");
@@ -119,6 +145,7 @@ fn a_status_line_ends_with_a_relay_ended_before_its_deadline() {
 fn a_relay_ended_as_it_starts_a_status_line_leaves_none_behind() {
     let dir = scratch("ended-starting");
     status_line(&dir, "cat >/dev/null; sleep 200");
+    let _alone = alone();
     leftovers::nothing_is_left_by_one_ended_as_it_starts("the status line", || {
         status_line_hook(&dir)
     });
@@ -143,6 +170,7 @@ fn a_status_line_ends_with_its_relay_even_what_the_first_kill_passes_over() {
             sh(&rejoined)
         ),
     );
+    let _alone = alone();
     let mut hook = status_line_hook(&dir);
     wait_until("the status line started", Duration::from_secs(20), || {
         left.exists()
@@ -163,9 +191,17 @@ fn a_status_line_ends_with_its_relay_even_what_the_first_kill_passes_over() {
 fn shows_the_persons_status_line_outside_a_novadeck_terminal() {
     let dir = scratch("outside");
     status_line(&dir, "cat >/dev/null; echo mine");
-    let hook = status_line_hook(&dir);
-    let printed = hook.wait_with_output().unwrap();
-    assert_eq!(String::from_utf8_lossy(&printed.stdout).trim(), "mine");
+    let _alone = alone();
+    // Run once more should it print nothing, as a Git Bash too slow to start prints.
+    let mut printed = String::new();
+    for _ in 0..2 {
+        let output = status_line_hook(&dir).wait_with_output().unwrap();
+        printed = String::from_utf8_lossy(&output.stdout).trim().to_string();
+        if !printed.is_empty() {
+            break;
+        }
+    }
+    assert_eq!(printed, "mine");
     let _ = std::fs::remove_dir_all(&dir);
 }
 
