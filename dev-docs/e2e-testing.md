@@ -875,7 +875,8 @@ for (const setup of setups) {
   prints an error in place of its answer, tells its release; each ends well within the time
   an ask is given, nothing is kept, no terminal comes of it, and no process is left. opencode
   and pi are asked nothing. It is what shows the ask works on each system: a `.cmd` program
-  on Windows, an input held open for Codex's server.
+  on Windows, an input held open for Codex's server. So it is one of the core scenarios
+  (`core` in `plan.ts`), which macOS runs on a pull request.
 - **The nested run's scenario** (`nested.e2e.ts`, `shell`): t1's turn runs the harness
   itself once through its shell tool, started only once t2's message waits for t1. The
   nested run's model call comes, carrying nothing, and its answer reaches t1's agent as

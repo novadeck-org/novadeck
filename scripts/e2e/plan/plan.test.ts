@@ -413,13 +413,13 @@ describe("E2E rows", () => {
         agents: "claude",
         name: "Claude Code",
         files:
-          "messaging.e2e.ts requests.e2e.ts lifecycle.e2e.ts images.e2e.ts priority.e2e.ts windows-quirks.e2e.ts windows-autorun.e2e.ts",
+          "messaging.e2e.ts requests.e2e.ts lifecycle.e2e.ts images.e2e.ts priority.e2e.ts accounts.e2e.ts windows-quirks.e2e.ts windows-autorun.e2e.ts",
       },
       {
         agents: "agy",
         name: "Antigravity",
         files:
-          "messaging.e2e.ts requests.e2e.ts lifecycle.e2e.ts images.e2e.ts priority.e2e.ts windows-autorun.e2e.ts",
+          "messaging.e2e.ts requests.e2e.ts lifecycle.e2e.ts images.e2e.ts priority.e2e.ts accounts.e2e.ts windows-autorun.e2e.ts",
         autorun: true,
       },
     ])
@@ -1022,7 +1022,7 @@ describe("E2E on macOS", () => {
       },
     ])
     expect(core).toBe(
-      "messaging.e2e.ts requests.e2e.ts lifecycle.e2e.ts images.e2e.ts priority.e2e.ts",
+      "messaging.e2e.ts requests.e2e.ts lifecycle.e2e.ts images.e2e.ts priority.e2e.ts accounts.e2e.ts",
     )
   })
 
