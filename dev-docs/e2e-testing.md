@@ -868,6 +868,15 @@ for (const setup of setups) {
     in the same handling as the session it binds. t2's next `send` says the first won't
     arrive, and the new session gets only the second. `lifecycle.mixed.e2e.ts` does the
     same with a different harness second, each harness's terminal starting the next's.
+- **The account's scenario** (`accounts.e2e.ts`): the runner's ask for each harness's own
+  account, with no terminal open (dev-docs/harness-coverage.md, "An account with no terminal
+  open"), made of the real program as the runner makes it. Nobody is signed in here, so
+  Claude Code and Codex answer that they have no account to tell of, and Antigravity, which
+  prints an error in place of its answer, tells its release; each ends well within the time
+  an ask is given, nothing is kept, no terminal comes of it, and no process is left. opencode
+  and pi are asked nothing. It is what shows the ask works on each system: a `.cmd` program
+  on Windows, an input held open for Codex's server. So it is one of the core scenarios
+  (`core` in `plan.ts`), which macOS runs on a pull request.
 - **The nested run's scenario** (`nested.e2e.ts`, `shell`): t1's turn runs the harness
   itself once through its shell tool, started only once t2's message waits for t1. The
   nested run's model call comes, carrying nothing, and its answer reaches t1's agent as

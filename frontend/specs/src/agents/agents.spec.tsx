@@ -1,6 +1,7 @@
 import { onTestFinished } from "vitest"
 import { page, userEvent, type Locator } from "vitest/browser"
 
+import { accountsRead } from "../support/backend"
 import {
   escapeFrom,
   openPreferences,
@@ -377,6 +378,52 @@ describe("The account's subscriptions", () => {
     await expect.element(claude.getByText("18%")).toBeVisible()
     await expect.element(claude.getByText(/^resets in 2h 1\dm · /)).toBeVisible()
     await expect.element(claude.getByText("Codex")).not.toBeInTheDocument()
+  })
+
+  context("of an agent with no terminal running", () => {
+    const pill = (): Locator => page.getByRole("button", { name: /^Codex subscription:/ })
+    const shown = (): number =>
+      Number(getComputedStyle(pill().element().firstElementChild!).opacity)
+
+    it("show from what the runner read, and dim once that is old, saying its age", async () => {
+      // The plain demo's terminals run no agent.
+      await openWorkspace("/")
+      await expect.element(pill()).not.toBeInTheDocument()
+
+      accountsRead("fresh")
+
+      await expect.element(pill()).toHaveAttribute("aria-label", "Codex subscription: 7d 64% used")
+      expect(shown()).toBe(1)
+
+      accountsRead("older")
+
+      await expect.element(pill()).toHaveAttribute("data-stale")
+      expect(shown()).toBeLessThan(1)
+      await pill().click()
+      await expect
+        .element(
+          page.getByRole("dialog", { name: "Codex subscription" }).getByText("As of 40 min ago."),
+        )
+        .toBeVisible()
+    })
+
+    it("dim by themselves as their reading grows old", async () => {
+      await openWorkspace("/")
+      accountsRead("turning")
+      await expect.element(pill()).not.toHaveAttribute("data-stale")
+
+      await expect.element(pill(), { timeout: 10_000 }).toHaveAttribute("data-stale")
+    })
+
+    it("leave the footer when nothing of them is used", async () => {
+      await openWorkspace("/")
+      accountsRead("fresh")
+      await expect.element(pill()).toBeVisible()
+
+      accountsRead("unused")
+
+      await expect.element(pill()).not.toBeInTheDocument()
+    })
   })
 
   it("stay where the person moves them, from a pill's menu or by dragging it", async () => {

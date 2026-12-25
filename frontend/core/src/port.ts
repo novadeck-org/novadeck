@@ -1,5 +1,6 @@
 import type { Murmur } from "./addons/murmur"
 import type { Voice } from "./addons/voice"
+import type { AccountReading } from "./agents/account-usage"
 import type { TelemetryReader } from "./agents/telemetry"
 import type { Conversations } from "./conversation"
 import type { KeepAwakeWish } from "./desktop/keep-awake"
@@ -414,6 +415,10 @@ export type BackendFields = {
   // report should reach only what reads the telemetry, not every subscriber of the roster.
   // A window reads its own terminal's `entry`, so a report wakes that window alone.
   readonly telemetry: TelemetryReader
+  // Optional. Each agent's account limits as the far side last read them from the agent's own
+  // program, whichever terminals run, on every machine; an agent with nothing to tell has
+  // none. Absent where the backend reads none.
+  readonly accountLimits?: Store<readonly AccountReading[]>
   // Optional. Called from an effect after the app mounts, never on an instance
   // StrictMode discarded, with the sink for events the backend reports; returns stop.
   // StrictMode may start, stop and start the same instance again, so stop must undo

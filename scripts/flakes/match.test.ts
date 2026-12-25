@@ -46,6 +46,7 @@ const fixtures: Record<string, string> = {
   "secrets-macos-hex-group-timeout": "Test (macOS)",
   "viewers-macos-diff-update-budget": "Test (macOS)",
   "relay-status-line-windows-no-output": "Test (Windows, 1/3)",
+  "relay-status-line-hook-windows-slow-shell": "Test (Windows, 1/3)",
   "viewers-windows-browser-session-connect": "Test (Windows, 1/3)",
   "scripts-reach-escapes-git-grep-cold": "Test (macOS, 1/3)",
   "ui-specs-page-draws-no-frame": "Test (macOS, 1/3)",
@@ -136,6 +137,21 @@ describe("the known-flake register", () => {
         "    status_line::tests::prints_what_the_command_printed_from_the_same_input\n    hook::tests::reports_a_prompt",
       )
       expect(judgeJob(register, job, log).flakes).toEqual([])
+    })
+  })
+
+  context("when a relay's status line outlived it beside one that started slowly", () => {
+    it("takes it for no flake, as that is the leak its tests are there to catch", () => {
+      const job = "Test (Windows, 1/3)"
+      const slow = fixture("relay-status-line-hook-windows-slow-shell")
+      expect(judgeJob(register, job, slow).flakes).toEqual([
+        "relay-status-line-hook-windows-slow-shell",
+      ])
+      const leaked = slow.replace(
+        "the status line started: not within 20s",
+        "the status line outlived its relay",
+      )
+      expect(judgeJob(register, job, leaked).flakes).toEqual([])
     })
   })
 

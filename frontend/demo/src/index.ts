@@ -22,6 +22,7 @@ import { createStore } from "@novadeck/core/store"
 import { terminalKeyId } from "@novadeck/core/terminals/registry"
 import type { TitleSource, Workspace } from "@novadeck/core/types"
 
+import { createDemoAccounts } from "./accounts"
 import {
   createDemoMurmur,
   heldMurmurTiming,
@@ -192,6 +193,7 @@ export const demoBackend = (
     setFont: terminals.setFont,
     // Where the agents say nothing of their usage; `withConversations` gives it the turns'.
     telemetry: createTelemetryStore(),
+    accountLimits: createDemoAccounts(),
     voice,
     murmur,
     // Older than every update the demo offers (see demo-debug's `updates.ts`).

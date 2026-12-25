@@ -26,6 +26,7 @@ import { babciaCuesOf } from "@novadeck/demo/videos/babcia"
 import { launchCuesOf } from "@novadeck/demo/videos/launch"
 import { sessionOf, terminalOf } from "@novadeck/demo/workspace"
 
+import { accountGroups } from "./accounts"
 import { approvalGroups, createDemoApprovals } from "./approvals"
 import { babciaGroups } from "./babcia"
 import type { BootRehearsals } from "./boot-rehearsal"
@@ -398,6 +399,7 @@ export const createDebugDemo = (launch: DemoLaunch): Backend => {
           ...forgesGroups(launch, inner),
           ...shellsGroups(inner),
           ...machinesGroups(inner),
+          ...accountGroups(inner),
         ],
       },
       dispatch: () => sink?.dispatch,

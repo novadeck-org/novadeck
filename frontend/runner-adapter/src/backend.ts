@@ -62,6 +62,7 @@ import { createTerminalScreens } from "@novadeck/terminal/view"
 import { readTolerantly } from "@novadeck/wire"
 import type { WireStatus } from "@novadeck/wire/client"
 
+import { createRunnerAccounts } from "./accounts"
 import { createRunnerMurmur } from "./addons/murmur"
 import { createRunnerVoice } from "./addons/voice"
 import { createRunnerConversations } from "./agents/conversations"
@@ -1869,6 +1870,8 @@ export const runnerSlice = (
     supports("works.origins"),
     supports("works.leaving"),
   )
+  // The agents' account limits, followed from `start` where the runner reads them.
+  const accounts = createRunnerAccounts(runner)
   let following = false
   // Follows a terminal's messages once the runner has it: it answers "not found" before
   // then. Called whenever a shell is created or started afresh.
@@ -2609,6 +2612,7 @@ export const runnerSlice = (
     })
     followSettings()
     followAgents()
+    accounts.follow()
     person?.follow()
     machineLinks?.follow()
     serverUpdates?.follow()
@@ -2645,6 +2649,7 @@ export const runnerSlice = (
       liveProjects = undefined
       stopSettings()
       stopAgents()
+      accounts.stop()
       person?.stop()
       machineLinks?.stop()
       serverUpdates?.stop()
@@ -2678,6 +2683,7 @@ export const runnerSlice = (
     mountTerminal: createTerminalMount(screens, runtime.seen),
     setFont: screens.setFont,
     telemetry,
+    accountLimits: accounts.readings,
     voice: voice.voice,
     murmur: murmur.murmur,
     ...(computer && { computer: computer.port }),

@@ -1,5 +1,5 @@
 {
-  "revision": 64,
+  "revision": 65,
   "oldestClient": 11,
   "oldestRunner": 12,
   "errors": {
@@ -3599,6 +3599,46 @@
             "lost": {"type":"boolean","const":true}
           },
           "required": ["agent","available","connected"],
+          "additionalProperties": false
+        }
+      }
+    },
+    "agents.limits": {
+      "since": 65,
+      "input": {"x-optional":true},
+      "yields": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "agent": {
+              "type": "string",
+              "enum": ["claude","codex","agy","opencode","pi","newer"],
+              "x-open": {"since":3,"unknown":"placeholder"}
+            },
+            "limits": {
+              "maxItems": 8,
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "minutes": {
+                    "anyOf": [
+                      {"type":"integer","exclusiveMinimum":0,"maximum":9007199254740991},
+                      {"type":"null"}
+                    ]
+                  },
+                  "used": {"type":"number","minimum":0,"maximum":1},
+                  "resetsAt": {"type":["number","null"]},
+                  "scope": {"type":"string","minLength":1,"maxLength":64}
+                },
+                "required": ["minutes","used","resetsAt"],
+                "additionalProperties": false
+              }
+            },
+            "at": {"type":"number"}
+          },
+          "required": ["agent","limits","at"],
           "additionalProperties": false
         }
       }

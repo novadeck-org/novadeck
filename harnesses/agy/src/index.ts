@@ -37,6 +37,7 @@ import { commands, makeCmdShim, posixShim, valued } from "./shim.js"
 import { heldScreen, hooksTrusted } from "./startup.js"
 import { shown, startupScreen } from "./status-line.js"
 import { transcripts, typedEntry } from "./transcripts.js"
+import { accountReading } from "./usage.js"
 
 // A Stop continued with a reason gets it as a lasting system step. A message injected at
 // a model call lasts only for that call, so a turn's delivery is injected again on each
@@ -264,6 +265,7 @@ export const agy = {
   // the person, and its context and quotas.
   settings: statusLineSettings,
   limited: statusLineLimit,
+  accountReading,
   // Its subcommands (`agy --help`, 1.4.8), with help and version (`-v` is no version flag
   // there: it takes an argument, as `agy -v` says). Its print mode, `--print`, `-p` and
   // `--prompt`, runs it on the caller's text, so it is a session's use.

@@ -13,6 +13,7 @@ import {
   voiceUnavailable,
 } from "./addons.js"
 import {
+  accountLimits,
   agentDetail,
   agentIntegration,
   agentName,
@@ -556,6 +557,16 @@ export const contract = {
       .meta({ since: 14 })
       .input(z.void())
       .output(eventIterator(z.array(agentIntegration))),
+    // Each agent's account limits, as its program last answered the runner's ask
+    // (`accountLimits`): what is known now, then the whole list again each time one is read.
+    // The runner asks while a client follows this, at once and then every few minutes, so
+    // an account shows with none of its terminals open, and usage from outside Novadeck
+    // counts. An agent that told nothing has no entry: one not installed or not signed in,
+    // an account without windows, or a harness with nothing to ask. Ends with the connection.
+    limits: procedure
+      .meta({ since: 65 })
+      .input(z.void())
+      .output(eventIterator(z.array(accountLimits))),
     // What the agent in a terminal does, in more detail than its summary: a snapshot, then
     // another on each change. It follows the terminal from agent to agent, and ends when
     // the terminal is closed. An unknown terminal is TERMINAL_NOT_FOUND.

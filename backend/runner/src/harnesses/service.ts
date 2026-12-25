@@ -497,6 +497,12 @@ export const createHarnesses = (
     environment: (): NodeJS.ProcessEnv => person ?? base,
     /** Where the agent lives on this machine, once the shell files say where its plugin is. */
     install: async (agent: AgentName): Promise<Install | undefined> => (await installs())?.(agent),
+    /**
+     * The same with the person's login environment, waited for where the login shell hasn't
+     * answered yet: what must find the person's own programs and accounts, not the app's.
+     */
+    installAsPerson: async (agent: AgentName): Promise<Install | undefined> =>
+      (await installs(latest ? "latest" : "shared"))?.(agent),
     /** The folders the agent keeps the plans it writes as files in (see `Harness.planFolders`). */
     planFolders: async (agent: AgentName): Promise<readonly string[]> => {
       // Before the shell files say where the plugin is, the agent's default home stands.

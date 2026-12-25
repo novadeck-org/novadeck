@@ -316,6 +316,7 @@ export const scriptedRunner = ({
         })),
       ),
       watch: api.agents.watch.handler(idle),
+      limits: api.agents.limits.handler(idle),
       detail: api.agents.detail.handler(idle),
       slice: api.agents.slice.handler(idle),
       transcript: api.agents.transcript.handler(idle),

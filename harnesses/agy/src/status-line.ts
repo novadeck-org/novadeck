@@ -1,7 +1,7 @@
 import { absolute, sessionId, shortName, text, versionName } from "@novadeck/harness-core/decode"
 import type { EventBase, HarnessEvent, PromptShown } from "@novadeck/harness-core/events"
 import type { Report } from "@novadeck/harness-core/report"
-import { telemetryLimits, type StartupScreen } from "@novadeck/protocol"
+import { telemetryLimits, type AgentTelemetry, type StartupScreen } from "@novadeck/protocol"
 
 import { abandoned, latestOf } from "./call-memory.js"
 import { accounted } from "./listing.js"
@@ -54,6 +54,28 @@ const quotaScope = (name: string): string | undefined => {
   const end = Object.keys(windows).find((each) => name.endsWith(`-${each}`))
   const group = end ? name.slice(0, -end.length - 1) : name
   return groups[group] ?? shortName(group, telemetryLimits.scope)
+}
+
+/**
+ * One of Antigravity's quota windows, named as it names them ("gemini-weekly"), with the
+ * fraction left and when it resets, as its status line and its `usage` command both say
+ * it; none where it says no fraction.
+ */
+export const quotaWindow = (name: string, value: unknown): AgentTelemetry["limits"] => {
+  const { remaining_fraction: left, reset_time: resets } = (value ?? {}) as Record<string, unknown>
+  const fraction = count(left)
+  if (fraction === undefined) return []
+  const at = typeof resets === "string" ? Date.parse(resets) : Number.NaN
+  const minutes = Object.entries(windows).find(([end]) => name.endsWith(end))?.[1] ?? null
+  const scope = quotaScope(name)
+  return [
+    {
+      minutes,
+      used: Math.max(0, 1 - Math.min(1, fraction)),
+      resetsAt: Number.isNaN(at) ? null : at,
+      ...(scope !== undefined && { scope }),
+    },
+  ]
 }
 
 // A confirmation is the one request Antigravity shows at a time, and says nothing of.
@@ -151,25 +173,9 @@ export const statusLine = ({
   const quota = payload.quota
   const limits =
     typeof quota === "object" && quota !== null
-      ? Object.entries(quota as Record<string, unknown>).flatMap(([name, value]) => {
-          const { remaining_fraction: left, reset_time: resets } = (value ?? {}) as Record<
-            string,
-            unknown
-          >
-          const fraction = count(left)
-          if (fraction === undefined) return []
-          const at = typeof resets === "string" ? Date.parse(resets) : Number.NaN
-          const minutes = Object.entries(windows).find(([end]) => name.endsWith(end))?.[1] ?? null
-          const scope = quotaScope(name)
-          return [
-            {
-              minutes,
-              used: Math.max(0, 1 - Math.min(1, fraction)),
-              resetsAt: Number.isNaN(at) ? null : at,
-              ...(scope !== undefined && { scope }),
-            },
-          ]
-        })
+      ? Object.entries(quota as Record<string, unknown>).flatMap(([name, value]) =>
+          quotaWindow(name, value),
+        )
       : undefined
   events.push({
     type: "telemetry-observed",

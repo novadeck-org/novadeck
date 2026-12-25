@@ -7,6 +7,7 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
+    "./accounts": "./src/accounts.ts",
     "./addons/murmur": "./src/addons/murmur.ts",
     "./addons/voice": "./src/addons/voice.ts",
     "./address": "./src/address.ts",

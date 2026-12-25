@@ -41,6 +41,7 @@ export {
   type StandingPermit,
   type PromptReceipt,
   type PromptResult,
+  type AccountLimits,
   type AgentIntegration,
   agentLimits,
   agentName,

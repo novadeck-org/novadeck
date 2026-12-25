@@ -257,6 +257,12 @@ http://127.0.0.1:5181 and click the Debug handle in the middle of the footer to 
 it up or back down; Escape closes it too. The runner has no panel. Its header shows the
 connection state, the crash-loop count and the terminal count, over the demo switcher.
 
+The Agents section's **Account limits** group plays what the runner reads of each agent's
+account with no terminal needed: **Read just now** adds a pill for each agent with no terminal
+running, **Read 40 min ago** dims those and their popovers say how old the reading is, **Turns
+stale** dims them by themselves after 5 s, **Nothing used** removes them and **Forget readings**
+leaves only the running agents' pills.
+
 The Agents section's **Cut short by a stop** group shows the question Novadeck opens with soon after
 it stopped: **Ask to wake selected** asks about one agent, **Ask to wake several** about up to three,
 each with its box. **Wake agent** or **Wake all** starts them; **Leave asleep** and Escape leave

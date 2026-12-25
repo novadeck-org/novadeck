@@ -1,7 +1,7 @@
 import { join, posix, win32 } from "node:path"
 
 import { shortName } from "@novadeck/harness-core/decode"
-import type { LimitsReading } from "@novadeck/harness-core/harness"
+import type { AccountAnswer, AccountReading, LimitsReading } from "@novadeck/harness-core/harness"
 import { beside } from "@novadeck/harness-core/paths"
 import { telemetryLimits, type AgentTelemetry } from "@novadeck/protocol"
 
@@ -152,4 +152,63 @@ export const limitsReading: LimitsReading = {
       },
     }
   },
+}
+
+// The account's own windows, by their names in Claude Code's usage answer, as its status
+// line names them too (status-line.ts).
+const accountWindows = { five_hour: 300, seven_day: 10_080 } as const
+
+/**
+ * The whole account in Claude Code's answer to a `get_usage` control request: its five-hour
+ * and weekly windows, each with `utilization` (0–100) and an ISO `resets_at`, null while none
+ * is under way, then its model windows as `usageWindows` reads them (probed 2026-12-25,
+ * 2.1.358, fixtures/usage.probe.json). An account that isn't signed in answers with no
+ * `rate_limits` at all (`rate_limits_available: false`): it has none to tell. An answer from
+ * Claude Code's cache leaves the model windows out, and is `partial`; one that lists none is
+ * an account that has none. Undefined for a line that isn't the answer.
+ */
+export const accountAnswer = (line: string): AccountAnswer | undefined => {
+  let parsed: unknown
+  try {
+    parsed = JSON.parse(line)
+  } catch {
+    return undefined
+  }
+  const { type, response } = (parsed ?? {}) as { type?: unknown; response?: unknown }
+  const { subtype, request_id: id, response: answer } = (response ?? {}) as Record<string, unknown>
+  if (type !== "control_response" || id !== requestId) return undefined
+  if (subtype !== "success") return "failed"
+  const { rate_limits: limits, rate_limits_available: available } = (answer ?? {}) as Record<
+    string,
+    unknown
+  >
+  // None to tell, as signed out or on an API key; none told though there are some, as
+  // offline (probed 2026-12-25, 2.1.358), is an ask that failed.
+  if (typeof limits !== "object" || limits === null) return available === false ? "none" : "failed"
+  const own = Object.entries(accountWindows).flatMap(([name, minutes]) => {
+    const { utilization, resets_at: resets } = ((limits as Record<string, unknown>)[name] ??
+      {}) as Record<string, unknown>
+    const used = share(utilization)
+    const at = instant(resets)
+    // To the second, as the status line says the same reset, so the two readings of one
+    // window compare by how much is used.
+    const resetsAt = at === null ? null : Math.floor(at / 1000) * 1000
+    return used === undefined ? [] : [{ minutes, used, resetsAt }]
+  })
+  const models = usageWindows(line)
+  return {
+    limits: [...own, ...(models ?? [])].slice(0, telemetryLimits.windows),
+    ...(!models && { partial: true as const }),
+  }
+}
+
+/**
+ * Asking Claude Code for the person's own account with no session running: the same
+ * `get_usage` request as `limitsReading`, to the account their login names, read whole.
+ */
+export const accountReading: AccountReading = {
+  args: limitsReading.args,
+  input: limitsReading.input,
+  read: accountAnswer,
+  env: (install) => limitsReading.account(install, undefined).env,
 }

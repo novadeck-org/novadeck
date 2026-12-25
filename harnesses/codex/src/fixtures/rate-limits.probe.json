@@ -1,0 +1,8 @@
+{
+  "harness": "codex",
+  "how": "the answer Codex 0.179.0's app-server gave `account/rateLimits/read`, sent after `initialize` and `initialized` on its input, held open, on a ChatGPT account with a weekly window alone (2026-12-25, Linux), and `refused`, its answer from a home with no login; the account id replaced, the reset credits left out, and the request id as Novadeck sends it",
+  "source": "captured",
+  "version": "0.179.0",
+  "line": "{\"id\":2,\"result\":{\"ordinaryUsageAllowed\":true,\"rateLimits\":{\"limitId\":\"codex\",\"limitName\":null,\"normalModelSlug\":null,\"primary\":{\"usedPercent\":56,\"windowDurationMins\":10080,\"resetsAt\":1798323558},\"secondary\":null,\"credits\":{\"hasCredits\":false,\"unlimited\":false,\"balance\":\"0\"},\"individualLimit\":null,\"spendControlReached\":false,\"planType\":\"prolite\",\"rateLimitReachedType\":null},\"rateLimitsByLimitId\":{\"codex\":{\"limitId\":\"codex\",\"limitName\":null,\"normalModelSlug\":null,\"primary\":{\"usedPercent\":56,\"windowDurationMins\":10080,\"resetsAt\":1798323558},\"secondary\":null,\"credits\":{\"hasCredits\":false,\"unlimited\":false,\"balance\":\"0\"},\"individualLimit\":null,\"spendControlReached\":false,\"planType\":\"prolite\",\"rateLimitReachedType\":null}},\"rateLimitResetCredits\":{\"availableCount\":0,\"credits\":[]},\"accountId\":\"00000000-0000-4000-8000-000000000000\",\"rateLimitUpsell\":null}}",
+  "refused": "{\"id\":2,\"error\":{\"code\":-32600,\"message\":\"codex account authentication required to read rate limits\"}}"
+}

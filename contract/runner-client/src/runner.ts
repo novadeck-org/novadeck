@@ -7,6 +7,7 @@ import {
   maxVoicePartLength,
   compatibility,
   type AgentDetail,
+  type AccountLimits,
   type AgentIntegration,
   type AgentName,
   type Approval,
@@ -508,6 +509,13 @@ export type Runner = {
      * after each reconnection (revision 14; ask `supports("agents.watch")` first).
      */
     watch(): AsyncIterableIterator<AgentIntegration[], undefined>
+    /**
+     * Each agent's account limits, as its program last answered the runner's ask, then the
+     * whole list again each time one is read, opened again after each reconnection. The
+     * runner asks only while this is followed (revision 65; ask `supports("agents.limits")`
+     * first).
+     */
+    limits(): AsyncIterableIterator<AccountLimits[], undefined>
     /**
      * Follows what the agent in a terminal does, in detail: a snapshot, then another on
      * each change, across reconnections, with a fresh one when the stream is opened again. It
@@ -1436,6 +1444,8 @@ export const connectRunner = async (
       list: (look) => call((client) => client.agents.list(look)),
       watch: () =>
         followSession(connection, (client, signal) => client.agents.watch(undefined, { signal })),
+      limits: () =>
+        followSession(connection, (client, signal) => client.agents.limits(undefined, { signal })),
       detail: (terminalId) =>
         followRestarting(connection, (client, signal) =>
           client.agents.detail({ terminalId }, { signal }),

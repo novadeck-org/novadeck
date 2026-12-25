@@ -227,10 +227,11 @@ export const setups = (selected: readonly string[], ids: readonly string[]): rea
 /**
  * The core scenarios: what the quirks jobs and macOS on a pull request run of each harness.
  * `priority.e2e.ts` is among them, as macOS and Windows are where it runs and a pull request
- * runs only these on macOS.
+ * runs only these on macOS. So is `accounts.e2e.ts`, which starts each harness's own program
+ * and holds its input open, as each system does that its own way; it takes about a second.
  */
 export const core =
-  "messaging.e2e.ts requests.e2e.ts lifecycle.e2e.ts images.e2e.ts priority.e2e.ts"
+  "messaging.e2e.ts requests.e2e.ts lifecycle.e2e.ts images.e2e.ts priority.e2e.ts accounts.e2e.ts"
 
 // Every harness: a message crossing under a cmd AutoRun that prints (the file sets it, on CI only).
 const autorunFile = "windows-autorun.e2e.ts"

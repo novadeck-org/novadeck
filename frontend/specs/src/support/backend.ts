@@ -41,6 +41,7 @@ import {
   createDemoWindowControls,
   type DemoWindowControls,
 } from "@novadeck/demo-debug/desktop/window-controls"
+import { isDemoAccounts, type AccountsScenario } from "@novadeck/demo/accounts"
 import { addressParams } from "@novadeck/demo/address"
 import { demoTurns } from "@novadeck/demo/agents/turns"
 import { demoComputer } from "@novadeck/demo/computer"
@@ -582,6 +583,12 @@ export const holdPiDownload = (on: boolean): void => {
 export const onlySystemShell = (): void => {
   for (const { backend } of started)
     if (isDemoShells(backend.terminalShell)) backend.terminalShell.scenario("system-only")
+}
+
+/** The runner has read the accounts' limits, as the debug panel's Account limits group says. */
+export const accountsRead = (scenario: AccountsScenario): void => {
+  for (const { backend } of started)
+    if (isDemoAccounts(backend.accountLimits)) backend.accountLimits.scenario(scenario)
 }
 
 /**

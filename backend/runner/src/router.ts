@@ -26,6 +26,7 @@ import type { Computer } from "./computer/computer.js"
 import type { Devices } from "./devices/devices.js"
 import { DomainError } from "./errors.js"
 import type { Forges } from "./forges/service.js"
+import type { AccountReadings } from "./harnesses/account-limits.js"
 import type { Nova } from "./harnesses/nova.js"
 import type { Harnesses } from "./harnesses/service.js"
 import type { History } from "./history.js"
@@ -292,6 +293,8 @@ export const createRouter = (options: {
   /** Every repository of the projects against its origin's main; without it none is told of. */
   mainSync?: Pick<MainSync, "sync" | "seen" | "update">
   agents: Harnesses
+  /** Each agent's own account, as its program tells it when asked; without it none is told. */
+  accounts?: AccountReadings
   /** The forges pull requests come from; without it none is offered. */
   forges?: Forges
   uploads: Uploads
@@ -405,6 +408,16 @@ export const createRouter = (options: {
   // Where Nova's fetch stands, told as it moves.
   options.nova?.follow(() => void tellSettings())
   store.tunnel.onSettings(() => void tellSettings())
+  // Each agent's account limits, told again as its program answers the runner's ask.
+  const limitsFeed = new LatestFeed(async () => options.accounts?.list() ?? [])
+  options.accounts?.follow(
+    () =>
+      void limitsFeed.changed().catch((error: unknown) =>
+        log.error("agents.limits-feed-failed", "Novadeck could not tell clients of an account.", {
+          err: error,
+        }),
+      ),
+  )
   // Where each agent stands, told again as one's connection changes, however it did.
   const agentsFeed = new LatestFeed(() => agents.list())
   agents.follow(
@@ -593,6 +606,12 @@ export const createRouter = (options: {
       watch: api.agents.watch.handler(({ signal }) =>
         agentsFeed.watch(signal ?? new AbortController().signal),
       ),
+      limits: api.agents.limits.handler(({ signal }) => {
+        const until = signal ?? new AbortController().signal
+        // The accounts are asked while a client follows them, and by nobody else.
+        options.accounts?.followed(until)
+        return limitsFeed.watch(until)
+      }),
       detail: api.agents.detail.handler(({ input, signal }) =>
         terminals.detail(input.terminalId, signal),
       ),

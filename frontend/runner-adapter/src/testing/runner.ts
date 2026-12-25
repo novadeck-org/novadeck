@@ -208,6 +208,7 @@ export const recordingRunner = (runner: Runner, io: string[]): RunnerApi => {
     agents: {
       list: () => runner.agents.list(),
       watch: () => runner.agents.watch(),
+      limits: () => runner.agents.limits(),
       detail: (terminalId) => runner.agents.detail(terminalId),
       slice: (terminalId, screen) => runner.agents.slice(terminalId, screen),
       transcript: (terminalId, actor) => runner.agents.transcript(terminalId, actor),

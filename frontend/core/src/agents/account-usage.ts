@@ -1,6 +1,6 @@
 import { farClock } from "../far-clock"
 import { harnesses } from "../harnesses"
-import type { Workspace } from "../types"
+import type { AgentUsage, Workspace } from "../types"
 import { day, hour, minute } from "../units"
 import type { Telemetry } from "./telemetry"
 
@@ -42,6 +42,26 @@ const windowOrder = (a: UsageWindow, b: UsageWindow): number =>
   Number(a.scope !== undefined) - Number(b.scope !== undefined) ||
   (a.scope ?? "").localeCompare(b.scope ?? "")
 
+// An agent's account limits as its program told the runner, whichever terminals run: the
+// windows a terminal's telemetry would hold, and when they were read, in epoch milliseconds.
+export type AccountReading = {
+  readonly program: string
+  // As AgentAccount's.
+  readonly machine?: string
+  readonly limits: AgentUsage["limits"]
+  readonly at: number
+}
+
+// How far apart two readings may tell one window's reset: the status line tells it to the
+// second, the account's own answer to the microsecond, each a little off the other.
+const sameReset = minute
+
+// The least used of a window that shows as used at all: less rounds to 0%.
+const leastShown = 0.005
+
+// How old the reading of an account with no running terminal gets before it is stale.
+export const staleAfter = 15 * minute
+
 // What one agent's subscription has left. Its kind says how it's limited: by windows of
 // time, each used up to a share and reset, as every agent that reports limits does now.
 // One paid by credits, with a balance and no windows, would be another kind. A windowed
@@ -56,6 +76,10 @@ export type AgentAccount = {
   readonly name: string
   readonly windows: readonly UsageWindow[]
   readonly busiest: UsageWindow
+  // For an account with no running terminal: when its limits were read, and whether that is
+  // too long ago to be current. Absent while a terminal of it runs, whose own reports the
+  // pill follows.
+  readonly reading?: { readonly at: number; readonly stale: boolean }
 }
 
 // A running terminal's place in the telemetry: the session that holds it
@@ -126,37 +150,44 @@ const rank = (account: AgentAccount, order: readonly string[]): number => {
   return order.length + (known >= 0 ? known : defaultOrder.length)
 }
 
-// Each agent's subscription, as its running terminals (`seats`) report it in `telemetry`,
-// in the order the person left them (`order`, by program), then the default one; never by
-// how much is used, so a subscription stays where it was looked for. A subscription is the
-// account's, so every terminal of an agent reports the same windows; of two readings of a
-// window the one resetting later is the newer, and of two resetting together the one used
-// more. A window whose reset has passed says nothing until its agent reports again.
-// Terminals that report no limits, as an API-key account's don't, leave their agent out.
-// A window is matched across terminals by its length and scope; two of the same length and
-// scope in one reading are two quotas all the same, so they stay apart, matched by order.
+// Each agent's subscription, as its running terminals (`seats`) report it in `telemetry`
+// and as the runner last read it from the agent's program (`readings`), in the order the
+// person left them (`order`, by program), then the default one; never by how much is used,
+// so a subscription stays where it was looked for. A subscription is the account's, so
+// every terminal of an agent reports the same windows; of two readings of a window the one
+// resetting later is the newer, and of two resetting together, within a minute, the one
+// used more. A window
+// whose reset has passed says nothing until its agent reports again. An account with no
+// running terminal shows while something of it is used, as much as rounds to 1%, from its
+// reading alone. Terminals
+// that report no limits, as an API-key account's don't, leave their agent out where the
+// runner read none. A window is matched across terminals by its length and scope; two of
+// the same length and scope in one reading are two quotas all the same, so they stay apart,
+// matched by order.
 export const accountUsage = (
   seats: readonly AgentSeat[],
   telemetry: Telemetry,
   now = Date.now(),
   order: readonly string[] = [],
   machines: MachineWords = { words: {} },
+  readings: readonly AccountReading[] = [],
 ): readonly AgentAccount[] => {
-  // An agent signed in on each machine has an account on each; a machine's own is the seats
-  // that say no machine, or this one's.
+  // An agent signed in on each machine has an account on each; a machine's own is what says
+  // no machine, or this one's.
   const byAgent = new Map<string, Map<string, UsageWindow>>()
   const places = new Map<string, { program: string; machine?: string }>()
-  // The models each agent's terminals run, as their records name them.
-  const models = new Map<string, string[]>()
-  for (const seat of seats) {
-    const { context, id, program } = seat
-    if (!agentNames[program]) continue
-    const machine = seat.machine === machines.here ? undefined : seat.machine
-    const place = accountKey({ program, ...(machine !== undefined && { machine }) })
-    const model = telemetry[context]?.[id]?.model
-    if (model) models.set(place, [...(models.get(place) ?? []), model.toLowerCase()])
+  const placeOf = (program: string, from: string | undefined) => {
+    const machine = from === machines.here ? undefined : from
+    const where = { program, ...(machine !== undefined && { machine }) }
+    return { place: accountKey(where), where }
+  }
+  // Merges one report's windows into the account's.
+  const add = (
+    { place, where }: ReturnType<typeof placeOf>,
+    limits: AgentUsage["limits"],
+  ): void => {
     const seen = new Map<string, number>()
-    for (const limit of telemetry[context]?.[id]?.limits ?? []) {
+    for (const limit of limits) {
       const name = windowName(limit.minutes)
       const label = limit.scope === undefined ? name : `${name} ${limit.scope}`
       const nth = seen.get(label) ?? 0
@@ -165,10 +196,13 @@ export const accountUsage = (
       const key = `${label}#${nth}`
       const windows = byAgent.get(place) ?? new Map<string, UsageWindow>()
       byAgent.set(place, windows)
-      places.set(place, { program, ...(machine !== undefined && { machine }) })
+      places.set(place, where)
       const known = windows.get(key)
+      // Two sources tell one reset some milliseconds or a second apart, which is no later
+      // window: only a reset well past the known one is.
       const later = (limit.resetsAt ?? 0) - (known?.resetsAt ?? 0)
-      if (!known || later > 0 || (later === 0 && limit.used > known.used))
+      const same = Math.abs(later) < sameReset
+      if (!known || (!same && later > 0) || (same && limit.used > known.used))
         windows.set(key, {
           key,
           name,
@@ -180,6 +214,31 @@ export const accountUsage = (
         })
     }
   }
+  // The accounts with a running terminal, and the models each one's terminals run, as their
+  // records name them.
+  const running = new Set<string>()
+  const models = new Map<string, string[]>()
+  for (const seat of seats) {
+    const { context, id, program } = seat
+    if (!agentNames[program]) continue
+    const at = placeOf(program, seat.machine)
+    running.add(at.place)
+    const model = telemetry[context]?.[id]?.model
+    if (model) models.set(at.place, [...(models.get(at.place) ?? []), model.toLowerCase()])
+    add(at, telemetry[context]?.[id]?.limits ?? [])
+  }
+  const readAt = new Map<string, number>()
+  for (const reading of readings) {
+    if (!agentNames[reading.program]) continue
+    const at = placeOf(reading.program, reading.machine)
+    readAt.set(at.place, reading.at)
+    add(at, reading.limits)
+  }
+  for (const [place, windows] of byAgent)
+    if (!running.has(place) && ![...windows.values()].some(({ used }) => used >= leastShown)) {
+      byAgent.delete(place)
+      places.delete(place)
+    }
   // Of each agent, how many machines have an account: the machine is named only where that
   // tells two of one agent apart; the own machine's stays plain.
   const machinesOf = new Map<string, number>()
@@ -201,11 +260,12 @@ export const accountUsage = (
       // At a glance, what limits the work under way: the account's own windows and those of
       // the models its terminals run, not a model's used up that none runs now. Where none is
       // so, as Antigravity's quotas each cover some models, any.
-      const running = models.get(place) ?? []
+      const used = models.get(place) ?? []
       const limiting = sorted.filter(
         ({ scope }) =>
-          scope === undefined || running.some((model) => model.includes(scope.toLowerCase())),
+          scope === undefined || used.some((model) => model.includes(scope.toLowerCase())),
       )
+      const at = running.has(place) ? undefined : readAt.get(place)
       return {
         kind: "windows",
         program,
@@ -216,6 +276,7 @@ export const accountUsage = (
             : agentNames[program]!,
         windows: sorted,
         busiest: (limiting.length > 0 ? limiting : sorted).toSorted((a, b) => b.used - a.used)[0]!,
+        ...(at !== undefined && { reading: { at, stale: now - at > staleAfter } }),
       }
     })
     .toSorted((a, b) => rank(a, order) - rank(b, order))
@@ -241,12 +302,13 @@ export const movedOrder = (
   return [...shown, ...order.filter((program) => !shown.includes(program))]
 }
 
-// When the soonest window still to reset does, so a view can drop it then; undefined
-// without one.
-export const nextAccountReset = (accounts: readonly AgentAccount[]): number | undefined => {
-  const times = accounts.flatMap((account) =>
-    account.windows.flatMap((window) => (window.resetsAt === null ? [] : [window.resetsAt])),
-  )
+// When the accounts next change with nothing new reported: the soonest window resets, or a
+// reading turns stale; undefined where neither will.
+export const nextAccountChange = (accounts: readonly AgentAccount[]): number | undefined => {
+  const times = accounts.flatMap(({ windows, reading }) => [
+    ...windows.flatMap((window) => (window.resetsAt === null ? [] : [window.resetsAt])),
+    ...(reading && !reading.stale ? [reading.at + staleAfter] : []),
+  ])
   return times.length > 0 ? Math.min(...times) : undefined
 }
 
