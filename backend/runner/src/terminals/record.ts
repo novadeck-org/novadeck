@@ -12,6 +12,7 @@ import type { Restoring } from "./history.js"
 import type { Nudges } from "./nudges.js"
 import type { AgentReport, AgentTurn, KeptInterruption } from "./saved-terminals.js"
 import type { Schedule } from "./schedules.js"
+import type { Sending } from "./sent.js"
 import type { AgentSummary } from "./summary.js"
 import type { Naming } from "./titles.js"
 import type { Work } from "./work.js"
@@ -180,6 +181,8 @@ export type Record = {
    * keys may have brought text in (see `afterTyped`); undefined before any.
    */
   typed?: string | null
+  /** What the person types and sends, to time their prompts by (see `sentAt`); in memory only. */
+  sending?: Sending
   /**
    * The session of the agent whose end is pending while its lead waits to end (null if
    * none was bound); undefined when none is. A different session bound meanwhile ends

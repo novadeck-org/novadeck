@@ -1232,7 +1232,7 @@ export class Terminals {
     if (keys.some(({ kind }) => kind === "enter")) this.shellCommands.entered(record)
     const waiting = blocking(record.bound?.activity.pending)
     this.messaging.keys(record.summary.id, deliveredKeys(agent, waiting, keys), waiting.length > 0)
-    this.bindings.keyed(record, data)
+    this.bindings.keyed(record, data, waiting.length === 0 ? keys : [])
     if (this.messaging.untrustedAgent(record.summary.id)) this.shown.recheckTrust(record)
   }
 

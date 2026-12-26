@@ -222,7 +222,9 @@ describe("Inbox asks and updates", () => {
     }
     expect(inbox.list()).toEqual([])
     for (const withdraw of [null, ""])
-      expect(inbox.call(terminalId, "ask", { ...entry, withdraw })).toMatchObject({ ok: true })
+      expect(
+        inbox.call(terminalId, "ask", { ...entry, shape: null, details: null, withdraw }),
+      ).toMatchObject({ ok: true })
     expect(inbox.list()).toHaveLength(2)
   })
 

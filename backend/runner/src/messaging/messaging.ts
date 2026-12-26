@@ -486,10 +486,6 @@ export class Messaging {
     return this.deliveries.takeSaid(terminalId)
   }
 
-  steeredAt(terminalId: string): number | undefined {
-    return this.deliveries.steeredAt(terminalId)
-  }
-
   settledSince(terminalId: string): number | undefined {
     return this.deliveries.settledSince(terminalId)
   }

@@ -8,6 +8,7 @@ import {
   type AgentName,
   type TerminalSummary,
 } from "@novadeck/protocol"
+import type { Key } from "@novadeck/tui-input"
 
 import {
   type Activity,
@@ -36,6 +37,7 @@ import { markEnd, markTurn } from "../interrupted.js"
 import type { Record } from "../record.js"
 import { whenEndCounts } from "../sampling.js"
 import { hasRun } from "../saved-terminals.js"
+import { afterKeys } from "../sent.js"
 import { startupOf } from "../startup-watch.js"
 import { lastStep } from "../transcripts.js"
 import { TurnEnds, type TurnsHost } from "../turn-ends.js"
@@ -409,10 +411,15 @@ export class Bindings {
     this.escaped(record)
   }
 
-  /** The person's keys reached the terminal: an ending key or exit command noted, and judged for an Escape (see `escaped`). */
-  keyed(record: Record, data: string): void {
+  /**
+   * The person's keys reached the terminal: an ending key or exit command noted, what they
+   * sent (`keys`, none in a dialog), and judged for an Escape (see `escaped`).
+   */
+  keyed(record: Record, data: string, keys: readonly Pick<Key, "kind">[] = []): void {
+    const sends = keys.some(({ kind }) => kind === "enter")
     const { typed, entered } = afterTyped(record.typed ?? "", data)
     record.typed = typed
+    record.sending = afterKeys(record.sending, data, sends, Date.now())
     const agent = record.bound?.binding.agent
     const exit =
       entered !== null &&

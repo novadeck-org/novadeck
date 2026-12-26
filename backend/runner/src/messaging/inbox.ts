@@ -285,7 +285,7 @@ const askRequest = z.strictObject({
   body: markdown,
   details: markdown.nullable().optional(),
   hard_to_undo: z.string().max(inboxTextLimits.hardToUndo).nullable().optional(),
-  shape: requestedShape.optional(),
+  shape: requestedShape.nullable().optional(),
 })
 const tellRequest = z.strictObject({ subject, body: markdown })
 const doneRequest = tellRequest

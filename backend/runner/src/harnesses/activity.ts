@@ -498,11 +498,15 @@ const afterPrompt = (
   })
 }
 
+/** How long after its hook started a detached request may take to show, on a loaded machine. */
+const shownMs = 1_000
+
 /**
  * The requests left once the person's prompt goes into the running turn: the detached ones
  * asked before their Enter go, as Codex drops them then, answered by it or not (its panel
  * is gone and its key opens nothing), and shows only those asked since (probed 2026-12-26,
- * 0.180.0). With no Enter known, nothing says which came first, and all stay.
+ * 0.180.0). With no Enter known, nothing says which came first, and all stay; so does one
+ * asked a moment before it, as Codex shows a question only once its hook has run.
  */
 const afterSteer = (
   pending: readonly Request[],
@@ -510,7 +514,7 @@ const afterSteer = (
 ): readonly Request[] =>
   enteredAt === undefined
     ? pending
-    : pending.filter(({ detached, askedAt }) => detached !== true || askedAt >= enteredAt)
+    : pending.filter(({ detached, askedAt }) => detached !== true || askedAt + shownMs > enteredAt)
 
 /**
  * The requests that wait on the person: all but those the harness's reviewer decides now,

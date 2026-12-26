@@ -1152,6 +1152,68 @@ describe.skipIf(!supported || !codexSetup)("Codex's async question", () => {
     await unrequested(t1)
   })
 
+  /** Longer than a question may take to show once its hook starts, as a person reads it. */
+  const shownMs = 1_500
+
+  /** Codex runs a command, asks `input`, and runs another, all in one call. */
+  const between = (input: typeof twoAsked): Rule[] => {
+    const wait = (seconds: number) => ({
+      name: "exec_command",
+      input: { cmd: `sleep ${seconds}`, yield_time_ms: 30_000 },
+    })
+    return [
+      own((call) =>
+        asked(call, "Ask me about the button") && call.turns.at(-1)?.role === "user"
+          ? { calls: [wait(5), { name: "request_user_input_async", input }, wait(9)] }
+          : undefined,
+      ),
+      own(async (call) => {
+        if (!call.turns.some(({ role }) => role === "tool")) return undefined
+        await sleep(12_000)
+        return { text: "Finished the request." }
+      }),
+    ]
+  }
+
+  /** Waits for the agent's requests to be gone while its turn still runs, not at its end. */
+  const settledMidTurn = async (terminal: DeckTerminal) => {
+    await unrequested(terminal)
+    expect((await terminal.detail()).activity?.state).toBe("working")
+  }
+
+  it("settles it by the Enter of the message that came after it, past a command and an earlier message", async ({
+    e2e: run,
+  }) => {
+    run.model.use(...between(asking))
+    const t1 = await start(run, codexSetup!)
+    await t1.prompt("Ask me about the button")
+    await t1.until("Running sleep 5", 30_000)
+    await t1.submit("/ps")
+    await t1.submit("Use the small one")
+    await t1.until("Running sleep 9", 30_000)
+    await dialogOf(t1, "questions")
+    await sleep(shownMs)
+    await t1.submit("Green please")
+    await settledMidTurn(t1)
+  })
+
+  it("settles the rest by a message sent after one was answered in Codex's picker", async ({
+    e2e: run,
+  }) => {
+    run.model.use(...between(twoAsked))
+    const t1 = await start(run, codexSetup!)
+    await t1.prompt("Ask me about the button")
+    await t1.until("Running sleep 9", 30_000)
+    await sleep(shownMs)
+    t1.press("\x1b[1;2D")
+    await t1.until("1 of 2", 10_000)
+    t1.press("2")
+    await t1.until(/↳ > Which color/, 10_000)
+    await t1.escape()
+    await t1.submit("The rest is up to you")
+    await settledMidTurn(t1)
+  })
+
   // A message typed while the turn runs: Codex drops the questions asked before its Enter,
   // answered by it or not, and keeps one asked after, though its hook comes only later.
   it("lets the person's message into the running turn settle those asked before it, and no later one", async ({
@@ -1188,6 +1250,7 @@ describe.skipIf(!supported || !codexSetup)("Codex's async question", () => {
     await t1.prompt("Ask me about the button")
     await t1.until("Running sleep 8", 30_000)
     expect((await t1.detail()).requests.map(({ subject }) => subject)).toEqual([question!.title])
+    await sleep(shownMs)
     await t1.submit("Green please")
     // Only the later one is left, and the chat answers it, as its panel shows it alone.
     await t1.poll(
