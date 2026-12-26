@@ -326,6 +326,11 @@
 .footer-usage-pill .usage-bar {
   width: 28px;
 }
+/* A stale reading's icon, bar and share are dimmed, as a disabled action is; the pill's own
+   hover ground and focus ring stay whole. */
+.footer-usage-pill[data-stale] > * {
+  opacity: 0.6;
+}
 /* A pill being dragged rises over the footer, as the taskbar's icons do. */
 .footer-usage-sortable {
   display: inline-flex;
@@ -412,6 +417,14 @@
 }
 .usage-row-reset {
   grid-column: 2 / 4;
+}
+/* How old a stale reading is, under its windows. */
+.usage-as-of {
+  grid-column: 1 / -1;
+  margin: 0;
+  color: var(--color-muted);
+  font-size: var(--text-caption);
+  line-height: var(--text-caption--line-height);
 }
 
 /* The sandbox notice (FooterSandbox.tsx), a `.floating` surface: a plain panel above the

@@ -5,6 +5,7 @@ import { fileURLToPath } from "node:url"
 
 import { noticeSounds } from "@novadeck/protocol/sounds"
 
+import { architectures } from "../scripts/mac-architectures"
 import { noticeSoundFile } from "./main/notices/notices"
 import { describe, expect, it } from "./test"
 
@@ -41,8 +42,14 @@ const checkedIn = [
   // The tour's project, and the libraries' files it ships from the tour package's dependencies.
   ...copied().filter((from) => /backend\/tour\/(assets|node_modules)\//.test(from)),
 ]
+/**
+ * node-pty's macOS prebuilds, which the macOS build copies inside the app and not into its
+ * resources: `${arch}` is the architecture of the copy electron-builder is packing.
+ */
+const prebuilds = "node_modules/node-pty/prebuilds/darwin-${arch}"
 /** The `from:`s that are a package's build output. */
-const built = (): string[] => copied().filter((from) => !checkedIn.includes(from))
+const built = (): string[] =>
+  copied().filter((from) => !checkedIn.includes(from) && from !== prebuilds)
 /** The package folder a `from:` is a build output of: the app's own for its `dist`. */
 const packageOf = (from: string): string => join(app, from.split(/\/?dist/)[0]!)
 
@@ -115,6 +122,42 @@ describe("the packaged app's resources", () => {
   it("copies each checked-in file from where it is", () => {
     expect(copied()).toEqual(expect.arrayContaining(checkedIn))
     for (const from of checkedIn) expect(existsSync(join(app, from)), from).toBe(true)
+  })
+})
+
+// node-pty loads `prebuilds/darwin-<the architecture it runs as>`, and ships each for that
+// architecture alone. The universal build joins what differs between its x64 and arm64 copies,
+// so each copy holds its own prebuild under both names. Left as node-pty ships them, the app
+// would hold binaries for Intel alone, which macOS warns people on Apple silicon about.
+describe("the macOS app's PTY binaries", () => {
+  const config = readFileSync(join(app, "electron-builder.yml"), "utf8")
+  const mac = config.slice(config.indexOf("\nmac:"), config.indexOf("\nwin:"))
+
+  it("puts each copy's own prebuild in both folders node-pty may load", () => {
+    const pairs = [...mac.matchAll(/- from: (\S+)\s+to: (\S+)/g)].map(([, from, to]) => [from, to])
+    expect(pairs.filter(([from]) => from === prebuilds).map(([, to]) => to)).toEqual([
+      "node_modules/node-pty/prebuilds/darwin-x64",
+      "node_modules/node-pty/prebuilds/darwin-arm64",
+    ])
+    // And nothing as node-pty ships it, which would be one architecture's in both copies.
+    expect(mac).toContain('- "!node_modules/node-pty/prebuilds{,/**}"')
+  })
+
+  it("lets the universal merge take no PTY binary as it is", () => {
+    const same = /^ {2}x64ArchFiles: "(.+)"$/m.exec(mac)?.[1]
+    expect(same).toBeDefined()
+    expect(same).not.toContain("node-pty")
+  })
+
+  it.each([
+    ["x64", "x86_64"],
+    ["arm64", "arm64"],
+  ])("finds node-pty's %s prebuild, for that architecture alone", (arch, cpu) => {
+    const folder = join(app, prebuilds.replace("${arch}", arch))
+    expect(readdirSync(folder).toSorted()).toEqual(["pty.node", "spawn-helper"])
+    for (const file of readdirSync(folder)) {
+      expect(architectures(readFileSync(join(folder, file))), file).toEqual([cpu])
+    }
   })
 })
 

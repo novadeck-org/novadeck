@@ -17,6 +17,7 @@ import { ContextMenu, type ContextMenuItem } from "@novadeck/toolkit/ContextMenu
 import { Popover } from "@novadeck/toolkit/Popover"
 import { createElement, useEffect, useState, type ComponentProps } from "react"
 
+import { agoOf } from "../sidebar/files-sync"
 import { programIcon } from "../terminals/processes/profiles"
 
 const percent = (fraction: number): string => `${Math.round(fraction * 100)}%`
@@ -63,12 +64,16 @@ const UsageDetail = ({ account }: { account: AgentAccount }): React.JSX.Element 
       {account.windows.map((window) => (
         <WindowRow key={window.key} window={window} now={now} />
       ))}
+      {account.reading?.stale && (
+        <p className="usage-as-of">As of {agoOf(account.reading.at, now)}.</p>
+      )}
     </div>
   )
 }
 
 // One agent's subscription as a pill: its icon, its most used window as a bar and share.
-// Pressed, it opens that subscription in full, above it.
+// Pressed, it opens that subscription in full, above it. One whose reading is stale is dimmed
+// and says how old it is there.
 const SubscriptionPill = ({
   account,
   movable,
@@ -79,6 +84,11 @@ const SubscriptionPill = ({
 }): React.JSX.Element => {
   const [open, setOpen] = useState(false)
   const { busiest } = account
+  const stale = account.reading?.stale === true
+  const description = [
+    stale ? "Not current. Open it to see how old it is." : undefined,
+    movable ? "Drag to reorder, or use Move left and Move right in its menu." : undefined,
+  ].filter((each) => each !== undefined)
   return (
     <Popover
       label={`${account.name} subscription`}
@@ -91,9 +101,8 @@ const SubscriptionPill = ({
           type="button"
           className="footer-usage-pill"
           aria-label={`${account.name} subscription: ${busiest.label} ${percent(busiest.used)} used`}
-          aria-description={
-            movable ? "Drag to reorder, or use Move left and Move right in its menu." : undefined
-          }
+          aria-description={description.length > 0 ? description.join(" ") : undefined}
+          data-stale={stale || undefined}
         >
           {agentIcon(account.program, 12)}
           <UsageBar used={busiest.used} />
@@ -176,7 +185,7 @@ const SortablePill = ({
 
 // The account's subscriptions at the footer's end, a pill for each agent's, in the order
 // the person left them, each opening its own; dragged or moved from its menu, a pill moves
-// among them. Nothing shows while no agent reports its limits.
+// among them. Nothing shows while no account has limits to tell.
 export const SubscriptionUsage = ({
   accounts,
   onMove,

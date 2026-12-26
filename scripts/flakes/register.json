@@ -1663,6 +1663,52 @@
       ]
     },
     {
+      "id": "e2e-install-nova-download-answered",
+      "jobs": [
+        "^(?:Claude Code|Codex|Antigravity|OpenCode|Pi|Mixed|Core scenarios)(?: \\((?:(?:Windows|macOS)(?:, [1-4][/-][2-4]| quirks)?|[1-4][/-][2-4])\\))?$"
+      ],
+      "signature": "DownloadError: \\S+ answered \\d+\\.",
+      "status": "fixed",
+      "cause": "Not a test: the E2E jobs' install step fills the e2e cache with Nova's pinned release, its licence from raw.githubusercontent.com and its archive from GitHub's releases (nova-fill.ts), by the runner's own download, which takes any failed answer as final, as it should for a person's download. The licence's host answered 503 for a moment and the job failed before a test ran. Fixed on feat/usage-pills-without-terminals: the cache's fill tries a failed download again after 1, 3 and 9 s (`fetched` in nova-cache.ts), as e2e-install-download-answered's fix does for the installs; the runner's download is unchanged.",
+      "seen": [
+        "feat/usage-pills-without-terminals (#1692) run 51777235021 job 160068358185 (Pi Windows 2/3), the licence answered 503"
+      ]
+    },
+    {
+      "id": "relay-status-line-hook-windows-slow-shell",
+      "jobs": ["^Test \\(Windows(, (?:[12][/-]2|[1-3][/-]3))?\\)$"],
+      "signature": "^(?![\\s\\S]*outlived its relay)[\\s\\S]*panicked at tests.relay\\.rs:\\d+:\\d+:\\n(?:assertion .left == right. failed\\n\\s*left: \"\"\\n|the status line started: not within )[\\s\\S]*\\nfailures:\\n(?:\\s+(?:a_status_line_\\w+|a_relay_ended_as_it_starts_a_status_line_\\w+|shows_the_persons_status_line_\\w+)\\n)+\\s*\\ntest result: FAILED\\.",
+      "status": "known",
+      "cause": "Windows only, relay-status-line-windows-no-output's kind in the built relay's own tests (tests/relay.rs), a Rust test matched by the job's log, and only where cargo's list of failures names its status line tests alone. Two failed together on a loaded runner: one's Git Bash status line printed nothing by the five seconds the relay gives it, and the other's hadn't started 20 s on (the relay had ended it at five, so the longer wait could never be met). Why Git Bash starts that slowly there isn't known. Mitigated on feat/usage-pills-without-terminals as the unit tests were: the tests that start a status line run one at a time, the plain one runs once more should it print nothing, and the one that waits for its start starts it once more should six seconds pass without it.",
+      "seen": [
+        "feat/usage-pills-without-terminals (#1692) run 51785552145 job 160094950297 (Windows, 1/3): shows_the_persons_status_line_outside_a_novadeck_terminal and a_status_line_ends_with_a_relay_ended_before_its_deadline"
+      ]
+    },
+    {
+      "id": "ui-inbox-toast-sheet-before-placed",
+      "jobs": ["^Test \\((?:Linux|macOS|Windows)(?:, (?:[12][/-]2|[1-3][/-]3))?\\)$"],
+      "test": "src/inbox/toasts.spec.tsx > The Inbox's toasts > while the app has the person's focus > opens the entry beside its terminal's tab at a click, in that terminal's project",
+      "signature": "AssertionError: expected \\d+ to be greater than or equal to \\d+",
+      "status": "fixed",
+      "cause": "The spec's own: it read where the entry's sheet stood as soon as the sheet was visible. A sheet is on the page a moment before its placement lands (the popover computes it after it mounts), at the page's left edge till then, so the read gave 0 where the tab's right edge is 259. Seen locally with an observer on the page: the sheet's left was 1 as it appeared, then 275. The spec now waits for the sheet to stand past the tab (the file's 18 pass).",
+      "seen": [
+        "feat/usage-pills-without-terminals (#1692) run 51785552145 (Linux, 12-25), retried and passed"
+      ]
+    },
+    {
+      "id": "runner-hibernation-typed-before-prompt-taken",
+      "jobs": ["^Test \\((?:macOS|Linux)(, (?:[12][/-]2|[1-3][/-]3))?\\)$"],
+      "test": "src/shell/integration-hibernation.test.ts > bash shell integration: hibernating agents > ",
+      "signature": "awake: plain; baseline none; sweeps' listings that gave nothing: 0 of 0",
+      "status": "fixed",
+      "cause": "The test's own: it typed the stand-in agent's command as soon as the terminal was made, ahead of the shell's first prompt. The runner dates a prompt by when it parses it, and on a loaded Mac it handled the stand-in's SessionStart report (sent tens of milliseconds after it starts) before parsing the prompt that came first. That prompt then ended the new binding as if the agent had left, and Claude Code's later hooks bind nothing, so the terminal stayed a plain shell for the whole wait (veto `plain`, no baseline, no sweep's listing). Reproduced on Linux by stalling the runner's event loop 1.5 s right after the command is typed: the same message. That the CI run took this order is read from the matching message; its log doesn't show it. Fixed on feat/usage-pills-without-terminals: the test types only once the runner has taken the shell's prompt, and the background-job test types its job and its agent as one line (with the same stall after the fix, the file's 11 pass). A real agent would meet this only where the runner lags longer than the agent takes to start, with a line typed ahead of the prompt; not seen, and not changed.",
+      "seen": [
+        "#1594 run 49742432314 job 153234036212 (Linux, 1/3), retried and passed",
+        "#1643 run 49775163537 job 153355018683 (macOS, 1/3), retried and passed",
+        "feat/usage-pills-without-terminals (#1692) run 51785552145 (macOS, 12-25): stops an idle agent, rests its session, and wakes it by a message on the same session, retried and passed"
+      ]
+    },
+    {
       "id": "runner-works-due-passes-windows",
       "jobs": ["^Test \\((?:macOS|Linux|Windows)(, (?:[12][/-]2|[1-3][/-]3))?\\)$"],
       "test": "src/works/works.test.ts > the works of tracked worktrees > reads a checkout on every pass it is due, though the poll's timer comes before the clock",
@@ -1691,18 +1737,6 @@
       "status": "fixed",
       "cause": "The test's own limit, Vitest's default 5 s, for five git runs: 0.6 to 1 s in all on a Windows runner, where on a loaded one each can take over a second. It has 60 s now, as the runner's git tests have there.",
       "seen": ["#1668 run 50455861306 (Windows, 1/3), retried twice and passed"]
-    },
-    {
-      "id": "runner-hibernation-late-shell-prompt",
-      "jobs": ["^Test \\((?:macOS|Linux)(, (?:[12][/-]2|[1-3][/-]3))?\\)$"],
-      "test": "src/shell/integration-hibernation.test.ts > bash shell integration: hibernating agents > ",
-      "signature": "awake: plain; baseline (?:none|taken); sweeps' listings that gave nothing: 0 of 0",
-      "status": "fixed",
-      "cause": "The test's own. Two places in the file typed the stand-in agent's command before the runner had handled the shell's prompt. A prompt handled after the agent's first hook ends its binding, so the agent never rests. Reproduced on Linux by handling that prompt 80 to 500 ms late: 9 runs of 9 failed with CI's message, and none once the test waits for the prompt (atPrompt). The app's own startup commands are immune: the shell integration holds back its prompt report until such a command exits.",
-      "seen": [
-        "#1594 run 49742432314 job 153234036212 (Linux, 1/3), retried and passed",
-        "#1643 run 49775163537 job 153355018683 (macOS, 1/3), retried and passed"
-      ]
     },
     {
       "id": "e2e-codex-clear-title-late",

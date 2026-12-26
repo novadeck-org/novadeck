@@ -1,0 +1,54 @@
+2026-12-25T12:36:28.3400093Z @novadeck/relay:test: test ended_as_it_starts_cmd_it_leaves_no_cmd_behind ...      Running tests\relay.rs (target\debug\deps\relay-5c34504e02344d4c.exe)
+2026-12-25T12:36:28.3638250Z @novadeck/relay:test: ok
+2026-12-25T12:36:28.4282827Z @novadeck/relay:test: 
+2026-12-25T12:36:28.4749764Z @novadeck/relay:test: test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 45.37s
+2026-12-25T12:36:28.5126845Z @novadeck/relay:test: 
+2026-12-25T12:36:28.5968712Z @novadeck/relay:test: 
+2026-12-25T12:36:28.6670438Z @novadeck/relay:test: running 7 tests
+2026-12-25T12:36:28.7853326Z @novadeck/relay:test: test fetches_nothing_outside_a_novadeck_terminal ... ok
+2026-12-25T12:36:28.9512354Z @novadeck/relay:test: test answers_with_no_tools_where_its_stderr_is_gone ... ok
+2026-12-25T12:36:31.7469423Z @novadeck/relay:test: test shows_the_persons_status_line_outside_a_novadeck_terminal ... FAILED
+2026-12-25T12:36:32.3457536Z @novadeck/relay:test: test takes_an_agents_payload_past_its_most_whole_and_prints_what_the_agent_needs ... ok
+2026-12-25T12:36:33.4029656Z @novadeck/relay:test: test refuses_what_looks_like_shipping_to_a_hook_gated_harness_where_it_has_no_runner_and_leaves_the_rest ... ok
+2026-12-25T12:36:45.1950887Z @novadeck/relay:test: test a_status_line_ends_with_a_relay_ended_before_its_deadline ... FAILED
+2026-12-25T12:37:12.0142601Z @novadeck/relay:test: test a_relay_ended_as_it_starts_a_status_line_leaves_none_behind ... ok
+2026-12-25T12:37:12.0385725Z @novadeck/relay:test: 
+2026-12-25T12:37:12.0758677Z @novadeck/relay:test: failures:
+2026-12-25T12:37:12.0866755Z @novadeck/relay:test: 
+2026-12-25T12:37:12.1325957Z @novadeck/relay:test: ---- shows_the_persons_status_line_outside_a_novadeck_terminal stdout ----
+2026-12-25T12:37:12.1732755Z @novadeck/relay:test: 
+2026-12-25T12:37:12.2127391Z @novadeck/relay:test: thread 'shows_the_persons_status_line_outside_a_novadeck_terminal' (12996) panicked at tests\relay.rs:168:5:
+2026-12-25T12:37:12.2492962Z @novadeck/relay:test: assertion `left == right` failed
+2026-12-25T12:37:12.2550513Z @novadeck/relay:test:   left: ""
+2026-12-25T12:37:12.2591489Z @novadeck/relay:test:  right: "mine"
+2026-12-25T12:37:12.2943593Z @novadeck/relay:test: note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+2026-12-25T12:37:12.3005482Z @novadeck/relay:test: 
+2026-12-25T12:37:12.3088668Z @novadeck/relay:test: ---- a_status_line_ends_with_a_relay_ended_before_its_deadline stdout ----
+2026-12-25T12:37:12.3411739Z @novadeck/relay:test: 
+2026-12-25T12:37:12.3597822Z @novadeck/relay:test: thread 'a_status_line_ends_with_a_relay_ended_before_its_deadline' (13188) panicked at tests\relay.rs:73:9:
+2026-12-25T12:37:12.4000433Z @novadeck/relay:test: the status line started: not within 20s
+2026-12-25T12:37:12.4369855Z @novadeck/relay:test: 
+2026-12-25T12:37:12.4612432Z @novadeck/relay:test: 
+2026-12-25T12:37:12.4851470Z @novadeck/relay:test: failures:
+2026-12-25T12:37:12.4995616Z @novadeck/relay:test:     a_status_line_ends_with_a_relay_ended_before_its_deadline
+2026-12-25T12:37:12.5289786Z @novadeck/relay:test:     shows_the_persons_status_line_outside_a_novadeck_terminal
+2026-12-25T12:37:12.5478367Z @novadeck/relay:test: 
+2026-12-25T12:37:12.5794475Z @novadeck/relay:test: test result: FAILED. 5 passed; 2 failed; 0 ignored; 0 measured; 0 filtered out; finished in 46.98s
+2026-12-25T12:37:12.6071332Z @novadeck/relay:test: 
+2026-12-25T12:37:12.6072016Z @novadeck/relay:test: error: test failed, to rerun pass `--test relay`
+2026-12-25T12:37:12.6072682Z @novadeck/relay:test: cargo test --locked failed
+2026-12-25T12:37:12.6844278Z @novadeck/relay:test: [ELIFECYCLE] Test failed. See above for more details.
+2026-12-25T12:37:13.3053644Z @novadeck/terminal:test:  ^[[32m✓^[[39m ^[[30m^[[46m view ^[[49m^[[39m src/view/observe.test.ts ^[[2m(^[[22m^[[2m10 tests^[[22m^[[2m)^[[22m^[[33m 2832^[[2mms^[[22m^[[39m
+2026-12-25T12:37:13.3149309Z @novadeck/terminal:test:    ^[[32m✓^[[39m a screen of a terminal this client only observes ^[[2m(9)^[[22m
+2026-12-25T12:37:13.3228884Z @novadeck/terminal:test:      ^[[33m^[[2m✓^[[22m^[[39m shows the strip, draws at the pty's size and sends no size^[[33m 706^[[2mms^[[22m^[[39m
+2026-12-25T12:37:13.3660439Z @novadeck/terminal:test:      ^[[33m^[[2m✓^[[22m^[[39m takes control where the person uses it, as it is first held^[[33m 404^[[2mms^[[22m^[[39m
+2026-12-25T12:37:13.5521963Z ##[error]command (D:\a\novadeck\novadeck\backend\relay) C:\Users\runneradmin\setup-pnpm\pnpm.exe run test exited (1)
+2026-12-25T12:37:13.5532545Z 
+2026-12-25T12:37:13.5534589Z @novadeck/relay#test:  ERROR  command (D:\a\novadeck\novadeck\backend\relay) C:\Users\runneradmin\setup-pnpm\pnpm.exe run test exited (1)
+2026-12-25T12:37:13.5535694Z  Tasks:    21 successful, 29 total
+2026-12-25T12:37:13.5536163Z Cached:    0 cached, 29 total
+2026-12-25T12:37:13.5537311Z   Time:    2m14.713s 
+2026-12-25T12:37:13.5537695Z Failed:    @novadeck/relay#test
+2026-12-25T12:37:13.5537969Z 
+2026-12-25T12:37:13.5539503Z  ERROR  run failed: command  exited (1)
+2026-12-25T12:37:13.8570054Z ##[error]Process completed with exit code 1.

@@ -279,6 +279,25 @@ const inboxOf = (items: InboxEntry[]) => {
 }
 
 describe("merged views", () => {
+  it("lists every runner's account limits, another machine's saying which it is", () => {
+    const read = (at: number) => ({ program: "codex", limits: [], at })
+    const here = createStore([read(1)])
+    const there = createStore([read(2)])
+    const backend = over(
+      slice("home", { accountLimits: here }),
+      slice("web", { accountLimits: there }),
+    )
+    const readings = backend.accountLimits!
+    expect(readings.getSnapshot()).toEqual([read(1), { ...read(2), machine: vps }])
+    expect(readings.getSnapshot()).toBe(readings.getSnapshot())
+    let heard = 0
+    const stop = readings.subscribe(() => (heard += 1))
+    there.update(() => [read(3)])
+    expect(heard).toBe(1)
+    expect(readings.getSnapshot()).toEqual([read(1), { ...read(3), machine: vps }])
+    stop()
+  })
+
   it("lists one Inbox, newest first, and answers an entry on the runner that listed it", () => {
     const here = inboxOf([entry("a", 1)])
     const there = inboxOf([entry("b", 3), entry("c", 2)])

@@ -1,7 +1,6 @@
 import { existsSync } from "node:fs"
 import { mkdir } from "node:fs/promises"
 import { join } from "node:path"
-import { setTimeout as sleep } from "node:timers/promises"
 
 import { buildFor, pinnedPi } from "@novadeck/harness-nova/pin"
 
@@ -20,25 +19,31 @@ export const ownInstalled: Installed = { bin: "", version: pinnedPi.version }
 // The copies in this process, so one file's tests share one download.
 let cached: Promise<{ readonly source: string; readonly licence: string }> | undefined
 
-// How long to wait before each further try at a download: GitHub answers 503 now and then, and one
-// fails a whole CI job (Mixed, 2026-12-24).
-const pauses = [2_000, 10_000]
-
-// Saves what is at `from` as `to`, unless it is there: `download` renames a file into place once it
-// hashes right, so one that is there is whole, and the runner checks the same sums again as it
-// unpacks from it.
-const fetched = async (from: string, to: string, sha256: string, size: number): Promise<void> => {
-  if (existsSync(to)) return
-  const signal = new AbortController().signal
-  for (const pause of [...pauses, undefined])
+/**
+ * Saves what is at `from` as `to`, unless it is there: `download` renames a file into place once it
+ * hashes right, so one that is there is whole, and the runner checks the same sums again as it
+ * unpacks from it. A download that fails is tried again, as the release's host sometimes answers
+ * 503 for a moment (raw.githubusercontent.com on a Windows runner, run 51777235021); a failed one
+ * leaves nothing behind. `waits` are the pauses before each try after the first.
+ */
+export const fetched = async (
+  file: { from: string; to: string; sha256: string; size: number },
+  waits: readonly number[] = [1_000, 3_000, 9_000],
+  get: typeof download = download,
+): Promise<void> => {
+  if (existsSync(file.to)) return
+  for (let tried = 0; ; tried++) {
     try {
-      // eslint-disable-next-line no-await-in-loop -- Tried again only once the last try failed.
-      return await download({ from, to, sha256, size, signal, progress: () => {} })
+      // eslint-disable-next-line no-await-in-loop -- One try after another.
+      await get({ ...file, signal: new AbortController().signal, progress: () => {} })
+      return
     } catch (error) {
-      if (pause === undefined || !(error instanceof DownloadError)) throw error
+      if (!(error instanceof DownloadError) || tried >= waits.length) throw error
+      console.error(`${file.from}: ${error.message} Trying it again in ${waits[tried]! / 1000} s`)
       // eslint-disable-next-line no-await-in-loop -- As above.
-      await sleep(pause)
+      await new Promise((resolve) => setTimeout(resolve, waits[tried]))
     }
+  }
 }
 
 const fetchCopy = async (): Promise<{ readonly source: string; readonly licence: string }> => {
@@ -48,13 +53,18 @@ const fetchCopy = async (): Promise<{ readonly source: string; readonly licence:
   const source = join(cacheFolder(), `nova-${pinnedPi.version}`)
   const licence = join(source, "LICENSE")
   await mkdir(source, { recursive: true })
-  await fetched(pinnedPi.licence.url, licence, pinnedPi.licence.sha256, pinnedPi.licence.size)
-  await fetched(
-    new URL(encodeURIComponent(build.file), pinnedPi.source).href,
-    join(source, build.file),
-    build.sha256,
-    build.size,
-  )
+  await fetched({
+    from: pinnedPi.licence.url,
+    to: licence,
+    sha256: pinnedPi.licence.sha256,
+    size: pinnedPi.licence.size,
+  })
+  await fetched({
+    from: new URL(encodeURIComponent(build.file), pinnedPi.source).href,
+    to: join(source, build.file),
+    sha256: build.sha256,
+    size: build.size,
+  })
   return { source, licence }
 }
 

@@ -31,6 +31,7 @@ import { Devices } from "./devices/devices.js"
 import { DomainError } from "./errors.js"
 import { repositoriesOf } from "./forges/repositories.js"
 import { Forges } from "./forges/service.js"
+import { AccountReadings, type AccountReadingsOptions } from "./harnesses/account-limits.js"
 import { Nova } from "./harnesses/nova.js"
 import { createHarnesses, type HarnessesOptions } from "./harnesses/service.js"
 import { Host, type HostOptions } from "./host.js"
@@ -206,6 +207,8 @@ export type RunnerOptions = {
   softwareGraphics?: boolean
   /** Where agents are looked for and how their plugin commands run; for tests. */
   agents?: HarnessesOptions
+  /** How each agent's account is asked of its program, and how often; for tests. */
+  accounts?: AccountReadingsOptions
   /**
    * Told whether any agent is at work (`watchWorking`), each time that changes: nothing until
    * one is, and false once the runner closes. The desktop app keeps the computer awake while
@@ -443,6 +446,9 @@ const assemble = (store: WorkspaceStore, options: RunnerOptions, started: Starte
     ...options.agents,
   })
   started.push(agents)
+  // Each agent's own account, asked of its program while a client follows them.
+  const accounts = new AccountReadings((agent) => agents.installAsPerson(agent), options.accounts)
+  started.push({ close: async () => accounts.close() })
   // Codex's commands on Windows capture once it is found connected, or connected later.
   const setAgent = agents.set
   agents.set = async (agent, connected) => {
@@ -950,6 +956,7 @@ const assemble = (store: WorkspaceStore, options: RunnerOptions, started: Starte
     shellFiles,
     rewriteShellFiles,
     agents,
+    accounts,
     alive,
     terminals,
     shipping,
@@ -1165,6 +1172,7 @@ export const serveWired = (options: RunnerOptions, parts: ReturnType<typeof wire
     novaTickets,
     items,
     agents,
+    accounts,
     projects,
     works,
     checkouts,
@@ -1374,6 +1382,7 @@ export const serveWired = (options: RunnerOptions, parts: ReturnType<typeof wire
       host,
       store,
       terminals,
+      accounts,
       feedback: terminals.feedback,
       history: terminals.history,
       works,

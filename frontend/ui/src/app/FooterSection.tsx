@@ -1,6 +1,6 @@
 import {
   movedOrder,
-  nextAccountReset,
+  nextAccountChange,
   runningSeats,
   sameSeats,
 } from "@novadeck/core/agents/account-usage"
@@ -231,8 +231,8 @@ export const FooterSection = memo((): React.JSX.Element => {
       }),
     [],
   )
-  // The time windows are measured against, moved on as the soonest one resets, so it
-  // drops out then though no agent reports anything new.
+  // The time windows and readings are measured against, moved on as the soonest one resets
+  // or turns stale, so the pill follows then though nothing new is reported.
   const [now, setNow] = useState(Date.now)
   // Where a harness runs on more than one machine, each one's account says "on <word>".
   const machineList = useMachines()
@@ -244,20 +244,27 @@ export const FooterSection = memo((): React.JSX.Element => {
     }),
     [machineList, here],
   )
-  const accounts = useAccounts(backend.telemetry, seats, now, order, machineWords)
-  const nextReset = nextAccountReset(accounts)
+  const accounts = useAccounts(
+    backend.telemetry,
+    seats,
+    now,
+    order,
+    machineWords,
+    backend.accountLimits,
+  )
+  const nextChange = nextAccountChange(accounts)
   useEffect(() => {
-    if (nextReset === undefined) return undefined
-    // A timer waits at most about 24.8 days; a reset further off is waited for in turns.
+    if (nextChange === undefined) return undefined
+    // A timer waits at most about 24.8 days; a change further off is waited for in turns.
     const longest = 2 ** 31 - 1
     let timer: ReturnType<typeof setTimeout>
     const wait = (): void => {
-      const left = Math.max(0, nextReset - Date.now()) + 50
+      const left = Math.max(0, nextChange - Date.now()) + 50
       timer = setTimeout(left > longest ? wait : () => setNow(Date.now()), Math.min(left, longest))
     }
     wait()
     return () => clearTimeout(timer)
-  }, [nextReset])
+  }, [nextChange])
   const move = (from: number, to: number): void => {
     const next = movedOrder(accounts, order, from, to)
     setOrder(next)

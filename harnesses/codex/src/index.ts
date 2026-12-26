@@ -30,6 +30,7 @@ import { heldScreen } from "./startup.js"
 import { startedSession, title, titleWorking } from "./title.js"
 import { transcripts } from "./transcripts.js"
 import { hooksTrusted } from "./trust.js"
+import { accountReading } from "./usage.js"
 
 // What a hook prints to hand the model `delivery` as context.
 const context = (event: string, delivery: string): string =>
@@ -313,6 +314,7 @@ export const codex = {
   connected,
   connect,
   disconnect,
+  accountReading,
   hookDialect,
   hook,
   files,

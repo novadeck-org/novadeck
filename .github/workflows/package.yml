@@ -743,6 +743,21 @@ jobs:
             "-c.win.signtoolOptions.sign=./scripts/sign-windows.mjs" \
             "-c.win.signtoolOptions.publisherName=$AZURE_SIGNING_PUBLISHER"
 
+      # Every binary in the app runs on both chips. One for Intel alone makes macOS warn people
+      # on Apple silicon that Novadeck holds a component a future macOS won't run; one for
+      # Apple silicon alone doesn't run on an Intel Mac.
+      - name: Check Architectures (macOS)
+        if: matrix.target == 'mac'
+        shell: bash
+        run: |
+          set -euo pipefail
+          bundle="$(find apps/desktop/release/mac-universal -maxdepth 1 -name '*.app' -print -quit)"
+          if [[ -z "$bundle" ]]; then
+            echo "::error::The build produced no unpacked macOS app."
+            exit 1
+          fi
+          node apps/desktop/scripts/mac-architectures.ts "$bundle"
+
       # The helper is built on the runner. Like both engines, it must load on the build
       # image's Ubuntu, even after the runner image or a Rust dependency changes.
       - name: Check Engine and Desktop Helper glibc Requirements (Linux)

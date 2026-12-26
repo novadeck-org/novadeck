@@ -104,10 +104,11 @@ describe("The Inbox's toasts", () => {
       const sheet = page.getByRole("dialog", { name: "Dev server" })
       await expect.element(sheet).toBeVisible()
       const tab = tabOf()!
-      // Beside the tab, past the sidebar's edge, as a click on its mark opens it.
-      expect(sheet.element().getBoundingClientRect().left).toBeGreaterThanOrEqual(
-        tab.getBoundingClientRect().right - 1,
-      )
+      // Beside the tab, past the sidebar's edge, as a click on its mark opens it. A sheet is on
+      // the page a moment before it is placed, at the page's corner till then.
+      await expect
+        .poll(() => sheet.element().getBoundingClientRect().left)
+        .toBeGreaterThanOrEqual(tab.getBoundingClientRect().right - 1)
       // The keyboard goes to it, where Escape closes it, as from a mark.
       await expect
         .poll(() => document.activeElement?.closest(".inbox-sheet") ?? null)

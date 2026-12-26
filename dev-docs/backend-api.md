@@ -38,7 +38,14 @@ source rebuild would take precedence over them without the bundled ConPTY files.
 release workflow runs `pnpm --filter @novadeck/desktop smoke` against each unpacked
 package. It checks that the Windows package ships `conpty.dll` and `OpenConsole.exe`
 and has no source-built node-pty, runs a real shell through the packaged runner, and on
-Windows confirms that `OpenConsole.exe` hosts it.
+Windows confirms that `OpenConsole.exe` hosts it. node-pty ships its macOS prebuilds one
+architecture each, and loads the folder named after the one it runs as. The universal
+macOS app holds both folders with both architectures in every file: each copy the build
+packs puts its own prebuild under both names (`mac.files` in
+`apps/desktop/electron-builder.yml`) and the universal merge joins them. A file for Intel
+alone would make macOS 26.4 and later tell people on Apple silicon that Novadeck
+"includes a component that will not work with a future release of macOS". The Package
+workflow checks every binary in the app with `apps/desktop/scripts/mac-architectures.ts`.
 
 From the repository root:
 
@@ -2243,6 +2250,16 @@ one from an earlier runner.
   until it is connected again or the person sets it (revision 14). `agents.watch()` (revision 14) streams the list as `agents.list()` gives it, then again each time an agent's connection
   changes: the person's switch in any client, or a change outside Novadeck, which the runner
   looks for every 15 seconds while anyone follows.
+- `agents.limits()` (revision 65) streams each agent's account limits, as its own program
+  answered the runner's ask with no terminal of it needed (`accountLimits`: the `agent`, its
+  `limits`, the windows a terminal's telemetry holds, and `at`, when they were read): the
+  list as it stands, then the whole list again each time an account is read. The runner asks
+  only while a client follows this, each account at once if its last ask is older than ten
+  minutes and then every ten minutes, so the footer shows an account whichever terminals are
+  open, and usage from outside Novadeck counts. An agent with nothing to tell has no entry:
+  one not installed or not signed in, an account without windows, or a harness with nothing
+  to ask (dev-docs/harness-coverage.md, "An account with no terminal open"). An ask that
+  fails leaves the entry as it was, so `at` says how old it is.
 - `agents.detail({ terminalId })` streams what the agent in a terminal does, beyond its
   summary: a snapshot on subscribing, then another on each change (a reader that falls
   behind gets only the newest, and never one equal to the last it read). A snapshot names

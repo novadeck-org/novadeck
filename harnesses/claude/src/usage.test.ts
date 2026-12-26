@@ -4,7 +4,7 @@ import type { Install } from "@novadeck/harness-core/harness"
 import { loadProbe } from "@novadeck/harness-core/testing/probes"
 import { describe as context, describe, expect, it } from "vitest"
 
-import { limitsReading, usageWindows } from "./usage.js"
+import { accountAnswer, accountReading, limitsReading, usageWindows } from "./usage.js"
 
 const { line } = loadProbe(import.meta.dirname, "usage.probe.json") as { line: string }
 type Answer = { response: { response: { rate_limits: Record<string, unknown> } & object } }
@@ -124,5 +124,84 @@ describe("Claude Code's account", () => {
     const windows: Install = { env: {}, home: "C:\\Users\\p", platform: "win32", plugin: "" }
     const seen = "c:\\users\\p\\.claude\\projects\\app\\s.jsonl"
     expect(limitsReading.account(windows, seen).env.CLAUDE_CONFIG_DIR).toBeUndefined()
+  })
+})
+
+describe("Claude Code's whole account, asked with no session running", () => {
+  const install: Install = {
+    env: {},
+    home: join("/", "home", "person"),
+    platform: "linux",
+    plugin: "",
+  }
+
+  it("reads the five-hour and weekly windows before each model's own", () => {
+    expect(accountAnswer(line)).toEqual({
+      limits: [
+        // To the second, as the status line says the same reset.
+        { minutes: 300, used: 0.4, resetsAt: Date.parse("2026-11-13T15:40:00Z") },
+        { minutes: 10_080, used: 0.21, resetsAt: Date.parse("2026-11-16T14:00:00Z") },
+        expect.objectContaining({ minutes: 10_080, used: 0.07, scope: "Fable" }),
+      ],
+    })
+  })
+
+  it("leaves out a window none is under way in, and says a cached answer is partial", () => {
+    const cached = answer((limits) =>
+      Object.fromEntries(
+        Object.entries({ ...limits, five_hour: null }).filter(([key]) => key !== "model_scoped"),
+      ),
+    )
+    expect(accountAnswer(cached)).toStrictEqual({
+      limits: [{ minutes: 10_080, used: 0.21, resetsAt: Date.parse("2026-11-16T14:00:00Z") }],
+      partial: true,
+    })
+  })
+
+  it("says an answer that lists no model window is the whole account's", () => {
+    const none = answer((limits) => ({ ...limits, model_scoped: [], seven_day_sonnet: null }))
+    expect(accountAnswer(none)).toStrictEqual({
+      limits: [
+        { minutes: 300, used: 0.4, resetsAt: Date.parse("2026-11-13T15:40:00Z") },
+        { minutes: 10_080, used: 0.21, resetsAt: Date.parse("2026-11-16T14:00:00Z") },
+      ],
+    })
+  })
+
+  it("says an account that isn't signed in has none to tell", () => {
+    const parsed = JSON.parse(line) as Answer
+    const out = { ...parsed.response.response, rate_limits_available: false, rate_limits: null }
+    expect(
+      accountAnswer(JSON.stringify({ ...parsed, response: { ...parsed.response, response: out } })),
+    ).toBe("none")
+  })
+
+  it("says it couldn't tell where a signed-in account's answer holds no windows, as offline", () => {
+    const parsed = JSON.parse(line) as Answer
+    const out = { ...parsed.response.response, rate_limits_available: true, rate_limits: null }
+    expect(
+      accountAnswer(JSON.stringify({ ...parsed, response: { ...parsed.response, response: out } })),
+    ).toBe("failed")
+  })
+
+  it("says an error couldn't tell, and reads past a line that isn't its answer", () => {
+    const error = {
+      type: "control_response",
+      response: { subtype: "error", request_id: "novadeck-usage" },
+    }
+    expect(accountAnswer(JSON.stringify(error))).toBe("failed")
+    expect(accountAnswer('{"type":"system","subtype":"init"}')).toBeUndefined()
+    expect(accountAnswer("not json")).toBeUndefined()
+  })
+
+  it("asks the account the person's login names, never a key's", () => {
+    const moved = { ...install, env: { CLAUDE_CONFIG_DIR: "/work", ANTHROPIC_API_KEY: "a key" } }
+    expect(accountReading.env(moved)).toEqual({
+      CLAUDE_CONFIG_DIR: "/work",
+      ANTHROPIC_API_KEY: undefined,
+      ANTHROPIC_AUTH_TOKEN: undefined,
+    })
+    expect(accountReading.args).toEqual(limitsReading.args)
+    expect(accountReading.held).toBeUndefined()
   })
 })

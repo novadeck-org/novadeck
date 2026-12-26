@@ -387,6 +387,38 @@ export function compositeBackend(
         },
       }
 
+  // Each machine's account limits say which machine's they are, as its terminals do.
+  const readingsOn = new WeakMap<RunnerSlice, NonNullable<Backend["accountLimits"]>>()
+  const readingsOf = (slice: RunnerSlice): Backend["accountLimits"] => {
+    const readings = slice.runner.backend.accountLimits
+    const machine = machineOf(slice)
+    if (!readings || machine === undefined) return readings
+    const held = readingsOn.get(slice)
+    if (held) return held
+    let seen: ReturnType<typeof readings.getSnapshot> | undefined
+    let tagged: ReturnType<typeof readings.getSnapshot> = []
+    const store = {
+      getSnapshot: () => {
+        const snapshot = readings.getSnapshot()
+        if (snapshot !== seen) {
+          seen = snapshot
+          tagged = snapshot.map((reading) => ({ ...reading, machine }))
+        }
+        return tagged
+      },
+      subscribe: readings.subscribe,
+    }
+    readingsOn.set(slice, store)
+    return store
+  }
+  const accountLimits: Backend["accountLimits"] = alone
+    ? ownBackend.accountLimits
+    : growingStore(
+        () => slices.flatMap((slice) => readingsOf(slice) ?? []),
+        (lists) => lists.flat(),
+        changes,
+      )
+
   // Calls whose first argument is a target or terminal key, or a project's id.
   const byTarget = routed<WorkspaceTarget>(ownerOf, current())
   const byProject = routed<string>((projectId) => owner(projectId).runner.backend, current())
@@ -686,6 +718,7 @@ export function compositeBackend(
       for (const each of current()) each.setFont(font)
     },
     telemetry,
+    ...(accountLimits && { accountLimits }),
     ...(ownBackend.typeInto && {
       typeInto: (key, text) => ownerOf(key).typeInto?.(key, text) ?? false,
     }),

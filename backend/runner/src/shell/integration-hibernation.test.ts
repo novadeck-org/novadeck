@@ -9,7 +9,6 @@ import type { Terminals } from "../terminals/index.js"
 import { describe, expect } from "../test.js"
 import { unsealed } from "../testing/sealing.js"
 import { bash, create, fakeAgent, it, type Fixture } from "./integration.test-support.js"
-import { atPrompt } from "./stand-ins.test-support.js"
 
 type Options = {
   /** A process it starts at once, as an MCP server is, before it is recorded. */
@@ -99,10 +98,22 @@ const running = (pid: number): boolean => {
 const listed = (manager: Terminals, shell: Fixture, id: string): TerminalSummary | undefined =>
   manager.list(shell.sessionId).find((each) => each.id === id)
 
-/** Starts the stand-in in a new terminal, waits until it has reported its turn. */
+/** When the manager last took the shell's prompt; null before the first. */
+const promptedAt = (manager: Terminals, id: string): number | null | undefined =>
+  (manager as unknown as { records: Map<string, { promptedAt: number | null }> }).records.get(id)
+    ?.promptedAt
+
+/**
+ * Starts the stand-in in a new terminal, waits until it has reported its turn. It types only
+ * once the manager has taken the shell's prompt: the stand-in reports within tens of
+ * milliseconds, so on a busy machine a line typed ahead has its report taken before the
+ * prompt that came first, which then ends the agent's binding as if it had left.
+ */
 const started = async (shell: Fixture, manager: Terminals, input = "hib-agent") => {
   const terminal = await create(manager, shell)
-  await atPrompt(manager, terminal.id)
+  await vi.waitFor(() => expect(promptedAt(manager, terminal.id)).toEqual(expect.any(Number)), {
+    timeout: 15_000,
+  })
   manager.write({ terminalId: terminal.id, data: `${input}\r` }, "owner")
   await shell.until(manager, terminal.id, "hib-agent reported")
   return terminal.id
@@ -284,20 +295,15 @@ describe.skipIf(process.platform === "win32" || !existsSync(bash))(
     }) => {
       const bin = standIn(shell.home, "hib-session-5")
       const manager = hibernating(shell, bin)
-      const terminal = await create(manager, shell)
-      await atPrompt(manager, terminal.id)
-      manager.write({ terminalId: terminal.id, data: "sleep 600 & echo $! > job.pid\r" }, "owner")
-      await vi.waitFor(() => expect(existsSync(join(shell.home, "job.pid"))).toBe(true))
-      await atPrompt(manager, terminal.id)
-      manager.write({ terminalId: terminal.id, data: "hib-agent\r" }, "owner")
-      await shell.until(manager, terminal.id, "hib-agent reported")
+      // One line, so no second prompt comes between the job and the agent.
+      const id = await started(shell, manager, "sleep 600 & echo $! > job.pid; hib-agent")
       // Many looks pass; the job `npm run dev &` stands for keeps it.
       await new Promise((resolve) => setTimeout(resolve, 1_500))
-      expect(awake(manager, shell, terminal.id)).toBe(true)
+      expect(awake(manager, shell, id)).toBe(true)
       const job = pidOf(shell, "job")
       expect(running(job)).toBe(true)
       process.kill(job)
-      await rested(manager, shell, terminal.id)
+      await rested(manager, shell, id)
     })
 
     it("keeps an agent awake while a process it started after it was up runs, until it ends", async ({

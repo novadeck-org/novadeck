@@ -170,7 +170,10 @@ export const compatibility: Compatibility = {
   // 64: agents cut short as Novadeck stopped are woken only once the person says so
   // (`terminals.wakes`, `terminals.answerWakes`). A UI before it never asks, so they stay asleep
   // until opened; a runner before it wakes them by itself.
-  revision: 64,
+  // 65: each agent's account limits, asked of its program with no terminal open
+  // (`agents.limits`). A UI before it never follows them; with a runner before it, a UI shows
+  // only what running terminals report.
+  revision: 65,
   oldestClient: 11,
   oldestRunner: 12,
 }

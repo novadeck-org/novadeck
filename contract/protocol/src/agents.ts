@@ -224,6 +224,16 @@ export const agentTelemetry = z.strictObject({
   effort: z.string().min(1).max(telemetryLimits.effort).nullable(),
 })
 
+// An agent's account, as its own program answers when the runner asks it, whichever
+// terminals run: its rate-limit windows, as a terminal's telemetry holds them, and when
+// they were read, in epoch milliseconds. The account is the one the person's own shells
+// sign in to. Revision 65.
+export const accountLimits = z.strictObject({
+  agent: agentNameRead,
+  limits: agentTelemetry.shape.limits,
+  at: z.number(),
+})
+
 // A runner-issued reference to an agent's actor or request: clients compare it, and
 // never see a harness's own ids.
 export const agentRef = z.string().regex(/^[A-Za-z0-9_-]{16}$/)
@@ -493,6 +503,7 @@ export type InterruptResult = z.infer<typeof interruptResult>
 export type { AgentName } from "./harnesses.js"
 export type AgentActivity = z.infer<typeof agentActivity>
 export type AgentTelemetry = z.infer<typeof agentTelemetry>
+export type AccountLimits = z.infer<typeof accountLimits>
 export type AgentCoverage = z.infer<typeof agentCoverage>
 export type AgentDetail = z.infer<typeof agentDetail>
 export type StandingPermit = z.infer<typeof standingPermit>
