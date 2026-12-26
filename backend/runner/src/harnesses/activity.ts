@@ -499,6 +499,20 @@ const afterPrompt = (
 }
 
 /**
+ * The requests left once the person's prompt goes into the running turn: the detached ones
+ * asked before their Enter go, as Codex drops them then, answered by it or not (its panel
+ * is gone and its key opens nothing), and shows only those asked since (probed 2026-12-26,
+ * 0.180.0). With no Enter known, nothing says which came first, and all stay.
+ */
+const afterSteer = (
+  pending: readonly Request[],
+  enteredAt: number | undefined,
+): readonly Request[] =>
+  enteredAt === undefined
+    ? pending
+    : pending.filter(({ detached, askedAt }) => detached !== true || askedAt >= enteredAt)
+
+/**
  * The requests that wait on the person: all but those the harness's reviewer decides now,
  * which ask them nothing (see `Request.reviewing`).
  */
@@ -1005,11 +1019,13 @@ export const apply = (
         state: "working",
         // The person's prompt once no turn runs is their next word: what was asked without
         // waiting goes with the turn it was asked in, as its harness drops it then, or is
-        // the answer itself.
+        // the answer itself. One into the running turn is so for what was asked before it.
         pending: outliving(
-          event.cause === "prompt" && activity.state !== "working"
-            ? afterPrompt(activity.pending, event.answers)
-            : activity.pending,
+          event.cause !== "prompt"
+            ? activity.pending
+            : activity.state === "working"
+              ? afterSteer(activity.pending, event.enteredAt)
+              : afterPrompt(activity.pending, event.answers),
           activity.subagents,
         ),
         turnAt: event.startedAt,

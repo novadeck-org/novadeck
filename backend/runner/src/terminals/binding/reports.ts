@@ -490,7 +490,11 @@ export class Reports {
         continue
       }
       if (event.type !== "session-observed") {
-        this.host.bindings().applyFact(record, event)
+        // When they sent it, read before messaging sees the prompt, which uses the Enter up.
+        const enteredAt = this.host.messaging().steeredAt(record.summary.id)
+        const steers =
+          event.type === "turn-started" && event.cause === "prompt" && enteredAt !== undefined
+        this.host.bindings().applyFact(record, steers ? { ...event, enteredAt } : event)
         continue
       }
       if (this.late(record, event)) continue

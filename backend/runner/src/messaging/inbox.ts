@@ -289,7 +289,31 @@ const askRequest = z.strictObject({
 })
 const tellRequest = z.strictObject({ subject, body: markdown })
 const doneRequest = tellRequest
-const withdrawRequest = z.strictObject({ withdraw: z.uuid() })
+/**
+ * Whether a field of a request says nothing: some models fill every field a tool lists, those
+ * they don't mean with null, an empty string or the plain shape.
+ */
+const blank = (value: unknown): boolean =>
+  value === null ||
+  value === undefined ||
+  (typeof value === "string" && value.trim() === "") ||
+  (typeof value === "object" && "type" in value && value.type === "text")
+/**
+ * An `ask` request as either a withdrawal, by the id it gives, or a new ask, without the
+ * `withdraw` it leaves blank.
+ */
+const askOrWithdrawal = (
+  request: unknown,
+): { readonly withdraw: string } | { readonly ask: unknown } => {
+  if (typeof request !== "object" || request === null || !("withdraw" in request))
+    return { ask: request }
+  const { withdraw, ...rest } = request
+  if (blank(withdraw)) return { ask: rest }
+  if (typeof withdraw !== "string") throw new Error("Give withdraw the id that ask returned.")
+  if (!Object.values(rest).every(blank))
+    throw new Error("Give withdraw alone, with no other fields: it asks nothing new.")
+  return { withdraw: withdraw.trim() }
+}
 const failure = (error: unknown) => ({
   ok: false as const,
   reason: error instanceof Error ? error.message : "Novadeck couldn't save that item.",
@@ -658,9 +682,9 @@ export class Inbox {
         ),
       )
     try {
-      const withdrawing = withdrawRequest.safeParse(request)
-      if (kind === "ask" && withdrawing.success) {
-        const entry = this.entries.get(withdrawing.data.withdraw)
+      const asked = kind === "ask" ? askOrWithdrawal(request) : { ask: request }
+      if ("withdraw" in asked) {
+        const entry = this.entries.get(asked.withdraw)
         const mine =
           entry !== undefined &&
           entry.terminalId === terminalId &&
@@ -669,8 +693,11 @@ export class Inbox {
         // An ask the person already dismissed is withdrawn quietly: nothing changes.
         if (mine && entry.state === "withdrawn" && entry.cause === "dismissed")
           return { ok: true, id: entry.id, withdrawn: true }
-        if (!mine || entry.state !== "open")
-          throw new Error("That ask is no longer open in your session.")
+        if (!mine)
+          throw new Error(
+            "No ask in your session has that id. Only an ask made with this tool can be withdrawn, by the id it returned: a question you asked with your harness's own tool is not one, and Novadeck clears it itself.",
+          )
+        if (entry.state !== "open") throw new Error("That ask is no longer open in your session.")
         this.put({ ...entry, state: "withdrawn", cause: "withdrawn" })
         this.maintain(terminalId)
         return { ok: true, id: entry.id, withdrawn: true }
@@ -681,7 +708,7 @@ export class Inbox {
           : kind === "done"
             ? { kind: "done" as const, ...doneRequest.parse(request) }
             : (() => {
-                const read = askRequest.parse(request)
+                const read = askRequest.parse(asked.ask)
                 const choice = read.shape ?? { type: "text" as const }
                 const normalized =
                   choice.type === "options"

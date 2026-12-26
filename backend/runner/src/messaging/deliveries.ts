@@ -424,6 +424,16 @@ export class Deliveries {
   }
 
   /**
+   * When the person pressed Enter on the prompt they sent into the running turn, while its
+   * hook is still to come (the first, where they sent several); undefined with none, or
+   * where its time is unknown.
+   */
+  steeredAt(terminalId: string): number | undefined {
+    const box = this.host.sessions.get(terminalId)?.delivery.box
+    return box?.queuing ? (box.queuingSince ?? undefined) : undefined
+  }
+
+  /**
    * When the terminal last became Settled, its turn ended, or Ready, its session bound; if
    * it is either.
    */

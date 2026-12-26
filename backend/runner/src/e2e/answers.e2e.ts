@@ -1152,6 +1152,63 @@ describe.skipIf(!supported || !codexSetup)("Codex's async question", () => {
     await unrequested(t1)
   })
 
+  // A message typed while the turn runs: Codex drops the questions asked before its Enter,
+  // answered by it or not, and keeps one asked after, though its hook comes only later.
+  it("lets the person's message into the running turn settle those asked before it, and no later one", async ({
+    e2e: run,
+  }) => {
+    const [question] = asking.questions
+    const later = { questions: [{ title: "Which shape should it be?", options: ["Round"] }] }
+    run.model.use(
+      own((call) =>
+        asked(call, "Ask me about the button") && call.turns.at(-1)?.role === "user"
+          ? { calls: [{ name: "request_user_input_async", input: asking }] }
+          : undefined,
+      ),
+      own((call) =>
+        call.turns.filter(({ role }) => role === "tool").length === 1
+          ? {
+              calls: [
+                { name: "exec_command", input: { cmd: "sleep 8", yield_time_ms: 30_000 } },
+                { name: "request_user_input_async", input: later },
+              ],
+            }
+          : undefined,
+      ),
+      own(async (call) => {
+        if (call.turns.at(-1)?.role !== "user" || !call.turns.some(({ role }) => role === "tool"))
+          return undefined
+        if (/question_reply[\s\S]*"answer":"Round"/.test(call.turns.at(-1)!.text))
+          return { text: "Going round." }
+        await sleep(15_000)
+        return { text: "Finished the request." }
+      }),
+    )
+    const t1 = await start(run, codexSetup!)
+    await t1.prompt("Ask me about the button")
+    await t1.until("Running sleep 8", 30_000)
+    expect((await t1.detail()).requests.map(({ subject }) => subject)).toEqual([question!.title])
+    await t1.submit("Green please")
+    // Only the later one is left, and the chat answers it, as its panel shows it alone.
+    await t1.poll(
+      async () => {
+        const subjects = (await t1.detail()).requests.map(({ subject }) => subject)
+        return subjects.join() === later.questions[0]!.title ? true : undefined
+      },
+      "only the later question to be left",
+      30_000,
+    )
+    const request = await dialogOf(t1, "questions")
+    const [shape] = questionsOf(request).questions
+    await answering(t1, request.ref, {
+      dialog: idOf(request),
+      type: "questions",
+      answers: [{ question: shape!.id, options: [shape!.options[0]!.id] }],
+    })
+    await t1.until("Going round.", 60_000)
+    await unrequested(t1)
+  })
+
   it("lets the person's own prompt after the turn settle it, as Codex dropped it", async ({
     e2e: run,
   }) => {

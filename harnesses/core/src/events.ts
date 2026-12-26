@@ -129,6 +129,13 @@ export type ActivityEvent = EventBase &
          * answers, which Codex shows no more (see the runner's `afterPrompt`).
          */
         readonly answers?: readonly string[]
+        /**
+         * When the person pressed Enter on this prompt, for one they sent into the running
+         * turn: the runner adds it, from their keys. Codex drops the async questions asked
+         * before it as they press it, though its hook comes only once the prompt goes in, and
+         * keeps those asked between the two.
+         */
+        readonly enteredAt?: number
       }
     | {
         readonly type: "turn-ended"
