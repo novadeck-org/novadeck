@@ -1469,7 +1469,7 @@ describe("membership recovery through real pool participants", () => {
     )
     await Promise.all([node(1).pool.legacyRemove(owner(), id(2)), tick(30_000)])
     expect(node(1).journal.current()?.roster.members).toHaveLength(1)
-  }, 15_000)
+  })
   it("retires more than 128 abandoned probes without exhausting staging or vote capacity", async ({
     resources,
   }) => {

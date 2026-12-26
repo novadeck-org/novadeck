@@ -105,6 +105,15 @@ describe("a thread Codex just started", () => {
     ).toBe(false)
   })
 
+  it("may show its title seconds after its lock, as on a loaded machine, where an agent's rollout still tells it apart", async () => {
+    const now = Date.now()
+    const cleared = home([{ id: thread, at: now - 3_000 }])
+    expect(await startedSession(cleared, shown, now, undefined, false, 0)).toBe(true)
+    const spawned = home([{ id: thread, at: now - 3_000 }])
+    rollout(spawned, { thread_source: "subagent" })
+    expect(await startedSession(spawned, shown, now, undefined, false, 0)).toBe(false)
+  })
+
   it("never confirms a start of an id too short to tell threads of one moment apart", async () => {
     const now = Date.now()
     const where = home([{ id: thread, at: now }])

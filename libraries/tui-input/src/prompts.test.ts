@@ -569,6 +569,34 @@ describe("prompts", () => {
     expect(written).toEqual([])
   })
 
+  // The first look after what is typed comes back past `pasteMs`, with what the screen showed
+  // before it or after it; the later looks come in time.
+  const stalling = (host: PromptHost, written: readonly string[], drawn: boolean): PromptHost => {
+    let stalled = false
+    return {
+      ...host,
+      screen: async () => {
+        if (written.length === 0 || stalled) return host.screen("t")
+        stalled = true
+        await sleep(2 * lapsing.pasteMs)
+        return drawn ? host.screen("t") : terminal().host.screen("t")
+      },
+    }
+  }
+
+  for (const drawn of [true, false])
+    it(`press Enter though a stall used up the time to look, the text ${drawn ? "drawn by then" : "drawn just after"}`, async () => {
+      const { host, written } = terminal()
+      await new Prompts(stalling(host, written, drawn), host.queue, lapsing).prompt("t", "Hello")
+      expect(written).toEqual(["\x1b[200~Hello\x1b[201~", "\r"])
+    })
+
+  it("run a command though a stall used up the time to see the box switch", async () => {
+    const { host, written } = terminal({ shell: true })
+    await new Prompts(stalling(host, written, false), host.queue, lapsing).prompt("t", "!ls")
+    expect(written).toEqual(["!", "\x1b[200~ls\x1b[201~", "\r"])
+  })
+
   it("abandon a prompt whose hold lapsed before its Enter, pressing nothing", async () => {
     const { host, written } = terminal({ lapsesOnPaste: true })
     // The lapse comes with the paste, while the screen is looked at, before it has held still.

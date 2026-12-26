@@ -1457,12 +1457,13 @@ describe.skipIf(!hasGit)("the works of tracked worktrees", () => {
     void (async () => {
       for await (const _ of works.watch("owner", stop.signal));
     })()
-    await vi.waitFor(() => expect(passes.length).toBeGreaterThanOrEqual(6), {
+    // Few, as each read is some 20 git runs: six passes ran past the wait on a loaded Windows runner.
+    await vi.waitFor(() => expect(passes.length).toBeGreaterThanOrEqual(4), {
       timeout: told,
       interval: 20,
     })
     stop.abort()
-    expect(passes.slice(0, 5).filter((gits) => gits === 0)).toEqual([])
+    expect(passes.slice(0, 3).filter((gits) => gits === 0)).toEqual([])
   })
 
   it("takes a closed worktree off the list at once, though a pass that began before is under way", async ({

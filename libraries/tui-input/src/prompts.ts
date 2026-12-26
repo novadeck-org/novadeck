@@ -212,6 +212,12 @@ export type PromptOptions = {
 }
 
 /**
+ * How many looks at the screen a wait for typed text always gets (`pasteWait`): with `pollMs`
+ * between them, longer than any program's `enterHold` once the text shows.
+ */
+const fewestLooks = 12
+
+/**
  * How many more times an image's path that landed as words is pasted, where the program reads a
  * paste as keys (`BoxProfile.pastesAsKeys`): see `pastedAgain`.
  */
@@ -733,6 +739,21 @@ export class Prompts {
   }
 
   /**
+   * A wait for what was typed to show: asked before each look, whether to look again. It ends
+   * after `pasteMs`, but never before `fewestLooks`: a stall of the host's own may use up the
+   * time before the first look (6 s on Linux CI, 2026-12-17), with the text there unread or
+   * about to be drawn.
+   */
+  private pasteWait(): () => boolean {
+    const until = Date.now() + this.pasteMs
+    let looks = 0
+    return () => {
+      looks += 1
+      return Date.now() < until || looks <= fewestLooks
+    }
+  }
+
+  /**
    * Whether the box shows `count` images, steady on two reads running within `pasteMs`, in its
    * prompt mode with no view of the program over it: an image's path pasted alone becomes one.
    * Where an Enter may follow, they have shown for the program's `enterHold` too.
@@ -743,10 +764,10 @@ export class Prompts {
     count: number,
     holding: () => boolean,
   ): Promise<boolean> {
-    const until = Date.now() + this.pasteMs
+    const waiting = this.pasteWait()
     const hold = enterHold(profile)
     let seen: number | undefined
-    while (Date.now() < until && holding()) {
+    while (waiting() && holding()) {
       // eslint-disable-next-line no-await-in-loop -- The screen is looked at in turn.
       await sleep(this.pollMs)
       // eslint-disable-next-line no-await-in-loop -- As above.
@@ -1114,9 +1135,9 @@ export class Prompts {
     profile: BoxProfile,
     holding: () => boolean,
   ): Promise<boolean> {
-    const until = Date.now() + this.pasteMs
+    const waiting = this.pasteWait()
     let seen = false
-    while (Date.now() < until && holding()) {
+    while (waiting() && holding()) {
       // eslint-disable-next-line no-await-in-loop -- The screen is looked at in turn.
       await sleep(this.pollMs)
       // eslint-disable-next-line no-await-in-loop -- As above.
@@ -1231,12 +1252,12 @@ export class Prompts {
     left?: InputBox,
     images = false,
   ): Promise<boolean | "unexpanded"> {
-    const until = Date.now() + this.pasteMs
+    const waiting = this.pasteWait()
     const hold = enterHold(profile)
     let last: string | undefined
     let since = 0
     let unexpanded = false
-    while (Date.now() < until && holding()) {
+    while (waiting() && holding()) {
       // eslint-disable-next-line no-await-in-loop -- The screen is looked at in turn.
       await sleep(this.pollMs)
       // eslint-disable-next-line no-await-in-loop -- As above.
