@@ -43,6 +43,7 @@ import type { Record } from "../record.js"
 import { sessionHeldElsewhere } from "../resumes.js"
 import { alive, boundProgram } from "../sampling.js"
 import { scheduleChange, trackSchedules } from "../schedules.js"
+import { sentAt } from "../sent.js"
 import { retold, toldOf } from "../told.js"
 import type { Typing } from "../typing.js"
 import { judgedFirst, personPrompted, workAfter } from "../work.js"
@@ -490,7 +491,7 @@ export class Reports {
         continue
       }
       if (event.type !== "session-observed") {
-        this.host.bindings().applyFact(record, event)
+        this.host.bindings().applyFact(record, this.timed(record, event))
         continue
       }
       if (this.late(record, event)) continue
@@ -646,6 +647,18 @@ export class Reports {
     this.host.bindings().escaped(record)
     this.judgeFirst(record)
     return this.nudged(record, report, told, answer, deadline)
+  }
+
+  /** The fact, with when the person sent it for a prompt of theirs that may go into a running turn. */
+  private timed<Fact extends HarnessEvent>(record: Record, fact: Fact): Fact {
+    if (fact.type !== "turn-started" || fact.cause !== "prompt" || !record.sending) return fact
+    const { enters } = record.sending
+    const { at, left } = sentAt(enters, fact.prompt ?? "", fact.startedAt)
+    // One that starts a turn is the last sent before it: nothing else is still to go in.
+    const steers = record.bound?.activity.state === "working"
+    const later = steers ? left : enters.filter((each) => each.at > fact.startedAt)
+    record.sending = { ...record.sending, enters: later }
+    return steers && at !== undefined ? { ...fact, enteredAt: at } : fact
   }
 
   /**

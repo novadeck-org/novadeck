@@ -1229,6 +1229,11 @@ queued lines back included. The person's own "Write your own" nudge is not marke
 stuck agent's sheet or an answer to a harness request sent on as the next prompt, are theirs,
 and do withdraw.
 
+Beside an id to withdraw, fields left blank (null, empty or the plain shape) are ignored, as
+some models fill every field a tool lists, and so is a blank `withdraw` beside a new ask. An id
+of no ask of the session is refused, saying that a question of the harness's own tool can't be
+withdrawn: Novadeck clears that one itself.
+
 `tell({ subject, body })` adds an Update, read once the person opens it, or sees its row in the Inbox and then leaves the list. An ask badges the
 Inbox bell; a tell doesn't. Every item is its own row, so a terminal with an ask, two
 tells and a finish shows four; nothing replaces or hides another. An ask

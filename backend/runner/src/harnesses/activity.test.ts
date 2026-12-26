@@ -468,6 +468,27 @@ describe("applying activity", () => {
     expect(ids(next)).toEqual([])
   })
 
+  it("settles the detached requests asked before the person's Enter on a prompt into the running turn", () => {
+    // Asked at 6 and at 8000. Codex drops the first as they press Enter at 7000, and keeps
+    // the second, though the prompt's hook comes only at 10000 (probed 2026-12-26, 0.180.0).
+    const asked = apply(detached(), binding, {
+      ...request("q:later", null, 8_000),
+      toolName: "request_user_input_async",
+      kind: "question",
+      detached: true,
+    } as ActivityEvent)!
+    const steer = (enteredAt: number, cause: "prompt" | "harness" = "prompt") =>
+      ids(
+        apply(asked, binding, fact({ type: "turn-started", cause, enteredAt, startedAt: 10_000 }))!,
+      )
+    expect(steer(7_000)).toEqual(["q:later"])
+    // Pressed as the question's hook still ran, before it showed.
+    expect(steer(8_100)).toEqual(["q:later"])
+    expect(steer(5)).toEqual(["q:async", "q:later"])
+    expect(steer(9_500)).toEqual([])
+    expect(steer(9_500, "harness")).toEqual(["q:async", "q:later"])
+  })
+
   it("settles a detached request at its own result, from whichever turn", () => {
     const later = apply(
       apply(
@@ -585,7 +606,7 @@ describe("applying activity", () => {
       fact({ type: "turn-started", cause: "doorbell", startedAt: 11 }),
     )!
     expect(ids(rung)).toEqual(["q:parts", "q:other"])
-    // Nor is the person's prompt while the turn runs, which its panel answers.
+    // Nor does the person's prompt while the turn runs, with no word of when they sent it.
     const running = apply(
       inParts(),
       binding,

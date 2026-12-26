@@ -206,6 +206,49 @@ describe("Inbox asks and updates", () => {
     expect(inbox.list()).toEqual([])
   })
 
+  it("withdraws with every other field left blank, and asks with withdraw left blank", () => {
+    const { inbox, create } = setup()
+    const { terminalId } = identity
+    for (const blank of [
+      { subject: null, body: null, details: null, hard_to_undo: null, shape: null },
+      { subject: "", body: " ", details: "", hard_to_undo: "", shape: { type: "text" } },
+    ]) {
+      const id = create()
+      expect(inbox.call(terminalId, "ask", { ...blank, withdraw: id })).toEqual({
+        ok: true,
+        id,
+        withdrawn: true,
+      })
+    }
+    expect(inbox.list()).toEqual([])
+    for (const withdraw of [null, ""])
+      expect(
+        inbox.call(terminalId, "ask", { ...entry, shape: null, details: null, withdraw }),
+      ).toMatchObject({ ok: true })
+    expect(inbox.list()).toHaveLength(2)
+  })
+
+  it("says why it withdraws nothing: no such ask, one closed already, or a new ask beside it", () => {
+    const { inbox, create } = setup()
+    const { terminalId } = identity
+    const id = create()
+    const reason = (request: unknown) => {
+      const answer = inbox.call(terminalId, "ask", request)
+      return answer.ok ? undefined : answer.reason
+    }
+    // A harness's own question, by its call's id, and an id of no ask.
+    for (const withdraw of [
+      "call_dc980f8a65caa691a60f3e9b",
+      "0b8f5c0e-6b0c-4e0a-9f0e-3f3c1f1a2b3c",
+    ])
+      expect(reason({ withdraw })).toMatch(/^No ask in your session has that id\..*own tool/)
+    expect(reason({ withdraw: 3 })).toBe("Give withdraw the id that ask returned.")
+    expect(reason({ ...entry, withdraw: id })).toMatch(/^Give withdraw alone/)
+    expect(inbox.list()).toHaveLength(1)
+    expect(reason({ withdraw: id })).toBeUndefined()
+    expect(reason({ withdraw: id })).toBe("That ask is no longer open in your session.")
+  })
+
   it("refuses secrets, forged identities, malformed shapes and recommendations outside the offered options", () => {
     const { inbox } = setup()
     for (const request of [
