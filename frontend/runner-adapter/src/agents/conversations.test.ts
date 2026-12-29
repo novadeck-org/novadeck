@@ -27,6 +27,7 @@ import {
   enterGapMs,
   failuresToLoaded,
   graceMs,
+  holdMs,
   retryMaxMs,
   retryMs,
   readMs,
@@ -803,6 +804,31 @@ describe("the runner's conversations", () => {
       await vi.advanceTimersByTimeAsync(1)
       expect(store.getSnapshot()).toMatchObject({ loaded: true })
       expect(store.getSnapshot().items).toHaveLength(full)
+    })
+
+    it("fill in as a long record is read slowly, after reads that were lost too", async () => {
+      const { details, transcripts, store } = setup()
+      store.subscribe(() => {})
+      details.push(detail())
+      await settle()
+      for (let failure = 1; failure <= failuresToLoaded; failure += 1) {
+        transcripts[root]!.fail(new WireError("NOT_FOUND"))
+        // eslint-disable-next-line no-await-in-loop -- Each failure follows the wait before it.
+        await vi.advanceTimersByTimeAsync(retryMaxMs)
+      }
+      expect(store.getSnapshot()).toMatchObject({ records: { state: "lost" }, items: [] })
+      const full = transcriptLimits.items
+      const step = settleMs - 100
+      const batches = Math.ceil(holdMs / step) + 1
+      for (let each = 0; each < batches; each += 1) {
+        expect(store.getSnapshot().items).toEqual([])
+        transcripts[root]!.push(
+          batch(...Array.from({ length: full }, (_, at) => item(each * full + at))),
+        )
+        // eslint-disable-next-line no-await-in-loop -- The batches come one after another.
+        await vi.advanceTimersByTimeAsync(step)
+      }
+      expect(store.getSnapshot().items).toHaveLength(batches * full)
     })
 
     it("are not lost while a long record takes its time to read", async () => {

@@ -130,6 +130,10 @@ export const graceMs = 30_000
 // what came of it shows, in milliseconds.
 export const settleMs = 500
 
+// How long a record still being read keeps what came of it from showing at most, in milliseconds:
+// over a slow link a long one takes a while, and the chat fills in as it does.
+export const holdMs = 2000
+
 // How long a read that failed waits before it asks again, doubling with each failure up to the
 // longest, in milliseconds.
 export const retryMs = 1000
@@ -537,12 +541,15 @@ const read = (
     let pending: readonly ChatItem[] | null = shown > 0 ? [] : null
     // Whether what builds there replaces what shows, rather than going on from it.
     let again = shown > 0
+    // When the first of what builds there came.
+    let since: number | null = null
     const swap = (): void => {
       clearTimeout(settling)
       settling = undefined
       const items = pending
       pending = null
       again = false
+      since = null
       if (items !== null) {
         store.update((current) => ({
           ...current,
@@ -562,6 +569,7 @@ const read = (
             settling = undefined
             pending = []
             again = true
+            since = null
             continue
           }
           // Read to its end with no item: nothing is there, as the runner counts it. A record
@@ -584,10 +592,12 @@ const read = (
           pending = withBatch(pending ?? items, session, change.items)
           clearTimeout(settling)
           // The runner fills each batch while it has more to read, and sends what is left once it
-          // has read it all: a full one waits for the next. A read again also waits until it is
-          // as long as what shows. Either shows once it is quiet for a while.
+          // has read it all: a full one waits for the next, though not past `holdMs`. A read again
+          // also waits until it is as long as what shows. Either shows once it is quiet for a while.
+          since ??= Date.now()
           const more = change.items.length === transcriptLimits.items
-          if (!more && (!again || pending.length >= items.length)) swap()
+          const ready = !more || Date.now() - since >= holdMs
+          if (ready && (!again || pending.length >= items.length)) swap()
           else settling = setTimeout(swap, settleMs)
         }
       } catch {
