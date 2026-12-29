@@ -31,6 +31,7 @@ import {
   promptImageTypes,
   promptFailure,
   promptRefusal as protocolRefusal,
+  transcriptLimits,
   type AgentDetail,
   type SliceChange,
   type RequestAnswer,
@@ -125,8 +126,8 @@ export const enterGapMs = 150
 // How long a terminal keeps being read after its last subscriber left, in milliseconds.
 export const graceMs = 30_000
 
-// How long a read again after a reset may be quiet before it replaces what shows, in
-// milliseconds.
+// How long a read again after a reset, or a long record still being read, may be quiet before
+// what came of it shows, in milliseconds.
 export const settleMs = 500
 
 // How long a read that failed waits before it asks again, doubling with each failure up to the
@@ -531,15 +532,23 @@ const read = (
       if (alive && transcript === stream && !store.getSnapshot().loaded)
         recordsAre({ state: "lost" })
     }, readMs)
-    // After a reset, or a read again over items on show, it builds here while they stay.
+    // After a reset, or a read again over items on show, it builds here while they stay. So does
+    // a long record as it is read: drawing the chat at each of its batches would hold up the page.
     let pending: readonly ChatItem[] | null = shown > 0 ? [] : null
+    // Whether what builds there replaces what shows, rather than going on from it.
+    let again = shown > 0
     const swap = (): void => {
       clearTimeout(settling)
       settling = undefined
       const items = pending
       pending = null
+      again = false
       if (items !== null) {
-        store.update((current) => ({ ...current, items }))
+        store.update((current) => ({
+          ...current,
+          loaded: current.loaded || items.length > 0,
+          items,
+        }))
         syncScreen()
       }
     }
@@ -552,6 +561,7 @@ const read = (
             clearTimeout(settling)
             settling = undefined
             pending = []
+            again = true
             continue
           }
           // Read to its end with no item: nothing is there, as the runner counts it. A record
@@ -568,19 +578,16 @@ const read = (
           }
           // Further than the read before got: the failures so far were of another kind.
           if (change.items.some((each) => each.index >= shown)) failures = 0
-          if (pending === null) {
-            store.update((current) => ({
-              ...current,
-              loaded: true,
-              items: withBatch(current.items, session, change.items),
-            }))
-            syncScreen()
-            continue
-          }
-          pending = withBatch(pending, session, change.items)
+          // The record is there, however long the rest of it takes to read.
+          clearTimeout(unsaid)
+          const { items } = store.getSnapshot()
+          pending = withBatch(pending ?? items, session, change.items)
           clearTimeout(settling)
-          // Once it is as long as what shows, or quiet for a while, it takes its place.
-          if (pending.length >= store.getSnapshot().items.length) swap()
+          // The runner fills each batch while it has more to read, and sends what is left once it
+          // has read it all: a full one waits for the next. A read again also waits until it is
+          // as long as what shows. Either shows once it is quiet for a while.
+          const more = change.items.length === transcriptLimits.items
+          if (!more && (!again || pending.length >= items.length)) swap()
           else settling = setTimeout(swap, settleMs)
         }
       } catch {
