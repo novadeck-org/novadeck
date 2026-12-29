@@ -1,7 +1,7 @@
 import { readFile } from "node:fs/promises"
 import { join } from "node:path"
 
-import type { Harness, Machine } from "@novadeck/harness-core/harness"
+import type { Harness, Launchers, Machine } from "@novadeck/harness-core/harness"
 import { hookSeconds, hookCommand, type Dialect } from "@novadeck/harness-core/hook-command"
 import { json, manifest, marketplace } from "@novadeck/harness-core/plugin"
 
@@ -117,7 +117,11 @@ export const files: Harness["files"] = (platform, launchers, machine = {}) => [
   // PreToolUse hook for shell commands, per launch so nothing of the person's is written.
   {
     path: "statusline.json",
-    content: json({ statusLine: statusLine(platform), ...gateHooks(platform, machine) }),
+    content: json({
+      statusLine: statusLine(platform),
+      ...hookEnv(launchers),
+      ...gateHooks(platform, machine),
+    }),
   },
   // The same with the folder where agents' worktrees live as one of the session's own, which
   // the shim passes instead while that folder exists. As a setting, not `--add-dir`: from
@@ -132,6 +136,7 @@ export const files: Harness["files"] = (platform, launchers, machine = {}) => [
           path: worktreesSettings,
           content: json({
             statusLine: statusLine(platform),
+            ...hookEnv(launchers),
             ...gateHooks(platform, machine),
             permissions: { additionalDirectories: [machine.worktreesRoot] },
           }),
@@ -160,6 +165,14 @@ const gateHooks = (platform: NodeJS.Platform, machine: Machine) =>
         },
       }
     : {}
+
+/**
+ * The hook's launcher, named for the session's hooks as Novadeck's shells name it. ← moves a
+ * session into Claude Code's background service with the settings it was launched with, and the
+ * service has the environment it was started in: outside Novadeck, without it (probed 2.1.358).
+ */
+const hookEnv = ({ hook: launcher }: Launchers) =>
+  launcher === undefined ? {} : { env: { NOVADECK_HOOK: launcher } }
 
 /** The status line Novadeck's shim sets: its hook, which passes on the person's own. */
 const statusLine = (platform: NodeJS.Platform) => ({

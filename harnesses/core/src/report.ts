@@ -5,7 +5,11 @@ import type { AgentName } from "@novadeck/protocol"
  * share, as Claude Code's background sessions: `job` is the folder the harness keeps it in,
  * its own for as long as it lives, whatever session or process it runs.
  */
-export type Background = { readonly job: string }
+export type Background = {
+  readonly job: string
+  /** Its service was started outside Novadeck, so its environment names no terminal. */
+  readonly outside?: boolean
+}
 
 /**
  * What an agent hook forwards: the event its agent reported in a terminal, with a

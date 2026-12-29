@@ -1659,9 +1659,10 @@ are that terminal's own, as if they came from its shell.
 A job no terminal is bound to is bound by the first of these that says where it shows:
 
 1. **A ring's nonce.** The session's prompt is a doorbell line whose nonce is one typed into
-   some terminal just now, compared across all of them. The terminal is bound to it in that same hook,
-   which prints its messages. This holds even while the job is bound to another terminal, and
-   frees one that an earlier version left stuck.
+   some terminal just now, compared across all of them. The terminal is bound to it in that same
+   hook, which prints its messages. This holds even while the job is bound to another terminal, and
+   frees one that an earlier version left stuck. Only a ring under way counts: the line of an older
+   one may be sent again from another session's history, and then only the mark says where it shows.
 2. **What ← wrote.** The session file of the terminal's first process
    (`~/.claude/sessions/<pid>.json`) names the job its conversation went on as (`parkedJobId`).
    It is read, never written, and believed only if its pid and start time are those of the
@@ -1676,6 +1677,20 @@ A job no terminal is bound to is bound by the first of these that says where it 
    prompt and Stop, so a session opened in another terminal is followed at its next one, and
    with each finished tool call while no terminal is known.
 
+The mark is given to no run nested in the session, which would bind the terminal to that run: only
+to the process its session file names (`jobId`), or, where none does, the first that reported.
+
+**A service started outside Novadeck**, as by ← in another terminal app, has none of Novadeck's
+variables. The sessions ← moves into it from a Novadeck terminal keep the settings they were
+launched with, so those name the hook's launcher (`env.NOVADECK_HOOK`, in the file the shim passes;
+nothing of the person's is written), and the relay finds the runner by `background.json` beside
+itself. It says that it is `outside`: then only a ring or what ← wrote binds it, and it is handed no
+mark, as another app's terminal may show it. Until then the runner keeps nothing of it, prints
+nothing and holds it to no gate, and its relay offers no tools. A session that Novadeck never
+launched runs no hook of Novadeck's at all. Such a session, opened in a Novadeck terminal from the
+agents view, can't answer a ring: after the first unanswered ring in a terminal that ← was pressed
+in, it is rung no more until a hook there tells of a turn, and `agents` and `send` say why.
+
 An ordinary session's hooks go past all of this: they name no job, and what they print is
 unchanged. A run nested in a background session (`claude -p`) has the job but a process and
 session of its own, so it binds nothing; its tool calls pass as the terminal's, as those of any
@@ -1685,7 +1700,11 @@ nested run do.
 are refused, saying that the person can open it in a Novadeck terminal and send it a prompt. Only
 the ones that ask how Novadeck is set up still answer. Its reports since its last prompt are kept,
 and apply once a terminal is bound. A session no terminal shows (`--bg`, an unopened `/fork`)
-stays like this.
+stays like this. The shipping gate still holds for it, as for a session with no permit: a shipping
+command is refused, saying how to go on, since there is no terminal to ask the person in.
+
+An agent that sets out to pass as another terminal's can, as any process of the person's can read
+what tells them apart: this keeps sessions from being mistaken for each other, not from forging.
 
 **Messages follow the terminal.** What waits for a terminal waits for whichever session it shows.
 If the person opens session B there and then goes back to A, the terminal stays bound to B until
@@ -1695,6 +1714,8 @@ is one hook's.
 
 - **One session in two terminals** (`claude attach` in both) stays with the terminal it is bound
   to while that one still shows it: a mark seen elsewhere waits 250 ms for the bound one's.
+- **`/clear`** in it starts a session under the same job and process, which the terminal follows as
+  any does. Another session picked there has its own folder and none of the last one's flags.
 - **Back in the first process.** A prompt of the terminal's own first process binds the terminal
   to that process's session again.
 - **The agents view itself** reads as a dialog (`BoxProfile.overlay`), so nothing is typed there
@@ -1707,6 +1728,10 @@ is one hook's.
 - **Whether the agent is alive** is judged by the process in the terminal (`holderOf`): the
   session itself outlives its terminal. A terminal showing one doesn't rest, since stopping its
   process would stop nothing.
+- **Its tools across a restart.** The session outlives the runner, so its relay joins the next one
+  (`backend/relay/src/lasting.rs`; an ordinary session's ends with the runner, as its agent does).
+  A call under way as the runner went is answered that it may or may not have been done, and is
+  never sent again; one made while no runner is there, that Novadeck is restarting.
 - **A restart or a wake** brings back the moved session, not the chat as it was before ←. While
   the service still runs it, by the pid, start and job its session file names, the terminal shows
   it again with `claude attach` and is bound as that shows. The session may be working, or be open
@@ -1716,12 +1741,14 @@ is one hook's.
   it was moved from resumes, which is the same conversation (`binding/moved-resume.ts`; all probed
   on 2.1.358).
 
-|                            | Linux  | macOS                                                   | Windows                                                      |
-| -------------------------- | ------ | ------------------------------------------------------- | ------------------------------------------------------------ |
-| The job (`CLAUDE_JOB_DIR`) | probed | documented, not probed                                  | documented, not probed                                       |
-| The ring's nonce           | probed | the same code, not probed                               | the same code, not probed                                    |
-| What ← wrote               | probed | the start time is compared as `ps` gives it, not probed | not used: no process listing to check it against             |
-| The mark                   | probed | not probed                                              | not probed: nobody has checked that ConPTY passes OSC 777 on |
+|                                    | Linux  | macOS                                                   | Windows                                                      |
+| ---------------------------------- | ------ | ------------------------------------------------------- | ------------------------------------------------------------ |
+| The job (`CLAUDE_JOB_DIR`)         | probed | documented, not probed                                  | documented, not probed                                       |
+| The ring's nonce                   | probed | the same code, not probed                               | the same code, not probed                                    |
+| What ← wrote                       | probed | the start time is compared as `ps` gives it, not probed | not used to bind: no process listing to check it against     |
+| Hooks in a service started outside | probed | the same settings, not probed                           | the same settings, not probed                                |
+| The relay joining the next runner  | probed | the same code, not probed                               | the same code over a named pipe, not probed                  |
+| The mark                           | probed | not probed                                              | not probed: nobody has checked that ConPTY passes OSC 777 on |
 
 Where a signal can't be read, the next one says, and until then the tools are refused.
 

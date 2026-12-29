@@ -35,6 +35,18 @@ export const parseParked = (raw: string): Parked | undefined => {
     : undefined
 }
 
+/** What the session file of a terminal's own process says of where its conversation went. */
+const parkedOf = async (
+  home: string,
+  { pid, sessionId }: { readonly pid: string; readonly sessionId: string },
+): Promise<Parked | undefined> => {
+  if (!/^\d+$/.test(pid)) return undefined
+  const said = parseParked(
+    await readFile(join(home, "sessions", `${pid}.json`), "utf8").catch(() => ""),
+  )
+  return said?.sessionId === sessionId && String(said.pid) === pid ? said : undefined
+}
+
 const parked: BackgroundSessions["parked"] = async (
   job,
   session,
@@ -44,14 +56,20 @@ const parked: BackgroundSessions["parked"] = async (
   const id = basename(job)
   // A run nested in the session has its folder too, but a session id of its own.
   if (basename(jobs) !== "jobs" || id === "" || !next.startsWith(id)) return undefined
-  if (!/^\d+$/.test(session.pid)) return undefined
-  const file = join(dirname(jobs), "sessions", `${session.pid}.json`)
-  const said = parseParked(await readFile(file, "utf8").catch(() => ""))
-  return said?.parkedJobId === id &&
-    said.sessionId === session.sessionId &&
-    String(said.pid) === session.pid
-    ? { pid: said.pid, start: said.procStart }
-    : undefined
+  const said = await parkedOf(dirname(jobs), session)
+  return said?.parkedJobId === id ? { pid: said.pid, start: said.procStart } : undefined
+}
+
+/** Claude Code's folder, from a transcript's path or a job's folder in it. */
+const homeOf = (path: string): string | undefined => {
+  for (let at = path; at !== dirname(at); at = dirname(at))
+    if (["jobs", "projects"].includes(basename(at))) return dirname(at)
+  return undefined
+}
+
+const moved: BackgroundSessions["moved"] = async (path, session) => {
+  const home = homeOf(path)
+  return home === undefined ? undefined : (await parkedOf(home, session))?.parkedJobId
 }
 
 /** The process of a session the service runs, by the job its own file names. */
@@ -82,6 +100,7 @@ const running: BackgroundSessions["running"] = async (job) => {
 /** Claude Code's background sessions (see above). */
 export const claudeBackground: BackgroundSessions = {
   parked,
+  moved,
   running,
   attach: (job) => ["claude", "attach", basename(job)],
   showing: (stdout, terminalSequence) => {

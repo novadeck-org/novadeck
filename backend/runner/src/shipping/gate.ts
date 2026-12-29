@@ -43,6 +43,8 @@ export type GateInput = {
   readonly agent: GatedAgent
   readonly event: "PreToolUse" | "PermissionRequest"
   readonly terminalId: string
+  /** No terminal is known to show the session: it has no permits, and nowhere to ask for one. */
+  readonly nowhere?: boolean
   readonly command: string
   readonly cwd: string
   /**
@@ -208,6 +210,15 @@ const uncovered = (
     })
     .join(" ")}`
 
+/** The same where no terminal shows the session, so there is none to ask the user in. */
+const unshown = (keys: readonly { readonly key: string }[], folder: string): string =>
+  `Novadeck: this ships work and no permit covers it (${keys
+    .map(({ key }) => describeKey(key))
+    .join("; ")}, read from ${folder}). Novadeck can't tell which terminal shows this background ` +
+  "session, so it can't ask the user here. Once the user opens this session in a Novadeck " +
+  "terminal and sends it a prompt there, declare it with request_permit; or tell the user the " +
+  "command, for them to run. Work that ships nothing can go on."
+
 const escalate =
   "Novadeck: a permit covers this command, and the sandbox may block it. Run it again asking for escalation; Novadeck approves it."
 
@@ -360,7 +371,7 @@ export class Gate {
               : "declare",
         })
     }
-    if (missing.length > 0) return refuse(uncovered(missing, input.cwd))
+    if (missing.length > 0) return refuse((input.nowhere ? unshown : uncovered)(missing, input.cwd))
     // Antigravity's hook has no allow: it stays silent, its own confirmation shows, and the
     // runner answers that one (`Shipping.autoAnswer`) only for this very command.
     if (input.agent === "agy") return { stdout: "", permitted: true }

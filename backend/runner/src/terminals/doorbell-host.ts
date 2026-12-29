@@ -117,6 +117,8 @@ export const typingTarget = <R extends DoorbellRecord>(
 })
 
 type DoorbellTerminals<R extends DoorbellRecord> = TypingTargetHost<R> & {
+  /** A ring's line was submitted there, and no hook told of it (`Moved.unheard`). */
+  readonly unheard?: (record: R, nonce: string) => void
   /** Runs `work` in the terminal's turn, after what is queued there. */
   readonly queued: (terminalId: string, work: () => void) => void
   /** Ends the binding of an agent known to have exited. */
@@ -273,6 +275,10 @@ export const doorbellHost = <R extends DoorbellRecord>(
     ringFailed: (terminalId, nonce) => {
       doorbellLog.current?.ringFailed(terminalId)
       messaging.ringFailed(terminalId, nonce)
+    },
+    unheard: (terminalId, nonce) => {
+      const record = live(terminalId)
+      if (record) host.unheard?.(record, nonce)
     },
     target: (terminalId) => (live(terminalId) ? typingTarget(terminalId, host) : undefined),
     profile,

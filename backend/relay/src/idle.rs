@@ -2,7 +2,8 @@
 //! be reached or doesn't take the session when the agent starts it: the handshake, and no
 //! tools. Agents start the server in every session, so the agent sees a working server it
 //! has nothing to call. A runner that goes away once it has taken the session ends the
-//! relay instead, as what the agent was told of its tools no longer holds.
+//! relay instead, as what the agent was told of its tools no longer holds, but in a session that
+//! outlives the runner (`lasting.rs`).
 
 use std::io::{self, BufRead, Write};
 

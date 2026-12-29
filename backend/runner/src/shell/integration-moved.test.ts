@@ -1,4 +1,4 @@
-import { spawn } from "node:child_process"
+import { execFileSync, spawn } from "node:child_process"
 import { randomUUID } from "node:crypto"
 import { existsSync, mkdirSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
@@ -8,7 +8,9 @@ import { processListing } from "@novadeck/terminal/pty"
 
 import type { Messaging } from "../messaging/messaging.js"
 import { Shipping } from "../shipping/service.js"
+import type { Moved } from "../terminals/binding/moved.js"
 import type { TerminalOptions } from "../terminals/options.js"
+import type { Record } from "../terminals/record.js"
 import { describe, expect } from "../test.js"
 import {
   bash,
@@ -23,13 +25,46 @@ import { context, driver, standIn, type Told } from "./stand-ins.test-support.js
 // Claude Code's sessions in its background service (terminals/binding/moved.ts), whose hooks and
 // tools name the terminal the service was started from, whichever one shows them.
 
-type Moving = { readonly id: string; readonly job: string; readonly pid: string }
+type Moving = {
+  readonly id: string
+  readonly job: string
+  readonly pid: string
+  /** Its service was started outside Novadeck. */
+  readonly outside?: true
+}
 
 /** The mark in a hook's output that the terminal showing the session gets, or nothing. */
 const markIn = (printed: string): string =>
   printed === ""
     ? ""
     : ((JSON.parse(printed) as { terminalSequence?: string }).terminalSequence ?? "")
+
+/** A force push in a repository of `home`'s, as Claude Code's hook names it. */
+const forced = (home: string) => {
+  const cwd = join(home, "repo")
+  mkdirSync(cwd)
+  const git = (...args: readonly string[]) =>
+    execFileSync("git", ["-C", cwd, "-c", "user.name=t", "-c", "user.email=t@t", ...args])
+  git("init", "-q", "-b", "main")
+  git("commit", "-q", "--allow-empty", "-m", "x")
+  git("remote", "add", "origin", "https://github.com/r/app.git")
+  return {
+    cwd,
+    tool_name: "Bash",
+    tool_input: { command: "git push -f origin main" },
+    permission_mode: "default",
+  }
+}
+
+const gated = () =>
+  new Shipping({
+    enabled: () => true,
+    owned: { ofTerminal: () => [], all: () => [] },
+    notify: () => true,
+  })
+
+/** The environment of a service started outside Novadeck, but for the hook's launcher. */
+const bare = { NOVADECK_TERMINAL_ID: "", NOVADECK_REPORT: "", NOVADECK_REPORT_TOKEN: "" }
 
 type Deck = Awaited<ReturnType<typeof decked>>
 
@@ -48,6 +83,7 @@ const it = base.extend<{ deck: Deck }>({
 })
 
 type Opened = {
+  readonly agents: Record["agents"]
   readonly bound: {
     readonly binding: { readonly instance: string; readonly sessionId: string }
   } | null
@@ -97,7 +133,7 @@ const decked = async (shell: Parameters<typeof driver>[0], spawned: () => string
         step(opened[0]!, {
           hook: event,
           payload: { session_id: of.id, cwd: shell.home, ...payload },
-          env: { CLAUDE_JOB_DIR: of.job, CLAUDE_PID: of.pid },
+          env: { CLAUDE_JOB_DIR: of.job, CLAUDE_PID: of.pid, ...(of.outside && bare) },
         }),
       /** The session's tool call, its relay started from the same environment. */
       // eslint-disable-next-line no-await-in-loop -- One step after another.
@@ -147,6 +183,8 @@ const decked = async (shell: Parameters<typeof driver>[0], spawned: () => string
           JSON.stringify({ pid: row.pid, procStart: row.started, jobId: of.id.slice(0, 8) }),
         )
       },
+      record: (id: string) => records.get(id)!,
+      moved: (manager as unknown as { moved: Moved }).moved,
       failed: (id: string, nonce: string) =>
         (manager as unknown as { messaging: Messaging }).messaging.ringFailed(id, nonce),
       end: (of: Moving) => process.kill(Number(of.pid)),
@@ -484,11 +522,7 @@ describe.skipIf(process.platform === "win32" || !existsSync(bash))(
     it("keeps a permit with the session it was given in, never the other moved one's", async ({
       deck,
     }) => {
-      const shipping = new Shipping({
-        enabled: () => true,
-        owned: { ofTerminal: () => [], all: () => [] },
-        notify: () => true,
-      })
+      const shipping = gated()
       const rig = await deck.open(["a", "b"], { shipping })
       const [first, second] = rig.terminals
       const key = "push-force:r/app:origin/main"
@@ -507,6 +541,189 @@ describe.skipIf(process.platform === "win32" || !existsSync(bash))(
       await rig.shows(second, await rig.hook(other, "UserPromptSubmit", { prompt: "go" }))
       await expect.poll(() => rig.bound(second)).toBe(other.id)
       expect(shipping.permits.covering(second, key)).toBeUndefined()
+    })
+
+    it("goes on as the session /clear starts, and its requests show in its terminal", async ({
+      deck,
+    }) => {
+      const rig = await deck.open(["a", "b"])
+      const [first, second] = rig.terminals
+      const moved = rig.session()
+      await rig.parks(second, moved)
+      await rig.hook(moved, "SessionStart", { source: "fork" })
+      await rig.hook(moved, "UserPromptSubmit", { prompt: "go" })
+      await rig.hook(moved, "Stop")
+      const cleared = { ...moved, id: randomUUID() }
+      await rig.hook(cleared, "SessionStart", { source: "clear" })
+      await expect.poll(() => rig.bound(second)).toBe(cleared.id)
+      expect(rig.record(second).agents.claude).toMatchObject({ job: moved.job })
+      expect(rig.record(second).agents.claude).not.toHaveProperty("before")
+      await rig.tool(first, "send", { to: "fox", text: "After clear." })
+      const prompted = await rig.hook(cleared, "UserPromptSubmit", { prompt: "go" })
+      expect(context(prompted)).toContain(">After clear.</message>")
+      const request = { tool_name: "Bash", tool_input: { command: "ls" } }
+      await rig.hook(cleared, "PermissionRequest", request)
+      await expect.poll(() => rig.manager.get(second).activity?.attention.pending).toBe(1)
+    })
+
+    it("keeps its own folder and flags, not those of the session shown before it", async ({
+      deck,
+      shell,
+    }) => {
+      const rig = await deck.open(["a"])
+      const [only] = rig.terminals
+      const record = rig.record(only) as { agents: Record["agents"] }
+      const claude = { ...record.agents.claude!, launch: ["--dangerously-skip-permissions"] }
+      record.agents = { ...record.agents, claude }
+      const other = rig.session()
+      const cwd = join(shell.home, "other")
+      mkdirSync(cwd)
+      await rig.shows(only, await rig.hook(other, "UserPromptSubmit", { prompt: "go", cwd }))
+      await expect.poll(() => rig.bound(only)).toBe(other.id)
+      expect(rig.record(only).agents.claude).toMatchObject({ sessionId: other.id, cwd })
+      expect(rig.record(only).agents.claude).not.toHaveProperty("launch")
+    })
+
+    it("is never bound as a run nested in it, whichever of them the harness names", async ({
+      deck,
+    }) => {
+      const rig = await deck.open(["a"])
+      const lost = rig.session()
+      await rig.hook(lost, "SessionStart", { source: "fork" })
+      const nested = { ...rig.session(), job: lost.job }
+      const prompt = { prompt: "nested" }
+      expect(markIn(await rig.hook(nested, "UserPromptSubmit", prompt))).toBe("")
+      expect(markIn(await rig.hook(lost, "UserPromptSubmit", prompt))).not.toBe("")
+      await rig.runs(lost)
+      expect(markIn(await rig.hook(nested, "UserPromptSubmit", prompt))).toBe("")
+      expect(markIn(await rig.hook(lost, "UserPromptSubmit", prompt))).not.toBe("")
+    })
+
+    it("is held to the shipping gate while no terminal shows it, told how to go on", async ({
+      deck,
+      shell,
+    }) => {
+      const rig = await deck.open(["a"], { shipping: gated() })
+      const [only] = rig.terminals
+      const push = forced(shell.home)
+      expect(await rig.own(only, "PreToolUse", push)).toContain('"permissionDecision":"deny"')
+      const lost = rig.session()
+      await rig.hook(lost, "SessionStart", { source: "fork" })
+      const refused = await rig.hook(lost, "PreToolUse", push)
+      expect(refused).toContain('"permissionDecision":"deny"')
+      expect(refused).toContain("opens this session in a Novadeck terminal")
+      const quiet = { ...push, tool_input: { command: "ls" } }
+      expect(await rig.hook(lost, "PreToolUse", quiet)).not.toContain("permissionDecision")
+    })
+
+    it("spends a permit it was let through by, though its terminal changes meanwhile", async ({
+      deck,
+      shell,
+    }) => {
+      const shipping = gated()
+      const rig = await deck.open(["a", "b"], { shipping })
+      const [first, second] = rig.terminals
+      const moved = rig.session()
+      await rig.parks(first, moved)
+      await rig.hook(moved, "SessionStart", { source: "fork" })
+      const push = forced(shell.home)
+      const denied = await rig.hook(moved, "PreToolUse", push)
+      expect(denied).toContain("deny")
+      const key = "push-force:r/app:origin/main"
+      shipping.permits.give(first, key, false, { type: "quote", quote: "force it" })
+      const printed = await rig.hook(moved, "UserPromptSubmit", { prompt: "go" })
+      const answer = shipping.answer.bind(shipping)
+      let went = () => {}
+      const left = new Promise<void>((resolve) => (went = resolve))
+      shipping.answer = async (...asked) => {
+        const given = await answer(...asked)
+        await left
+        return given
+      }
+      const asking = rig.hook(moved, "PreToolUse", push)
+      await rig.shows(second, printed)
+      await expect.poll(() => rig.bound(second)).toBe(moved.id)
+      went()
+      expect(await asking).toContain('"allow"')
+      await expect.poll(() => shipping.permits.covering(first, key)).toBeUndefined()
+      expect(shipping.permits.covering(second, key)).toBeUndefined()
+    })
+
+    it("belongs to its terminal from a service started outside Novadeck too", async ({ deck }) => {
+      const rig = await deck.open(["a", "b"])
+      const [first, second] = rig.terminals
+      const [parked, picked] = [rig.session(), rig.session()].map((each) => ({
+        ...each,
+        outside: true as const,
+      })) as [Moving, Moving]
+      await rig.parks(second, parked)
+      await rig.hook(parked, "SessionStart", { source: "fork" })
+      expect(rig.bound(second)).toBe(parked.id)
+      // One the person picks there next, by a ring.
+      await rig.tool(first, "send", { to: "fox", text: "Hello." })
+      const line = { prompt: doorbellLine(await rig.rung(second), ["moth"]) }
+      const printed = await rig.hook(picked, "UserPromptSubmit", line)
+      expect(printed).toContain(">Hello.</message>")
+      expect(markIn(printed)).toBe("")
+      expect(rig.bound(second)).toBe(picked.id)
+    })
+
+    it("is left as if Novadeck weren't there where its service has nothing to do with it", async ({
+      deck,
+      shell,
+    }) => {
+      const rig = await deck.open(["a"], { shipping: gated() })
+      const alone = { ...rig.session(), outside: true as const }
+      for (const [event, payload] of [
+        ["SessionStart", { source: "startup" }],
+        ["UserPromptSubmit", { prompt: "go" }],
+        ["PreToolUse", forced(shell.home)],
+        ["Stop", {}],
+      ] as const)
+        // eslint-disable-next-line no-await-in-loop -- One step after another.
+        expect(await rig.hook(alone, event, payload)).toBe("")
+      const kept = rig.moved as unknown as { unplaced: { size: number }; marks: { size: number } }
+      expect([kept.unplaced.size, kept.marks.size]).toEqual([0, 0])
+    })
+
+    it("is offered its tools from outside Novadeck only once a terminal's ← made it", async ({
+      deck,
+    }) => {
+      const rig = await deck.open(["a"])
+      const [only] = rig.terminals
+      const { job, ...rest } = rig.session()
+      const from = { terminalId: "", token: "", background: { job, outside: true } }
+      await expect(rig.moved.serves(from)).resolves.toBe(false)
+      await rig.parks(only, { job, ...rest })
+      await expect(rig.moved.serves(from)).resolves.toBe(true)
+    })
+
+    it("is rung no more where nothing answered, and the sender hears why", async ({
+      deck,
+      shell,
+    }) => {
+      const rig = await deck.open(["a", "b"])
+      const [first, second] = rig.terminals
+      const record = rig.record(second) as { agents: Record["agents"] }
+      const claude = {
+        ...record.agents.claude!,
+        transcript: join(shell.home, ".claude/projects/p/b"),
+      }
+      record.agents = { ...record.agents, claude }
+      await rig.parks(second, rig.session())
+      await rig.tool(first, "send", { to: "fox", text: "Hello." })
+      const nonce = await rig.rung(second)
+      rig.failed(second, nonce)
+      await rig.moved.unheard(rig.record(second) as Record, nonce)
+      const { messaging } = rig.manager as unknown as { messaging: Messaging }
+      expect([messaging.ringable(second), messaging.stalled(second)]).toEqual([false, false])
+      const sent = await rig.tool(first, "send", { to: "fox", text: "Again." })
+      expect(sent.text).toContain("doesn't answer Novadeck")
+      // Once a hook tells of a turn there, it is rung again.
+      await rig.own(second, "UserPromptSubmit", { prompt: "back" })
+      const third = await rig.tool(first, "send", { to: "fox", text: "Third." })
+      expect(third).toMatchObject({ ok: true })
+      expect(third.text).not.toContain("doesn't answer Novadeck")
     })
 
     it("changes nothing of what an ordinary session's hooks print", async ({ deck }) => {

@@ -146,39 +146,75 @@ describe.skipIf(!supported)(`${setup.name}'s sessions its agents view moved`, ()
     await two.until("I am fox.", 30_000)
     expect(binding(run, two)?.sessionId).toBe(id)
   })
-  it("are shown again by a restart, running on, and get their messages there", async ({
+
+  it("run on as Novadeck restarts, are shown again, and keep their tools and messages", async ({
     e2e: run,
   }) => {
     run.model.use(
       replies("Warm up", "Warmed up."),
       replies("Since the move", "Said since the move."),
       sends("Tell moth", "moth", "The build is green."),
+      sends("Tell fox", "fox", "The tests are green."),
       own((call) => (sent(call, "moth") ? { text: "Told moth." } : undefined)),
+      own((call) => (sent(call, "fox") ? { text: "Told fox." } : undefined)),
       own((call) =>
         delivered(call, "fox")
           ? { text: text(call).includes("Said since the move.") ? "All of it." : "Not all." }
           : undefined,
       ),
+      own((call) => (delivered(call, "moth") ? { text: "Noted from moth." } : undefined)),
     )
-    const terminal = await start(run, setup)
+    const first = await start(run, setup)
+    await turn(first, "Warm up", "Warmed up.")
+    await leave(first)
+    await first.submit("Since the move")
+    await first.until("Said since the move.")
+    const { sessionId, instance } = binding(run, first)!
+    await run.deck.restart({ serves: true })
+    // The session's own process is the one it was: nothing of Claude Code's was ended.
+    expect(() => process.kill(Number(instance), 0)).not.toThrow()
+    const shown = await run.deck.restore(first, { resume: "claude" })
+    await shown.until("Said since the move.")
     const peer = await start(run, setup)
-    await turn(terminal, "Warm up", "Warmed up.")
-    await leave(terminal)
-    await terminal.submit("Since the move")
-    await terminal.until("Said since the move.")
-    const { sessionId, instance } = binding(run, terminal)!
-    await quit(run, terminal)
-    run.deck.terminals.write({ terminalId: terminal.id, data: "exit\r" }, "e2e")
-    await expect.poll(() => run.deck.terminals.get(terminal.id).exit).not.toBeNull()
-    await run.deck.terminals.restart(
-      { terminalId: terminal.id, cols: 120, rows: 30, resume: "claude" },
-      "e2e",
-    )
-    await terminal.until("Said since the move.")
     // Its next prompt is a peer's ring, not the person's.
     await peer.submit("Tell moth")
-    await terminal.until("All of it.", 60_000)
-    expect(binding(run, terminal)).toMatchObject({ sessionId, instance })
+    await shown.until("All of it.", 60_000)
+    expect(binding(run, shown)).toMatchObject({ sessionId, instance })
+    // Its tools, which it started before the restart, reach the runner that is there now.
+    await shown.submit("Tell fox")
+    await shown.until("Told fox.", 30_000)
+    await peer.until("Noted from moth.", 60_000)
+  })
+
+  it("belong to their terminal in a service another terminal app started", async ({ e2e: run }) => {
+    run.model.use(
+      replies("Warm up", "Warmed up."),
+      sends("Tell fox", "fox", "The build is green."),
+      sends("Tell moth", "moth", "The tests are green."),
+      own((call) => (sent(call, "fox") ? { text: "Told fox." } : undefined)),
+      own((call) => (sent(call, "moth") ? { text: "Told moth." } : undefined)),
+      own((call) => (delivered(call, "moth") ? { text: "Noted from moth." } : undefined)),
+      own((call) => (delivered(call, "fox") ? { text: "Noted from fox." } : undefined)),
+    )
+    const one = await start(run, setup)
+    const two = await start(run, setup)
+    // A Claude Code with none of Novadeck's variables, which starts the service.
+    const away = await run.deck.open(
+      "env $(env | sed -n 's/^\\(NOVADECK_[A-Z_]*\\)=.*/-u \\1/p') claude",
+    )
+    await away.until("for shortcuts", 30_000)
+    await away.submit("Warm up")
+    await away.until("Warmed up.")
+    await leave(away)
+    await turn(two, "Warm up", "Warmed up.")
+    await leave(two)
+    await expect.poll(() => binding(run, two)?.moved, { timeout: 15_000 }).toBeDefined()
+    await one.submit("Tell fox")
+    await two.until("Noted from moth.", 60_000)
+    await two.submit("Tell moth")
+    await one.until("Noted from fox.", 60_000)
+    // The one that has nothing to do with Novadeck is no terminal's, and has none of its tools.
+    expect(binding(run, away)).toBeUndefined()
   })
 
   it("are rung once the person is back in one, never into the view's own field", async ({

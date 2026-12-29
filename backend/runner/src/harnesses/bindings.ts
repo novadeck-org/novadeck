@@ -253,6 +253,7 @@ export const observe = (
       ...(launch !== undefined && launch.length > 0 && { launch }),
       ...(knew && { knew }),
       ...(moved && { job: moved.job }),
+      ...(moved && same && known.before && { before: known.before }),
     },
   }
   return event.startedAt > (facts.promptedAt ?? 0)

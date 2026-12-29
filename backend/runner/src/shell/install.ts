@@ -11,7 +11,7 @@ import { cmdShimName, pwshShimName, relayPath } from "@novadeck/relay"
 import { logs } from "../log.js"
 import { setAgyPreToolUse } from "../shipping/hooks.js"
 import { withoutInherited } from "./inherited.js"
-import { shellFiles, shellPaths, staleShellFiles, type ShellPaths } from "./scripts.js"
+import { mcpStart, shellFiles, shellPaths, staleShellFiles, type ShellPaths } from "./scripts.js"
 
 const log = logs.for("shell")
 
@@ -167,16 +167,23 @@ export const installShellFiles = async (
     await readFile(codexConfigPath, "utf8").catch(() => ""),
     dirname(codexConfigPath),
   )
-  const files = shellFiles(paths, platform, undefined, {
-    cmdPrints: prints !== undefined,
-    codexRoots,
-    ...(worktrees !== undefined && { worktreesRoot: worktrees }),
-    // Only while on: with it off every file is written as it always was.
-    ...(gate && { shippingGate: true }),
-    ...(cmdShimDir !== undefined && { cmdShimDir }),
-    ...(hooksFolder !== undefined && { hooksFolder }),
-    ...(pwshShimDir !== undefined && { pwshShimDir }),
-  })
+  // The launcher as the shells name it, which is only written below.
+  const hook = join(await short(directory), basename(paths.hook))
+  const files = shellFiles(
+    paths,
+    platform,
+    { mcp: mcpStart(paths, platform), hook },
+    {
+      cmdPrints: prints !== undefined,
+      codexRoots,
+      ...(worktrees !== undefined && { worktreesRoot: worktrees }),
+      // Only while on: with it off every file is written as it always was.
+      ...(gate && { shippingGate: true }),
+      ...(cmdShimDir !== undefined && { cmdShimDir }),
+      ...(hooksFolder !== undefined && { hooksFolder }),
+      ...(pwshShimDir !== undefined && { pwshShimDir }),
+    },
+  )
   // Antigravity's Windows shim a start left is gone once nothing needs it.
   if (!files.some((file) => file.path === join(paths.bin, "agy.cmd")))
     await rm(join(paths.bin, "agy.cmd"), { force: true })

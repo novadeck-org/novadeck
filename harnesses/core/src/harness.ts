@@ -564,6 +564,14 @@ export type BackgroundSessions = {
     next: string,
   ) => Promise<ApartProcess | undefined>
   /**
+   * The name of the folder the session of a terminal's own process went on in, if it did, as the
+   * harness's own files say, found from `path`, a transcript or a job's folder of its.
+   */
+  readonly moved: (
+    path: string,
+    session: { readonly pid: string; readonly sessionId: string },
+  ) => Promise<string | undefined>
+  /**
    * The process the service runs the session as now, as the harness's own files say, which are
    * only read; the process is the caller's to check. Undefined where none is named: the session
    * resumes in a terminal as any other.
@@ -797,7 +805,11 @@ export type Start = { readonly command: string; readonly args?: readonly string[
  * How agents start what Novadeck installs for them: its MCP server, which they start
  * without a shell that could expand a variable.
  */
-export type Launchers = { readonly mcp: Start }
+export type Launchers = {
+  readonly mcp: Start
+  /** The hook's launcher, by its path, which Novadeck's shells name in NOVADECK_HOOK. */
+  readonly hook?: string
+}
 
 /** What the machine does to a hook before the hook's own command runs. */
 export type Machine = {

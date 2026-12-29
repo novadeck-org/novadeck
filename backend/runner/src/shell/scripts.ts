@@ -320,7 +320,7 @@ const file = (path: string, content: string, mode = 0o600): ShellFile => ({ path
 export const shellFiles = (
   paths: ShellPaths,
   platform = process.platform,
-  launchers: Launchers = { mcp: mcpStart(paths, platform) },
+  launchers: Launchers = { mcp: mcpStart(paths, platform), hook: paths.hook },
   given: Machine = {},
 ): ShellFile[] => {
   // The shims pass the folder of agents' worktrees on, where it exists.

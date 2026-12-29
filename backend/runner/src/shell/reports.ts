@@ -131,10 +131,11 @@ const sender = (value: Fields): Sender | undefined => {
   if (typeof terminalId !== "string" || terminalId.length > 64) return undefined
   // The runner's tokens are 48 hex digits; anything else cannot match one.
   if (typeof token !== "string" || !/^[0-9a-f]{48}$/.test(token)) return undefined
-  const job = object(value.background) ? value.background.job : undefined
+  const { job, outside: said } = object(value.background) ? value.background : {}
+  const outside = said === true
   // As long as a path may be: a longer one names no folder.
   return typeof job === "string" && job !== "" && job.length <= 4_096
-    ? { terminalId, token, background: { job } }
+    ? { terminalId, token, background: { job, ...(outside && { outside }) } }
     : { terminalId, token }
 }
 
@@ -358,6 +359,8 @@ export type ReportHandlers = {
    * named, `session` the connection's own id, the same for both.
    */
   readonly tools: (from: Sender, session: string, listed: boolean) => void
+  /** Whether an agent in a session started outside Novadeck is offered its tools. */
+  readonly serves?: (from: Sender) => Promise<boolean>
   /**
    * A launcher's fetch of Novadeck's own copy of an agent, by `name` (`nova`), in the terminal
    * its relay named: settles once it is in place, with the variables the agent is given where
@@ -657,12 +660,21 @@ export const listenForReports = async (
         const from = sender(value)
         // Its own id, so a close tells which of a terminal's sessions ended.
         const session = randomUUID()
-        serveSession(
-          socket,
-          text.slice(end + 1),
-          from && relayCall(from),
-          version,
-          from && ((listed) => handlers.tools(from, session, listed)),
+        const rest = text.slice(end + 1)
+        const serve = () =>
+          serveSession(
+            socket,
+            rest,
+            from && relayCall(from),
+            version,
+            from && ((listed) => handlers.tools(from, session, listed)),
+          )
+        if (!from?.background?.outside) return serve()
+        // Nothing comes before it is taken: refused, the relay answers with no tools.
+        const served = handlers.serves?.(from) ?? Promise.resolve(false)
+        served.then(
+          (ok) => (ok ? serve() : socket.end(`${JSON.stringify({ relay: version, ok })}\n`)),
+          () => socket.destroy(),
         )
         return
       }

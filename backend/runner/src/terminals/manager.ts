@@ -389,6 +389,7 @@ export class Terminals {
         gating: (agent, event) => options.shipping?.gating(agent, event) ?? false,
         ack: (ack) => this.moved.ack(ack, (own) => this.acknowledge(own)),
         call: (call) => this.moved.call(call, (own) => this.calls.call(own)),
+        serves: (from) => this.moved.serves(from),
         tools: (from, session, listed) => {
           if (!from.background && callerOf(this.records, from))
             this.typing.mcpSession(from.terminalId, session, listed)
@@ -712,6 +713,7 @@ export class Terminals {
         detailed: (record) => this.streams.detailed(record),
         detailWatched: (terminalId) => this.streams.detailWatched(terminalId),
         endExited: (record) => this.bindings.endExited(record),
+        unheard: (record, nonce) => void this.moved.unheard(record, nonce),
         queued: (terminalId, work) =>
           void this.reporting.queue(terminalId, () => Promise.resolve(work()), undefined),
         alive,

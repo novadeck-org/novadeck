@@ -78,6 +78,19 @@ describe("where Claude Code's ← moved a terminal's conversation", () => {
   })
 })
 
+describe("where a terminal's session went on", () => {
+  it("is told by its own process's file, found from its transcript or a job's folder", async () => {
+    const job = kept()
+    const { parkedJobId } = recorded
+    const transcript = join(home!, "projects", "-work", `${session.sessionId}.jsonl`)
+    const { moved } = claudeBackground
+    await expect(moved(transcript, session)).resolves.toBe(parkedJobId)
+    await expect(moved(job, session)).resolves.toBe(parkedJobId)
+    await expect(moved(transcript, { ...session, sessionId: "another" })).resolves.toBeUndefined()
+    await expect(moved("/nowhere", session)).resolves.toBeUndefined()
+  })
+})
+
 describe("a session Claude Code's service may still run", () => {
   it("is named by the session file of the process it runs as, by its job", async () => {
     const { running, attach } = claudeBackground

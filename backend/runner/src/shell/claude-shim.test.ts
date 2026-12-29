@@ -212,6 +212,8 @@ describe("claude shim", { timeout: 60_000 }, () => {
 
   it("names the status line Novadeck wrote", ({ shim }) => {
     expect(JSON.parse(readFileSync(shim.settings, "utf8"))).toEqual({
+      // By its short name on Windows, as the shells name it.
+      env: { NOVADECK_HOOK: expect.stringMatching(/[\\/]hook(\.cmd)?$/i) },
       statusLine: {
         type: "command",
         command: windows

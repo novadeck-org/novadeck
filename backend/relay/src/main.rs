@@ -20,6 +20,7 @@ mod idle;
 mod job;
 #[cfg(windows)]
 mod jobs;
+mod lasting;
 mod mcp;
 mod order;
 #[cfg(windows)]

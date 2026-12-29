@@ -107,6 +107,26 @@ const refused = (id: number) => ({
 })
 
 describe("relay sessions", () => {
+  it("offers a session started outside Novadeck its tools only where the runner knows it", async ({
+    resources,
+  }) => {
+    const known = "/home/me/.claude/jobs/1f9a65d2"
+    const reports = await listenForReports(
+      handlers({ serves: async ({ background }) => background?.job === known }),
+    )
+    resources.defer(() => reports.close())
+    const { endpoint } = reports
+    const from = (job: string) => hello({ terminalId: "", background: { job, outside: true } })
+    const ping = rpc({ id: 1, method: "ping" })
+    await expect(relay(endpoint, [from("/other/jobs/0"), ping, end])).resolves.toEqual([
+      { relay: 2, ok: false },
+    ])
+    await expect(relay(endpoint, [from(known), ping, end])).resolves.toEqual([
+      { relay: 2, ok: true },
+      { jsonrpc: "2.0", id: 1, result: {} },
+    ])
+  })
+
   it("answers an agent's session over one connection, with the terminal's token", async ({
     resources,
   }) => {

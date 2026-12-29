@@ -1,4 +1,5 @@
 import { randomBytes } from "node:crypto"
+import { basename } from "node:path"
 
 import type { SessionObserved } from "@novadeck/harness-core/events"
 import { ringOf } from "@novadeck/harness-core/prompts"
@@ -71,6 +72,12 @@ export const ringAstray =
   "its terminal shows Claude Code's agents view, not a session. Once the user opens a session " +
   "there and sends it a prompt, it can"
 
+/** Why a terminal can't be rung: it shows a session whose hooks don't reach Novadeck. */
+export const ringUnheard =
+  "its terminal shows a background session of Claude Code's that doesn't answer Novadeck, as one " +
+  "started outside it doesn't. Once the user sends a prompt there in a session started in " +
+  "Novadeck, or starts Claude Code there again, it can"
+
 // How long a mark handed out counts, past which one drawn again says nothing: it is drawn within
 // some 30 ms of the hook's answer (probed 2.1.358).
 const markMs = 5_000
@@ -111,6 +118,8 @@ export class Moved {
   private readonly marks = new Map<string, Mark>()
   /** The terminal each lease a background session's hook holds is of, for its acknowledgement. */
   private readonly leases = new Map<string, string>()
+  /** The process that reported first of each job no terminal was known for. */
+  private readonly firsts = new Map<string, string>()
   /** Each job once bound to a terminal, which what ← wrote no longer says anything new of. */
   private readonly linked = new Set<string>()
   private readonly listing: Listing
@@ -127,7 +136,8 @@ export class Moved {
   }
 
   report(report: Report): void {
-    if (report.background || this.returns(report)) void this.placed(report, async () => {})
+    if (report.background || this.returns(report))
+      void this.placed(report, async (own) => this.reports.queueReport(own))
     else this.reports.queueReport(report)
   }
 
@@ -136,9 +146,14 @@ export class Moved {
     if (!report.background && !this.returns(report))
       return this.reports.queueAsk(report, deadline, gate)
     const silent = this.reports.silent(report)
-    const answer = await this.placed(report, (own) => this.reports.queueAsk(own, deadline, gate))
-    if (answer && answer.leaseId !== null) this.lease(answer.leaseId, report)
-    return this.marked(report, answer ?? silent)
+    const placed = await this.placed(report, (own) => this.reports.queueAsk(own, deadline, gate))
+    if (placed && placed.answer.leaseId !== null) this.lease(placed.answer.leaseId, placed.record)
+    // The shipping gate holds for one no terminal shows, but for one that isn't Novadeck's.
+    const judged =
+      !placed && gate && this.accepts(report) && report.background?.outside !== true
+        ? await this.host.shipping()?.answer(undefined, report.agent, gate, deadline)
+        : undefined
+    return this.marked(report, placed?.answer ?? judged ?? silent)
   }
 
   /** The acknowledgement of a lease, by the terminal it was given in. */
@@ -170,6 +185,48 @@ export class Moved {
     const any =
       this.host.records().get(call.terminalId) ?? this.host.records().values().next().value
     return any ? make({ ...own, ...senderOf(any) }) : unplaced
+  }
+
+  /**
+   * Whether an agent's tools are Novadeck's to offer: always but in a session of a service started
+   * outside Novadeck, whose own may be told only a moment after its tools start.
+   */
+  async serves({ background }: Sender): Promise<boolean> {
+    if (!background?.outside) return true
+    const { job } = background
+    for (const until = Date.now() + this.tellMs; ;) {
+      if (this.showing(job)) return true
+      const left = [...this.host.records().values()].filter(
+        ({ bound }) => bound && !bound.binding.moved && harnesses[bound.binding.agent].background,
+      )
+      if (left.length === 0) return false
+      for (const { bound } of left) {
+        const { agent, sessionId, instance } = bound!.binding
+        const own = { pid: instance ?? "", sessionId }
+        // eslint-disable-next-line no-await-in-loop -- A few small files.
+        if ((await harnesses[agent].background!.moved(job, own)) === basename(job)) return true
+      }
+      if (Date.now() >= until) return false
+      // eslint-disable-next-line no-await-in-loop -- Looked at again until it is told.
+      await new Promise((resolve) => setTimeout(resolve, 100))
+    }
+  }
+
+  /**
+   * No hook answered a ring in the terminal. Where its harness moved a session of its into the
+   * service, what it shows may be one whose hooks don't reach Novadeck, as one started outside
+   * it: no more rings until something there does.
+   */
+  async unheard(record: Record, nonce: string): Promise<void> {
+    const binding = record.bound?.binding
+    const said = binding && harnesses[binding.agent].background
+    if (!binding || !said) return
+    const pid = holderOf(binding) ?? ""
+    const { transcript } = record.agents[binding.agent] ?? {}
+    const session = { pid, sessionId: binding.sessionId }
+    const moved = binding.moved ?? (transcript && (await said.moved(transcript, session)))
+    if (moved && record.bound?.binding === binding)
+      this.host.messaging().astray(record.summary.id, nonce, ringUnheard)
   }
 
   /** A terminal's harness wrote a mark there: the session it was handed to shows in it. */
@@ -276,17 +333,17 @@ export class Moved {
   private async placed<T>(
     report: Report,
     hand: (own: Report) => Promise<T>,
-  ): Promise<T | undefined> {
+  ): Promise<{ readonly record: Record; readonly answer: T } | undefined> {
     // What waits for its answer is outside the queue, as the next report's place is not its to hold.
     const handed = await this.reports.queue(
       `job:${keyOf(report)}`,
       async () => {
         const record = await this.place(report)
-        return record && { answer: hand(ownReport(report, record)) }
+        return record && { record, answer: hand(ownReport(report, record)) }
       },
       undefined,
     )
-    return handed?.answer
+    return handed && { record: handed.record, answer: await handed.answer }
   }
 
   /** The terminal showing the session a report is of, bound to it now if this report says so. */
@@ -323,6 +380,17 @@ export class Moved {
       ? undefined
       : await this.parked(report, sessionId)
     if (parked) return this.bind(parked, report, "parked")
+    // One started outside Novadeck may have nothing to do with it: nothing it reports is kept.
+    if (background.outside) return undefined
+    const first = this.firsts.get(background.job)
+    if (first === undefined || !alive(first)) {
+      this.firsts.delete(background.job)
+      this.firsts.set(background.job, report.instance)
+      for (const old of this.firsts.keys()) {
+        if (this.firsts.size <= maxUnplaced) break
+        this.firsts.delete(old)
+      }
+    }
     this.keep(report, prompt)
     return undefined
   }
@@ -407,9 +475,9 @@ export class Moved {
     }
   }
 
-  private lease(leaseId: string, report: Report): void {
-    const record = this.showing(report.background?.job ?? "")
-    if (record) this.leases.set(leaseId, record.summary.id)
+  /** Notes the terminal a lease was given in, which its session may leave before it is printed. */
+  private lease(leaseId: string, { summary }: Record): void {
+    this.leases.set(leaseId, summary.id)
     for (const old of this.leases.keys()) {
       if (this.leases.size <= maxUnplaced) break
       this.leases.delete(old)
@@ -420,18 +488,33 @@ export class Moved {
    * The answer with a mark for the terminal showing the session: at its prompts and its turns'
    * ends, where the person may have opened it elsewhere, and at every ask while none is known.
    */
-  private marked(report: Report, answer: HookAnswer): HookAnswer {
+  private async marked(report: Report, answer: HookAnswer): Promise<HookAnswer> {
     const { background, agent, event, instance } = report
     const said = harnesses[agent].background
     if (!background || !said || answer.stdout === null || !this.accepts(report)) return answer
+    // It may show in another app's terminal, which nothing of Novadeck's is written to.
+    if (background.outside) return answer
     const known = this.showing(background.job)
     if (known && (known.bound?.binding.instance !== instance || askOf(agent, event) === "tool"))
       return answer
+    if (!known && (await this.nests(report))) return answer
     const now = Date.now()
     for (const [code, mark] of this.marks) if (mark.until < now) this.marks.delete(code)
     const code = randomBytes(12).toString("base64url")
     this.marks.set(code, { report, until: now + markMs })
     return { ...answer, stdout: said.showing(answer.stdout, markOf(code)) }
+  }
+
+  /**
+   * Whether a report no terminal is known for comes from a run nested in the session, whose mark
+   * would bind the terminal to that run: another process than the one the harness's files name as
+   * the session's, or, where they name none, than the first that reported.
+   */
+  private async nests({ agent, instance, background }: Report): Promise<boolean> {
+    const job = background!.job
+    const process = await harnesses[agent].background?.running(job)
+    const first = this.firsts.get(job)
+    return process ? String(process.pid) !== instance : first !== undefined && first !== instance
   }
 
   /** The terminal shows the session a mark was handed to: what it reported meanwhile applies. */
@@ -478,6 +561,7 @@ export class Moved {
           : undefined
       // The same conversation, moved or shown again.
       const same = link === "parked" || known?.sessionId === sessionId
+      const own = same ? known : undefined
       const cwd = text(payload.cwd)
       const transcript = text(payload.transcript_path)
       record.agents = {
@@ -486,9 +570,10 @@ export class Moved {
           sessionId,
           // Just before the report that says so, which is the session's to apply.
           seq: report.seq - 1,
-          ...((known?.cwd ?? cwd) && { cwd: known?.cwd ?? cwd }),
+          // Another session has a folder of its own, and flags nobody here told.
+          ...((own?.cwd ?? cwd) && { cwd: own?.cwd ?? cwd }),
           ...(transcript && { transcript }),
-          ...(known?.launch && { launch: known.launch }),
+          ...(own?.launch && { launch: own.launch }),
           // Until its first prompt there, only the session it was is saved (`resumeOf`).
           ...(link === "parked" && before
             ? { before: before.sessionId }

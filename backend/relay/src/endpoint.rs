@@ -25,6 +25,9 @@ pub struct Terminal {
     /// started it, so the terminal named there isn't the session's: the runner finds that one
     /// by this folder, the session's own for as long as it lives.
     job: Option<String>,
+    /// Its service was started outside Novadeck, whose variables it lacks: the runner says
+    /// whether the session is one of its terminals'.
+    outside: bool,
 }
 
 /// Where the runner that runs now takes background sessions' connections, and its token for
@@ -37,21 +40,54 @@ fn serving(file: &Path) -> Option<(String, String)> {
 }
 
 impl Terminal {
-    /// None outside Novadeck's terminals, where any of them is missing.
+    /// None outside Novadeck's terminals, where any of their variables is missing, but in a
+    /// background session while a runner serves those: it may be one of its terminals'.
     pub fn from_env() -> Option<Terminal> {
-        let terminal = Terminal {
-            id: variable("NOVADECK_TERMINAL_ID")?,
-            endpoint: variable("NOVADECK_REPORT")?,
-            token: variable("NOVADECK_REPORT_TOKEN")?,
-            job: variable("CLAUDE_JOB_DIR"),
-        };
-        let beside = std::env::current_exe()
-            .ok()
-            .map(|relay| relay.with_file_name("background.json"));
-        Some(match (&terminal.job, beside) {
-            (Some(_), Some(file)) => terminal.served(serving(&file)),
-            _ => terminal,
+        let job = variable("CLAUDE_JOB_DIR");
+        let serving = job.as_ref().and_then(|_| {
+            let relay = std::env::current_exe().ok()?;
+            serving(&relay.with_file_name("background.json"))
+        });
+        let named = (
+            variable("NOVADECK_TERMINAL_ID"),
+            variable("NOVADECK_REPORT"),
+            variable("NOVADECK_REPORT_TOKEN"),
+        );
+        Terminal::of(named, job, serving)
+    }
+
+    fn of(
+        named: (Option<String>, Option<String>, Option<String>),
+        job: Option<String>,
+        serving: Option<(String, String)>,
+    ) -> Option<Terminal> {
+        if let (Some(id), Some(endpoint), Some(token)) = named {
+            let terminal = Terminal {
+                id,
+                endpoint,
+                token,
+                job,
+                outside: false,
+            };
+            return Some(terminal.served(serving));
+        }
+        let (endpoint, token) = serving?;
+        Some(Terminal {
+            id: String::new(),
+            endpoint,
+            token,
+            job,
+            outside: true,
         })
+    }
+
+    /// Whether the relay runs in a session of Claude Code's background service.
+    pub fn background(&self) -> bool {
+        self.job.is_some()
+    }
+
+    pub fn outside(&self) -> bool {
+        self.outside
     }
 
     /// The terminal, reached at the runner's own endpoint and token for background sessions,
@@ -80,7 +116,11 @@ impl Terminal {
         if let (Some(hello), Value::Object(fields)) = (hello.as_object_mut(), fields) {
             hello.extend(fields);
             if let Some(job) = &self.job {
-                hello.insert("background".into(), json!({ "job": job }));
+                let mut background = json!({ "job": job });
+                if self.outside {
+                    background["outside"] = Value::Bool(true);
+                }
+                hello.insert("background".into(), background);
             }
         }
         format!("{hello}\n")
@@ -138,6 +178,7 @@ mod tests {
             endpoint: "/tmp/reports".into(),
             token: "secret".into(),
             job: None,
+            outside: false,
         };
         assert_eq!(
             terminal.hello("mcp", json!({})),
@@ -155,6 +196,7 @@ mod tests {
             endpoint: "/tmp/gone".into(),
             token: "old".into(),
             job: Some("/home/me/.claude/jobs/1f9a65d2".into()),
+            outside: false,
         };
         let served = terminal().served(Some(("/tmp/now".into(), "new".into())));
         assert_eq!(served.endpoint, "/tmp/now");
@@ -164,6 +206,20 @@ mod tests {
         );
         // Nothing written there, as by a runner older than this: the environment's stand.
         assert_eq!(terminal().served(None).endpoint, "/tmp/gone");
+    }
+
+    #[test]
+    fn reaches_the_runner_from_a_background_session_started_outside_its_terminals_only() {
+        let job = || Some("/home/me/.claude/jobs/1f9a65d2".to_owned());
+        let serving = || Some(("/tmp/now".to_owned(), "new".to_owned()));
+        let none = || (None, None, None);
+        let outside = Terminal::of(none(), job(), serving()).unwrap();
+        assert_eq!(
+            outside.hello("hook", json!({})),
+            "{\"relay\":2,\"kind\":\"hook\",\"terminalId\":\"\",\"token\":\"new\",\"background\":{\"job\":\"/home/me/.claude/jobs/1f9a65d2\",\"outside\":true}}\n"
+        );
+        assert!(Terminal::of(none(), job(), None).is_none());
+        assert!(Terminal::of(none(), None, None).is_none());
     }
 
     #[test]

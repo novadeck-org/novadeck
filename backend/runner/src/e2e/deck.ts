@@ -268,9 +268,11 @@ export type Deck = {
    * its shells, then wires another, as Novadeck starts again, on the same database, shell
    * folder and environment. Between the two it looks for processes the first left behind
    * (`DeckOptions.leftovers`), and fails, as a leak, should it find any. Terminals of the
-   * first runner are gone; their saved records stay for `restore`.
+   * first runner are gone; their saved records stay for `restore`. With `serves`, a harness's
+   * background service runs on, as it does on a person's machine: nothing is looked for, and
+   * what is left is for the sandbox's own end to find.
    */
-  readonly restart: () => Promise<void>
+  readonly restart: (options?: { readonly serves?: boolean }) => Promise<void>
   /**
    * What each terminal of the runner wired now is doing and its screen's last rows, for a
    * failure that isn't a wait on one terminal, such as one for a model call. Bounded.
@@ -1281,9 +1283,9 @@ export const createDeck = async (options: DeckOptions): Promise<Deck> => {
       }
       return looked
     },
-    restart: async () => {
+    restart: async ({ serves = false } = {}) => {
       await stop(runner, options.model)
-      const left = (await options.leftovers?.()) ?? []
+      const left = serves ? [] : ((await options.leftovers?.()) ?? [])
       if (left.length > 0)
         throw new Error(
           `process(es) outlived the runner as it restarted, ended before the next: ${left.join(", ")}`,
