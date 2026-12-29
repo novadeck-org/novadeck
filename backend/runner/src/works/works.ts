@@ -41,9 +41,10 @@ import { wirePullRequest } from "../forges/wire.js"
 import { logs } from "../log.js"
 import { folderOf, projectPathOf, repoPath } from "./folder.js"
 import { landedByReflog } from "./landed.js"
-import { conflictsOf, listFiles, mayConflict, type Detail, type Lines } from "./lines.js"
+import { conflictsOf, listFiles, type Detail, type Lines } from "./lines.js"
 import { loadRemembered, RememberedSaves, type Remembered } from "./memory.js"
 import { mergedWork } from "./merged.js"
+import { Pairs, type Conflicting } from "./pairs.js"
 import { carry, oversized, textAt } from "./preview.js"
 import { changedAtOf, pendingOf, safeOf, uncommittedOf, unpushedOf } from "./standing.js"
 
@@ -290,6 +291,8 @@ type RootState = {
   nextAt: number
   /** The last read told nothing (git was slow or failed) and none came before it to stand. */
   unanswered?: boolean
+  /** How many reads in a row found it as it was, with no agent working in it. */
+  still?: number
   /** How many reads in a row told nothing while none had come before: a watch waits on so few. */
   misses?: number
 }
@@ -322,20 +325,19 @@ const firstReads = 3
 export const nextWake = (now: number, every: number, dues: readonly number[]): number =>
   Math.min(now + every, ...dues.filter((nextAt) => nextAt > now))
 
+/** How many times longer than usual a worktree where nothing goes on waits for its next read, at most. */
+const stillMost = 5
+
 /** How many checkouts that are no tracked worktree are remembered (those a changes item read). */
 const keptAbandoned = 32
 /** How many closed works are remembered, to tell a client that comes back. */
 const keptDropped = 256
-/** For each root, the others it conflicts with and the files. */
-type Conflicting = ReadonlyMap<string, ReadonlyMap<string, ReadonlySet<string>>>
-/** How many new pairs of works are merged in one pass. */
-const pairsPerPass = 24
 
 /**
  * The works: each tracked worktree against the repository's main branch, as the Worktrees panel
  * lists it, whoever owns it (or no one) and whether or not agent worktrees are on. A worktree
- * is read every few seconds while someone watches (longer after a slow read, and as soon as that
- * wait is over), by taking its working tree as a tree of git's own without touching the person's
+ * is read every few seconds while someone watches (longer after a slow read, or where reads find
+ * nothing new and no agent works, and as soon as that wait is over), by taking its working tree as a tree of git's own without touching the person's
  * index, and merging that in memory into main. A work is keyed by its worktree's root.
  */
 export class Works {
@@ -350,7 +352,7 @@ export class Works {
   /** The roots tracked as of the last pass: one that leaves was closed, by whoever. */
   private lastTracked = new Set<string>()
   /** The conflicts found between two snapshots, by their commits. */
-  private readonly pairs = new Map<string, readonly string[]>()
+  private readonly pairs = new Pairs()
   private readonly every: number
   private readonly first: number
   private readonly cold: number
@@ -947,15 +949,18 @@ export class Works {
     const tracked = this.options.tracked()
     const presences = await this.options.presences()
     const by = Math.max(this.now(), wokeFor ?? -Infinity)
+    const working = new Set(presences.flatMap((each) => (each.working ? [each.root] : [])))
     const due = tracked.filter(({ root }) => {
       const state = this.roots.get(root)
+      // An agent's turn began in a worktree that had been still: read now, not once its wait is over.
+      if (state?.still && working.has(root)) return true
       return force === "all" || force.has(root) || !state || by >= state.nextAt
     })
     // A few at a time: a repository of many files takes a while, and the others wait on it.
     for (let at = 0; at < due.length; at += 4) {
       const few = due.slice(at, at + 4)
       // eslint-disable-next-line no-await-in-loop -- A few checkouts at once.
-      await Promise.all(few.map(({ root, base }) => this.readRoot(root, base)))
+      await Promise.all(few.map(({ root, base }) => this.readRoot(root, base, working.has(root))))
       // Told as they are read, not once the last one is; the last few are told with the rest below.
       // The first pass tells all at once: a client waits for it.
       if (this.passed && at + 4 < due.length)
@@ -979,14 +984,19 @@ export class Works {
     this.remember()
   }
 
-  /** Reads one checkout into its state; `start` is the commit it started from, if known. */
-  private async readRoot(root: string, start: string | undefined): Promise<void> {
+  /**
+   * Reads one checkout into its state; `start` is the commit it started from, if known. One where
+   * no agent is `working` and nothing changed is read less and less often, as each read takes some
+   * sixteen runs of git: a project of a hundred such worktrees would have git start without end.
+   */
+  private async readRoot(root: string, start: string | undefined, working: boolean): Promise<void> {
     let state = this.roots.get(root)
     if (!state) {
       state = { remembered: undefined, read: undefined, stamps: new Map(), nextAt: 0 }
       this.roots.set(root, state)
     }
     const started = this.now()
+    const before = state.read?.key
     try {
       const outcome = await this.read(root, state, start)
       state.unanswered = outcome === "keep" && state.read === undefined
@@ -1008,7 +1018,10 @@ export class Works {
       state.misses = state.unanswered ? (state.misses ?? 0) + 1 : 0
       log.error("works.read-failed", "Reading a checkout failed", { err: error })
     }
-    state.nextAt = this.now() + waitAfter(this.now() - started, this.every)
+    const same = !working && before !== undefined && state.read?.key === before
+    state.still = same ? (state.still ?? 0) + 1 : 0
+    const rest = this.every * Math.min(2 ** state.still, stillMost)
+    state.nextAt = this.now() + Math.max(waitAfter(this.now() - started, this.every), rest)
   }
 
   /**
@@ -1345,58 +1358,24 @@ export class Works {
    * The works of one repository that conflict with each other: for each root, the others it
    * conflicts with and the files. Works that changed no file in common are not merged at all.
    */
-  private async between(
-    reads: readonly { root: string; read: Read }[],
-  ): Promise<Map<string, Map<string, Set<string>>>> {
-    const result = new Map<string, Map<string, Set<string>>>()
-    let budget = pairsPerPass
-    const add = (root: string, other: string, files: readonly string[]) => {
-      const mine = result.get(root) ?? new Map<string, Set<string>>()
-      mine.set(other, new Set(files))
-      result.set(root, mine)
-    }
-    const sets = reads.map(({ read }) => ({
-      // A rename touches its old path too, which another work may have changed.
-      paths: read.touched,
-      truncated: read.changed.size > workLimits.files || read.skipped,
-    }))
-    for (let first = 0; first < reads.length; first += 1)
-      for (let second = first + 1; second < reads.length; second += 1) {
-        const a = reads[first]!
-        const b = reads[second]!
-        if (!a.read.common || a.read.common !== b.read.common) continue
-        // A worktree that differs from nothing conflicts with nothing.
-        if (a.read.changed.size === 0 || b.read.changed.size === 0) continue
-        if (!mayConflict(sets[first]!, sets[second]!)) continue
-        const key = `${a.read.commit} ${b.read.commit}`
-        let files = this.pairs.get(key)
-        if (!files) {
-          if (budget === 0) continue
-          budget -= 1
-          // eslint-disable-next-line no-await-in-loop -- Each pair is merged in turn.
-          const merge = await this.options.snapshots
-            .use(a.root, () => mergeTrees(a.root, a.read.commit, b.read.commit, a.read.env))
-            .catch((): Merge => ({ state: "unknown" }))
-          if (merge.state === "unknown") {
-            // Not known is not "no conflict": nothing is stored, and the two checkouts are read
-            // afresh next pass, as a snapshot commit may be gone (its folder rebuilt).
-            for (const each of [a, b]) {
-              const state = this.roots.get(each.root)
-              if (!state?.read) continue
-              state.read = { ...state.read, key: "" }
-              state.nextAt = 0
-            }
-            continue
-          }
-          files = merge.state === "conflict" ? merge.files : []
-          if (this.pairs.size > 256) this.pairs.clear()
-          this.pairs.set(key, files)
+  private between(reads: readonly { root: string; read: Read }[]): Promise<Conflicting> {
+    return this.pairs.among(
+      reads,
+      (a, b) =>
+        this.options.snapshots
+          .use(a.root, () => mergeTrees(a.root, a.read.commit, b.read.commit, a.read.env))
+          .catch((): Merge => ({ state: "unknown" })),
+      (...both) => {
+        // The two checkouts are read afresh next pass, as a snapshot commit may be gone (its
+        // folder rebuilt).
+        for (const { root } of both) {
+          const state = this.roots.get(root)
+          if (!state?.read) continue
+          state.read = { ...state.read, key: "" }
+          state.nextAt = 0
         }
-        if (files.length === 0) continue
-        add(a.root, b.root, files)
-        add(b.root, a.root, files)
-      }
-    return result
+      },
+    )
   }
 
   /**

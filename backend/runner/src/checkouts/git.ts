@@ -7,6 +7,7 @@ import { hiddenCharacter } from "@novadeck/protocol"
 import { gitEnv, gitPath } from "../git.js"
 import { killTree } from "../programs.js"
 import { ellipsized } from "../text.js"
+import { oneATurn } from "./turns.js"
 
 // Git, run for what a checkout holds: the Worktrees panel's works, the changes item's layers and
 // the snapshots both read.
@@ -47,43 +48,43 @@ const oneLine = (text: string, max: number): string => {
   return ellipsized(line, max, false)
 }
 
-// Runs git as the person would, with no shell, a fixed argument list and the environment
-// above. Switched off: a repository's file monitor hook program (git's own monitor stays,
-// as `limit.monitor` says), external diff programs, text conversion, a pager and prompts. Not switched off: clean filters (git-lfs, say) of
-// files whose stat changed, which run as in the person's own `git diff`. Output past
-// `cap` bytes ends the run: it is `cut` where `truncate`, else a failure. `env` adds
-// variables to the run (a private index file, an identity to commit as).
-export const git = (
+/** What bounds one git run, and what it is given. */
+type Limit = {
+  readonly cap: number
+  readonly truncate?: boolean
+  readonly monitor?: boolean
+  readonly env?: NodeJS.ProcessEnv
+  /** Text written to its standard input (a list of paths, say). */
+  readonly input?: string
+  /**
+   * For output of NUL-ended entries (`-z`): only the entries this keeps are kept, each with its
+   * NUL, as they arrive, so `cap` counts those alone and a long listing of the rest is read
+   * through whatever its length.
+   */
+  readonly entries?: (entry: string) => boolean
+  /** How long it may take, where that is more than `timing.gitMs`. */
+  readonly ms?: number
+  /**
+   * On a timeout, ask git to stop (SIGTERM, so it removes the lock files it holds) and kill
+   * it only after this many milliseconds. Windows has no graceful stop for a process tree
+   * here, so there it is ended at once, which is why callers keep `ms` generous.
+   */
+  readonly graceMs?: number
+}
+
+const launch = (
   cwd: string,
   args: readonly string[],
-  limit: {
-    readonly cap: number
-    readonly truncate?: boolean
-    readonly monitor?: boolean
-    readonly env?: NodeJS.ProcessEnv
-    /** Text written to its standard input (a list of paths, say). */
-    readonly input?: string
-    /**
-     * For output of NUL-ended entries (`-z`): only the entries this keeps are kept, each with its
-     * NUL, as they arrive, so `cap` counts those alone and a long listing of the rest is read
-     * through whatever its length.
-     */
-    readonly entries?: (entry: string) => boolean
-    /** How long it may take, where that is more than `timing.gitMs`. */
-    readonly ms?: number
-    /**
-     * On a timeout, ask git to stop (SIGTERM, so it removes the lock files it holds) and kill
-     * it only after this many milliseconds. Windows has no graceful stop for a process tree
-     * here, so there it is ended at once, which is why callers keep `ms` generous.
-     */
-    readonly graceMs?: number
-  },
+  limit: Limit,
+  scope: AbortSignal | undefined,
 ): Promise<Run> =>
   new Promise((done) => {
     const program = gitPath()
     if (!program) return done({ ok: false, kind: "no-git", status: 0, said: "" })
+    // Closed while it waited its turn: it never starts.
+    if (scope?.aborted)
+      return done({ ok: false, kind: "exit", status: -1, said: "Novadeck is closing." })
     let settled = false
-    const scope = gitScope.getStore()
     let timedOut = false
     let hard: ReturnType<typeof setTimeout> | undefined
     const finish = (run: Run) => {
@@ -142,8 +143,7 @@ export const git = (
         finish({ ok: false, kind: "timeout", status: 0, said: "" })
       }, limit.graceMs)
     }, limit.ms ?? timing.gitMs)
-    if (scope?.aborted) ended()
-    else scope?.addEventListener("abort", ended, { once: true })
+    scope?.addEventListener("abort", ended, { once: true })
     child.stdout?.on("data", (data: Buffer) => {
       if (capped) return
       let chunk = data
@@ -205,6 +205,21 @@ export const git = (
       finish({ ok: false, kind: "exit", status: code ?? -1, said, out, err })
     })
   })
+
+const inTurn = oneATurn()
+
+// Runs git as the person would, with no shell, a fixed argument list and the environment
+// above. Switched off: a repository's file monitor hook program (git's own monitor stays,
+// as `limit.monitor` says), external diff programs, text conversion, a pager and prompts. Not switched off: clean filters (git-lfs, say) of
+// files whose stat changed, which run as in the person's own `git diff`. Output past
+// `cap` bytes ends the run: it is `cut` where `truncate`, else a failure. `env` adds
+// variables to the run (a private index file, an identity to commit as). Started one
+// to a turn of the event loop, however many are asked for at once (see `oneATurn`).
+export const git = (cwd: string, args: readonly string[], limit: Limit): Promise<Run> => {
+  // The caller's own: a run that waits its turn starts outside it.
+  const scope = gitScope.getStore()
+  return inTurn(() => launch(cwd, args, limit, scope))
+}
 
 /**
  * How long to wait before reading a change again, given how long the last read `took`
