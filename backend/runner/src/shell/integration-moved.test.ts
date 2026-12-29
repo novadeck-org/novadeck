@@ -452,7 +452,7 @@ describe.skipIf(process.platform === "win32" || !existsSync(bash))(
         // eslint-disable-next-line no-await-in-loop -- One step after another.
         await rig.parks(second, moved, wrong)
         // eslint-disable-next-line no-await-in-loop -- One step after another.
-        await rig.hook(moved, "SessionStart", { source: "fork" })
+        await rig.hook(moved, "UserPromptSubmit", { prompt: "go" })
         expect(rig.bound(second)).toBe("b")
       }
     })
@@ -628,12 +628,15 @@ describe.skipIf(process.platform === "win32" || !existsSync(bash))(
       const answer = shipping.answer.bind(shipping)
       let went = () => {}
       const left = new Promise<void>((resolve) => (went = resolve))
+      let judged = false
       shipping.answer = async (...asked) => {
         const given = await answer(...asked)
+        judged = true
         await left
         return given
       }
       const asking = rig.hook(moved, "PreToolUse", push)
+      await expect.poll(() => judged).toBe(true)
       await rig.shows(second, printed)
       await expect.poll(() => rig.bound(second)).toBe(moved.id)
       went()
@@ -781,7 +784,7 @@ describe.skipIf(process.platform === "win32" || !existsSync(bash))(
       const moved = deck.session()
       const { rig, second, ring, waits } = await unanswered(deck, shell.home, moved)
       await rig.hook(moved, "SessionStart", { source: "fork" })
-      expect(rig.bound(second)).toBe(moved.id)
+      await expect.poll(() => rig.bound(second)).toBe(moved.id)
       await ring()
       expect(waits()).toBe(false)
     })
