@@ -11,6 +11,7 @@ import type { Nova } from "../harnesses/nova.js"
 import { harnesses } from "../harnesses/registry.js"
 import { agentLabel, agentLabelOf } from "../messaging/messages.js"
 import { sessionFolder } from "../worktrees/root.js"
+import type { Resuming } from "./binding/moved-resume.js"
 import { expectedAgent } from "./commands.js"
 import type { Record } from "./record.js"
 import { hasRun, type SavedTerminal } from "./saved-terminals.js"
@@ -311,7 +312,8 @@ export class Claims {
   /**
    * What a create judges of the session the app asks to resume in a restored terminal,
    * with `saved` its saved row: undefined unless it asks, and none for a command given.
-   * Its command carries the flags the session was launched with (`AgentReport.launch`).
+   * Its command carries the flags the session was launched with (`AgentReport.launch`). `goes`
+   * is how one from its harness's background service comes back (`binding/moved-resume.ts`).
    */
   judge(
     input: {
@@ -321,19 +323,23 @@ export class Claims {
     },
     saved: Pick<SavedTerminal, "agents"> | undefined,
     connected: boolean,
+    goes: Resuming = {},
   ): ResumeCheck | undefined {
     const { id, command, resume } = input
     if (command !== undefined || !resume) return undefined
     const report = saved?.agents[resume]
-    return this.check(
+    const checked = this.check(
       id,
       resume,
-      report?.sessionId,
+      goes.session ?? report?.sessionId,
       connected,
       undefined,
       report?.launch,
       report?.transcript,
     )
+    return checked.ok && goes.argv
+      ? { ...checked, argv: goes.argv, line: resumeLine(goes.argv) }
+      : checked
   }
 
   /**

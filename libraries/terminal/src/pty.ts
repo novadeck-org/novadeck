@@ -24,6 +24,7 @@ export {
   placement,
   processKey,
   processListing,
+  closeListMs,
   withBelow,
   type Followed,
   type Listed,

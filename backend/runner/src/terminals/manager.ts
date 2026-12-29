@@ -33,6 +33,7 @@ import type { CompanionItems, TerminalPlace } from "../companions/items.js"
 import type { ItemRecord } from "../companions/records.js"
 import { DomainError } from "../errors.js"
 import { blocking } from "../harnesses/activity.js"
+import { holderOf } from "../harnesses/bindings.js"
 import { deliveredKeys, harnesses } from "../harnesses/registry.js"
 import { Feedback } from "../messaging/feedback.js"
 import { Inbox, type AskAnswer } from "../messaging/inbox.js"
@@ -47,7 +48,9 @@ import type { HintFacts } from "../voice/hint.js"
 import { ownedWorktrees, worktreeHost, type WorktreesWiring } from "../worktrees/calls.js"
 import { Approvals } from "./approvals.js"
 import { Bindings } from "./binding/facts.js"
-import { Reports } from "./binding/reports.js"
+import { resumeOf } from "./binding/moved-resume.js"
+import { Moved } from "./binding/moved.js"
+import { Reports, type ReportsHost } from "./binding/reports.js"
 import { Shown } from "./binding/shown.js"
 import { savedSession } from "./binding/standing.js"
 import { callerOf } from "./callers.js"
@@ -204,6 +207,7 @@ export class Terminals {
   private readonly shown: Shown
   /** The hooks' reports and asks of each terminal's agents, taken in the order they came. */
   private readonly reporting: Reports
+  private readonly moved: Moved
   /**
    * Everything that types into terminals' agents, through one input queue per terminal:
    * the doorbell, prompts, interrupts and answers, with the dialogs it reads.
@@ -380,13 +384,15 @@ export class Terminals {
       stopping: () => this.stopping,
       scopes: this.pty.scopes,
       handlers: {
-        report: (report) => this.reporting.queueReport(report),
-        ask: (report, deadline, gate) => this.reporting.queueAsk(report, deadline, gate),
+        report: (report) => this.moved.report(report),
+        ask: (report, deadline, gate) => this.moved.ask(report, deadline, gate),
         gating: (agent, event) => options.shipping?.gating(agent, event) ?? false,
-        ack: (ack) => this.acknowledge(ack),
-        call: (call) => this.calls.call(call),
+        ack: (ack) => this.moved.ack(ack, (own) => this.acknowledge(own)),
+        call: (call) => this.moved.call(call, (own) => this.calls.call(own)),
+        serves: (from, gone) => this.moved.serves(from, gone),
         tools: (from, session, listed) => {
-          if (callerOf(this.records, from)) this.typing.mcpSession(from.terminalId, session, listed)
+          if (!from.background && callerOf(this.records, from))
+            this.typing.mcpSession(from.terminalId, session, listed)
         },
       },
     })
@@ -526,7 +532,7 @@ export class Terminals {
       options: () => this.options,
       alive,
     })
-    this.reporting = new Reports({
+    const reported: ReportsHost = {
       records: () => this.records,
       messaging: () => this.messaging,
       inbox: () => this.inbox,
@@ -542,7 +548,9 @@ export class Terminals {
       platform: () => this.options.platform,
       worktrees: () => this.options.worktrees,
       shipping: () => this.options.shipping,
-    })
+    }
+    this.reporting = new Reports(reported)
+    this.moved = new Moved({ ...reported, token: () => this.launcher.background }, this.reporting)
     this.companion = new Companion(this.options.items, {
       records: () => this.records,
       saved: (terminalId) => this.saves.saved(terminalId),
@@ -705,6 +713,7 @@ export class Terminals {
         detailed: (record) => this.streams.detailed(record),
         detailWatched: (terminalId) => this.streams.detailWatched(terminalId),
         endExited: (record) => this.bindings.endExited(record),
+        unheard: (record, nonce) => void this.moved.unheard(record, nonce),
         queued: (terminalId, work) =>
           void this.reporting.queue(terminalId, () => Promise.resolve(work()), undefined),
         alive,
@@ -868,6 +877,7 @@ export class Terminals {
       const shell = await this.launcher.executable(cwd, environment)
       const integration = await this.launcher.shellIntegration()
       const connected = await this.launcher.connected(input.resume)
+      const goes = await resumeOf(input.resume, saved?.agents, this.options.platform)
       const env = await environment
       const opened = saved ? await this.saves.open(saved) : null
       if (this.stopping) throw new DomainError("CLOSING")
@@ -898,7 +908,7 @@ export class Terminals {
       const work = saved?.work ?? null
       const command = input.command ?? saved?.command ?? null
       const titled = summaryTitle(naming, { handle, command })
-      const judged = this.claims.judge(input, saved, connected)
+      const judged = this.claims.judge(input, saved, connected, goes)
       const resume = judged?.ok ? judged : undefined
       // Its agent sleeps: this create is its wake, and a plain shell it ends in keeps its lead.
       // Unseen, a wake that can't resume leaves it asleep, as it was.
@@ -1022,6 +1032,7 @@ export class Terminals {
         shown = showRestored(record.terminal, text, at, input.id, note)
       }
       this.listen(record)
+      this.moved.attached(record, input.resume, goes)
       this.announce(record)
       this.sampler.start()
       this.saves.save(record, false)
@@ -1292,9 +1303,15 @@ export class Terminals {
           const shell = await this.launcher.executable(cwd, environment, record.shell, input.resume)
           const integration = await this.launcher.shellIntegration()
           const connected = await this.launcher.connected(input.resume)
+          const goes = await resumeOf(input.resume, record.agents, this.options.platform)
           const env = await environment
           return (restart) => {
-            const judged = this.claims.judge({ id: record.summary.id, ...input }, record, connected)
+            const judged = this.claims.judge(
+              { id: record.summary.id, ...input },
+              record,
+              connected,
+              goes,
+            )
             const resume = judged?.ok ? judged : undefined
             const { spec, started } = this.launcher.launch(
               shell,
@@ -1358,6 +1375,7 @@ export class Terminals {
             } catch (error) {
               throw startFailed(started, error)
             }
+            this.moved.attached(record, input.resume, goes)
             this.announce(record)
             this.sampler.start()
             // Saved at once, once the earlier screen is on it.
@@ -1896,6 +1914,7 @@ export class Terminals {
       this.shown.screenTitled(record, child, title)
     })
     terminal.on("cwd", (cwd, child, taken) => this.prompted(record, child, cwd, taken))
+    terminal.on("marked", (code) => this.moved.seen(record, code))
     terminal.on("launched", (launch, child) => this.startups.launched(record, child, launch))
     // No marker keeps a line that is no longer the one it marked.
     terminal.on("reset", () => forgetPrompts(record))
@@ -1932,6 +1951,7 @@ export class Terminals {
     record.changed = true
     const moved = cwd !== record.summary.cwd
     const binding = record.bound?.binding ?? null
+    const holder = binding && holderOf(binding)
     // The agent it was started to run left without ever binding a session (a failed
     // login, Ctrl-C at startup, a declined trust): the lead it had ends with it. One bound
     // ends the lead only once its process is gone; suspended with Ctrl+Z it still runs,
@@ -1942,8 +1962,8 @@ export class Terminals {
       // Or the agent a Ctrl+Z left suspended, found gone with no session bound since.
       else if (ran || (record.suspended !== null && !alive(record.suspended)))
         this.bindings.endLeadGone(record)
-    } else if (binding.instance && alive(binding.instance)) {
-      record.suspended = binding.instance
+    } else if (holder && alive(holder)) {
+      record.suspended = holder
     } else this.bindings.endLeadGone(record)
     // Nothing came of the agent the shell was opened to run: it is a plain shell now.
     if (binding === null && (ran || cancelled)) endExpecting(record, this.messaging, this.murmur)

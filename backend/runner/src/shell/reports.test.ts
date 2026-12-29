@@ -107,6 +107,40 @@ const refused = (id: number) => ({
 })
 
 describe("relay sessions", () => {
+  it("offers a session started outside Novadeck its tools only where the runner knows it", async ({
+    resources,
+  }) => {
+    const known = "/home/me/.claude/jobs/1f9a65d2"
+    let left = false
+    const reports = await listenForReports(
+      handlers({
+        serves: async ({ background }, gone) => {
+          if (background?.job === known) return true
+          await new Promise((resolve) => gone.addEventListener("abort", resolve))
+          left = true
+          return false
+        },
+      }),
+    )
+    resources.defer(() => reports.close())
+    const { endpoint } = reports
+    const from = (job: string) => hello({ terminalId: "", background: { job, outside: true } })
+    const ping = rpc({ id: 1, method: "ping" })
+    // One that isn't is told nothing, for as long as its agent runs.
+    const other = connect(endpoint).setEncoding("utf8")
+    let heard = ""
+    other.on("data", (chunk: string) => (heard += chunk))
+    other.write(`${from("/other/jobs/0")}\n`)
+    await new Promise((resolve) => setTimeout(resolve, 100))
+    expect([heard, left]).toEqual(["", false])
+    other.end()
+    await expect.poll(() => left).toBe(true)
+    await expect(relay(endpoint, [from(known), ping, end])).resolves.toEqual([
+      { relay: 2, ok: true },
+      { jsonrpc: "2.0", id: 1, result: {} },
+    ])
+  })
+
   it("answers an agent's session over one connection, with the terminal's token", async ({
     resources,
   }) => {
@@ -574,6 +608,33 @@ describe("relay hooks", () => {
     expect(asked).toMatchObject([{ event: "Stop", instance: "42", payload: { session_id: "a" } }])
     await relay(reports.endpoint, [hook(), JSON.stringify({ ack: "zyxwvutsrqponmlkjihgfedc" })])
     expect(acks).toHaveLength(1)
+  })
+
+  it("says which background session a hook, its acknowledgement and a call come from", async ({
+    resources,
+  }) => {
+    const acks: Ack[] = []
+    const asked: Report[] = []
+    const reports = await listenForReports(
+      handlers({
+        ask: async (taken) => {
+          asked.push(taken)
+          return { leaseId: lease, stdout: "printed" }
+        },
+        ack: (ack) => acks.push(ack),
+      }),
+    )
+    resources.defer(() => reports.close())
+    const background = { job: "/home/me/.claude/jobs/ea447efb" }
+    await relay(reports.endpoint, [hook({ background }), JSON.stringify({ ack: lease })])
+    await expect.poll(() => acks).toEqual([{ terminalId: "t", token, background, leaseId: lease }])
+    expect(asked).toMatchObject([{ background }])
+    // One that names none, as every ordinary session's, or nothing a folder may be, has none.
+    for (const given of [{}, { background: null }, { background: { job: 7 } }, { background: "x" }])
+      // eslint-disable-next-line no-await-in-loop -- In turn, so each is read where it was asked.
+      await relay(reports.endpoint, [hook(given)])
+    expect(asked).toHaveLength(5)
+    for (const taken of asked.slice(1)) expect(taken).not.toHaveProperty("background")
   })
 
   it("answers a hook with no runner token, reporting nothing", async ({ resources }) => {

@@ -5,7 +5,7 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { setTimeout as sleep } from "node:timers/promises"
 
-import type { Report } from "@novadeck/harness-core/report"
+import type { Background, Report } from "@novadeck/harness-core/report"
 import type { AgentName } from "@novadeck/protocol"
 
 import { logs } from "../log.js"
@@ -25,8 +25,19 @@ export type HookAnswer = { readonly leaseId: string | null; readonly stdout: str
 /** The answer to an ask that failed, took too long, or could not be read. */
 export const unheard: HookAnswer = { leaseId: null, stdout: null }
 
+/**
+ * Who a relay speaks for: a terminal and its token, as the environment it runs in names them. In
+ * a `background` session that terminal is only the one its service was started from, and the
+ * token may be the runner's own for such sessions (see `terminals/binding/moved.ts`).
+ */
+export type Sender = {
+  readonly terminalId: string
+  readonly token: string
+  readonly background?: Background
+}
+
 /** A hook's word that it printed what a lease delivers. */
-export type Ack = { readonly terminalId: string; readonly token: string; readonly leaseId: string }
+export type Ack = Sender & { readonly leaseId: string }
 
 /**
  * What Novadeck's MCP server forwards: a tool call an agent made in a terminal, which
@@ -42,10 +53,8 @@ export type Ack = { readonly terminalId: string; readonly token: string; readonl
  * terminal works on (see `terminals/describe-request.ts`); the runner reads `request`, and nothing
  * here does.
  */
-export type Call = {
+export type Call = Sender & {
   readonly type: CallType
-  readonly terminalId: string
-  readonly token: string
   readonly request: { readonly [key: string]: unknown }
 }
 
@@ -117,12 +126,17 @@ export const unansweredCalls = {
 } as const satisfies { readonly [type in CallType]: { ok: false; reason: string } }
 
 /** Who sent a message: a terminal, and a token that could be the runner's. */
-const sender = (value: Fields): { terminalId: string; token: string } | undefined => {
+const sender = (value: Fields): Sender | undefined => {
   const { terminalId, token } = value
   if (typeof terminalId !== "string" || terminalId.length > 64) return undefined
   // The runner's tokens are 48 hex digits; anything else cannot match one.
   if (typeof token !== "string" || !/^[0-9a-f]{48}$/.test(token)) return undefined
-  return { terminalId, token }
+  const { job, outside: said } = object(value.background) ? value.background : {}
+  const outside = said === true
+  // As long as a path may be: a longer one names no folder.
+  return typeof job === "string" && job !== "" && job.length <= 4_096
+    ? { terminalId, token, background: { job, ...(outside && { outside }) } }
+    : { terminalId, token }
 }
 
 // A relay's first line, but for a hook's, and its acknowledgement are short: a terminal,
@@ -344,11 +358,12 @@ export type ReportHandlers = {
    * (`listed`), or closed after that (not): `from` is the terminal and token its relay
    * named, `session` the connection's own id, the same for both.
    */
-  readonly tools: (
-    from: { terminalId: string; token: string },
-    session: string,
-    listed: boolean,
-  ) => void
+  readonly tools: (from: Sender, session: string, listed: boolean) => void
+  /**
+   * Told once an agent in a session started outside Novadeck is a terminal's, and so offered its
+   * tools: true then, and false should it have `gone` before.
+   */
+  readonly serves?: (from: Sender, gone: AbortSignal) => Promise<boolean>
   /**
    * A launcher's fetch of Novadeck's own copy of an agent, by `name` (`nova`), in the terminal
    * its relay named: settles once it is in place, with the variables the agent is given where
@@ -468,7 +483,7 @@ export const listenForReports = async (
       : join(directory, "reports.sock")
   // A relay's call: the terminal and token it named, answered within `answerMs`.
   const relayCall =
-    (from: { terminalId: string; token: string }): McpCall =>
+    (from: Sender): McpCall =>
     (type, request) =>
       within(
         handlers.call({ type, ...from, request }).catch((error: unknown) => {
@@ -491,7 +506,7 @@ export const listenForReports = async (
     let lease: string | undefined
     // Whether the acknowledgement was taken, or none can come; nothing more is read.
     let done = false
-    const take = (from: { terminalId: string; token: string }) => {
+    const take = (from: Sender) => {
       if (lease === undefined) return
       const end = text.indexOf("\n")
       if (end < 0) return
@@ -648,12 +663,29 @@ export const listenForReports = async (
         const from = sender(value)
         // Its own id, so a close tells which of a terminal's sessions ended.
         const session = randomUUID()
-        serveSession(
-          socket,
-          text.slice(end + 1),
-          from && relayCall(from),
-          version,
-          from && ((listed) => handlers.tools(from, session, listed)),
+        const rest = text.slice(end + 1)
+        const serve = () =>
+          serveSession(
+            socket,
+            rest,
+            from && relayCall(from),
+            version,
+            from && ((listed) => handlers.tools(from, session, listed)),
+          )
+        if (!from?.background?.outside) return serve()
+        // It may have nothing to do with Novadeck: its relay answers the agent itself until it is
+        // taken, and sends nothing before.
+        const gone = new AbortController()
+        const leave = () => gone.abort()
+        socket.once("end", leave).once("close", leave).resume()
+        const served = handlers.serves?.(from, gone.signal) ?? Promise.resolve(false)
+        served.then(
+          (ok) => {
+            socket.off("end", leave).off("close", leave)
+            if (ok) serve()
+            else socket.destroy()
+          },
+          () => socket.destroy(),
         )
         return
       }

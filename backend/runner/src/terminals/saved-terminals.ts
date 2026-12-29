@@ -65,6 +65,13 @@ export type AgentReport = {
    * known, and a new session starts with its own.
    */
   readonly knew?: Knew
+  /**
+   * The background session it runs as, by its harness's folder for it (`Binding.moved`):
+   * stopped before the session is resumed, as its harness refuses to while it runs.
+   */
+  readonly job?: string
+  /** The session it was before ← moved it into that service, saved where the new one isn't yet. */
+  readonly before?: string
 }
 
 /**

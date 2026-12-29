@@ -13,6 +13,7 @@ import { severs, useField, type OwnedFlags } from "@novadeck/harness-core/launch
 import { beside, flavourOf, homeAbove } from "@novadeck/harness-core/paths"
 import type { Report } from "@novadeck/harness-core/report"
 
+import { claudeBackground } from "./background.js"
 import { box, slice } from "./box.js"
 import { conversation, conversations } from "./conversation.js"
 import { claudeApart } from "./daemon.js"
@@ -297,4 +298,6 @@ export const claude = {
   watchActor: followSubagent,
   // Its background service, shared by the person's sessions, which a close leaves (daemon.ts).
   apart: claudeApart,
+  // The sessions that service runs, which any terminal's agents view may show (background.ts).
+  background: claudeBackground,
 } satisfies Harness

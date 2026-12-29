@@ -510,6 +510,8 @@ export type Harness = {
    * Code's background service.
    */
   readonly apart?: Apart
+  /** The sessions it runs in that service, where a terminal may show them (Claude Code's ←). */
+  readonly background?: BackgroundSessions
   /**
    * How long, in milliseconds, its agent is left running after a turn's end was told before
    * Novadeck ends it: where its hook reports a turn's end before the agent has saved the
@@ -545,6 +547,44 @@ export type ApartProcess = { readonly pid: number; readonly start: string }
 export type Apart = (closed: {
   readonly transcript?: string | undefined
 }) => Promise<readonly ApartProcess[]>
+
+/**
+ * What a harness that runs sessions in a background service says of one, by the folder it keeps
+ * it in (`Background.job`), so Novadeck can tell which terminal shows it.
+ */
+export type BackgroundSessions = {
+  /**
+   * The process of a terminal's `session` whose conversation went on as `job`, now session
+   * `next`, as the harness's own files say, which are only read; undefined where they don't say
+   * so. A hint: the process is the caller's to check, and its absence says nothing.
+   */
+  readonly parked: (
+    job: string,
+    session: { readonly pid: string; readonly sessionId: string },
+    next: string,
+  ) => Promise<ApartProcess | undefined>
+  /**
+   * The name of the folder the session of a terminal's own process went on in, if it did, as the
+   * harness's own files say, found from `path`, a transcript or a job's folder of its.
+   */
+  readonly moved: (
+    path: string,
+    session: { readonly pid: string; readonly sessionId: string },
+  ) => Promise<string | undefined>
+  /**
+   * The process the service runs the session as now, as the harness's own files say, which are
+   * only read; the process is the caller's to check. Undefined where none is named: the session
+   * resumes in a terminal as any other.
+   */
+  readonly running: (job: string) => Promise<ApartProcess | undefined>
+  /** The words that show in a terminal the session the service runs, which runs on. */
+  readonly attach: (job: string) => readonly string[]
+  /**
+   * A hook's answer `stdout` with `sequence` added, for the harness to write to the terminal that
+   * shows the session, and to no other; the agent never sees it.
+   */
+  readonly showing: (stdout: string, sequence: string) => string
+}
 
 /**
  * What a harness knows of agents' messaging (see dev-docs/agent-messaging.md): what its hooks
@@ -765,7 +805,11 @@ export type Start = { readonly command: string; readonly args?: readonly string[
  * How agents start what Novadeck installs for them: its MCP server, which they start
  * without a shell that could expand a variable.
  */
-export type Launchers = { readonly mcp: Start }
+export type Launchers = {
+  readonly mcp: Start
+  /** The hook's launcher, by its path, which Novadeck's shells name in NOVADECK_HOOK. */
+  readonly hook?: string
+}
 
 /** What the machine does to a hook before the hook's own command runs. */
 export type Machine = {

@@ -1,6 +1,7 @@
 import type { AgentName } from "@novadeck/protocol"
 import type { ApartProcess } from "@novadeck/terminal/pty"
 
+import { holderOf } from "../harnesses/bindings.js"
 import { harnesses } from "../harnesses/registry.js"
 import type { Record } from "./record.js"
 
@@ -24,11 +25,12 @@ export const shutdownTreesMs = 3_000
 /**
  * The pid of the agent bound to this terminal, as its hooks told it, for a close or a quit
  * to follow what it started; the pty goes by it only if it still holds the foreground.
+ * For a session its harness's background service runs, the process that shows it here.
  * Undefined with none yet: Codex and Antigravity bind at their first turn, before which they
  * have started no tool to leave behind.
  */
 export const agentProcess = (record: Pick<Record, "bound"> | undefined): number | undefined => {
-  const pid = Number(record?.bound?.binding.instance ?? Number.NaN)
+  const pid = Number((record?.bound && holderOf(record.bound.binding)) ?? Number.NaN)
   return Number.isSafeInteger(pid) && pid > 1 ? pid : undefined
 }
 

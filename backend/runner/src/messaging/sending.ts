@@ -138,6 +138,10 @@ const stuckRoute = (why: string): string =>
   `the recipient is asleep, and can't be woken now: ${why}. This message waits there, and ` +
   "wakes it once it can be"
 
+/** What `send` says of a queued message to an agent that can't be rung now, for `why`. */
+const astrayRoute = (why: string): string =>
+  `it can't be rung now: ${why}. This message waits there, and rings it once it can be`
+
 /** A message on its way, as a close of its sender tells of it: whether it waits held too. */
 export type OnTheWay = Pick<Message, "id" | "sentAt"> & { readonly held: boolean }
 
@@ -214,10 +218,12 @@ export const deliveredBytes = (message: Message): number => {
   // Agent messages use the longer lead note. Person replies use their own note and nonce.
   // Its sender may close before it arrives, which marks it so.
   // The notes on peers' messages are worded for how agents work together: the longer counts.
+  // The shipping gate, which the person may turn on while it waits, adds to the note's rules.
   const texts = agentMode.options.map((mode) =>
     wrap([message], () => message.response === undefined, "x".repeat(markLength), {
       fromClosed: () => message.response === undefined,
       mode,
+      gated: true,
     }),
   )
   return Math.max(
@@ -1066,6 +1072,8 @@ export class Sending {
       const stuck = this.host.sessions.stuck(recipient.terminalId)
       return { ...base, asleep: true, route: stuck ? stuckRoute(stuck) : asleepRoute }
     }
+    const astray = this.host.sessions.stuck(recipient.terminalId)
+    if (astray) return { ...base, route: astrayRoute(astray) }
     const agent = standingOf(recipient)?.agent ?? recipient.shown?.agent
     const profile = agent ? harnesses[agent].messaging : undefined
     return {

@@ -229,6 +229,8 @@ export type TypingHost = {
   readonly detailWatched: (terminalId: string) => boolean
   /** Ends the binding of an agent known to have exited. */
   readonly endExited: (record: Record) => void
+  /** No hook told of a ring whose line was submitted there (`Moved.unheard`). */
+  readonly unheard: (record: Record, nonce: string) => void
   /** Runs `work` in the terminal's turn of reports, after what is queued there. */
   readonly queued: (terminalId: string, work: () => void) => void
   /** Whether process `pid` still runs. */
@@ -1256,6 +1258,7 @@ export class Typing {
       working: (terminalId, bound) => agentWorking(this.host.messaging(), terminalId, bound),
       stopping: () => this.host.stopping(),
       toolsWait: (terminalId) => this.tools.wait(terminalId),
+      unheard: (record, nonce) => this.host.unheard(record, nonce),
     })
   }
 }

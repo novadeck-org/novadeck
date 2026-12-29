@@ -1154,6 +1154,102 @@ describe("delivery through hooks", () => {
     })
   })
 
+  it("refuses what the shipping gate's note would leave too large, and delivers what it takes, in every harness", () => {
+    // The longest text a send takes, of a character that grows as it is escaped.
+    const text = (size: number) => "<".repeat(size)
+    let [size, refused] = [1, 4_096]
+    while (refused - size > 1) {
+      const middle = Math.floor((size + refused) / 2)
+      if (create().send("A", "fox", text(middle)).ok) size = middle
+      else refused = middle
+    }
+    for (const agent of agentNames)
+      for (const covered of [false, true]) {
+        const { messaging, follow, ask, send } = create(undefined, undefined, {
+          gated: () => covered,
+        })
+        // Its lead's messages carry the longer note.
+        const bound = binding(agent, "s-owl", "3")
+        messaging.register("C", here, "owl", "A")
+        follow("C", bound)
+        sent(send("A", "owl", text(size)))
+        sent(send("A", "owl", "behind it"))
+
+        const [event] = Object.entries(harnesses[agent].messaging.asks).find(
+          ([, kind]) => kind === "prompt",
+        )!
+        for (let turn = 0; turn < 2; turn += 1) {
+          const { leaseId } = ask("C", bound, event, [started(bound)])
+          if (leaseId) messaging.acknowledge("C", leaseId)
+          messaging.observe("C", [stopped(bound)])
+        }
+        expect(
+          messages(messaging, "C").map(({ state }) => state),
+          `${agent}, covered ${covered}`,
+        ).toEqual(["delivered", "delivered"])
+      }
+  })
+
+  it("delivers one kept from before that fits only without the gate's note, and those behind it, in every harness", () => {
+    // Fits a delivery alone, and no more with the note the shipping gate adds to its lead's rules.
+    const text = "<".repeat(1_567)
+    for (const agent of agentNames) {
+      const records = memoryMessages()
+      const bound = binding(agent, "s-owl", "3")
+      const kept = (id: string, words: string, sentAt: number) =>
+        records.saveMessage({
+          id,
+          projectId: "p",
+          thread: "t-old",
+          hop: 1,
+          from: {
+            kind: "agent",
+            terminalId: "A",
+            handle: "moth",
+            agent: "claude",
+            sessionId: "s-claude",
+          },
+          to: { terminalId: "C", handle: "owl", agent, sessionId: "s-owl" },
+          text: words,
+          sentAt,
+          state: "queued",
+          deliveredAt: null,
+          notified: true,
+          stopped: false,
+          fromLead: true,
+          toLead: false,
+        })
+      kept("m-large", text, 999_000)
+      kept("m-behind", "behind it", 999_500)
+      const { messaging, follow, ask, send } = create(records, undefined, { gated: () => true })
+      messaging.register("C", here, "owl", "A")
+      follow("C", bound)
+
+      const [event] = Object.entries(harnesses[agent].messaging.asks).find(
+        ([, kind]) => kind === "prompt",
+      )!
+      const turn = () => {
+        const { leaseId, stdout } = ask("C", bound, event, [started(bound)])
+        if (leaseId) messaging.acknowledge("C", leaseId)
+        messaging.observe("C", [stopped(bound)])
+        return stdout!
+      }
+      const first = turn()
+      expect(first, agent).toContain("m-large")
+      expect(Buffer.byteLength(first), agent).toBeLessThanOrEqual(8_192)
+      expect(first, agent).not.toContain("request_permit")
+      // The one behind it came along where a harness's output had room, else comes next.
+      if (first.includes("m-behind")) sent(send("A", "owl", "later"))
+      const second = turn()
+      expect(first + second, agent).toContain("m-behind")
+      // With room for it, a delivery brings the gate's note, which the session wasn't given.
+      expect(second, agent).toContain("request_permit")
+      expect(new Set(messages(messaging, "C").map(({ state }) => state)), agent).toEqual(
+        new Set(["delivered"]),
+      )
+    }
+  })
+
   it("makes messages gone once restoring is over for a terminal never restored, until it is", () => {
     const records = memoryMessages()
     const first = create(records)

@@ -87,6 +87,12 @@ export type Live = Scope & {
   /** Why the doorbell last found the idle agent unringable, from its screen; null if not. */
   waits: Waits | null
   /**
+   * Why it isn't rung though its agent looks idle: its last ring reached a session that isn't
+   * its own (`terminals/binding/moved.ts`), as each one after it would. Until its root changes
+   * or takes a prompt, or the wait it was stopped for is over (`Deliveries.astray`).
+   */
+  astray: string | null
+  /**
    * Since when its agent has been idle without a break (Settled, Ready, Fresh, Drafting or
    * Unknown), what the doorbell rings or looks at; null while it isn't.
    */
@@ -150,6 +156,7 @@ export const started = (
   withdrawing: null,
   keyedAt: 0,
   waits: null,
+  astray: null,
   idleSince: null,
   unconfirmed: [],
   promptBehindTurn: false,

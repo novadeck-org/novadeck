@@ -136,7 +136,7 @@ export class Leasing {
     const mark = newMark()
     const mode = this.host.mode?.() ?? defaultAgentMode
     const agent = live.root?.agent ?? live.resting?.agent
-    const gated = (agent !== undefined && this.host.gated?.(agent)) || false
+    const covered = (agent !== undefined && this.host.gated?.(agent)) || false
     // A message whose sender closed since says so, as no reply reaches it.
     const fromClosed = (message: Message) => {
       const sender = senderTerminal(message.from)
@@ -144,12 +144,23 @@ export class Leasing {
         return this.host.closedThere?.(message) ?? false
       return sender !== undefined && this.host.sessions.closed(sender)
     }
-    // A message kept before its mark was sized for may not fit with it: it goes unmarked,
-    // rather than block every message behind it.
+    // A message kept before its mark or the shipping gate's note was sized for may not fit
+    // with them: it goes unmarked, then without that note, rather than block every message
+    // behind it. The gate says how to get a permit itself, as it refuses a command.
     const first = queued.slice(0, 1)
-    const marks =
-      byteLength(print(wrap(first, isFromLead, mark, { held, fromClosed, mode, gated }))) <=
-      maxDeliveryBytes
+    const fits = (marked: boolean, noted: boolean) =>
+      byteLength(
+        print(
+          wrap(first, isFromLead, mark, {
+            held,
+            mode,
+            gated: noted,
+            ...(marked && { fromClosed }),
+          }),
+        ),
+      ) <= maxDeliveryBytes
+    const gated = covered && (fits(true, true) || fits(false, true))
+    const marks = fits(true, gated)
     const wrapped = (taken: readonly Message[]) =>
       wrap(taken, isFromLead, mark, { held, mode, gated, ...(marks && { fromClosed }) })
     const prints = (taken: readonly Message[]) => byteLength(print(wrapped(taken)))

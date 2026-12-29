@@ -23,7 +23,18 @@ export type Binding = {
   readonly version?: string
   /** That `version` is the release that created the session, which a resume may not run. */
   readonly created?: true
+  /**
+   * Set where the session runs in its harness's background service, not in the terminal that
+   * shows it (Claude Code's ←): the `job` it is kept as, and the `holder`, the terminal's own
+   * process, which shows it; null where that isn't known. The session's process (`instance`)
+   * outlives the terminal, so only the holder says whether the agent is still there.
+   */
+  readonly moved?: { readonly job: string; readonly holder: string | null }
 }
+
+/** The process that holds the terminal for a binding: the session's own, but for a moved one. */
+export const holderOf = (binding: Pick<Binding, "instance" | "moved">): string | null =>
+  binding.moved ? binding.moved.holder : binding.instance
 
 /** The harness version a binding knows, or null while it does not. */
 export const versionOf = (binding: Pick<Binding, "version"> | null | undefined): string | null =>
@@ -198,6 +209,12 @@ export const observe = (
     state.binding?.agent === event.agent && state.binding.sessionId === event.sessionId
       ? state.binding
       : undefined
+  // The background session goes on as the same job, whatever session it runs next (`/clear`).
+  const moved =
+    state.binding?.agent === event.agent &&
+    (event.instance === null || event.instance === state.binding.instance)
+      ? state.binding.moved
+      : undefined
   const turn = same ? known.turn : undefined
   const told = same ? known.told : undefined
   const endedAt = same ? known.endedAt : undefined
@@ -235,6 +252,8 @@ export const observe = (
       ...(endedAt !== undefined && { endedAt }),
       ...(launch !== undefined && launch.length > 0 && { launch }),
       ...(knew && { knew }),
+      ...(moved && { job: moved.job }),
+      ...(moved && same && known.before && { before: known.before }),
     },
   }
   return event.startedAt > (facts.promptedAt ?? 0)
@@ -249,6 +268,7 @@ export const observe = (
           instance: event.instance ?? state.binding?.instance ?? null,
           ...(kept?.version !== undefined && { version: kept.version }),
           ...(kept?.created && { created: true as const }),
+          ...(moved && { moved }),
         },
         cwd: event.cwd ?? state.cwd,
       }

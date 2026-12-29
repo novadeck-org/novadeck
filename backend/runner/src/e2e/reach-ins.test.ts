@@ -28,6 +28,7 @@ const reaching = [
   "detached.e2e.ts",
   "doorbell.e2e.ts",
   "listing.mixed.e2e.ts",
+  "moved-session.e2e.ts",
   "person.e2e.ts",
   "priority.e2e.ts",
   "probes/agent-exit.e2e.ts",
@@ -132,7 +133,7 @@ describe("the e2e reach-ins", () => {
     expect(inside.messaging.delivery(id)).toHaveProperty("box")
   })
 
-  it("transcripts' and version's: records, and a bound session's binding", async ({
+  it("transcripts', version's and moved-session's: records, and a bound session's binding", async ({
     resources,
   }) => {
     const { inside, id } = await running(resources)

@@ -255,7 +255,7 @@ export class Deliveries {
    */
   stalled(terminalId: string): boolean {
     const live = this.host.sessions.get(terminalId)
-    if (!live) return false
+    if (!live || live.astray !== null) return false
     const { delivery } = live
     if (
       !waitsIn(delivery, promptsInBackground(live)) ||
@@ -295,7 +295,8 @@ export class Deliveries {
    */
   ringable(terminalId: string): boolean {
     const live = this.host.sessions.get(terminalId)
-    return live !== undefined && ringableSince(live.delivery) !== undefined && this.waiting(live)
+    if (!live || live.astray !== null) return false
+    return ringableSince(live.delivery) !== undefined && this.waiting(live)
   }
 
   /** Whether messages wait for the terminal's root session (or the one about to bind). */
@@ -511,6 +512,25 @@ export class Deliveries {
     return delivery?.state === "ringing" ? delivery.nonce : undefined
   }
 
+  /**
+   * The ring with that nonce reached a session that isn't the terminal's: none more, for `why`,
+   * or none for `forMs`, after which a line it left in the box is still Novadeck's to submit.
+   */
+  astray(terminalId: string, nonce: string, why: string, forMs?: number): void {
+    const live = this.host.sessions.get(terminalId)
+    if (!live) return
+    live.astray = why
+    if (forMs === undefined) live.unconfirmed = live.unconfirmed.filter((each) => each !== nonce)
+    else
+      setTimeout(() => {
+        if (this.host.sessions.get(terminalId) !== live || live.astray !== why) return
+        live.astray = null
+        this.host.store.changed(terminalId)
+      }, forMs).unref()
+    this.step(live, { type: "ring-failed", nonce })
+    this.host.store.changed(terminalId)
+  }
+
   /** The ring with that nonce failed: the terminal is Unknown, and its messages wait. */
   ringFailed(terminalId: string, nonce: string): void {
     const live = this.host.sessions.get(terminalId)
@@ -523,6 +543,7 @@ export class Deliveries {
     switch (event.type) {
       case "turn-started": {
         const { epoch } = live.delivery
+        live.astray = null
         if (event.replies) live.lineAt = this.host.now()
         // Whose turn it is, and what it did to the box, delivery alone decides.
         const prompted = {

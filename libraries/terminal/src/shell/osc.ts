@@ -67,6 +67,27 @@ export const launchCode = 6973
  */
 export const takenMark = "taken"
 
+/**
+ * The mark a harness writes to the terminal showing a session, for Novadeck to tell which one
+ * does: `OSC 777 ; novadeck ; <code> BEL`. Claude Code writes only a few codes for a hook
+ * (`terminalSequence`), of which 777 is the one terminals give no meaning but by its first word.
+ */
+export const markCode = 777
+
+/** What a hook answers with for its harness to write the mark of `code`. */
+export const markOf = (code: string): string => `\x1b]${markCode};novadeck;${code}\x07`
+
+// eslint-disable-next-line no-control-regex -- The mark's own codes.
+const wholeMark = /\x1b\]777;novadeck;[A-Za-z0-9_-]{8,64}(?:\x07|\x1b\\)/g
+
+/** What a program drew, without Novadeck's own marks, for those who draw it again. */
+export const withoutMarks = (text: string): string =>
+  text.includes("\x1b]777;novadeck;") ? text.replace(wholeMark, "") : text
+
+/** The code in an OSC 777 report's data; undefined for another program's. */
+export const markedCode = (data: string): string | undefined =>
+  /^novadeck;([A-Za-z0-9_-]{8,64})$/.exec(data)?.[1]
+
 /** What a launch report says: the terminal it was meant for and the program it starts. */
 export type Launch = { readonly terminal: string; readonly program: string }
 

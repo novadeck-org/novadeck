@@ -48,6 +48,8 @@ export type DoorbellHost = {
   readonly ringing: (terminalId: string) => string | undefined
   /** The ring failed: the terminal is Unknown, and its messages wait. */
   readonly ringFailed: (terminalId: string, nonce: string) => void
+  /** Its Enter was pressed, and no prompt told of it: what the terminal shows may not answer. */
+  readonly unheard?: (terminalId: string, nonce: string) => void
   /**
    * Whether the agent is idle but Fresh, Drafting or Unknown (not ringable by its state), or
    * Working on background work only where its box takes a prompt then, with messages
@@ -778,7 +780,10 @@ export class Doorbell {
     // landing as the turn starts crashed Codex (0.159.3).
     this.pressed.set(terminalId, { nonce, settle })
     const timer = setTimeout(() => {
-      if (this.host.ringing(terminalId) === nonce) this.failed(terminalId, nonce)
+      if (this.host.ringing(terminalId) === nonce) {
+        this.failed(terminalId, nonce)
+        this.host.unheard?.(terminalId, nonce)
+      }
       if (this.pressed.get(terminalId)?.nonce === nonce) this.settle(terminalId)
     }, this.confirmMs)
     timer.unref()

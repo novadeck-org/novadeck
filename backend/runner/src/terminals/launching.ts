@@ -1,5 +1,5 @@
 import { randomBytes, randomUUID } from "node:crypto"
-import { constants, rmSync, writeFileSync } from "node:fs"
+import { constants, renameSync, rmSync, writeFileSync } from "node:fs"
 import { access, realpath, stat } from "node:fs/promises"
 import { delimiter, dirname, isAbsolute, join, resolve as resolvePath, win32 } from "node:path"
 
@@ -114,6 +114,8 @@ export type LauncherHost = {
  * and token its connected agents report with, and a command to run at its first prompt.
  */
 export class Launcher {
+  /** What background sessions' relays speak to this runner with, in place of a terminal's token. */
+  readonly background = randomBytes(24).toString("hex")
   /** The runner's shell integration, once listening; undefined without it. */
   private integration: Promise<Integration | undefined> = Promise.resolve(undefined)
 
@@ -146,12 +148,26 @@ export class Launcher {
           fetch: (name, progress) => nova.fetch(name, progress),
         }),
       })
-      if (!this.host.stopping()) return { paths, reports }
+      if (!this.host.stopping()) {
+        this.serveBackground(paths, reports)
+        return { paths, reports }
+      }
       await reports.close()
     } catch (error) {
       failed.integration(error)
     }
     return undefined
+  }
+
+  /** Says where background sessions reach this runner; without it, those of its own shells do. */
+  private serveBackground({ background }: InstalledShell, { endpoint }: Reports): void {
+    try {
+      const next = `${background}.${process.pid}`
+      writeFileSync(next, JSON.stringify({ endpoint, token: this.background }), { mode: 0o600 })
+      renameSync(next, background)
+    } catch (error) {
+      failed.integration(error)
+    }
   }
 
   /** The runner's shell integration, once listening; undefined without it. */

@@ -27,6 +27,11 @@ describe("the shipping gate's files", () => {
       const settings = JSON.parse(at(off, name)) as Record<string, unknown>
       expect(Object.keys(settings)).not.toContain("hooks")
     }
+    // Settings a session keeps in Claude Code's background service, whose environment may
+    // name no launcher for its hooks.
+    expect(JSON.parse(at(off, "statusline.json"))).toMatchObject({
+      env: { NOVADECK_HOOK: paths.hook },
+    })
     const hooks = JSON.parse(at(off, "codex/novadeck/hooks/hooks.json")) as {
       hooks: { PreToolUse: { matcher: string }[] }
     }

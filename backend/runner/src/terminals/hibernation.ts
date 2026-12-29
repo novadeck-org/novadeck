@@ -641,6 +641,8 @@ export class Hibernation {
       agent,
       resumable:
         agent !== null &&
+        // One in its harness's background service isn't this terminal's to rest: it would run on.
+        !bound?.binding.moved &&
         report?.sessionId === sessionId &&
         host.sleepers().restable(record, agent),
       activity,

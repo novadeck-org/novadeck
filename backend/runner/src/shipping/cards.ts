@@ -47,6 +47,13 @@ export class Cards {
     return now === undefined || now === card.sessionId
   }
 
+  /** The conversation that asked went on as session `to` (see `Permits.follow`). */
+  follow(terminalId: string, from: string, to: string): void {
+    for (const [id, card] of this.open)
+      if (card.terminalId === terminalId && card.sessionId === from)
+        this.open.set(id, { ...card, sessionId: to })
+  }
+
   /**
    * Closes the terminal's cards another session asked, telling `watch` once the caller's own
    * work is done (a read may come while a terminal's summary is being drawn).

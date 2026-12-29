@@ -609,18 +609,20 @@ export class Shipping {
   }
 
   /**
-   * What the hook of `agent` in `terminalId` prints for a shell command, or undefined for no
+   * What the hook of `agent` in the terminal `shown` (none for a background session that no
+   * terminal is known to show, which has no permits) prints for a shell command, or undefined for no
    * opinion; a failure, or an answer that wouldn't be ready by `until` (the hook's own
    * deadline), is no opinion, never an allow. An answer with an effect (a permit used up, a
    * Codex escalation remembered) carries a lease, and the effect happens when the hook
    * acknowledges it printed it (`acknowledged`), never before.
    */
   async answer(
-    terminalId: string,
+    shown: string | undefined,
     agent: AgentName,
     call: GateCall,
     until: number = Date.now() + 3_000,
   ): Promise<GateAnswer | undefined> {
+    const terminalId = shown ?? ""
     if (!this.gating(agent, call.event)) return undefined
     if (
       agent !== "claude" &&
@@ -643,6 +645,7 @@ export class Shipping {
             agent,
             event: call.event,
             terminalId,
+            ...(shown === undefined && { nowhere: true }),
             command: call.command,
             cwd: call.cwd,
             ...(agent === "agy"
@@ -983,6 +986,17 @@ export class Shipping {
       this.cards.forget(terminalId)
       this.quotes.forget(terminalId)
     }
+  }
+
+  /**
+   * The terminal's agent went on as another session, `to`. Where it is the same conversation, as
+   * Claude Code's ← moves it, `from` names the session it was: what the person said, gave and
+   * declined in it stays its own. Any other session starts with none of it.
+   */
+  moved(terminalId: string, from: string | undefined, to: string): void {
+    if (from === undefined) return this.quotes.forget(terminalId)
+    for (const kept of [this.permits, this.quotes, this.declines, this.cards])
+      kept.follow(terminalId, from, to)
   }
 
   /** A terminal closed: its permits and quotes go. */

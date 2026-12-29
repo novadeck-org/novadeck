@@ -6,7 +6,7 @@ import type { TypingTarget } from "@novadeck/tui-input"
 import { compact, isEmpty, tailOf, type BoxProfile } from "@novadeck/tui-input/box"
 
 import { blocking } from "../harnesses/activity.js"
-import type { Binding } from "../harnesses/bindings.js"
+import { holderOf, type Binding } from "../harnesses/bindings.js"
 import { harnesses } from "../harnesses/registry.js"
 import { doorbellLog } from "../messaging/doorbell-log.js"
 import { tracer, type DoorbellHost } from "../messaging/doorbell.js"
@@ -104,7 +104,7 @@ export const typingTarget = <R extends DoorbellRecord>(
     // terminal, as the shell's prompt may have come back unseen (a nested shell).
     const shown = record.bound ? undefined : host.shownAgent(terminalId)
     if (shown) return foregroundRuns(record.terminal.pty.pid, shown)
-    const instance = record.bound?.binding.instance
+    const instance = record.bound && holderOf(record.bound.binding)
     if (!instance) return undefined
     // The bound agent left unseen: no ring for its session, whatever holds the terminal now.
     if (!host.alive(instance)) return false
@@ -117,6 +117,8 @@ export const typingTarget = <R extends DoorbellRecord>(
 })
 
 type DoorbellTerminals<R extends DoorbellRecord> = TypingTargetHost<R> & {
+  /** A ring's line was submitted there, and no hook told of it (`Moved.unheard`). */
+  readonly unheard?: (record: R, nonce: string) => void
   /** Runs `work` in the terminal's turn, after what is queued there. */
   readonly queued: (terminalId: string, work: () => void) => void
   /** Ends the binding of an agent known to have exited. */
@@ -168,7 +170,7 @@ export const doorbellHost = <R extends DoorbellRecord>(
     agentGone: (terminalId) => {
       const record = live(terminalId)
       const binding = record?.bound?.binding
-      const instance = binding?.instance
+      const instance = binding && holderOf(binding)
       // Its binding ends in turn with the reports, if it is still the one found.
       if (record && binding && instance && !host.alive(instance))
         host.queued(terminalId, () => {
@@ -273,6 +275,10 @@ export const doorbellHost = <R extends DoorbellRecord>(
     ringFailed: (terminalId, nonce) => {
       doorbellLog.current?.ringFailed(terminalId)
       messaging.ringFailed(terminalId, nonce)
+    },
+    unheard: (terminalId, nonce) => {
+      const record = live(terminalId)
+      if (record) host.unheard?.(record, nonce)
     },
     target: (terminalId) => (live(terminalId) ? typingTarget(terminalId, host) : undefined),
     profile,

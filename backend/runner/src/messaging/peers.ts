@@ -205,8 +205,8 @@ export type Peer = {
   readonly summary: string | null
   readonly state: "busy" | "idle" | "asleep" | null
   /**
-   * Why its asleep agent can't be woken now, as its harness not connected: messages to it
-   * wait until it can be. Absent where it can, and for an agent not asleep.
+   * Why its asleep agent can't be woken now, as its harness not connected, or an idle one
+   * can't be rung, as its terminal shows no session: messages to it wait until it can be.
    */
   readonly stuck?: string
   /**
@@ -353,7 +353,7 @@ export const peerOf = (input: {
     title: where?.title ?? null,
     summary: where?.summary ?? null,
     state: agent ? (input.asleep ? "asleep" : input.busy ? "busy" : "idle") : null,
-    ...(agent && input.asleep && input.stuck !== undefined && { stuck: input.stuck }),
+    ...(agent && input.stuck !== undefined && { stuck: input.stuck }),
     since: agent ? (where?.since ?? null) : null,
     waiting: agent && !input.asleep ? (where?.waiting ?? null) : null,
     waitsOn: agent && !input.busy && !input.asleep ? (where?.waitsOn ?? null) : null,
@@ -517,7 +517,11 @@ const statusOf = (peer: Peer, now: number, full: boolean): string => {
             ? waitingNote(peer.waiting, now, full)
             : peer.waitsOn
               ? `waiting on ${peer.waitsOn}, will wake by itself`
-              : `${peer.state}${peer.since !== null ? ` ${lasted(peer.since, now)}` : ""}`
+              : `${peer.state}${peer.since !== null ? ` ${lasted(peer.since, now)}` : ""}${
+                  peer.stuck !== undefined
+                    ? `, can't be rung now: ${peer.stuck}${full ? ". Messages to it wait there" : ""}`
+                    : ""
+                }`
     return `${agentLabelOf(peer.agent, peer.nova)}, ${doing}`
   }
   if (peer.untrusted) return `no agent Novadeck can deliver to: ${untrustedNote(peer.untrusted)}`
@@ -934,7 +938,9 @@ const renderPeers = (peers: readonly Peer[], now: number, viewer: Viewer): strin
   const asleep = peers.some(
     (peer) => peer.agent && peer.state === "asleep" && peer.stuck === undefined,
   )
-  const stuck = peers.some((peer) => peer.agent && peer.stuck !== undefined)
+  const stuck = peers.some(
+    (peer) => peer.agent && peer.state === "asleep" && peer.stuck !== undefined,
+  )
   const blanks = blankLine(quiet)
   return [
     ...(teams.length > 0 ? ["Teams in this project and session:", ...teams] : []),

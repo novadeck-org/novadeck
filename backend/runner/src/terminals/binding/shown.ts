@@ -8,6 +8,7 @@ import type { Install, Where } from "@novadeck/harness-core/harness"
 import type { AgentName } from "@novadeck/protocol"
 import { foregroundProcess, openFiles, processSetting, type Pty } from "@novadeck/terminal/pty"
 
+import { holderOf } from "../../harnesses/bindings.js"
 import { agents, harnesses } from "../../harnesses/registry.js"
 import type { Messaging } from "../../messaging/messaging.js"
 import { conversationOf } from "../conversation.js"
@@ -143,7 +144,8 @@ export class Shown {
           )
         if (trust !== "counts") return
         // The bound agent left unseen, as its own process is gone: this prompt is another's.
-        const exited = binding?.instance ? !this.host.alive(binding.instance) : false
+        const holder = binding && holderOf(binding)
+        const exited = holder ? !this.host.alive(holder) : false
         // Another session's id ends the bound one only once the harness says it started
         // it as a new root; otherwise that session's own hooks tell, at its first prompt.
         if (binding && !exited) {

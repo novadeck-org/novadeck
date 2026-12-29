@@ -290,7 +290,7 @@ export const reporter = (
 // told: `{ ok: true, text }`, or `{ ok: false, reason }` with the failure's text, or null
 // without an answer. Then the session ends.
 export const toolCall = [
-  "const toolCall = (type, args, token, done) => {",
+  "const toolCall = (type, args, token, done, job) => {",
   '  const tools = { show: "show", open: "open_terminal", close: "close_terminal" }',
   "  const socket = net.connect(process.env.NOVADECK_REPORT)",
   '  let text = ""',
@@ -307,7 +307,7 @@ export const toolCall = [
   "    done(!result ? null : result.isError ? { ok: false, reason: said } : { ok: true, text: said })",
   "  })",
   "  const terminalId = process.env.NOVADECK_TERMINAL_ID",
-  "  const hello = { relay: 2, kind: 'mcp', terminalId, token }",
+  "  const hello = { relay: 2, kind: 'mcp', terminalId, token, ...(job && { background: { job } }) }",
   "  const call = { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: tools[type] ?? type, arguments: args } }",
   '  socket.write(JSON.stringify(hello) + "\\n" + JSON.stringify(call) + "\\n")',
   "}",
