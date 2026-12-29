@@ -2545,7 +2545,10 @@ start and end), and Antigravity cuts at about 48 KB. Hence a delivery prints at 
 8 KB, counted on the hook's whole stdout as its harness reads it, after the wrapper,
 escaping and JSON encoding: under every limit, so nothing is ever cut or moved to a
 file. A delivery takes waiting messages oldest first while they fit; `send` refused any
-message that wouldn't fit on its own.
+message that wouldn't fit on its own, counting the shipping gate's note whether or not the
+gate covers the recipient, as it may by the time the message arrives. One kept from before
+`send` counted it goes without that note rather than block those behind it: the gate itself
+says how to get a permit as it refuses a command.
 
 | Harness     | Working: Stop                                                                                                                                      | Fresh, Ready, Settled or person's prompt: prompt time                                                                                |
 | ----------- | -------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |

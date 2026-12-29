@@ -218,10 +218,12 @@ export const deliveredBytes = (message: Message): number => {
   // Agent messages use the longer lead note. Person replies use their own note and nonce.
   // Its sender may close before it arrives, which marks it so.
   // The notes on peers' messages are worded for how agents work together: the longer counts.
+  // The shipping gate, which the person may turn on while it waits, adds to the note's rules.
   const texts = agentMode.options.map((mode) =>
     wrap([message], () => message.response === undefined, "x".repeat(markLength), {
       fromClosed: () => message.response === undefined,
       mode,
+      gated: true,
     }),
   )
   return Math.max(
