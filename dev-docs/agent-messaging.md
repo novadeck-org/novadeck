@@ -1741,7 +1741,8 @@ is one hook's.
   never sent again; one made while no runner is there, that Novadeck is restarting.
 - **A restart or a wake** brings back the moved session, not the chat as it was before ←. While
   the service still runs it, by the pid, start and job its session file names, the terminal shows
-  it again with `claude attach` and is bound as that shows. The session may be working, or be open
+  it again with `claude attach` and is bound as that shows, in any shell that runs a startup
+  command, and not once that shell's prompt is back. The session may be working, or be open
   elsewhere, and Novadeck ends nothing of the harness's: `--resume` would need `claude stop`
   first. Once the service doesn't run it, it resumes as any other (an attach then only says it
   has exited). One that took no prompt since the move has nothing saved of its own, so the session

@@ -311,19 +311,23 @@ export class Moved {
 
   /**
    * The terminal's shell was started to show a session the service still runs (`resumeOf`), which
-   * no hook tells of until its next prompt: it is bound once its agent holds the terminal.
+   * no hook tells of until its next prompt: it is bound once its agent holds the terminal. Not
+   * past the shell's first prompt, or the person's typing before it took the command: whatever
+   * runs there then is another's.
    */
   attached(record: Record, agent: AgentName | undefined, { argv }: Resuming): void {
     const report = agent && record.agents[agent]
-    if (!argv || !agent || !report?.job || record.resumeFile === undefined) return
+    if (!argv || !agent || !report?.job || !record.startupRuns) return
     const { job, sessionId, cwd, transcript } = report
     const shell = record.terminal.pty
     // The session wasn't cut short, as the notice a resumed one is given says.
     record.resumeTurn = undefined
     const { terminal } = record
-    const waits = () => terminal.pty === shell && !terminal.exiting && !record.bound
+    const waits = () =>
+      record.startupRuns && terminal.pty === shell && !terminal.exiting && !record.bound
     const bound = async () => {
-      if (!(await this.runsWhile(waits, record, agent))) return
+      const holder = await this.shownBy(waits, record, agent)
+      if (holder === null) return
       const process = await harnesses[agent].background?.running(job)
       if (!process || !waits()) return
       const shown: Report = {
@@ -336,7 +340,7 @@ export class Moved {
         background: { job },
         payload: { session_id: sessionId, cwd, transcript_path: transcript },
       }
-      await this.bind(record, shown, "shown")
+      await this.bind(record, shown, "shown", holder)
     }
     bound().catch((error: unknown) =>
       log.warn("terminals.attach", "A moved session's terminal couldn't be told.", { err: error }),
@@ -606,9 +610,15 @@ export class Moved {
   /**
    * Binds the terminal to the session a report is of. Messages that wait for the terminal follow
    * it to whichever session it shows, and so does the lead it has; its open asks and its permits
-   * follow only the conversation itself, moved.
+   * follow only the conversation itself, moved. `shower` is the process that shows it, where the
+   * caller has found it.
    */
-  private bind(record: Record, report: Report, link: Link): Promise<Record | undefined> {
+  private bind(
+    record: Record,
+    report: Report,
+    link: Link,
+    shower?: string,
+  ): Promise<Record | undefined> {
     this.unplaced.delete(keyOf(report))
     const work = async (): Promise<Record | undefined> => {
       const { terminal, summary } = record
@@ -622,7 +632,7 @@ export class Moved {
       // Two terminals are never one session's: the one it left waits for what it shows next.
       const other = background && this.showing(background.job)
       if (other && other !== record) bindings().endBinding(other)
-      const holder = before ? holderOf(before) : await this.showingIn(record, agent)
+      const holder = before ? holderOf(before) : (shower ?? (await this.showingIn(record, agent)))
       if (terminal.exiting) return undefined
       const binding: Binding = {
         agent,
@@ -712,24 +722,24 @@ export class Moved {
     return this.reports.queue(record.summary.id, work, undefined)
   }
 
-  /** Waits until `agent` runs in the terminal; false once it no longer `waits`, or too long. */
-  private async runsWhile(
+  /** The process of `agent` that comes to show in the terminal; null once it no longer `waits`, or too long. */
+  private async shownBy(
     waits: () => boolean,
     record: Record,
     agent: AgentName,
-  ): Promise<boolean> {
+  ): Promise<string | null> {
     const platform = this.host.platform()
+    // The tree is asked for the agent by name; a foreground is anyone's.
+    const runs = async () =>
+      platform === "win32" || (await foregroundRuns(record.terminal.pty.pid, agent)) === true
     for (const until = Date.now() + attachMs; waits() && Date.now() < until;) {
-      const running =
-        platform === "win32"
-          ? this.showingIn(record, agent)
-          : foregroundRuns(record.terminal.pty.pid, agent)
       // eslint-disable-next-line no-await-in-loop -- Looked at again until it runs.
-      if (await running) return true
+      const found = (await runs()) ? await this.showingIn(record, agent) : null
+      if (found !== null) return found
       // eslint-disable-next-line no-await-in-loop -- As above.
       await new Promise((resolve) => setTimeout(resolve, lookMs(platform)).unref())
     }
-    return false
+    return null
   }
 
   /**

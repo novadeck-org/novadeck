@@ -4,8 +4,13 @@ import { existsSync, mkdirSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 
 import { doorbellLine } from "@novadeck/harness-core/prompts"
-import { processListing, type ProcessTrees } from "@novadeck/terminal/pty"
-import { vi } from "vitest"
+import {
+  processListing,
+  type Member,
+  type ProcessTrees,
+  type PtyOptions,
+} from "@novadeck/terminal/pty"
+import { nativeStandIn } from "@novadeck/terminal/testing"
 
 import type { Messaging } from "../messaging/messaging.js"
 import { Shipping } from "../shipping/service.js"
@@ -66,6 +71,44 @@ const gated = () =>
 
 /** The environment of a service started outside Novadeck, but for the hook's launcher. */
 const bare = { NOVADECK_TERMINAL_ID: "", NOVADECK_REPORT: "", NOVADECK_REPORT_TOKEN: "" }
+
+/**
+ * Windows' cmd.exe as Novadeck starts it, its command on its command line and no file of it: a
+ * stand-in ConPTY that shows that line, over the process tree the relay would read.
+ */
+const cmdShell = (home: string) => {
+  const conpty = nativeStandIn({ conpty: true })
+  const reads: unknown[] = []
+  const under: Member[] = []
+  let line = ""
+  // The manager checks that the shell is a program before the stand-in runs in its place.
+  const program = join(home, "cmd.exe")
+  writeFileSync(program, "#!/bin/sh\n", { mode: 0o755 })
+  const native: NonNullable<PtyOptions["native"]> = (file, args, options) => {
+    line = String(args)
+    setTimeout(() => conpty.draw(line), 20)
+    return conpty.spawn(file, args, options)
+  }
+  const trees: ProcessTrees = {
+    read: async (root) => {
+      reads.push(root)
+      return [{ pid: Number(root), startedAt: 1, name: "cmd.exe" }, ...under]
+    },
+    end: async () => {},
+  }
+  const options: TerminalOptions = {
+    shell: program,
+    platform: "win32",
+    pty: { native, platform: "win32", trees },
+  }
+  return {
+    options,
+    reads,
+    line: () => line,
+    draw: conpty.draw,
+    runs: (member: Member) => void under.push(member),
+  }
+}
 
 type Deck = Awaited<ReturnType<typeof decked>>
 
@@ -487,7 +530,10 @@ describe.skipIf(process.platform === "win32" || !existsSync(bash))(
     const back = async (
       { deck, shell }: { deck: Deck; shell: Fixture },
       { runs, saved }: { readonly runs: boolean; readonly saved: boolean },
-      options: TerminalOptions = {},
+      {
+        options = {},
+        shows = /claude args: .*prompt=/,
+      }: { readonly options?: TerminalOptions; readonly shows?: RegExp } = {},
     ) => {
       const rig = await deck.open(["a"])
       const [id] = rig.terminals
@@ -507,7 +553,7 @@ describe.skipIf(process.platform === "win32" || !existsSync(bash))(
       await create(next, shell, { id, restore: true, resume: "claude" })
       const { records } = next as unknown as { records: ReadonlyMap<string, Opened> }
       const binding = () => records.get(id)?.bound?.binding
-      return { shown: await shell.until(next, id, /claude args: .*prompt=/), moved, binding }
+      return { shown: await shell.until(next, id, shows), moved, binding }
     }
 
     it("is shown again by the next runner while its service runs it, and never ended", async ({
@@ -519,42 +565,49 @@ describe.skipIf(process.platform === "win32" || !existsSync(bash))(
       expect(() => process.kill(Number(moved.pid), 0)).not.toThrow()
     })
 
-    // Windows names no foreground program: only the shell's process tree says what runs in it.
-    it("is its terminal's again where only the shell's process tree tells, as on Windows", async ({
-      deck,
-      shell,
-    }) => {
+    describe("in Windows' cmd.exe, which takes its command as an argument", () => {
       const showing = 4242
-      const trees: ProcessTrees = {
-        read: async (root) => [
-          { pid: Number(root), startedAt: 1, name: "cmd.exe" },
-          { pid: showing, startedAt: 2, name: "claude.exe", parent: Number(root) },
-        ],
-        end: async () => {},
-      }
-      const windows: TerminalOptions = { platform: "win32", pty: { trees } }
-      const { moved, binding } = await back({ deck, shell }, { runs: true, saved: true }, windows)
-      await expect.poll(binding).toMatchObject({
-        sessionId: moved.id,
-        instance: moved.pid,
-        moved: { holder: String(showing) },
-      })
-    })
+      const agent: Member = { pid: showing, startedAt: 2, name: "claude.exe" }
 
-    it("is no terminal's while the shell's process tree shows no agent in it", async ({
-      deck,
-      shell,
-    }) => {
-      const read = vi.fn<ProcessTrees["read"]>(async (root) => [
-        { pid: Number(root), startedAt: 1, name: "cmd.exe" },
-      ])
-      const windows: TerminalOptions = {
-        platform: "win32",
-        pty: { trees: { read, end: async () => {} } },
-      }
-      const { binding } = await back({ deck, shell }, { runs: true, saved: true }, windows)
-      await expect.poll(() => read.mock.calls.length).toBeGreaterThan(1)
-      expect(binding()).toBeUndefined()
+      it("is its terminal's again once the shell's process tree shows its agent", async ({
+        deck,
+        shell,
+      }) => {
+        const cmd = cmdShell(shell.home)
+        const { moved, binding } = await back(
+          { deck, shell },
+          { runs: true, saved: true },
+          { options: cmd.options, shows: /attach \S+/ },
+        )
+        expect(cmd.line()).toMatch(/^\/s \/k /)
+        expect(cmd.line()).toContain(`claude attach ${moved.id.slice(0, 8)}`)
+        await expect.poll(() => cmd.reads.length).toBeGreaterThan(1)
+        expect(binding()).toBeUndefined()
+        cmd.runs(agent)
+        await expect.poll(binding, { timeout: 5_000 }).toMatchObject({
+          sessionId: moved.id,
+          instance: moved.pid,
+          moved: { holder: String(showing) },
+        })
+      })
+
+      it("isn't, by an agent started once the shell's prompt was back", async ({ deck, shell }) => {
+        const cmd = cmdShell(shell.home)
+        const { binding } = await back(
+          { deck, shell },
+          { runs: true, saved: true },
+          { options: cmd.options, shows: /attach \S+/ },
+        )
+        await expect.poll(() => cmd.reads.length).toBeGreaterThan(0)
+        cmd.draw(`\x1b]9;9;${shell.home}\x1b\\C:\\>`)
+        await new Promise((resolve) => setTimeout(resolve, 100))
+        const before = cmd.reads.length
+        cmd.runs(agent)
+        // Past the next look there would be.
+        await new Promise((resolve) => setTimeout(resolve, 1_300))
+        expect(cmd.reads.length).toBe(before)
+        expect(binding()).toBeUndefined()
+      })
     })
 
     it("is resumed by the next runner once its service runs it no more", async ({
