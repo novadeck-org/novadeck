@@ -1,5 +1,9 @@
+import { existsSync } from "node:fs"
+
+import { atMost } from "../at-most.js"
 import { git } from "../checkouts/git.js"
 import type { CiPullRequest, Stack } from "../messaging/coordination.js"
+import { homeOf } from "../worktrees/repo.js"
 
 /** A terminal's worktrees, as the facts on whose work is based on whose read them. */
 export type StackTerminal = {
@@ -23,8 +27,11 @@ export type Holding = {
 
 /** What the stacks are read with: git's answers about which branches hold a commit. */
 export type Ancestry = {
-  /** Where `commit` lies in the repository at `cwd`; undefined where git couldn't say. */
-  readonly holding: (cwd: string, commit: string) => Promise<Holding | undefined>
+  /** Where `commit` lies in the worktree's repository; undefined where git couldn't say. */
+  readonly holding: (
+    worktree: { readonly path: string; readonly commonDir?: string | undefined },
+    commit: string,
+  ) => Promise<Holding | undefined>
 }
 
 /** How long an answer is trusted once read, in milliseconds. */
@@ -33,11 +40,7 @@ const trustedMs = 10_000
 /** How many answers are kept: more than the starting commits one listing asks about. */
 const keptAnswers = 1024
 
-/**
- * How many commits git is asked about at once. Starting a program holds up the runner's thread,
- * which also carries what the person types: started all at once, a project's worth would hold it
- * for seconds.
- */
+/** How many runs of git are under way at once. */
 const atOnce = 4
 
 /** What one listing of a repository's branches may print: tens of thousands of names. */
@@ -62,38 +65,39 @@ const defaultsOf = async (cwd: string): Promise<readonly string[]> => {
 
 /**
  * Reads ancestry with git, one run for a commit whatever the number of branches, a few at a time.
- * Each answer is remembered briefly, from when it is asked, so listings asked for together share it.
+ * Each answer is remembered briefly, and one still being read is shared, so listings asked for
+ * together, or while git is slow, ask once.
  */
 export const gitAncestry = (now: () => number = Date.now): Ancestry => {
-  const known = new Map<string, { readonly at: number; readonly answer: Promise<unknown> }>()
+  const known = new Map<string, { at: number | undefined; readonly answer: Promise<unknown> }>()
   const remembered = <T>(key: string, read: () => Promise<T>): Promise<T> => {
     const seen = known.get(key)
-    if (seen && now() - seen.at < trustedMs) return seen.answer as Promise<T>
+    if (seen && (seen.at === undefined || now() - seen.at < trustedMs))
+      return seen.answer as Promise<T>
     const answer = read()
     known.delete(key)
-    known.set(key, { at: now(), answer })
+    const entry: { at: number | undefined; readonly answer: Promise<unknown> } = {
+      at: undefined,
+      answer,
+    }
+    known.set(key, entry)
+    const settled = (): void => void (entry.at = now())
+    answer.then(settled, settled)
     // A repository with many worktrees asked of often should not grow this without end.
     if (known.size > keptAnswers) known.delete(known.keys().next().value!)
     return answer
   }
-  let running = 0
-  const waiting: (() => void)[] = []
-  const inTurn = async <T>(work: () => Promise<T>): Promise<T> => {
-    // One that ends hands its place to the next in line, so the count never passes the limit.
-    if (running < atOnce) running += 1
-    else await new Promise<void>((resolve) => waiting.push(resolve))
-    try {
-      return await work()
-    } finally {
-      const next = waiting.shift()
-      if (next) next()
-      else running -= 1
-    }
-  }
+  const inTurn = atMost(atOnce)
   return {
-    holding: (cwd, commit) =>
-      remembered(`holding\0${cwd}\0${commit}`, async () => {
-        const defaults = await remembered(`defaults\0${cwd}`, () => inTurn(() => defaultsOf(cwd)))
+    holding: ({ path, commonDir }, commit) => {
+      const repository = commonDir ?? path
+      return remembered(`holding\0${repository}\0${commit}`, async () => {
+        // In the worktree while it is there: git may refuse to run in the common dir itself
+        // (`safe.bareRepository`, or a `safe.directory` that names the checkout).
+        const cwd = commonDir === undefined || existsSync(path) ? path : homeOf(commonDir)
+        const defaults = await remembered(`defaults\0${repository}`, () =>
+          inTurn(() => defaultsOf(cwd)),
+        )
         const remotes = defaults.filter((ref) => !ref.startsWith(headsPrefix))
         const run = await inTurn(() =>
           git(
@@ -119,7 +123,8 @@ export const gitAncestry = (now: () => number = Date.now): Ancestry => {
               .map((ref) => ref.slice(headsPrefix.length)),
           ),
         }
-      }),
+      })
+    },
   }
 }
 
@@ -148,7 +153,7 @@ export const stacksOf = async (
       // Where its base lies, read once for it, and only when another worktree asks.
       let base: Promise<Holding | undefined> | undefined
       const baseHeld = (): Promise<Holding | undefined> =>
-        (base ??= ancestry.holding(own.commonDir ?? own.path, own.base!))
+        (base ??= ancestry.holding(own, own.base!))
       for (const other of terminals) {
         if (other.terminalId === mine.terminalId) continue
         for (const there of other.worktrees) {

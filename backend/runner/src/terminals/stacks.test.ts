@@ -1,9 +1,9 @@
 import { execFileSync } from "node:child_process"
-import { mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs"
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 
-import { afterAll, describe, expect, it } from "vitest"
+import { afterAll, describe, expect, it, vi } from "vitest"
 
 import { timing } from "../checkouts/git.js"
 import { gitAncestry, stacksOf, type Ancestry, type StackTerminal } from "./stacks.js"
@@ -29,8 +29,8 @@ const terminal = (
 
 /** Ancestry from a table: the commits each ref holds, and the default branch's refs. */
 const ancestry = (holds: Record<string, readonly string[]>, seen: string[][] = []): Ancestry => ({
-  holding: async (cwd, commit) => {
-    seen.push([cwd, commit])
+  holding: async ({ commonDir }, commit) => {
+    seen.push([commonDir ?? "", commit])
     const refs = Object.keys(holds).filter((ref) => holds[ref]!.includes(commit))
     return {
       inDefault: refs.some((ref) => ref.startsWith("refs/")),
@@ -178,17 +178,41 @@ describe("git's ancestry of the default branch", () => {
     const work = git("rev-parse", "feat/a")
     const reading = gitAncestry()
     // Newer main is in the branch that merged it, and in main: not work waiting on that branch.
-    // Asked in the repository's own folder, as listings do.
-    expect(await reading.holding(join(root, ".git"), newer)).toEqual({
+    const worktree = { path: root, commonDir: join(root, ".git") }
+    expect(await reading.holding(worktree, newer)).toEqual({
       inDefault: true,
       branches: new Set(["feat/a", "main"]),
     })
     // The branch's own commit is in the branch only.
-    expect(await reading.holding(join(root, ".git"), work)).toEqual({
+    expect(await reading.holding(worktree, work)).toEqual({
       inDefault: false,
       branches: new Set(["feat/a"]),
     })
-    expect(await reading.holding(join(root, ".git"), "0".repeat(40))).toBeUndefined()
+    expect(await reading.holding(worktree, "0".repeat(40))).toBeUndefined()
+    // A worktree whose folder is gone is read through its repository.
+    const gone = { path: join(root, "gone"), commonDir: join(root, ".git") }
+    expect((await gitAncestry().holding(gone, work))?.branches).toEqual(new Set(["feat/a"]))
+  })
+
+  it("reads a repository whose bare folder git may not run in", async () => {
+    git("worktree", "add", "--quiet", "-b", "feat/linked", join(root, "linked"))
+    // Of the person's own configuration: git takes this setting from nowhere in the repository.
+    const home = join(root, "home")
+    mkdirSync(home)
+    writeFileSync(join(home, ".gitconfig"), "[safe]\n\tbareRepository = explicit\n")
+    vi.stubEnv("HOME", home)
+    vi.stubEnv("XDG_CONFIG_HOME", home)
+    try {
+      const commonDir = join(root, ".git")
+      const reading = gitAncestry()
+      for (const path of [join(root, "linked"), join(root, "gone")])
+        // eslint-disable-next-line no-await-in-loop -- Two cases, one after the other.
+        expect(await reading.holding({ path, commonDir }, "main")).toMatchObject({
+          inDefault: true,
+        })
+    } finally {
+      vi.unstubAllEnvs()
+    }
   })
 
   it("runs git once for a commit asked about together, and a few times at once at most", async () => {
@@ -203,7 +227,7 @@ describe("git's ancestry of the default branch", () => {
       const reading = gitAncestry()
       await Promise.all(
         [...asked, ...asked].map(async (commit) => {
-          await reading.holding(join(root, ".git"), commit)
+          await reading.holding({ path: root, commonDir: join(root, ".git") }, commit)
           atFirst ??= started()
         }),
       )

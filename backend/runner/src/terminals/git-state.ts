@@ -1,6 +1,7 @@
 import { spawn } from "node:child_process"
 import { setTimeout as sleep } from "node:timers/promises"
 
+import { atMost } from "../at-most.js"
 import { gitEnv, gitPath } from "../git.js"
 import { killTree } from "../programs.js"
 
@@ -19,6 +20,8 @@ export type GitState = {
 
 /** How long one `git status` may run, in milliseconds, before it is ended. */
 const runMs = 5_000
+/** How many run at once: a listing asks of every worktree its terminals own. */
+const atOnce = 4
 /** How much of its output is read: past it, the checkout is changed for certain. */
 const capBytes = 256 * 1024
 
@@ -118,6 +121,7 @@ type Known = {
  */
 export class GitStates {
   private readonly known = new Map<string, Known>()
+  private readonly inTurn = atMost(atOnce)
 
   constructor(
     private readonly read: (top: string) => Promise<GitState | null> = readGitState,
@@ -148,7 +152,7 @@ export class GitStates {
   private refresh(top: string, known: Known | undefined): Promise<GitState | null> {
     if (this.known.size > 256 && !known) this.known.clear()
     const entry: Known = known ?? { state: null, at: null, reading: undefined }
-    const reading = this.read(top)
+    const reading = this.inTurn(() => this.read(top))
       .catch(() => null)
       .then((state) => {
         entry.state = state
