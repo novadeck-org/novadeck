@@ -10,7 +10,13 @@ import { promptRefusal } from "@novadeck/core/conversation/prompt-refusal"
 import { noMessages, type MessagesState } from "@novadeck/core/messages"
 import { createStore } from "@novadeck/core/store"
 import { terminalKeyPath } from "@novadeck/core/types"
-import type { AgentDetail, SliceChange, TranscriptChange, TranscriptItem } from "@novadeck/protocol"
+import {
+  transcriptLimits,
+  type AgentDetail,
+  type SliceChange,
+  type TranscriptChange,
+  type TranscriptItem,
+} from "@novadeck/protocol"
 import { WireError } from "@novadeck/wire"
 import { afterEach, beforeEach, vi } from "vitest"
 
@@ -21,6 +27,7 @@ import {
   enterGapMs,
   failuresToLoaded,
   graceMs,
+  holdMs,
   retryMaxMs,
   retryMs,
   readMs,
@@ -761,6 +768,88 @@ describe("the runner's conversations", () => {
       await settle()
       expect(listener).toHaveBeenCalledTimes(1)
       expect(before.items).toEqual([])
+    })
+
+    it("show a long record once it is read, not at each of its batches", async () => {
+      const { details, transcripts, store } = setup()
+      const listener = vi.fn<() => void>()
+      store.subscribe(listener)
+      details.push(detail())
+      await settle()
+      listener.mockClear()
+      const full = transcriptLimits.items
+      const filled = (from: number) =>
+        batch(...Array.from({ length: full }, (_, at) => item(from + at)))
+      transcripts[root]!.push(filled(0))
+      await settle()
+      transcripts[root]!.push(filled(full))
+      await settle()
+      expect(listener).not.toHaveBeenCalled()
+      transcripts[root]!.push(batch(item(2 * full)))
+      await settle()
+      expect(listener).toHaveBeenCalledTimes(1)
+      expect(store.getSnapshot()).toMatchObject({ loaded: true })
+      expect(store.getSnapshot().items).toHaveLength(2 * full + 1)
+    })
+
+    it("show a record that fills its last batch once it is quiet", async () => {
+      const { details, transcripts, store } = setup()
+      store.subscribe(() => {})
+      details.push(detail())
+      await settle()
+      const full = transcriptLimits.items
+      transcripts[root]!.push(batch(...Array.from({ length: full }, (_, at) => item(at))))
+      await vi.advanceTimersByTimeAsync(settleMs - 1)
+      expect(store.getSnapshot()).toMatchObject({ loaded: false, items: [] })
+      await vi.advanceTimersByTimeAsync(1)
+      expect(store.getSnapshot()).toMatchObject({ loaded: true })
+      expect(store.getSnapshot().items).toHaveLength(full)
+    })
+
+    it("fill in as a long record is read slowly, after reads that were lost too", async () => {
+      const { details, transcripts, store } = setup()
+      store.subscribe(() => {})
+      details.push(detail())
+      await settle()
+      for (let failure = 1; failure <= failuresToLoaded; failure += 1) {
+        transcripts[root]!.fail(new WireError("NOT_FOUND"))
+        // eslint-disable-next-line no-await-in-loop -- Each failure follows the wait before it.
+        await vi.advanceTimersByTimeAsync(retryMaxMs)
+      }
+      expect(store.getSnapshot()).toMatchObject({ records: { state: "lost" }, items: [] })
+      const full = transcriptLimits.items
+      const step = settleMs - 100
+      const batches = Math.ceil(holdMs / step) + 1
+      for (let each = 0; each < batches; each += 1) {
+        expect(store.getSnapshot().items).toEqual([])
+        transcripts[root]!.push(
+          batch(...Array.from({ length: full }, (_, at) => item(each * full + at))),
+        )
+        // eslint-disable-next-line no-await-in-loop -- The batches come one after another.
+        await vi.advanceTimersByTimeAsync(step)
+      }
+      expect(store.getSnapshot().items).toHaveLength(batches * full)
+    })
+
+    it("are not lost while a long record takes its time to read", async () => {
+      const { details, transcripts, store } = setup()
+      store.subscribe(() => {})
+      details.push(detail())
+      await settle()
+      const full = transcriptLimits.items
+      const step = settleMs - 100
+      const batches = Math.ceil(readMs / step) + 2
+      for (let each = 0; each < batches; each += 1) {
+        transcripts[root]!.push(
+          batch(...Array.from({ length: full }, (_, at) => item(each * full + at))),
+        )
+        // eslint-disable-next-line no-await-in-loop -- The batches come one after another.
+        await vi.advanceTimersByTimeAsync(step)
+      }
+      expect(store.getSnapshot().records).toEqual({ state: "reading" })
+      transcripts[root]!.push(batch(item(batches * full)))
+      await settle()
+      expect(store.getSnapshot().items).toHaveLength(batches * full + 1)
     })
 
     it("stay on show through a reset, and a full read again replaces them at once", async () => {

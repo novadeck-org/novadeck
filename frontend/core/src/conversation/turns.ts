@@ -209,6 +209,10 @@ export const wentItems = (
 // prompt's hook runs as the record is written, and records keep whole seconds at the coarsest.
 const ringSlackMs = 2_000
 
+// Whether an item is a prompt, anyone's, rather than the mark of the person stopping the agent.
+const isPrompt = (item: ChatItem): boolean =>
+  item.role === "user" && item.kind === "text" && !item.interrupted
+
 // The span of time a ring's deliveries fall in: from just before its record to just before the next
 // prompt of anyone's, whose own hook delivers its own. Null where the ring has no time to place it by.
 const ringSpan = (
@@ -217,9 +221,10 @@ const ringSpan = (
 ): { readonly from: number; readonly until: number } | null => {
   const { at } = items[index]!
   if (at === null) return null
-  const next = items
-    .slice(index + 1)
-    .find((item) => item.role === "user" && item.kind === "text" && !item.interrupted)
+  // By index, as a copy of the rest for each ring is slow in a long conversation.
+  let after = index + 1
+  while (after < items.length && !isPrompt(items[after]!)) after += 1
+  const next = items[after]
   return {
     from: at - ringSlackMs,
     until: next?.at === null || next === undefined ? Infinity : next.at - ringSlackMs,
@@ -365,7 +370,7 @@ export const groupItems = (
       blocks.push({ kind: "tools", id: entry.id, entries: open.run })
     }
   }
-  for (const item of items) {
+  for (const [index, item] of items.entries()) {
     if (item.at !== null) flushNotices(item.at - ringSlackMs)
     if (item.kind === "tool-call") {
       const result = item.call ? results.get(item.call) : undefined
@@ -495,9 +500,9 @@ export const groupItems = (
                 kind: "doorbell",
                 id: item.id,
                 at: item.at,
-                messages: messagesOfRing(items, items.indexOf(item), delivered),
+                messages: messagesOfRing(items, index, delivered),
                 replies: item.ring.replies,
-                notices: noticesOfRing(items, items.indexOf(item), notices),
+                notices: noticesOfRing(items, index, notices),
               }
             : {
                 kind: "user",
