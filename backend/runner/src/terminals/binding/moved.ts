@@ -417,7 +417,7 @@ export class Moved {
     if (nested) return known
     const prompt = askOf(agent, event) === "prompt"
     const nonce = prompt ? ringOf(text(payload.prompt) ?? "")?.nonce : undefined
-    const rung = nonce === undefined ? undefined : this.rung(nonce)
+    const rung = nonce === undefined ? undefined : this.rung(nonce, known)
     if (rung && rung !== known) {
       const before = this.unplaced.get(keyOf(report))
       // The harness took the line for a new task, and started a session for it.
@@ -478,16 +478,17 @@ export class Moved {
 
   /**
    * The terminal a doorbell ring is being typed into, by its nonce, or was a moment ago with its
-   * hook only late (`unheard`). An older ring's line, which a terminal may still have in its box,
+   * hook only late (`unheard`), which counts for a session no terminal is `known` to show: a late
+   * hook's is none's yet. An older ring's line, which a terminal may still have in its box,
    * could as well be one the person submits from another session's history: the mark says where
    * that shows.
    */
-  private rung(nonce: string): Record | undefined {
+  private rung(nonce: string, known: Record | undefined): Record | undefined {
     const messaging = this.host.messaging()
     for (const record of this.host.records().values())
       if (
         messaging.ringing(record.summary.id) === nonce ||
-        this.lateIn(record)?.nonces.includes(nonce)
+        (!known && this.lateIn(record)?.nonces.includes(nonce))
       )
         return record
     return undefined

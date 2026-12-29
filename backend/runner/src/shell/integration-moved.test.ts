@@ -765,6 +765,18 @@ describe.skipIf(process.platform === "win32" || !existsSync(bash))(
       expect(waits()).toBe(false)
     })
 
+    it("never leaves its terminal for a late ring's line", async ({ deck, shell }) => {
+      const { rig, second, ring } = await unanswered(deck, shell.home)
+      const [first] = rig.terminals
+      const shown = deck.session()
+      await rig.moves(first, shown)
+      const prompt = doorbellLine(await ring(), ["moth"])
+      const printed = await rig.hook(shown, "UserPromptSubmit", { prompt })
+      const stopped = await rig.hook(shown, "Stop")
+      expect([rig.bound(first), rig.bound(second)]).toEqual([shown.id, "b"])
+      expect(`${printed}${stopped}`).not.toContain("Hello.")
+    })
+
     it("is rung as any other is, once its hooks have told of it", async ({ deck, shell }) => {
       const moved = deck.session()
       const { rig, second, ring, waits } = await unanswered(deck, shell.home, moved)

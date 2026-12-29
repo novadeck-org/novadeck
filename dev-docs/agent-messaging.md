@@ -1694,7 +1694,7 @@ agents view, can't answer a ring, and gets no messages: a known limit.
 **A ring no hook answers**, in a terminal ← was pressed in and nothing has reported from since, may
 have reached such a session, or one whose hook is only late, as on a busy machine. The terminal is
 rung once more after 30 s, then no more until a hook there answers, and `agents` and `send` say why.
-A hook that comes late, up to two minutes after the ring, still binds the terminal by its nonce,
+A hook that comes late, up to two minutes after the ring, still binds the terminal by its nonce, if no terminal shows its session yet,
 which ends the stop, and what waits is given by that turn's end. A moved session whose hooks have
 reported is rung as any other, with three tries.
 

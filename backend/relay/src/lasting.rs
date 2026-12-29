@@ -162,11 +162,10 @@ pub async fn carry(
                     false
                 }
                 Heard::Joined(Err(why)) => {
-                    refusals = if why == REFUSED { refusals + 1 } else { 0 };
+                    // One that holds a session it hasn't taken ends it unanswered too, as it closes.
+                    refusals = if taken && why == REFUSED { refusals + 1 } else { 0 };
                     if refusals == MOST_REFUSALS {
-                        if taken {
-                            crate::complain("Novadeck's relay offers no tools any more: its runner turned it away.");
-                        }
+                        crate::complain("Novadeck's relay offers no tools any more: its runner turned it away.");
                         runner = Runner::Refused;
                         continue;
                     }
@@ -361,6 +360,34 @@ mod tests {
                 r#"{"jsonrpc":"2.0","id":1,"result":{"capabilities":{"tools":{"listChanged":true}}}}"#
             );
         });
+    }
+
+    #[test]
+    fn tries_on_in_a_session_no_runner_took_however_many_end() {
+        let waits = RefCell::new(Vec::new());
+        let join = |wait| {
+            waits.borrow_mut().push(wait);
+            let closes = waits.borrow().len() < 12;
+            Box::pin(async move {
+                if closes {
+                    return Err(REFUSED);
+                }
+                std::future::pending().await
+            }) as Joining
+        };
+        crate::endpoint::runtime().unwrap().block_on(async {
+            let (agent, relay) = duplex(4096);
+            let (reader, writer) = split(relay);
+            let test = async {
+                let _agent = agent;
+                while waits.borrow().len() < 12 {
+                    tokio::task::yield_now().await;
+                }
+            };
+            tokio::join!(carry(reader, writer, None, |_: &str| None, join), test);
+        });
+        let longest = waits.borrow().iter().max().copied();
+        assert_eq!(longest, Some(LONGEST_UNTAKEN));
     }
 
     #[test]

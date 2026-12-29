@@ -1977,7 +1977,8 @@ A background session's relay outlives the runner. Once the runner closes, it tri
 `background.json` names then, after 250 ms and up to 5 s apart, with a new first line and nothing
 the agent sent before. It answers the requests under way itself (`lasting.rs`), declares
 `tools.listChanged`, and tells the agent `notifications/tools/list_changed` once taken. Three
-runners in a row that don't take it end the tries, and each tool call then says so.
+runners in a row that don't take a session taken before end the tries, and each tool call then
+says so. One never taken is tried on, up to 60 s apart, as a runner that closes ends it the same way.
 
 A line over 1 MiB is answered with error `-32600`, carrying the id that closes the line
 or else the first its start names, and skipped; the session goes on. Outside Novadeck's
