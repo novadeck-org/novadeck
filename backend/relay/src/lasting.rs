@@ -4,6 +4,8 @@
 //! call under way then is answered that it may have been done, and one made while no runner is
 //! there that Novadeck is restarting. The runner keeps nothing of a session between lines, so a
 //! new one needs only the relay's first line; the agent is told its tools may have changed.
+//! A session of a service started outside Novadeck may have nothing to do with it, so its agent
+//! waits for no runner: the relay answers it with no tools, until one takes the session.
 //! It ends with its agent, whose side of the pipe closes however it ends.
 
 use std::pin::Pin;
@@ -18,6 +20,8 @@ use crate::mcp::{END, REFUSED, Session};
 /// The wait before the first try to join the next runner, doubled for each after it.
 const FIRST_WAIT: Duration = Duration::from_millis(250);
 const LONGEST_WAIT: Duration = Duration::from_secs(5);
+/// The longest in a session no runner has taken yet.
+const LONGEST_UNTAKEN: Duration = Duration::from_secs(60);
 
 /// How many runners in a row may turn the relay away before it stops trying: one is as likely
 /// a runner that ended as it was reached.
@@ -32,7 +36,7 @@ const TOO_OLD: &str = "Novadeck was updated and no longer takes this session's c
 const LIST_CHANGED: &str =
     "{\"jsonrpc\":\"2.0\",\"method\":\"notifications/tools/list_changed\"}\n";
 
-type Joining = Pin<Box<dyn Future<Output = Result<Session, &'static str>>>>;
+pub type Joining = Pin<Box<dyn Future<Output = Result<Session, &'static str>>>>;
 
 enum Runner {
     Here(Session),
@@ -80,15 +84,20 @@ async fn write(to: &mut (impl AsyncWrite + Unpin), bytes: &[u8]) -> bool {
 }
 
 /// Carries the agent's lines and the runner's until the agent closes its side. `join` reaches
-/// the runner that is there now, after a wait.
+/// the runner that is there now, after a wait. With no `session` to start with, `alone` answers
+/// the agent until a runner takes it.
 pub async fn carry(
     from_agent: impl AsyncRead + Unpin,
     mut to_agent: impl AsyncWrite + Unpin,
-    session: Session,
+    session: Option<Session>,
+    alone: impl Fn(&str) -> Option<String>,
     join: impl Fn(Duration) -> Joining,
 ) {
     let mut from_agent = BufReader::new(from_agent);
-    let mut runner = Runner::Here(session);
+    // Whether a runner took it yet, and the agent was told of tools that may have changed since.
+    let mut taken = session.is_some();
+    let mut listed = taken;
+    let mut runner = session.map_or_else(|| Runner::Away(join(Duration::ZERO)), Runner::Here);
     // What was read of a line whose end has yet to come, kept as the other side is served.
     let (mut asked, mut answered) = (Vec::new(), Vec::new());
     let mut pending: Vec<(Value, bool)> = Vec::new();
@@ -103,6 +112,15 @@ pub async fn carry(
                 let line = std::mem::take(&mut asked);
                 let message = serde_json::from_slice::<Value>(&line).ok();
                 let request = message.as_ref().and_then(Value::as_object).and_then(request);
+                if !taken {
+                    listed |= message.as_ref().is_some_and(|message| message["method"] == "tools/list");
+                    if let Some(answer) = alone(&String::from_utf8_lossy(&line))
+                        && !write(&mut to_agent, format!("{answer}\n").as_bytes()).await
+                    {
+                        return;
+                    }
+                    continue;
+                }
                 let why = match &mut runner {
                     Runner::Here((_, to_runner)) => {
                         pending.extend(request.clone());
@@ -137,7 +155,8 @@ pub async fn carry(
                 Heard::Ended => true,
                 Heard::Joined(Ok(session)) => {
                     runner = Runner::Here(session);
-                    if !write(&mut to_agent, LIST_CHANGED.as_bytes()).await {
+                    taken = true;
+                    if listed && !write(&mut to_agent, LIST_CHANGED.as_bytes()).await {
                         return;
                     }
                     false
@@ -145,7 +164,9 @@ pub async fn carry(
                 Heard::Joined(Err(why)) => {
                     refusals = if why == REFUSED { refusals + 1 } else { 0 };
                     if refusals == MOST_REFUSALS {
-                        crate::complain("Novadeck's relay offers no tools any more: its runner turned it away.");
+                        if taken {
+                            crate::complain("Novadeck's relay offers no tools any more: its runner turned it away.");
+                        }
                         runner = Runner::Refused;
                         continue;
                     }
@@ -163,7 +184,7 @@ pub async fn carry(
             }
         }
         runner = Runner::Away(join(wait));
-        wait = (wait * 2).min(LONGEST_WAIT);
+        wait = (wait * 2).min(if taken { LONGEST_WAIT } else { LONGEST_UNTAKEN });
     }
 }
 
@@ -199,7 +220,7 @@ async fn finish(runner: Runner, mut to_agent: impl AsyncWrite + Unpin) {
 
 #[cfg(test)]
 mod tests {
-    use std::cell::RefCell;
+    use std::cell::{Cell, RefCell};
     use std::collections::VecDeque;
     use std::rc::Rc;
 
@@ -266,9 +287,10 @@ mod tests {
             let (agent, relay) = duplex(4096);
             let (reader, writer) = split(relay);
             let (session, first) = runner();
+            let alone = |_: &str| panic!("a runner took it");
             // The relay ends once the agent's side does, as the test drops it.
             tokio::join!(
-                carry(reader, writer, session, join),
+                carry(reader, writer, Some(session), alone, join),
                 test(Side::of(agent), first, waits.clone())
             );
         });
@@ -338,6 +360,52 @@ mod tests {
                 agent.hears().await,
                 r#"{"jsonrpc":"2.0","id":1,"result":{"capabilities":{"tools":{"listChanged":true}}}}"#
             );
+        });
+    }
+
+    #[test]
+    fn answers_a_session_no_runner_took_at_once_and_tells_it_of_tools_once_one_does() {
+        let versions = ["2025-11-25".to_owned()];
+        let server = crate::idle::Server {
+            name: "1.2.0",
+            versions: &versions,
+            changes: true,
+        };
+        let alone = |line: &str| crate::idle::answer(line, server);
+        crate::endpoint::runtime().unwrap().block_on(async {
+            let (agent, relay) = duplex(4096);
+            let (reader, writer) = split(relay);
+            let (session, mut runner) = runner();
+            let shown = Rc::new(Cell::new(false));
+            let next = RefCell::new(Some(session));
+            // A runner that is there, and takes the session only once a terminal shows it.
+            let join = |_| {
+                let session = next.borrow_mut().take();
+                let shown = shown.clone();
+                Box::pin(async move {
+                    while !shown.get() {
+                        tokio::task::yield_now().await;
+                    }
+                    Ok(session.expect("one runner"))
+                }) as Joining
+            };
+            // The relay ends once the agent's side does, as this drops it.
+            let now = shown.clone();
+            let test = async move {
+                let mut agent = Side::of(agent);
+                agent
+                    .says(r#"{"jsonrpc":"2.0","id":0,"method":"initialize"}"#)
+                    .await;
+                assert!(agent.hears().await.contains(r#""listChanged":true"#));
+                let list = r#"{"jsonrpc":"2.0","id":1,"method":"tools/list"}"#;
+                agent.says(list).await;
+                assert!(agent.hears().await.contains(r#""tools":[]"#));
+                now.set(true);
+                assert_eq!(format!("{}\n", agent.hears().await), LIST_CHANGED);
+                agent.says(list).await;
+                assert_eq!(runner.hears().await, list);
+            };
+            tokio::join!(carry(reader, writer, None, alone, join), test);
         });
     }
 }

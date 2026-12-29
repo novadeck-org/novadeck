@@ -11,6 +11,7 @@ use serde_json::{Value, json};
 use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader};
 
 use crate::endpoint::{self, Terminal};
+use crate::idle::Server;
 use crate::{PROTOCOL, idle, lasting};
 
 /// What the relay sends once the agent has closed its side, as Windows' named pipes
@@ -28,9 +29,6 @@ const TAKEN_WITHIN: Duration = Duration::from_millis(8_000);
 /// Why the relay has no session: the runner turned it away, as one of another protocol does.
 pub const REFUSED: &str = "Novadeck's runner speaks another version of the relay's protocol";
 
-/// A runner that takes no session in a background session its terminals don't show.
-const UNSHOWN: &str = "no Novadeck terminal shows this session";
-
 /// Whether a line is the runner taking the session, in this relay's protocol.
 fn taken(line: &str) -> bool {
     serde_json::from_str::<Value>(line).is_ok_and(|value| {
@@ -39,39 +37,44 @@ fn taken(line: &str) -> bool {
     })
 }
 
-/// Whether a line is the runner turning down a session that isn't its terminals'.
-fn turned_down(line: &str) -> bool {
-    serde_json::from_str::<Value>(line)
-        .is_ok_and(|value| value.get("ok") == Some(&Value::Bool(false)))
-}
-
-pub fn run(server: &str, versions: &[String]) {
+pub fn run(name: &str, versions: &[String]) {
+    let server = Server {
+        name,
+        versions,
+        changes: false,
+    };
     // Outside Novadeck's terminals there is nothing to say: no tools is what's meant.
     let Some(terminal) = Terminal::from_env() else {
-        return idle::serve(server, versions);
+        return idle::serve(server);
     };
-    // In one, the agent's log says why Novadeck's tools are missing; in a session that may have
-    // nothing to do with Novadeck, nothing does.
+    // In one, the agent's log says why Novadeck's tools are missing.
     let idle = |why: &str| {
-        if terminal.outside() {
-            return idle::serve(server, versions);
-        }
         crate::complain(&format!("Novadeck's relay offers no tools: {why}."));
-        idle::serve(server, versions);
+        idle::serve(server);
     };
     let Ok(runtime) = endpoint::runtime() else {
         return idle("it couldn't start");
     };
+    // Claude Code's background service runs on as Novadeck restarts, and its sessions with it.
+    let carry_on = |start| {
+        let changes = Server {
+            changes: true,
+            ..server
+        };
+        let alone = |line: &str| idle::answer(line, changes);
+        let (stdin, stdout) = (tokio::io::stdin(), tokio::io::stdout());
+        let join = |wait| Box::pin(join(wait)) as lasting::Joining;
+        runtime.block_on(lasting::carry(stdin, stdout, start, alone, join));
+    };
+    // A session that may have nothing to do with Novadeck waits for none of it.
+    if terminal.outside() {
+        carry_on(None);
+        return runtime.shutdown_background();
+    }
     let hello = terminal.hello("mcp", json!({}));
     let opened = open(endpoint::connect(&terminal.endpoint), hello, TAKEN_WITHIN);
     match runtime.block_on(opened) {
-        // Claude Code's background service runs on as Novadeck restarts, and its sessions with it.
-        Ok(session) if terminal.background() => runtime.block_on(lasting::carry(
-            tokio::io::stdin(),
-            tokio::io::stdout(),
-            session,
-            |wait| Box::pin(join(wait)),
-        )),
+        Ok(session) if terminal.background() => carry_on(Some(session)),
         Ok(session) => runtime.block_on(carry(session)),
         Err(why) => {
             runtime.shutdown_background();
@@ -84,12 +87,17 @@ pub fn run(server: &str, versions: &[String]) {
 }
 
 /// The session with the runner that is there after `wait`, whose endpoint and token its own file
-/// says anew.
+/// says anew. One started outside Novadeck is taken only once a terminal shows it, if ever.
 async fn join(wait: Duration) -> Result<Session, &'static str> {
     tokio::time::sleep(wait).await;
     let terminal = Terminal::from_env().ok_or("Novadeck's runner can't be reached")?;
     let hello = terminal.hello("mcp", json!({}));
-    open(endpoint::connect(&terminal.endpoint), hello, TAKEN_WITHIN).await
+    let within = if terminal.outside() {
+        Duration::MAX
+    } else {
+        TAKEN_WITHIN
+    };
+    open(endpoint::connect(&terminal.endpoint), hello, within).await
 }
 
 pub type Session = (BufReader<endpoint::Reader>, endpoint::Writer);
@@ -113,7 +121,6 @@ async fn open(
         let mut line = String::new();
         match from_runner.read_line(&mut line).await {
             Ok(read) if read > 0 && taken(&line) => Ok((from_runner, to_runner)),
-            Ok(_) if turned_down(&line) => Err(UNSHOWN),
             _ => Err(REFUSED),
         }
     };

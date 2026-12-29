@@ -518,9 +518,9 @@ export class Messaging {
     return this.deliveries.unconfirmed(terminalId, nonce)
   }
 
-  /** A ring of the terminal reached a session that isn't its own: it is rung no more, for `why`. */
-  astray(terminalId: string, nonce: string, why: string): void {
-    this.deliveries.astray(terminalId, nonce, why)
+  /** A ring there reached a session that isn't its own: none more, or for `forMs`, for `why`. */
+  astray(terminalId: string, nonce: string, why: string, forMs?: number): void {
+    this.deliveries.astray(terminalId, nonce, why, forMs)
   }
 
   ringLeftover(terminalId: string, nonce: string): boolean {

@@ -512,12 +512,21 @@ export class Deliveries {
     return delivery?.state === "ringing" ? delivery.nonce : undefined
   }
 
-  /** The ring with that nonce reached a session that isn't the terminal's: none more, for `why`. */
-  astray(terminalId: string, nonce: string, why: string): void {
+  /**
+   * The ring with that nonce reached a session that isn't the terminal's: none more, for `why`,
+   * or none for `forMs`, after which a line it left in the box is still Novadeck's to submit.
+   */
+  astray(terminalId: string, nonce: string, why: string, forMs?: number): void {
     const live = this.host.sessions.get(terminalId)
     if (!live) return
     live.astray = why
-    live.unconfirmed = live.unconfirmed.filter((each) => each !== nonce)
+    if (forMs === undefined) live.unconfirmed = live.unconfirmed.filter((each) => each !== nonce)
+    else
+      setTimeout(() => {
+        if (this.host.sessions.get(terminalId) !== live || live.astray !== why) return
+        live.astray = null
+        this.host.store.changed(terminalId)
+      }, forMs).unref()
     this.step(live, { type: "ring-failed", nonce })
     this.host.store.changed(terminalId)
   }

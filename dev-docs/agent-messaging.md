@@ -1661,8 +1661,8 @@ A job no terminal is bound to is bound by the first of these that says where it 
 1. **A ring's nonce.** The session's prompt is a doorbell line whose nonce is one typed into
    some terminal just now, compared across all of them. The terminal is bound to it in that same
    hook, which prints its messages. This holds even while the job is bound to another terminal, and
-   frees one that an earlier version left stuck. Only a ring under way counts: the line of an older
-   one may be sent again from another session's history, and then only the mark says where it shows.
+   frees one that an earlier version left stuck. Only a ring under way counts, or one whose hook is
+   late (below): the line of an older one may be sent again from another session's history, and then only the mark says where it shows.
 2. **What ← wrote.** The session file of the terminal's first process
    (`~/.claude/sessions/<pid>.json`) names the job its conversation went on as (`parkedJobId`).
    It is read, never written, and believed only if its pid and start time are those of the
@@ -1686,10 +1686,17 @@ launched with, so those name the hook's launcher (`env.NOVADECK_HOOK`, in the fi
 nothing of the person's is written), and the relay finds the runner by `background.json` beside
 itself. It says that it is `outside`: then only a ring or what ← wrote binds it, and it is handed no
 mark, as another app's terminal may show it. Until then the runner keeps nothing of it, prints
-nothing and holds it to no gate, and its relay offers no tools. A session that Novadeck never
+nothing and holds it to no gate, and its relay offers no tools, answering its agent at once
+without waiting for the runner (they come once it is bound). A session that Novadeck never
 launched runs no hook of Novadeck's at all. Such a session, opened in a Novadeck terminal from the
-agents view, can't answer a ring: after the first unanswered ring in a terminal that ← was pressed
-in, it is rung no more until a hook there tells of a turn, and `agents` and `send` say why.
+agents view, can't answer a ring, and gets no messages: a known limit.
+
+**A ring no hook answers**, in a terminal ← was pressed in and nothing has reported from since, may
+have reached such a session, or one whose hook is only late, as on a busy machine. The terminal is
+rung once more after 30 s, then no more until a hook there answers, and `agents` and `send` say why.
+A hook that comes late, up to two minutes after the ring, still binds the terminal by its nonce,
+which ends the stop, and what waits is given by that turn's end. A moved session whose hooks have
+reported is rung as any other, with three tries.
 
 An ordinary session's hooks go past all of this: they name no job, and what they print is
 unchanged. A run nested in a background session (`claude -p`) has the job but a process and

@@ -1967,9 +1967,11 @@ which the runner writes for the person alone each time it listens, and falls bac
 environment. The runner takes either token, and only to know that the relay is one of its own:
 which terminal the session is in, `terminals/binding/moved.ts` decides
 ([Agent messaging](agent-messaging.md#moved-sessions)). Where that environment has none of
-Novadeck's variables, `terminalId` is empty and `background` has `"outside":true`; an MCP session
-is then taken only if a terminal's ← made it, and else answered `{"relay":2,"ok":false}`, on which
-the relay offers no tools, silently.
+Novadeck's variables, `terminalId` is empty and `background` has `"outside":true`. Such a session
+may have nothing to do with Novadeck, so its MCP relay waits for no runner: it answers the agent at
+once itself, with no tools, and joins the runner meanwhile, which answers the first line only once a
+terminal is bound to the session, if ever. The relay then sends
+`notifications/tools/list_changed`, on which Claude Code lists the tools (probed 2.1.358).
 
 A background session's relay outlives the runner. Once the runner closes, it tries the endpoint
 `background.json` names then, after 250 ms and up to 5 s apart, with a new first line and nothing

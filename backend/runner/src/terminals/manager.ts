@@ -389,7 +389,7 @@ export class Terminals {
         gating: (agent, event) => options.shipping?.gating(agent, event) ?? false,
         ack: (ack) => this.moved.ack(ack, (own) => this.acknowledge(own)),
         call: (call) => this.moved.call(call, (own) => this.calls.call(own)),
-        serves: (from) => this.moved.serves(from),
+        serves: (from, gone) => this.moved.serves(from, gone),
         tools: (from, session, listed) => {
           if (!from.background && callerOf(this.records, from))
             this.typing.mcpSession(from.terminalId, session, listed)

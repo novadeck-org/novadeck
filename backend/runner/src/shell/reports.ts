@@ -359,8 +359,11 @@ export type ReportHandlers = {
    * named, `session` the connection's own id, the same for both.
    */
   readonly tools: (from: Sender, session: string, listed: boolean) => void
-  /** Whether an agent in a session started outside Novadeck is offered its tools. */
-  readonly serves?: (from: Sender) => Promise<boolean>
+  /**
+   * Told once an agent in a session started outside Novadeck is a terminal's, and so offered its
+   * tools: true then, and false should it have `gone` before.
+   */
+  readonly serves?: (from: Sender, gone: AbortSignal) => Promise<boolean>
   /**
    * A launcher's fetch of Novadeck's own copy of an agent, by `name` (`nova`), in the terminal
    * its relay named: settles once it is in place, with the variables the agent is given where
@@ -670,10 +673,18 @@ export const listenForReports = async (
             from && ((listed) => handlers.tools(from, session, listed)),
           )
         if (!from?.background?.outside) return serve()
-        // Nothing comes before it is taken: refused, the relay answers with no tools.
-        const served = handlers.serves?.(from) ?? Promise.resolve(false)
+        // It may have nothing to do with Novadeck: its relay answers the agent itself until it is
+        // taken, and sends nothing before.
+        const gone = new AbortController()
+        const leave = () => gone.abort()
+        socket.once("end", leave).once("close", leave).resume()
+        const served = handlers.serves?.(from, gone.signal) ?? Promise.resolve(false)
         served.then(
-          (ok) => (ok ? serve() : socket.end(`${JSON.stringify({ relay: version, ok })}\n`)),
+          (ok) => {
+            socket.off("end", leave).off("close", leave)
+            if (ok) serve()
+            else socket.destroy()
+          },
           () => socket.destroy(),
         )
         return

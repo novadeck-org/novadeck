@@ -111,16 +111,30 @@ describe("relay sessions", () => {
     resources,
   }) => {
     const known = "/home/me/.claude/jobs/1f9a65d2"
+    let left = false
     const reports = await listenForReports(
-      handlers({ serves: async ({ background }) => background?.job === known }),
+      handlers({
+        serves: async ({ background }, gone) => {
+          if (background?.job === known) return true
+          await new Promise((resolve) => gone.addEventListener("abort", resolve))
+          left = true
+          return false
+        },
+      }),
     )
     resources.defer(() => reports.close())
     const { endpoint } = reports
     const from = (job: string) => hello({ terminalId: "", background: { job, outside: true } })
     const ping = rpc({ id: 1, method: "ping" })
-    await expect(relay(endpoint, [from("/other/jobs/0"), ping, end])).resolves.toEqual([
-      { relay: 2, ok: false },
-    ])
+    // One that isn't is told nothing, for as long as its agent runs.
+    const other = connect(endpoint).setEncoding("utf8")
+    let heard = ""
+    other.on("data", (chunk: string) => (heard += chunk))
+    other.write(`${from("/other/jobs/0")}\n`)
+    await new Promise((resolve) => setTimeout(resolve, 100))
+    expect([heard, left]).toEqual(["", false])
+    other.end()
+    await expect.poll(() => left).toBe(true)
     await expect(relay(endpoint, [from(known), ping, end])).resolves.toEqual([
       { relay: 2, ok: true },
       { jsonrpc: "2.0", id: 1, result: {} },

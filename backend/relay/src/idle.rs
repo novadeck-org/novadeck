@@ -9,8 +9,17 @@ use std::io::{self, BufRead, Write};
 
 use serde_json::{Value, json};
 
+/// The server as its handshake names it, and whether it says that its tools may change.
+#[derive(Clone, Copy)]
+pub struct Server<'a> {
+    pub name: &'a str,
+    pub versions: &'a [String],
+    pub changes: bool,
+}
+
 /// The answer to one line from the agent, or None when it needs none.
-fn answer(line: &str, server: &str, versions: &[String]) -> Option<String> {
+pub fn answer(line: &str, server: Server) -> Option<String> {
+    let versions = server.versions;
     let line = line.trim();
     if line.is_empty() {
         return None;
@@ -43,6 +52,11 @@ fn answer(line: &str, server: &str, versions: &[String]) -> Option<String> {
                 .get("params")
                 .and_then(|params| params.get("protocolVersion"))
                 .and_then(Value::as_str);
+            let tools = if server.changes {
+                json!({ "listChanged": true })
+            } else {
+                json!({})
+            };
             // A version it doesn't know is answered with the newest it does, listed first.
             let version = asked
                 .filter(|asked| versions.iter().any(|known| known == asked))
@@ -53,8 +67,8 @@ fn answer(line: &str, server: &str, versions: &[String]) -> Option<String> {
                     "result",
                     json!({
                         "protocolVersion": version,
-                        "capabilities": { "tools": {} },
-                        "serverInfo": { "name": "novadeck", "version": server },
+                        "capabilities": { "tools": tools },
+                        "serverInfo": { "name": "novadeck", "version": server.name },
                     }),
                 ),
             )
@@ -76,13 +90,13 @@ fn answer(line: &str, server: &str, versions: &[String]) -> Option<String> {
 }
 
 /// Answers the agent, one line at a time, until it closes its side.
-pub fn serve(server: &str, versions: &[String]) {
-    answer_each(io::stdin().lock(), io::stdout().lock(), server, versions);
+pub fn serve(server: Server) {
+    answer_each(io::stdin().lock(), io::stdout().lock(), server);
 }
 
 /// Answers each line of `input` on `output`. A line that isn't UTF-8 is read as it can be
 /// and refused like any other it can't read, rather than ending the session.
-fn answer_each(mut input: impl BufRead, mut output: impl Write, server: &str, versions: &[String]) {
+fn answer_each(mut input: impl BufRead, mut output: impl Write, server: Server) {
     let mut line = Vec::new();
     loop {
         line.clear();
@@ -90,7 +104,7 @@ fn answer_each(mut input: impl BufRead, mut output: impl Write, server: &str, ve
             Ok(0) | Err(_) => return,
             Ok(_) => {}
         }
-        if let Some(answer) = answer(&String::from_utf8_lossy(&line), server, versions) {
+        if let Some(answer) = answer(&String::from_utf8_lossy(&line), server) {
             if writeln!(output, "{answer}")
                 .and_then(|_| output.flush())
                 .is_err()
@@ -109,8 +123,16 @@ mod tests {
         vec!["2025-11-25".into(), "2025-06-18".into()]
     }
 
+    fn server(versions: &[String]) -> Server<'_> {
+        Server {
+            name: "1.2.0",
+            versions,
+            changes: false,
+        }
+    }
+
     fn parsed(line: &str) -> Value {
-        serde_json::from_str(&answer(line, "1.2.0", &versions()).expect("an answer")).unwrap()
+        serde_json::from_str(&answer(line, server(&versions())).expect("an answer")).unwrap()
     }
 
     #[test]
@@ -151,7 +173,7 @@ mod tests {
 
     #[test]
     fn needs_no_answer_for_notifications_answers_or_blank_lines() {
-        let quiet = |line: &str| answer(line, "1.2.0", &versions());
+        let quiet = |line: &str| answer(line, server(&versions()));
         assert_eq!(
             quiet(r#"{"jsonrpc":"2.0","method":"notifications/initialized"}"#),
             None
@@ -198,7 +220,7 @@ mod tests {
     fn answers_on_after_a_line_that_isnt_utf_8() {
         let input: &[u8] = b"\xff\xfe\n{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"ping\"}\n";
         let mut output = Vec::new();
-        answer_each(input, &mut output, "1.2.0", &versions());
+        answer_each(input, &mut output, server(&versions()));
         let answers: Vec<Value> = String::from_utf8(output)
             .unwrap()
             .lines()

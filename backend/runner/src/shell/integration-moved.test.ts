@@ -93,6 +93,12 @@ const decked = async (shell: Parameters<typeof driver>[0], spawned: () => string
   const bin = standIn(shell.home)
   const claudeHome = join(shell.home, ".claude")
   mkdirSync(join(claudeHome, "sessions"), { recursive: true })
+  /** A session of the service's, with a folder and a process of its own. */
+  const session = (): Moving => {
+    const id = randomUUID()
+    const job = join(claudeHome, "jobs", id.slice(0, 8))
+    return { id, job, pid: spawned() }
+  }
   const open = async <const N extends readonly string[]>(
     names: N,
     options: TerminalOptions = {},
@@ -114,12 +120,6 @@ const decked = async (shell: Parameters<typeof driver>[0], spawned: () => string
     const { records } = manager as unknown as { records: ReadonlyMap<string, Opened> }
     const bound = (id: string) => records.get(id)?.bound?.binding.sessionId
     const pid = (id: string) => records.get(id)!.bound!.binding.instance
-    /** A session of the service's, with a folder and a process of its own. */
-    const session = (): Moving => {
-      const id = randomUUID()
-      const job = join(claudeHome, "jobs", id.slice(0, 8))
-      return { id, job, pid: spawned() }
-    }
     return {
       manager,
       terminals,
@@ -166,6 +166,12 @@ const decked = async (shell: Parameters<typeof driver>[0], spawned: () => string
           }),
         )
       },
+      /** ← there moves its conversation to `next`, whose first hook tells of it a moment later. */
+      async moves(id: string, next: Moving, payload: object = {}) {
+        await this.parks(id, next)
+        await this.hook(next, "SessionStart", { source: "fork", ...payload })
+        await expect.poll(() => bound(id)).toBe(next.id)
+      },
       /** The nonce of a ring just typed there, as the doorbell types it once its agent is idle. */
       rung: async (id: string) => {
         const { messaging } = manager as unknown as { messaging: Messaging }
@@ -190,7 +196,7 @@ const decked = async (shell: Parameters<typeof driver>[0], spawned: () => string
       end: (of: Moving) => process.kill(Number(of.pid)),
     }
   }
-  return { open }
+  return { open, session }
 }
 
 describe.skipIf(process.platform === "win32" || !existsSync(bash))(
@@ -200,8 +206,7 @@ describe.skipIf(process.platform === "win32" || !existsSync(bash))(
       const rig = await deck.open(["a", "b"])
       const [first, second] = rig.terminals
       const moved = rig.session()
-      await rig.parks(second, moved)
-      await rig.hook(moved, "SessionStart", { source: "fork" })
+      await rig.moves(second, moved)
       expect([rig.bound(first), rig.bound(second)]).toEqual(["a", moved.id])
       // Its tools act as the terminal it shows in, not the one its environment names.
       expect((await rig.call(moved, "agents", {})).text).toMatch(/^You are @fox/)
@@ -216,10 +221,8 @@ describe.skipIf(process.platform === "win32" || !existsSync(bash))(
       const rig = await deck.open(["a", "b"])
       const [first, second] = rig.terminals
       const [one, two] = [rig.session(), rig.session()]
-      await rig.parks(second, two)
-      await rig.hook(two, "SessionStart", { source: "fork" })
-      await rig.parks(first, one)
-      await rig.hook(one, "SessionStart", { source: "fork" })
+      await rig.moves(second, two)
+      await rig.moves(first, one)
       expect([rig.bound(first), rig.bound(second)]).toEqual([one.id, two.id])
       expect((await rig.call(one, "agents", {})).text).toMatch(/^You are @moth/)
       expect((await rig.call(two, "agents", {})).text).toMatch(/^You are @fox/)
@@ -330,8 +333,7 @@ describe.skipIf(process.platform === "win32" || !existsSync(bash))(
       const rig = await deck.open(["a", "b"])
       const [first, second] = rig.terminals
       const moved = rig.session()
-      await rig.parks(first, moved)
-      await rig.hook(moved, "SessionStart", { source: "fork" })
+      await rig.moves(first, moved)
       const both = await rig.hook(moved, "UserPromptSubmit", { prompt: "go" })
       await Promise.all([rig.shows(second, both), rig.shows(first, both)])
       await new Promise((resolve) => setTimeout(resolve, 400))
@@ -345,8 +347,7 @@ describe.skipIf(process.platform === "win32" || !existsSync(bash))(
       const rig = await deck.open(["a", "b"])
       const [first, second] = rig.terminals
       const [one, two] = [rig.session(), rig.session()]
-      await rig.parks(second, one)
-      await rig.hook(one, "SessionStart", { source: "fork" })
+      await rig.moves(second, one)
       // The person picks another session in the agents view, and a message comes for the terminal.
       await rig.shows(second, await rig.hook(two, "UserPromptSubmit", { prompt: "go" }))
       await expect.poll(() => rig.bound(second)).toBe(two.id)
@@ -412,8 +413,7 @@ describe.skipIf(process.platform === "win32" || !existsSync(bash))(
       const rig = await deck.open(["a", "b"])
       const second = rig.terminals[1]
       const moved = rig.session()
-      await rig.parks(second, moved)
-      await rig.hook(moved, "SessionStart", { source: "fork" })
+      await rig.moves(second, moved)
       expect(rig.bound(second)).toBe(moved.id)
       await rig.own(second, "UserPromptSubmit", { prompt: "back here" })
       expect(rig.bound(second)).toBe("b")
@@ -428,8 +428,7 @@ describe.skipIf(process.platform === "win32" || !existsSync(bash))(
       const rig = await deck.open(["a", "b"])
       const second = rig.terminals[1]
       const moved = rig.session()
-      await rig.parks(second, moved)
-      await rig.hook(moved, "SessionStart", { source: "fork" })
+      await rig.moves(second, moved)
       const nested = { ...rig.session(), job: moved.job }
       expect(markIn(await rig.hook(nested, "UserPromptSubmit", { prompt: "nested" }))).toBe("")
       expect(rig.bound(second)).toBe(moved.id)
@@ -468,8 +467,7 @@ describe.skipIf(process.platform === "win32" || !existsSync(bash))(
       const [id] = rig.terminals
       const moved = rig.session()
       const transcript = join(shell.home, `${moved.id}.jsonl`)
-      await rig.parks(id, moved)
-      await rig.hook(moved, "SessionStart", { source: "fork", transcript_path: transcript })
+      await rig.moves(id, moved, { transcript_path: transcript })
       expect(rig.bound(id)).toBe(moved.id)
       if (saved) writeFileSync(transcript, "")
       await rig.runs(moved)
@@ -512,8 +510,7 @@ describe.skipIf(process.platform === "win32" || !existsSync(bash))(
       const rig = await deck.open(["a", "b"])
       const [first, second] = rig.terminals
       const moved = rig.session()
-      await rig.parks(second, moved)
-      await rig.hook(moved, "SessionStart", { source: "fork" })
+      await rig.moves(second, moved)
       await rig.manager.close({ terminalId: second }, "owner")
       await expect(rig.call(moved, "agents", {})).resolves.toMatchObject({ ok: false })
       expect(rig.bound(first)).toBe("a")
@@ -528,10 +525,8 @@ describe.skipIf(process.platform === "win32" || !existsSync(bash))(
       const key = "push-force:r/app:origin/main"
       shipping.permits.give(second, key, false, { type: "quote", quote: "force it" })
       const [one, two] = [rig.session(), rig.session()]
-      await rig.parks(first, one)
-      await rig.hook(one, "SessionStart", { source: "fork" })
-      await rig.parks(second, two)
-      await rig.hook(two, "SessionStart", { source: "fork" })
+      await rig.moves(first, one)
+      await rig.moves(second, two)
       expect(shipping.permits.covering(second, key)).toBeDefined()
       expect(shipping.permits.covering(first, key)).toBeUndefined()
       const push = { tool_name: "Bash", tool_input: { command: "git push -f origin main" } }
@@ -549,8 +544,7 @@ describe.skipIf(process.platform === "win32" || !existsSync(bash))(
       const rig = await deck.open(["a", "b"])
       const [first, second] = rig.terminals
       const moved = rig.session()
-      await rig.parks(second, moved)
-      await rig.hook(moved, "SessionStart", { source: "fork" })
+      await rig.moves(second, moved)
       await rig.hook(moved, "UserPromptSubmit", { prompt: "go" })
       await rig.hook(moved, "Stop")
       const cleared = { ...moved, id: randomUUID() }
@@ -624,8 +618,7 @@ describe.skipIf(process.platform === "win32" || !existsSync(bash))(
       const rig = await deck.open(["a", "b"], { shipping })
       const [first, second] = rig.terminals
       const moved = rig.session()
-      await rig.parks(first, moved)
-      await rig.hook(moved, "SessionStart", { source: "fork" })
+      await rig.moves(first, moved)
       const push = forced(shell.home)
       const denied = await rig.hook(moved, "PreToolUse", push)
       expect(denied).toContain("deny")
@@ -656,8 +649,7 @@ describe.skipIf(process.platform === "win32" || !existsSync(bash))(
         ...each,
         outside: true as const,
       })) as [Moving, Moving]
-      await rig.parks(second, parked)
-      await rig.hook(parked, "SessionStart", { source: "fork" })
+      await rig.moves(second, parked)
       expect(rig.bound(second)).toBe(parked.id)
       // One the person picks there next, by a ring.
       await rig.tool(first, "send", { to: "fox", text: "Hello." })
@@ -693,37 +685,93 @@ describe.skipIf(process.platform === "win32" || !existsSync(bash))(
       const [only] = rig.terminals
       const { job, ...rest } = rig.session()
       const from = { terminalId: "", token: "", background: { job, outside: true } }
-      await expect(rig.moved.serves(from)).resolves.toBe(false)
+      const gone = new AbortController()
+      let told: boolean | undefined
+      const serves = async () => (told = await rig.moved.serves(from, gone.signal))
+      const waits = serves()
+      await new Promise((resolve) => setTimeout(resolve, 1_200))
+      expect(told).toBeUndefined()
+      gone.abort()
+      await waits
+      expect(told).toBe(false)
       await rig.parks(only, { job, ...rest })
-      await expect(rig.moved.serves(from)).resolves.toBe(true)
+      await expect(rig.moved.serves(from, new AbortController().signal)).resolves.toBe(true)
     })
 
-    it("is rung no more where nothing answered, and the sender hears why", async ({
+    // A terminal whose ← moved its session to `next`, rung with no hook to say so.
+    const unanswered = async (deck: Deck, home: string, next?: Moving) => {
+      const rig = await deck.open(["a", "b"])
+      const [first, second] = rig.terminals
+      const record = rig.record(second) as Record
+      const transcript = join(home, ".claude/projects/p/b")
+      record.agents = { ...record.agents, claude: { ...record.agents.claude!, transcript } }
+      await rig.parks(second, next ?? rig.session())
+      const send = async (text: string) =>
+        (await rig.tool(first, "send", { to: "fox", text })).text as string
+      const ring = async () => {
+        // After a ring that failed, once the doorbell reads its box as empty.
+        if (messaging.stalled(second)) messaging.emptied(second, messaging.delivery(second)!.epoch)
+        const nonce = await rig.rung(second)
+        rig.failed(second, nonce)
+        await rig.moved.unheard(record, nonce)
+        return nonce
+      }
+      const { messaging } = rig.manager as unknown as { messaging: Messaging }
+      const waits = () => !messaging.ringable(second) && !messaging.stalled(second)
+      /** How long until it is rung once more. */
+      const again = (ms: number) => Object.assign(rig.moved, { againMs: ms })
+      await send("Hello.")
+      return { rig, second, send, ring, waits, again }
+    }
+
+    it("is rung once more where nothing answered, then no more, and the sender hears why", async ({
       deck,
       shell,
     }) => {
-      const rig = await deck.open(["a", "b"])
-      const [first, second] = rig.terminals
-      const record = rig.record(second) as { agents: Record["agents"] }
-      const claude = {
-        ...record.agents.claude!,
-        transcript: join(shell.home, ".claude/projects/p/b"),
-      }
-      record.agents = { ...record.agents, claude }
-      await rig.parks(second, rig.session())
-      await rig.tool(first, "send", { to: "fox", text: "Hello." })
-      const nonce = await rig.rung(second)
-      rig.failed(second, nonce)
-      await rig.moved.unheard(rig.record(second) as Record, nonce)
-      const { messaging } = rig.manager as unknown as { messaging: Messaging }
-      expect([messaging.ringable(second), messaging.stalled(second)]).toEqual([false, false])
-      const sent = await rig.tool(first, "send", { to: "fox", text: "Again." })
-      expect(sent.text).toContain("doesn't answer Novadeck")
+      const { rig, second, send, ring, waits, again } = await unanswered(deck, shell.home)
+      again(1_500)
+      await ring()
+      expect(waits()).toBe(true)
+      expect(await send("Again.")).toContain("rings it once more")
+      // The second waits for the first's time to be over, and is the last.
+      await expect.poll(waits, { timeout: 5_000 }).toBe(false)
+      again(50)
+      await ring()
+      await new Promise((resolve) => setTimeout(resolve, 300))
+      expect(waits()).toBe(true)
+      expect(await send("Still?")).toContain("doesn't answer Novadeck")
+      const listed = async () => (await rig.tool(rig.terminals[0], "agents", {})).text
+      expect(await listed()).toContain("doesn't answer Novadeck")
       // Once a hook tells of a turn there, it is rung again.
       await rig.own(second, "UserPromptSubmit", { prompt: "back" })
-      const third = await rig.tool(first, "send", { to: "fox", text: "Third." })
-      expect(third).toMatchObject({ ok: true })
-      expect(third.text).not.toContain("doesn't answer Novadeck")
+      expect(await listed()).not.toContain("doesn't answer Novadeck")
+    })
+
+    it("gets its messages in the turn of a ring that only came late", async ({ deck, shell }) => {
+      const late = deck.session()
+      // Its file names another job, so that the ring's line alone says where it shows.
+      const { rig, second, ring, waits } = await unanswered(deck, shell.home)
+      const nonce = await ring()
+      expect(waits()).toBe(true)
+      const printed = await rig.hook(late, "UserPromptSubmit", {
+        prompt: doorbellLine(nonce, ["moth"]),
+      })
+      expect(rig.bound(second)).toBe(late.id)
+      // As after any late ring, the turn has what waited by its end.
+      const stopped = await rig.hook(late, "Stop")
+      expect(`${printed}${stopped}`).toContain(">Hello.</message>")
+      await rig.hook(late, "Stop")
+      await rig.tool(rig.terminals[0], "send", { to: "fox", text: "Next." })
+      expect(waits()).toBe(false)
+    })
+
+    it("is rung as any other is, once its hooks have told of it", async ({ deck, shell }) => {
+      const moved = deck.session()
+      const { rig, second, ring, waits } = await unanswered(deck, shell.home, moved)
+      await rig.hook(moved, "SessionStart", { source: "fork" })
+      expect(rig.bound(second)).toBe(moved.id)
+      await ring()
+      expect(waits()).toBe(false)
     })
 
     it("changes nothing of what an ordinary session's hooks print", async ({ deck }) => {

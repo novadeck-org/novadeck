@@ -6,6 +6,7 @@ import { ringOf } from "@novadeck/harness-core/prompts"
 import type { Report } from "@novadeck/harness-core/report"
 import type { AgentName } from "@novadeck/protocol"
 import {
+  closeListMs,
   foregroundRuns,
   processListing,
   sameProcess,
@@ -52,6 +53,8 @@ export type MovedHost = ReportsHost & {
   readonly token: () => string
   /** The system's processes, by their starts, which a hint's process is checked against. */
   readonly listing?: Listing
+  /** How long until a terminal whose ring nothing answered is rung once more, in milliseconds. */
+  readonly againMs?: number
   /** How long a mark seen in a second terminal waits for the bound one's, in milliseconds. */
   readonly bothMs?: number
   /** How long a tool call waits for its session's terminal to be told, in milliseconds. */
@@ -72,6 +75,11 @@ export const ringAstray =
   "its terminal shows Claude Code's agents view, not a session. Once the user opens a session " +
   "there and sends it a prompt, it can"
 
+/** Why a terminal isn't rung for a while: nothing answered its first ring since ←. */
+export const ringLate =
+  "its terminal shows a background session of Claude Code's that hasn't answered Novadeck's ring. " +
+  "Novadeck rings it once more within a minute, and hands it what waits should it answer sooner"
+
 /** Why a terminal can't be rung: it shows a session whose hooks don't reach Novadeck. */
 export const ringUnheard =
   "its terminal shows a background session of Claude Code's that doesn't answer Novadeck, as one " +
@@ -81,6 +89,11 @@ export const ringUnheard =
 // How long a mark handed out counts, past which one drawn again says nothing: it is drawn within
 // some 30 ms of the hook's answer (probed 2.1.358).
 const markMs = 5_000
+
+// How long a ring nothing answered waits for a late hook before the one more, and how long that
+// ring's line, answered later still, says where its session shows.
+const againMs = 30_000
+const lateMs = 120_000
 
 // How long a shell started to show a session is watched for it: its startup files may take a while.
 const attachMs = 60_000
@@ -104,6 +117,13 @@ type Unplaced = {
 /** A mark handed to a session, until a terminal shows it. */
 type Mark = { readonly report: Report; readonly until: number; seen?: Set<string> }
 
+/** The rings of a terminal that no hook answered since its harness moved its session. */
+type Late = {
+  readonly binding: Binding
+  readonly nonces: readonly string[]
+  readonly until: number
+}
+
 /** How a terminal came to show a session: by its own move there, a ring, or its mark. */
 type Link = "parked" | "rung" | "shown"
 
@@ -122,7 +142,11 @@ export class Moved {
   private readonly firsts = new Map<string, string>()
   /** Each job once bound to a terminal, which what ← wrote no longer says anything new of. */
   private readonly linked = new Set<string>()
+  /** The sessions of a service started outside Novadeck whose tools wait for a terminal's binding. */
+  private readonly waiting = new Set<() => void>()
+  private readonly late = new WeakMap<Record, Late>()
   private readonly listing: Listing
+  private readonly againMs: number
   private readonly bothMs: number
   private readonly tellMs: number
 
@@ -130,7 +154,8 @@ export class Moved {
     private readonly host: MovedHost,
     private readonly reports: Reports,
   ) {
-    this.listing = host.listing ?? processListing()
+    this.listing = host.listing ?? processListing(undefined, undefined, closeListMs)
+    this.againMs = host.againMs ?? againMs
     this.bothMs = host.bothMs ?? 250
     this.tellMs = host.tellMs ?? 1_000
   }
@@ -188,45 +213,72 @@ export class Moved {
   }
 
   /**
-   * Whether an agent's tools are Novadeck's to offer: always but in a session of a service started
-   * outside Novadeck, whose own may be told only a moment after its tools start.
+   * Told once a session of a service started outside Novadeck is a terminal's, whose agent is then
+   * offered Novadeck's tools; false should it have `gone` before. What ← wrote is looked for only as
+   * its tools start: any later, its hooks or a ring bind it.
    */
-  async serves({ background }: Sender): Promise<boolean> {
+  async serves({ background }: Sender, gone: AbortSignal): Promise<boolean> {
     if (!background?.outside) return true
     const { job } = background
-    for (const until = Date.now() + this.tellMs; ;) {
-      if (this.showing(job)) return true
-      const left = [...this.host.records().values()].filter(
-        ({ bound }) => bound && !bound.binding.moved && harnesses[bound.binding.agent].background,
-      )
-      if (left.length === 0) return false
-      for (const { bound } of left) {
-        const { agent, sessionId, instance } = bound!.binding
-        const own = { pid: instance ?? "", sessionId }
-        // eslint-disable-next-line no-await-in-loop -- A few small files.
-        if ((await harnesses[agent].background!.moved(job, own)) === basename(job)) return true
-      }
-      if (Date.now() >= until) return false
+    for (const until = Date.now() + this.tellMs; Date.now() < until && !gone.aborted;) {
       // eslint-disable-next-line no-await-in-loop -- Looked at again until it is told.
+      if (this.showing(job) || (await this.parks(job))) return true
+      // eslint-disable-next-line no-await-in-loop -- As above.
       await new Promise((resolve) => setTimeout(resolve, 100))
     }
+    if (this.showing(job) || gone.aborted) return !gone.aborted
+    return new Promise((resolve) => {
+      const told = () => {
+        if (!gone.aborted && !this.showing(job)) return
+        this.waiting.delete(told)
+        gone.removeEventListener("abort", told)
+        resolve(!gone.aborted)
+      }
+      this.waiting.add(told)
+      gone.addEventListener("abort", told)
+    })
+  }
+
+  /** Whether a terminal's own process says its conversation went on as that job. */
+  private async parks(job: string): Promise<boolean> {
+    for (const { bound } of this.host.records().values()) {
+      const said = bound && harnesses[bound.binding.agent].background
+      if (!said || bound.binding.moved) continue
+      const { sessionId, instance } = bound.binding
+      // eslint-disable-next-line no-await-in-loop -- A few small files.
+      if ((await said.moved(job, { pid: instance ?? "", sessionId })) === basename(job)) return true
+    }
+    return false
   }
 
   /**
    * No hook answered a ring in the terminal. Where its harness moved a session of its into the
    * service, what it shows may be one whose hooks don't reach Novadeck, as one started outside
-   * it: no more rings until something there does.
+   * it, or only a slow one: it is rung once more after a while, then no more until something
+   * there answers. One whose hooks have told of it is rung as any other.
    */
   async unheard(record: Record, nonce: string): Promise<void> {
     const binding = record.bound?.binding
     const said = binding && harnesses[binding.agent].background
-    if (!binding || !said) return
+    if (!binding || binding.moved || !said) return
     const pid = holderOf(binding) ?? ""
     const { transcript } = record.agents[binding.agent] ?? {}
     const session = { pid, sessionId: binding.sessionId }
-    const moved = binding.moved ?? (transcript && (await said.moved(transcript, session)))
-    if (moved && record.bound?.binding === binding)
-      this.host.messaging().astray(record.summary.id, nonce, ringUnheard)
+    const moved = transcript && (await said.moved(transcript, session))
+    if (!moved || record.bound?.binding !== binding) return
+    const { id } = record.summary
+    const before = this.lateIn(record)
+    const nonces = [...(before?.nonces ?? []), nonce]
+    this.late.set(record, { binding, nonces, until: Date.now() + lateMs })
+    if (before) this.host.messaging().astray(id, nonce, ringUnheard)
+    else this.host.messaging().astray(id, nonce, ringLate, this.againMs)
+  }
+
+  /** The rings nothing answered yet in the terminal, while it is bound as it was then. */
+  private lateIn(record: Record): Late | undefined {
+    const late = this.late.get(record)
+    if (!late || late.binding !== record.bound?.binding || late.until < Date.now()) return undefined
+    return late
   }
 
   /** A terminal's harness wrote a mark there: the session it was handed to shows in it. */
@@ -425,14 +477,19 @@ export class Moved {
   }
 
   /**
-   * The terminal a doorbell ring is being typed into, by its nonce. An older ring's line, which a
-   * terminal may still have in its box, could as well be one the person submits from another
-   * session's history: the mark says where that shows.
+   * The terminal a doorbell ring is being typed into, by its nonce, or was a moment ago with its
+   * hook only late (`unheard`). An older ring's line, which a terminal may still have in its box,
+   * could as well be one the person submits from another session's history: the mark says where
+   * that shows.
    */
   private rung(nonce: string): Record | undefined {
     const messaging = this.host.messaging()
     for (const record of this.host.records().values())
-      if (messaging.ringing(record.summary.id) === nonce) return record
+      if (
+        messaging.ringing(record.summary.id) === nonce ||
+        this.lateIn(record)?.nonces.includes(nonce)
+      )
+        return record
     return undefined
   }
 
@@ -615,7 +672,10 @@ export class Moved {
       const from = record.root
       const root: Root = { agent, sessionId, instance, source: "binding" }
       record.root = root
-      if (background) this.linked.add(background.job)
+      if (background) {
+        this.linked.add(background.job)
+        for (const told of this.waiting) told()
+      }
       const changes = changesTo(root, from, link)
       messaging().rooted(summary.id, changes, record.agents[agent]?.told?.notes ?? {})
       inbox().rooted(summary.id, same ? changes : changesTo(root, null, link))

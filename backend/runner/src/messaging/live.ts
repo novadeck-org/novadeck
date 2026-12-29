@@ -89,7 +89,7 @@ export type Live = Scope & {
   /**
    * Why it isn't rung though its agent looks idle: its last ring reached a session that isn't
    * its own (`terminals/binding/moved.ts`), as each one after it would. Until its root changes
-   * or takes a prompt.
+   * or takes a prompt, or the wait it was stopped for is over (`Deliveries.astray`).
    */
   astray: string | null
   /**
