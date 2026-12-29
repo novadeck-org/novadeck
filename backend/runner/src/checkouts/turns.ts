@@ -20,7 +20,17 @@ export const oneATurn = (): (<T>(start: () => Promise<T>) => Promise<T>) => {
     next()
   }
   return (start) => {
-    if (started) return new Promise((resolve) => waiting.push(() => resolve(start())))
+    if (started)
+      return new Promise((resolve, reject) =>
+        waiting.push(() => {
+          // One that throws fails its own caller, not the turn it runs in.
+          try {
+            resolve(start())
+          } catch (error) {
+            reject(error)
+          }
+        }),
+      )
     started = true
     setImmediate(turn)
     return start()

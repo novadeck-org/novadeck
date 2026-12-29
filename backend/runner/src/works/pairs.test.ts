@@ -91,4 +91,47 @@ describe("the conflicts among a repository's works", () => {
     answer = { state: "conflict", files: ["a"] }
     expect(await pass(works)).toEqual({ merges: 1, conflicts: 1 })
   })
+
+  it("compares every pair, though one work changes all the time, and keeps what it told", async () => {
+    // 30 works on one file are 435 pairs, 29 of them the busy one's.
+    const works = Array.from({ length: 29 }, (_, at) => work(`w${at}`, ["a"]))
+    const { pass } = passes()
+    let before = 0
+    for (let at = 0; at < 40; at += 1) {
+      // eslint-disable-next-line no-await-in-loop -- One pass after another.
+      const now = await pass([work("busy", ["a"], `busy-${at}`), ...works])
+      expect(now.conflicts).toBeGreaterThanOrEqual(before)
+      before = now.conflicts
+    }
+    expect(before).toBe(435)
+  })
+
+  it("asks once a pass, and reads nothing again, where git can't merge at all", async () => {
+    const { pass, untold } = passes(() => ({ state: "unknown", unable: true }))
+    const works = ["a", "b", "c", "d"].map((name) => work(name, ["a"]))
+    expect(await pass(works)).toEqual({ merges: 1, conflicts: 0 })
+    expect(await pass(works)).toEqual({ merges: 1, conflicts: 0 })
+    expect(untold).toEqual([])
+  })
+
+  it("compares the others, though git never tells some", async () => {
+    const pairs = new Pairs()
+    // 29 of its pairs are more than one pass merges.
+    const works = [
+      work("broken", ["a"]),
+      ...Array.from({ length: 29 }, (_, at) => work(`w${at}`, ["a"])),
+    ]
+    let found: Conflicting = new Map()
+    for (let at = 0; at < 60; at += 1)
+      // eslint-disable-next-line no-await-in-loop -- One pass after another.
+      found = await pairs.among(
+        works,
+        async (a, b) =>
+          [a.root, b.root].includes("/broken")
+            ? { state: "unknown" }
+            : { state: "conflict", files: ["a"] },
+        () => {},
+      )
+    expect(told(found)).toBe(406)
+  })
 })

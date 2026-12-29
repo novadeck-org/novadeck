@@ -32,8 +32,12 @@ describe("starting work one to a turn", () => {
     const start = oneATurn()
     void start(() => new Promise(() => {}))
     const failing = start(() => Promise.reject(new Error("no")))
+    const throwing = start(() => {
+      throw new Error("thrown")
+    })
     const after = start(async () => "after")
     await expect(failing).rejects.toThrow("no")
+    await expect(throwing).rejects.toThrow("thrown")
     expect(await after).toBe("after")
   })
 })

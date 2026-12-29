@@ -467,8 +467,8 @@ export const parseMerge = (
 export type Merge =
   | { readonly state: "clean"; readonly tree: string }
   | { readonly state: "conflict"; readonly files: readonly string[] }
-  // This git can't merge without a checkout (before 2.38), or it failed: nothing is known.
-  | { readonly state: "unknown" }
+  // This git can't merge without a checkout (before 2.38: `unable`), or it failed: nothing is known.
+  | { readonly state: "unknown"; readonly unable?: true }
 
 /**
  * Merges `theirs` into `ours` in memory (`merge-tree`): clean, or the files that conflict. What each
@@ -502,7 +502,10 @@ export const mergeTrees = async (
     const { tree, conflicts } = parseMerge(run.out ?? "")
     if (/^[0-9a-f]{40,64}$/.test(tree)) return { state: "conflict", files: conflicts }
   }
-  return { state: "unknown" }
+  // Exit 129: git has no such option, and won't have it next time either.
+  return !run.ok && run.kind === "exit" && run.status === 129
+    ? { state: "unknown", unable: true }
+    : { state: "unknown" }
 }
 
 /** How many of main's commits `landedIn` merges into before it gives up. */

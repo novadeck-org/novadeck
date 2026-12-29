@@ -175,6 +175,8 @@ export type WorksOptions = {
  */
 type Read = {
   readonly key: string
+  /** The key without what a rebuilt snapshot folder changes: the same where nothing moved. */
+  readonly stands: string
   /** The commit HEAD is at. */
   readonly head: string
   readonly commit: string
@@ -400,7 +402,7 @@ export class Works {
     for (const [root, projectId] of this.dropped) yield { type: "removed", root, projectId }
     // A fresh read of every checkout may take a while; what is not in by then follows. The
     // first one ever is waited for, as nothing read before stands in for it.
-    // With others already watching the works are as new as the last poll; else read afresh.
+    // With others already watching the works are as new as the poll keeps them; else read afresh.
     const waiting = new AbortController()
     await Promise.race([
       this.scanUntilAnswered(waiting.signal),
@@ -996,7 +998,8 @@ export class Works {
       this.roots.set(root, state)
     }
     const started = this.now()
-    const before = state.read?.key
+    const before = state.read
+    let told = false
     try {
       const outcome = await this.read(root, state, start)
       state.unanswered = outcome === "keep" && state.read === undefined
@@ -1004,6 +1007,7 @@ export class Works {
       if (outcome === "keep") {
         // Not told by this read (git was slow, or failed): what was told stands.
       } else {
+        told = true
         state.read = outcome ?? undefined
         state.stamps = restamped(state.stamps, outcome?.kinds ?? new Map(), started)
         // Nothing differs: merged, squashed in or just made. What was remembered starts over.
@@ -1018,7 +1022,13 @@ export class Works {
       state.misses = state.unanswered ? (state.misses ?? 0) + 1 : 0
       log.error("works.read-failed", "Reading a checkout failed", { err: error })
     }
-    const same = !working && before !== undefined && state.read?.key === before
+    // A read that told nothing doesn't say it is still: it is tried again after the usual wait.
+    const same =
+      told &&
+      !working &&
+      before !== undefined &&
+      state.read?.stands === before.stands &&
+      state.read.unpushed === before.unpushed
     state.still = same ? (state.still ?? 0) + 1 : 0
     const rest = this.every * Math.min(2 ** state.still, stillMost)
     state.nextAt = this.now() + Math.max(waitAfter(this.now() - started, this.every), rest)
@@ -1045,7 +1055,7 @@ export class Works {
       const snapshot = await checkout.take(fresh)
       if (!snapshot || snapshot.head === "") return "keep"
       const watermark = state.remembered?.watermark ?? null
-      const key = [
+      const stands = [
         main.commit,
         // Another holder's move can make the work home without moving what it is measured by.
         target.holders.map((each) => each.commit).join(","),
@@ -1057,20 +1067,24 @@ export class Works {
         // Untracked files left out of the tree still count as uncommitted.
         snapshot.secret.join("\0"),
         snapshot.large,
-        // A rebuilt folder may have let go of the snapshot's commit.
-        snapshot.generation,
         // Commits that change no file leave the tree as it was, and make a work merged.
         snapshot.head,
         from,
       ].join(" ")
+      // A rebuilt folder may have let go of the snapshot's commit.
+      const key = `${stands} ${snapshot.generation}`
       // What the remotes hold moves without the key: a push, a fetch.
       const unpushed = await unpushedOf(root)
-      if (state.read?.key === key) return { ...state.read, unpushed }
+      const last = state.read
+      if (last?.key === key) return { ...last, unpushed }
+      // The same snapshot measured by something that moved: its merges are new objects.
+      if (last && last.stands !== stands && last.tree === snapshot.tree) checkout.wrote()
       return this.measure(root, state, {
         target,
         snapshot,
         branch,
         watermark,
+        stands,
         key,
         start: from,
         unpushed,
@@ -1087,6 +1101,7 @@ export class Works {
       snapshot,
       branch,
       watermark,
+      stands,
       key,
       start,
       unpushed,
@@ -1095,6 +1110,7 @@ export class Works {
       readonly snapshot: Snapshot
       readonly branch: string | null
       readonly watermark: string | null
+      readonly stands: string
       readonly key: string
       readonly start: string | undefined
       readonly unpushed: number | undefined
@@ -1110,6 +1126,7 @@ export class Works {
     if (!commit) return "keep"
     // Differs from nothing: merged, squashed in or just made.
     const quiet = async (merged: boolean): Promise<Read> => ({
+      stands,
       key,
       head: snapshot.head,
       commit,
@@ -1199,6 +1216,7 @@ export class Works {
       else unread = state.read?.unread
     }
     return {
+      stands,
       key,
       head: snapshot.head,
       commit,
@@ -1291,10 +1309,8 @@ export class Works {
       const mine =
         (read.changed.size === 0 ? undefined : between.get(root)) ??
         new Map<string, ReadonlySet<string>>()
-      const conflicting = new Set([
-        ...(read.conflicts ?? []),
-        ...[...mine.values()].flatMap((f) => [...f]),
-      ])
+      const conflicting = new Set(read.conflicts)
+      for (const files of mine.values()) for (const file of files) conflicting.add(file)
       const details = new Map<string, Detail>(
         [...read.kinds].map(([path, { status, from }]) => [
           path,
