@@ -138,6 +138,10 @@ const stuckRoute = (why: string): string =>
   `the recipient is asleep, and can't be woken now: ${why}. This message waits there, and ` +
   "wakes it once it can be"
 
+/** What `send` says of a queued message to an agent that can't be rung now, for `why`. */
+const astrayRoute = (why: string): string =>
+  `it can't be rung now: ${why}. This message waits there, and rings it once it can be`
+
 /** A message on its way, as a close of its sender tells of it: whether it waits held too. */
 export type OnTheWay = Pick<Message, "id" | "sentAt"> & { readonly held: boolean }
 
@@ -1066,6 +1070,8 @@ export class Sending {
       const stuck = this.host.sessions.stuck(recipient.terminalId)
       return { ...base, asleep: true, route: stuck ? stuckRoute(stuck) : asleepRoute }
     }
+    const astray = this.host.sessions.stuck(recipient.terminalId)
+    if (astray) return { ...base, route: astrayRoute(astray) }
     const agent = standingOf(recipient)?.agent ?? recipient.shown?.agent
     const profile = agent ? harnesses[agent].messaging : undefined
     return {

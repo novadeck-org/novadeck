@@ -6,6 +6,7 @@
 //! handle, so the pipe is opened for overlapped I/O, which tokio does.
 
 use std::io;
+use std::path::Path;
 
 use serde_json::{Value, json};
 use tokio::io::{AsyncRead, AsyncWrite};
@@ -19,16 +20,51 @@ pub struct Terminal {
     id: String,
     pub endpoint: String,
     token: String,
+    /// The folder of the background session of Claude Code's the relay runs in, where it does.
+    /// Its service, which every terminal shares, keeps the environment of the terminal that
+    /// started it, so the terminal named there isn't the session's: the runner finds that one
+    /// by this folder, the session's own for as long as it lives.
+    job: Option<String>,
+}
+
+/// Where the runner that runs now takes background sessions' connections, and its token for
+/// them, as it wrote them in `file` beside the relay: the service outlives the runner that
+/// was there as it started, whose endpoint its environment still names.
+fn serving(file: &Path) -> Option<(String, String)> {
+    let value: Value = serde_json::from_str(&std::fs::read_to_string(file).ok()?).ok()?;
+    let text = |name: &str| value.get(name)?.as_str().map(str::to_owned);
+    Some((text("endpoint")?, text("token")?))
 }
 
 impl Terminal {
     /// None outside Novadeck's terminals, where any of them is missing.
     pub fn from_env() -> Option<Terminal> {
-        Some(Terminal {
+        let terminal = Terminal {
             id: variable("NOVADECK_TERMINAL_ID")?,
             endpoint: variable("NOVADECK_REPORT")?,
             token: variable("NOVADECK_REPORT_TOKEN")?,
+            job: variable("CLAUDE_JOB_DIR"),
+        };
+        let beside = std::env::current_exe()
+            .ok()
+            .map(|relay| relay.with_file_name("background.json"));
+        Some(match (&terminal.job, beside) {
+            (Some(_), Some(file)) => terminal.served(serving(&file)),
+            _ => terminal,
         })
+    }
+
+    /// The terminal, reached at the runner's own endpoint and token for background sessions,
+    /// where it says them.
+    fn served(self, serving: Option<(String, String)>) -> Terminal {
+        match serving {
+            Some((endpoint, token)) => Terminal {
+                endpoint,
+                token,
+                ..self
+            },
+            None => self,
+        }
     }
 
     /// A connection's first line: the relay's protocol first, so the runner knows the line
@@ -43,6 +79,9 @@ impl Terminal {
         });
         if let (Some(hello), Value::Object(fields)) = (hello.as_object_mut(), fields) {
             hello.extend(fields);
+            if let Some(job) = &self.job {
+                hello.insert("background".into(), json!({ "job": job }));
+            }
         }
         format!("{hello}\n")
     }
@@ -98,6 +137,7 @@ mod tests {
             id: "t1".into(),
             endpoint: "/tmp/reports".into(),
             token: "secret".into(),
+            job: None,
         };
         assert_eq!(
             terminal.hello("mcp", json!({})),
@@ -107,5 +147,36 @@ mod tests {
             terminal.hello("hook", json!({ "agent": "claude", "event": "Stop" })),
             "{\"relay\":2,\"kind\":\"hook\",\"terminalId\":\"t1\",\"token\":\"secret\",\"agent\":\"claude\",\"event\":\"Stop\"}\n"
         );
+    }
+    #[test]
+    fn names_the_background_session_it_runs_in_and_reaches_the_runner_that_serves_them() {
+        let terminal = || Terminal {
+            id: "t1".into(),
+            endpoint: "/tmp/gone".into(),
+            token: "old".into(),
+            job: Some("/home/me/.claude/jobs/1f9a65d2".into()),
+        };
+        let served = terminal().served(Some(("/tmp/now".into(), "new".into())));
+        assert_eq!(served.endpoint, "/tmp/now");
+        assert_eq!(
+            served.hello("mcp", json!({})),
+            "{\"relay\":2,\"kind\":\"mcp\",\"terminalId\":\"t1\",\"token\":\"new\",\"background\":{\"job\":\"/home/me/.claude/jobs/1f9a65d2\"}}\n"
+        );
+        // Nothing written there, as by a runner older than this: the environment's stand.
+        assert_eq!(terminal().served(None).endpoint, "/tmp/gone");
+    }
+
+    #[test]
+    fn reads_where_background_sessions_are_served_only_from_a_whole_file() {
+        let dir =
+            std::env::temp_dir().join(format!("novadeck-relay-serving-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let file = dir.join("background.json");
+        assert_eq!(serving(&file), None);
+        std::fs::write(&file, "{\"endpoint\":\"/tmp/now\"").unwrap();
+        assert_eq!(serving(&file), None);
+        std::fs::write(&file, "{\"endpoint\":\"/tmp/now\",\"token\":\"new\"}").unwrap();
+        assert_eq!(serving(&file), Some(("/tmp/now".into(), "new".into())));
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 }

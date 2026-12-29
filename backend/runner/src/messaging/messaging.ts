@@ -518,6 +518,11 @@ export class Messaging {
     return this.deliveries.unconfirmed(terminalId, nonce)
   }
 
+  /** A ring of the terminal reached a session that isn't its own: it is rung no more, for `why`. */
+  astray(terminalId: string, nonce: string, why: string): void {
+    this.deliveries.astray(terminalId, nonce, why)
+  }
+
   ringLeftover(terminalId: string, nonce: string): boolean {
     return this.deliveries.ringLeftover(terminalId, nonce)
   }

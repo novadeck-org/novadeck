@@ -285,6 +285,11 @@ export class Reports {
     return result
   }
 
+  /** What a hook prints with nothing from Novadeck. */
+  silent(report: Report): HookAnswer {
+    return silentAnswer(report)
+  }
+
   queueReport(report: Report): void {
     void this.queue(report.terminalId, () => this.report(report), undefined)
   }

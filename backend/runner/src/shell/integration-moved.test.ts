@@ -1,0 +1,442 @@
+import { spawn } from "node:child_process"
+import { randomUUID } from "node:crypto"
+import { existsSync, mkdirSync, writeFileSync } from "node:fs"
+import { join } from "node:path"
+
+import { doorbellLine } from "@novadeck/harness-core/prompts"
+import { processListing } from "@novadeck/terminal/pty"
+
+import type { Messaging } from "../messaging/messaging.js"
+import { Shipping } from "../shipping/service.js"
+import type { TerminalOptions } from "../terminals/options.js"
+import { describe, expect } from "../test.js"
+import { bash, create, fakeAgent, it as base, screen } from "./integration.test-support.js"
+import { context, driver, standIn, type Told } from "./stand-ins.test-support.js"
+
+// Claude Code's sessions in its background service (terminals/binding/moved.ts), whose hooks and
+// tools name the terminal the service was started from, whichever one shows them.
+
+type Moving = { readonly id: string; readonly job: string; readonly pid: string }
+
+/** The mark in a hook's output that the terminal showing the session gets, or nothing. */
+const markIn = (printed: string): string =>
+  printed === ""
+    ? ""
+    : ((JSON.parse(printed) as { terminalSequence?: string }).terminalSequence ?? "")
+
+const it = base.extend<{ deck: Awaited<ReturnType<typeof decked>> }>({
+  deck: async ({ shell }, use) => {
+    const processes: ReturnType<typeof spawn>[] = []
+    await use(
+      await decked(shell, () => {
+        const child = spawn("sleep", ["600"], { stdio: "ignore" })
+        processes.push(child)
+        return String(child.pid)
+      }),
+    )
+    for (const child of processes) child.kill()
+  },
+})
+
+type Opened = {
+  readonly bound: {
+    readonly binding: { readonly instance: string; readonly sessionId: string }
+  } | null
+}
+
+const decked = async (shell: Parameters<typeof driver>[0], spawned: () => string) => {
+  const bin = standIn(shell.home)
+  const claudeHome = join(shell.home, ".claude")
+  mkdirSync(join(claudeHome, "sessions"), { recursive: true })
+  const open = async <const N extends readonly string[]>(
+    names: N,
+    options: TerminalOptions = {},
+  ) => {
+    const manager = shell.manager({
+      env: { HOME: shell.home, PS1: "$ ", PATH: `${bin}:${process.env.PATH}`, NAMES_PID: "1" },
+      ...options,
+    })
+    const { start, step } = driver(shell, manager)
+    const opened: string[] = []
+    for (const name of names) {
+      // eslint-disable-next-line no-await-in-loop -- Handles are given in this order.
+      const { id } = await create(manager, shell)
+      // eslint-disable-next-line no-await-in-loop -- As above.
+      await start(id, "claude", name)
+      opened.push(id)
+    }
+    const terminals = opened as unknown as { readonly [K in keyof N]: string }
+    const { records } = manager as unknown as { records: ReadonlyMap<string, Opened> }
+    const bound = (id: string) => records.get(id)?.bound?.binding.sessionId
+    const pid = (id: string) => records.get(id)!.bound!.binding.instance
+    /** A session of the service's, with a folder and a process of its own. */
+    const session = (): Moving => {
+      const id = randomUUID()
+      const job = join(claudeHome, "jobs", id.slice(0, 8))
+      return { id, job, pid: spawned() }
+    }
+    return {
+      manager,
+      terminals,
+      step,
+      bound,
+      pid,
+      session,
+      /** The session's hook, run with the first terminal's environment, as the service's are. */
+      // eslint-disable-next-line no-await-in-loop -- One step after another.
+      hook: (of: Moving, event: string, payload: object = {}) =>
+        step(opened[0]!, {
+          hook: event,
+          payload: { session_id: of.id, cwd: shell.home, ...payload },
+          env: { CLAUDE_JOB_DIR: of.job, CLAUDE_PID: of.pid },
+        }),
+      /** The session's tool call, its relay started from the same environment. */
+      // eslint-disable-next-line no-await-in-loop -- One step after another.
+      call: async (of: Moving, type: string, request: object) =>
+        JSON.parse(await step(opened[0]!, { call: type, request, job: of.job })) as Told,
+      /** The hook, and the tool call, of a terminal's own session. */
+      own: (id: string, event: string, payload: object = {}) => step(id, { hook: event, payload }),
+      tool: async (id: string, type: string, request: object) =>
+        JSON.parse(await step(id, { call: type, request })) as Told,
+      /** The harness writes to the terminal what the hook handed it. */
+      shows: (id: string, printed: string) => step(id, { print: markIn(printed) }),
+      /** The harness's own file, once ← at the terminal's prompt moved it on as `next`. */
+      parks: async (id: string, next: Moving, wrong: object = {}) => {
+        const own = pid(id)
+        const row = (await processListing()())!.find((each) => String(each.pid) === own)!
+        writeFileSync(
+          join(claudeHome, "sessions", `${own}.json`),
+          JSON.stringify({
+            pid: row.pid,
+            sessionId: bound(id),
+            procStart: row.started,
+            parkedJobId: next.id.slice(0, 8),
+            ...wrong,
+          }),
+        )
+      },
+      /** The nonce of a ring just typed there, as the doorbell types it once its agent is idle. */
+      rung: async (id: string) => {
+        const { messaging } = manager as unknown as { messaging: Messaging }
+        await expect.poll(() => messaging.ringable(id)).toBe(true)
+        const nonce = randomUUID().slice(0, 6)
+        expect(messaging.ring(id, nonce)).toBe(true)
+        return nonce
+      },
+      // eslint-disable-next-line no-await-in-loop -- One step after another.
+      end: (of: Moving) => process.kill(Number(of.pid)),
+    }
+  }
+  return { open }
+}
+
+describe.skipIf(process.platform === "win32" || !existsSync(bash))(
+  "a Claude Code session its background service runs",
+  () => {
+    it("takes over the terminal whose ← moved its conversation there", async ({ deck }) => {
+      const rig = await deck.open(["a", "b"])
+      const [first, second] = rig.terminals
+      const moved = rig.session()
+      await rig.parks(second, moved)
+      await rig.hook(moved, "SessionStart", { source: "fork" })
+      expect([rig.bound(first), rig.bound(second)]).toEqual(["a", moved.id])
+      // Its tools act as the terminal it shows in, not the one its environment names.
+      expect((await rig.call(moved, "agents", {})).text).toMatch(/^You are @fox/)
+      const sent = await rig.call(moved, "send", { to: "moth", text: "From the moved one." })
+      expect(sent.ok).toBe(true)
+      expect(context(await rig.own(first, "UserPromptSubmit", { prompt: "go" }))).toContain(
+        'from="fox" agent="Claude Code"',
+      )
+    })
+
+    it("keeps two moved terminals apart in what they send, get and list", async ({ deck }) => {
+      const rig = await deck.open(["a", "b"])
+      const [first, second] = rig.terminals
+      const [one, two] = [rig.session(), rig.session()]
+      await rig.parks(second, two)
+      await rig.hook(two, "SessionStart", { source: "fork" })
+      await rig.parks(first, one)
+      await rig.hook(one, "SessionStart", { source: "fork" })
+      expect([rig.bound(first), rig.bound(second)]).toEqual([one.id, two.id])
+      expect((await rig.call(one, "agents", {})).text).toMatch(/^You are @moth/)
+      expect((await rig.call(two, "agents", {})).text).toMatch(/^You are @fox/)
+      await rig.call(one, "send", { to: "fox", text: "One to two." })
+      await rig.call(two, "send", { to: "moth", text: "Two to one." })
+      expect(context(await rig.hook(one, "UserPromptSubmit", { prompt: "go" }))).toContain(
+        ">Two to one.</message>",
+      )
+      expect(context(await rig.hook(two, "UserPromptSubmit", { prompt: "go" }))).toContain(
+        ">One to two.</message>",
+      )
+      // Each printed lease was acknowledged as its own terminal's.
+      for (const id of [first, second])
+        // eslint-disable-next-line no-await-in-loop -- One step after another.
+        await expect
+          .poll(() =>
+            rig.manager
+              .messages(id)
+              .threads.flatMap(({ messages }) => messages.map(({ state }) => state)),
+          )
+          .toEqual(expect.arrayContaining(["delivered"]))
+    })
+
+    it("is refused the tools that act as a terminal while none is known to show it", async ({
+      deck,
+    }) => {
+      const rig = await deck.open(["a", "b"])
+      const lost = rig.session()
+      await rig.hook(lost, "SessionStart", { source: "fork" })
+      for (const [type, request] of [
+        ["send", { to: "fox", text: "Hi." }],
+        ["agents", {}],
+        ["done", { text: "Done." }],
+      ] as const)
+        // eslint-disable-next-line no-await-in-loop -- One step after another.
+        await expect(rig.call(lost, type, request)).resolves.toEqual(
+          expect.objectContaining({
+            ok: false,
+            reason: expect.stringContaining("which terminal shows this background session"),
+          }),
+        )
+      expect(rig.terminals.map(rig.bound)).toEqual(["a", "b"])
+    })
+
+    it("binds to the terminal whose ring its prompt answers, with the messages", async ({
+      deck,
+    }) => {
+      const rig = await deck.open(["a", "b"])
+      const [first, second] = rig.terminals
+      const moved = rig.session()
+      await rig.hook(moved, "SessionStart", { source: "fork" })
+      await rig.tool(first, "send", { to: "fox", text: "Hello." })
+      const nonce = await rig.rung(second)
+      const answer = await rig.hook(moved, "UserPromptSubmit", {
+        prompt: doorbellLine(nonce, ["moth"]),
+      })
+      expect(context(answer)).toContain(">Hello.</message>")
+      expect([rig.bound(first), rig.bound(second)]).toEqual(["a", moved.id])
+      await expect
+        .poll(() => rig.manager.messages(second).threads[0]?.messages[0]?.state)
+        .toBe("delivered")
+    })
+
+    it("binds to the terminal that shows its mark, once and only while it is new", async ({
+      deck,
+    }) => {
+      const rig = await deck.open(["a", "b"])
+      const [first, second] = rig.terminals
+      const moved = rig.session()
+      const printed = await rig.hook(moved, "UserPromptSubmit", { prompt: "go" })
+      // eslint-disable-next-line no-await-in-loop -- One step after another.
+      expect(markIn(printed).split(";").slice(0, 2)).toEqual(["\x1b]777", "novadeck"])
+      await rig.shows(second, printed)
+      await expect.poll(() => rig.bound(second)).toBe(moved.id)
+      expect((await rig.call(moved, "agents", {})).text).toMatch(/^You are @fox/)
+      // Drawn again elsewhere, as by a program that read it, it moves nothing; nor does one
+      // never handed out.
+      await rig.shows(first, printed)
+      await rig.step(first, { print: "\x1b]777;novadeck;AAAAAAAAAAAAAAAA\x07" })
+      await new Promise((resolve) => setTimeout(resolve, 400))
+      expect([rig.bound(first), rig.bound(second)]).toEqual(["a", moved.id])
+      // The person's screen never has it.
+      expect(await screen(rig.manager, second)).not.toContain("novadeck;")
+    })
+
+    it("stays with its terminal while two show it, and follows once only the other does", async ({
+      deck,
+    }) => {
+      const rig = await deck.open(["a", "b"])
+      const [first, second] = rig.terminals
+      const moved = rig.session()
+      await rig.parks(first, moved)
+      await rig.hook(moved, "SessionStart", { source: "fork" })
+      const both = await rig.hook(moved, "UserPromptSubmit", { prompt: "go" })
+      await Promise.all([rig.shows(second, both), rig.shows(first, both)])
+      await new Promise((resolve) => setTimeout(resolve, 400))
+      expect([rig.bound(first), rig.bound(second)]).toEqual([moved.id, "b"])
+      await rig.shows(second, await rig.hook(moved, "Stop"))
+      await expect.poll(() => rig.bound(second)).toBe(moved.id)
+      expect(rig.bound(first)).toBeUndefined()
+    })
+
+    it("gives its messages to whichever session the terminal shows next", async ({ deck }) => {
+      const rig = await deck.open(["a", "b"])
+      const [first, second] = rig.terminals
+      const [one, two] = [rig.session(), rig.session()]
+      await rig.parks(second, one)
+      await rig.hook(one, "SessionStart", { source: "fork" })
+      // The person picks another session in the agents view, and a message comes for the terminal.
+      await rig.shows(second, await rig.hook(two, "UserPromptSubmit", { prompt: "go" }))
+      await expect.poll(() => rig.bound(second)).toBe(two.id)
+      await rig.hook(two, "Stop")
+      await rig.tool(first, "send", { to: "fox", text: "Whoever is there." })
+      // Back at the first, which the ring reaches before any hook of its own said so.
+      const nonce = await rig.rung(second)
+      const prompt = { prompt: doorbellLine(nonce, ["moth"]) }
+      expect(context(await rig.hook(one, "UserPromptSubmit", prompt))).toContain(
+        ">Whoever is there.</message>",
+      )
+      expect(rig.bound(second)).toBe(one.id)
+      // Never twice.
+      expect(await rig.hook(two, "UserPromptSubmit", { prompt: "go" })).not.toContain("Whoever")
+    })
+
+    it("leaves the terminals alone as a copy or a new session none shows", async ({ deck }) => {
+      const rig = await deck.open(["a", "b"])
+      const [copy, begun] = [rig.session(), rig.session()]
+      for (const [session, source] of [
+        [copy, "fork"],
+        [begun, "startup"],
+      ] as const) {
+        // eslint-disable-next-line no-await-in-loop -- One step after another.
+        await rig.hook(session, "SessionStart", { source })
+        // eslint-disable-next-line no-await-in-loop -- One step after another.
+        await rig.hook(session, "UserPromptSubmit", { prompt: "work alone" })
+        // eslint-disable-next-line no-await-in-loop -- One step after another.
+        await rig.hook(session, "Stop")
+      }
+      expect(rig.terminals.map(rig.bound)).toEqual(["a", "b"])
+    })
+
+    it("ends the rings of a terminal whose ring started a new session, saying why", async ({
+      deck,
+    }) => {
+      const rig = await deck.open(["a", "b"])
+      const [first, second] = rig.terminals
+      const begun = rig.session()
+      await rig.tool(first, "send", { to: "fox", text: "Hello." })
+      const nonce = await rig.rung(second)
+      await rig.hook(begun, "SessionStart", { source: "startup" })
+      const answer = await rig.hook(begun, "UserPromptSubmit", {
+        prompt: doorbellLine(nonce, ["moth"]),
+      })
+      expect(answer).not.toContain("Hello.")
+      expect(rig.bound(second)).toBe("b")
+      const listed = await rig.tool(first, "agents", {})
+      expect(listed.text).toContain("can't be rung now: its terminal shows Claude Code's agents")
+      const sent = await rig.tool(first, "send", { to: "fox", text: "Again." })
+      expect(sent.text).toContain("it can't be rung now")
+      // Its own next turn takes both: the line may still be in its box, so at that turn's end.
+      await rig.own(second, "UserPromptSubmit", { prompt: "go" })
+      expect(context(await rig.own(second, "Stop", { prompt_id: "p-1" }))).toMatch(
+        /Hello\.[\s\S]*Again\./,
+      )
+      expect((await rig.tool(first, "agents", {})).text).not.toContain("can't be rung")
+    })
+
+    it("follows its terminal back to the session it had, at that one's prompt", async ({
+      deck,
+    }) => {
+      const rig = await deck.open(["a", "b"])
+      const second = rig.terminals[1]
+      const moved = rig.session()
+      await rig.parks(second, moved)
+      await rig.hook(moved, "SessionStart", { source: "fork" })
+      expect(rig.bound(second)).toBe(moved.id)
+      await rig.own(second, "UserPromptSubmit", { prompt: "back here" })
+      expect(rig.bound(second)).toBe("b")
+    })
+
+    it("outlives its service's restart, and a run nested in it changes nothing", async ({
+      deck,
+    }) => {
+      const rig = await deck.open(["a", "b"])
+      const second = rig.terminals[1]
+      const moved = rig.session()
+      await rig.parks(second, moved)
+      await rig.hook(moved, "SessionStart", { source: "fork" })
+      const nested = { ...rig.session(), job: moved.job }
+      expect(markIn(await rig.hook(nested, "UserPromptSubmit", { prompt: "nested" }))).toBe("")
+      expect(rig.bound(second)).toBe(moved.id)
+      const restarted = { ...moved, pid: rig.session().pid }
+      rig.end(moved)
+      await rig.hook(restarted, "UserPromptSubmit", { prompt: "go on" })
+      expect(rig.pid(second)).toBe(moved.pid === restarted.pid ? "" : restarted.pid)
+      expect((await rig.call(restarted, "agents", {})).text).toMatch(/^You are @fox/)
+    })
+
+    it("believes the harness's file only of the process and session it names", async ({ deck }) => {
+      const rig = await deck.open(["a", "b"])
+      const second = rig.terminals[1]
+      for (const wrong of [
+        { sessionId: "another" },
+        { procStart: "1" },
+        { pid: 1 },
+        { parkedJobId: "ffffffff" },
+      ]) {
+        const moved = rig.session()
+        // eslint-disable-next-line no-await-in-loop -- One step after another.
+        await rig.parks(second, moved, wrong)
+        // eslint-disable-next-line no-await-in-loop -- One step after another.
+        await rig.hook(moved, "SessionStart", { source: "fork" })
+        expect(rig.bound(second)).toBe("b")
+      }
+    })
+
+    it("is resumed by the next runner, stopped in its service first", async ({ deck, shell }) => {
+      const first = await deck.open(["a"])
+      const [id] = first.terminals
+      const moved = first.session()
+      await first.parks(id, moved)
+      await first.hook(moved, "SessionStart", { source: "fork" })
+      expect(first.bound(id)).toBe(moved.id)
+      await first.manager.shutdown()
+      fakeAgent(shell.home, "claude")
+      const stopped: string[] = []
+      const next = shell.manager({
+        env: { HOME: shell.home, PS1: "$ ", PATH: `${shell.home}/bin:${process.env.PATH}` },
+        stopBackground: async (_agent, job) => void stopped.push(job),
+      })
+      await create(next, shell, { id, restore: true, resume: "claude" })
+      expect(stopped).toEqual([moved.job])
+      expect(await shell.until(next, id, "claude args:")).toContain(moved.id)
+    })
+
+    it("is no one's once its terminal closes", async ({ deck }) => {
+      const rig = await deck.open(["a", "b"])
+      const [first, second] = rig.terminals
+      const moved = rig.session()
+      await rig.parks(second, moved)
+      await rig.hook(moved, "SessionStart", { source: "fork" })
+      await rig.manager.close({ terminalId: second }, "owner")
+      await expect(rig.call(moved, "agents", {})).resolves.toMatchObject({ ok: false })
+      expect(rig.bound(first)).toBe("a")
+    })
+
+    it("keeps a permit with the session it was given in, never the other moved one's", async ({
+      deck,
+    }) => {
+      const shipping = new Shipping({
+        enabled: () => true,
+        owned: { ofTerminal: () => [], all: () => [] },
+        notify: () => true,
+      })
+      const rig = await deck.open(["a", "b"], { shipping })
+      const [first, second] = rig.terminals
+      const key = "push-force:r/app:origin/main"
+      shipping.permits.give(second, key, false, { type: "quote", quote: "force it" })
+      const [one, two] = [rig.session(), rig.session()]
+      await rig.parks(first, one)
+      await rig.hook(one, "SessionStart", { source: "fork" })
+      await rig.parks(second, two)
+      await rig.hook(two, "SessionStart", { source: "fork" })
+      expect(shipping.permits.covering(second, key)).toBeDefined()
+      expect(shipping.permits.covering(first, key)).toBeUndefined()
+      const push = { tool_name: "Bash", tool_input: { command: "git push -f origin main" } }
+      expect(await rig.hook(one, "PreToolUse", push)).not.toContain('"allow"')
+      // Another session the person picks there has none of it.
+      const other = rig.session()
+      await rig.shows(second, await rig.hook(other, "UserPromptSubmit", { prompt: "go" }))
+      await expect.poll(() => rig.bound(second)).toBe(other.id)
+      expect(shipping.permits.covering(second, key)).toBeUndefined()
+    })
+
+    it("changes nothing of what an ordinary session's hooks print", async ({ deck }) => {
+      const rig = await deck.open(["a"])
+      const [only] = rig.terminals
+      for (const event of ["UserPromptSubmit", "Stop"])
+        // eslint-disable-next-line no-await-in-loop -- One step after another.
+        expect(await rig.own(only, event, { prompt: "go" })).not.toContain("terminalSequence")
+    })
+  },
+)

@@ -207,6 +207,20 @@ describe("a terminal's output", () => {
     ])
   })
 
+  it("hands on a session's mark, which neither its screen nor those who watch it get", async () => {
+    const { terminal, program, settled } = terminalOf()
+    const codes: string[] = []
+    terminal.on("marked", (code) => codes.push(code))
+    program.draw("be\u001b]777;novadeck;AbC-_123\u0007fore\u001b]777;notify;a;b\u0007")
+    // Split between two reads, as a program's output may be.
+    program.draw(" af\u001b]777;novadeck;")
+    program.draw("ZyX-_987\u0007ter")
+    await settled()
+    expect(codes).toEqual(["AbC-_123", "ZyX-_987"])
+    const line = terminal.screen.buffer.active.getLine(0)?.translateToString(true)
+    expect(line).toBe("before after")
+  })
+
   // Novadeck's integration reports no prompt before it takes its startup command, and says when
   // it does: a report before that is another's (fish 4 sends its own at each prompt).
   it("says which directory reports came after the shell took its startup command", async () => {

@@ -1959,6 +1959,15 @@ the relay gets Novadeck's tools once it is connected again.
    own, rather than half-closing, which Windows' pipes can't. The runner answers what is
    under way, then closes, and the relay exits.
 
+**Background sessions.** With `CLAUDE_JOB_DIR` in its environment, a relay of either kind adds
+`"background":{"job":"<that folder>"}` to its first line. Claude Code's background service keeps
+the environment of the terminal that started it, which may be gone, or another runner's. So the
+relay then takes the endpoint and token from `background.json` beside itself, `{endpoint, token}`,
+which the runner writes for the person alone each time it listens, and falls back to its
+environment. The runner takes either token, and only to know that the relay is one of its own:
+which terminal the session is in, `terminals/binding/moved.ts` decides
+([Agent messaging](agent-messaging.md#moved-sessions)).
+
 A line over 1 MiB is answered with error `-32600`, carrying the id that closes the line
 or else the first its start names, and skipped; the session goes on. Outside Novadeck's
 terminals the relay answers by itself: `initialize`, `ping`, an empty `tools/list`, and
@@ -1973,7 +1982,8 @@ takes a value: a relay passes over the options it doesn't know, so a later launc
 work with it, and an option without a value would be read as the agent.
 
 1. The relay reads the agent's payload, up to 1,000,000 bytes, and sends
-   `{"relay":2,"kind":"hook","terminalId","token","agent","event","seq","deadline","ancestors","env","payload"}`.
+   `{"relay":2,"kind":"hook","terminalId","token","agent","event","seq","deadline","ancestors","env","payload"}`,
+   with `background` where it runs in one (below).
    - `seq` is when the hook started, and `deadline` when it gives up, in epoch
      milliseconds with a fraction.
    - `ancestors` is up to eight `{ pid, name, startedAt }`, nearest first, `startedAt`

@@ -986,6 +986,17 @@ export class Shipping {
   }
 
   /** A terminal closed: its permits and quotes go. */
+  /**
+   * The terminal's agent went on as another session, `to`. Where it is the same conversation, as
+   * Claude Code's ← moves it, `from` names the session it was: what the person said, gave and
+   * declined in it stays its own. Any other session starts with none of it.
+   */
+  moved(terminalId: string, from: string | undefined, to: string): void {
+    if (from === undefined) return this.quotes.forget(terminalId)
+    for (const kept of [this.permits, this.quotes, this.declines, this.cards])
+      kept.follow(terminalId, from, to)
+  }
+
   closed(terminalId: string): void {
     this.permits.forget(terminalId)
     this.declines.forget(terminalId)

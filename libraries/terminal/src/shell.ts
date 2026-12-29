@@ -10,7 +10,7 @@ export {
 } from "./shell/launch.js"
 export { afterKeys, emptyLine, type Line } from "./shell/line.js"
 export { withLocale } from "./shell/locale.js"
-export { launchCode, launchOf, type Launch } from "./shell/osc.js"
+export { launchCode, launchOf, markOf, type Launch } from "./shell/osc.js"
 export { cmdQuote, shQuote } from "./shell/quote.js"
 export {
   shellScriptPaths,

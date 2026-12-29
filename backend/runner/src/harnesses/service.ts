@@ -290,6 +290,9 @@ const state = async (
   }
 }
 
+/** How long stopping a background session may take, which a terminal's resume waits for. */
+const stopBackgroundMs = 10_000
+
 /** The harnesses Novadeck can connect, and connecting or disconnecting each one. */
 export const createHarnesses = (
   paths: () => Promise<(ShellPaths & { readonly cmdShimDir?: string | undefined }) | undefined>,
@@ -543,6 +546,20 @@ export const createHarnesses = (
       }
       if (epoch(agent) === began) note(agent, connected)
       return connected
+    },
+    /** Stops a background session of the harness's by its `job`; one it can't stop stays. */
+    stopBackground: async (agent: AgentName, job: string): Promise<void> => {
+      const harness: Harness = harnesses[agent]
+      const install = harness.background && (await installs())?.(agent)
+      if (!harness.background || !install) return
+      const command = { argv: [agent, ...harness.background.stop(job)] }
+      const settings = { cwd: home, env: install.env, platform, timeoutMs: stopBackgroundMs }
+      await steps(harness, install, [command], settings).catch((error: unknown) => {
+        log.info("harnesses.background-kept", "A background session wasn't stopped.", {
+          err: error,
+          data: { agent },
+        })
+      })
     },
     /**
      * Follows each agent's connection: `listener` hears each change, whether the person's,

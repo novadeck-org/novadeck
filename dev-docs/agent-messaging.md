@@ -1639,6 +1639,84 @@ but the label a run shows (`novadeckTool` in the harness core).
   doorbell line submitted along with the person's own text keeps the prompt the
   person's, recorded with the line removed.
 
+### Moved sessions
+
+Claude Code runs some sessions in a background service that all of the person's terminals share:
+← at an empty prompt (its agents view) and `/background` move the terminal's conversation there,
+`/fork` copies it there, and `claude --bg` starts one there. The service keeps the environment of
+the terminal that started it, so the hooks and Novadeck tools of every session it runs name that
+one terminal, whichever terminal shows the session, or none does (probed on 2.1.358). Such a
+session is therefore never identified by the terminal it names. No other harness runs a
+terminal's session elsewhere (Codex's shared server is kept out by `--no-daemon`), so
+`Harness.background` is Claude Code's alone.
+
+The documented mark of one is `CLAUDE_JOB_DIR`, the folder Claude Code keeps it in: every process
+of the session has it, and it stays the same across `/clear`, a second ← and a restart of the
+service. The relay sends it as `background.job`, and `terminals/binding/moved.ts` finds the
+terminal bound to that job. From there the session's reports, leases, tool calls and gate answers
+are that terminal's own, as if they came from its shell.
+
+A job no terminal is bound to is bound by the first of these that says where it shows:
+
+1. **A ring's nonce.** The session's prompt is a doorbell line whose nonce is one typed into
+   some terminal, compared across all of them. The terminal is bound to it in that same hook,
+   which prints its messages. This holds even while the job is bound to another terminal, and
+   frees one that an earlier version left stuck.
+2. **What ← wrote.** The session file of the terminal's first process
+   (`~/.claude/sessions/<pid>.json`) names the job its conversation went on as (`parkedJobId`).
+   It is read, never written, and believed only if its pid and start time are those of the
+   running process, its session is the one bound there, and the job is the one reporting. The
+   file isn't documented: `e2e/moved-session.e2e.ts` fails once a release drops the field. It
+   exists after ← alone, so a `/fork` copy never takes the terminal it was made in.
+3. **The mark.** The answer to a background session's hook carries `terminalSequence` (Claude
+   Code 2.1.141), which Claude Code writes only to a terminal that shows the session: `OSC 777 ;
+   novadeck ; <code>`. The code is random, given to one hook of one session, counts once and for
+   5 s, and never reaches the model, the screen, the scrollback or the chat. It goes with each
+   prompt and Stop, so a session opened in another terminal is followed at its next one, and
+   with each finished tool call while no terminal is known.
+
+An ordinary session's hooks go past all of this: they name no job, and what they print is
+unchanged. A run nested in a background session (`claude -p`) has the job but a process and
+session of its own, so it is treated as one nested in any terminal.
+
+**Until one of them says**, the session is no terminal's. Its hooks change nothing, and its tools
+are refused, saying that the person can open it in a Novadeck terminal and send it a prompt. Only
+the ones that ask how Novadeck is set up still answer. Its reports since its last prompt are kept,
+and apply once a terminal is bound. A session no terminal shows (`--bg`, an unopened `/fork`)
+stays like this.
+
+**Messages follow the terminal.** What waits for a terminal waits for whichever session it shows.
+If the person opens session B there and then goes back to A, the terminal stays bound to B until
+A's next hook; a message sent meanwhile was for B. If B took a turn first, B got it. If not, the
+ring's prompt comes back from A, which is bound and given it. Nothing is given twice, as a lease
+is one hook's.
+
+- **One session in two terminals** (`claude attach` in both) stays with the terminal it is bound
+  to while that one still shows it: a mark seen elsewhere waits 250 ms for the bound one's.
+- **Back in the first process.** A prompt of the terminal's own first process binds the terminal
+  to that process's session again.
+- **The agents view itself** reads as a dialog (`BoxProfile.overlay`), so nothing is typed there
+  and messages wait. Should a line reach its field all the same, it starts a session of its own,
+  which isn't bound: the terminal is rung no more until its own agent takes a prompt, and
+  `agents` and `send` say why.
+- **What goes along.** After ← the conversation is the same, so the asks in the Inbox and the
+  gate's permits, declines and cards go with it, and stay with that terminal. Another session
+  picked in the view starts with none of them.
+- **Whether the agent is alive** is judged by the process in the terminal (`holderOf`): the
+  session itself outlives its terminal. A terminal showing one doesn't rest, since stopping its
+  process would stop nothing.
+- **A restart or a wake** resumes the moved session, not the chat as it was before ←. Claude Code
+  refuses to resume one its service still runs, so it is stopped there first (`claude stop`).
+
+|                            | Linux  | macOS                                                   | Windows                                                      |
+| -------------------------- | ------ | ------------------------------------------------------- | ------------------------------------------------------------ |
+| The job (`CLAUDE_JOB_DIR`) | probed | documented, not probed                                  | documented, not probed                                       |
+| The ring's nonce           | probed | the same code, not probed                               | the same code, not probed                                    |
+| What ← wrote               | probed | the start time is compared as `ps` gives it, not probed | not used: no process listing to check it against             |
+| The mark                   | probed | not probed                                              | not probed: nobody has checked that ConPTY passes OSC 777 on |
+
+Where a signal can't be read, the next one says, and until then the tools are refused.
+
 ### States
 
 Every terminal with an agent is in one of these states at all times, derived from the
@@ -2359,6 +2437,7 @@ an older build saved (`null`) reads as the default, and one an older UI sends is
 - it is a bound agent whose harness resumes the session it reported, the saved row and the
   project keep it, and a shell here can run the resume (`Sleepers.restable`): a person's plain
   shell never rests;
+- its session runs in the terminal, not in Claude Code's background service ("Moved sessions");
 - its activity is idle: no turn, subagent, background job or wake-up (Codex reports no
   background jobs, so the processes below are what protect its own), no request waiting on the
   person, no usage limit, no ask open in the Inbox, no approval or request for a terminal

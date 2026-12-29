@@ -576,6 +576,33 @@ describe("relay hooks", () => {
     expect(acks).toHaveLength(1)
   })
 
+  it("says which background session a hook, its acknowledgement and a call come from", async ({
+    resources,
+  }) => {
+    const acks: Ack[] = []
+    const asked: Report[] = []
+    const reports = await listenForReports(
+      handlers({
+        ask: async (taken) => {
+          asked.push(taken)
+          return { leaseId: lease, stdout: "printed" }
+        },
+        ack: (ack) => acks.push(ack),
+      }),
+    )
+    resources.defer(() => reports.close())
+    const background = { job: "/home/me/.claude/jobs/ea447efb" }
+    await relay(reports.endpoint, [hook({ background }), JSON.stringify({ ack: lease })])
+    await expect.poll(() => acks).toEqual([{ terminalId: "t", token, background, leaseId: lease }])
+    expect(asked).toMatchObject([{ background }])
+    // One that names none, as every ordinary session's, or nothing a folder may be, has none.
+    for (const given of [{}, { background: null }, { background: { job: 7 } }, { background: "x" }])
+      // eslint-disable-next-line no-await-in-loop -- In turn, so each is read where it was asked.
+      await relay(reports.endpoint, [hook(given)])
+    expect(asked).toHaveLength(5)
+    for (const taken of asked.slice(1)) expect(taken).not.toHaveProperty("background")
+  })
+
   it("answers a hook with no runner token, reporting nothing", async ({ resources }) => {
     const received: Report[] = []
     const reports = await listenForReports(

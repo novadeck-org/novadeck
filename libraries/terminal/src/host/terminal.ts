@@ -17,9 +17,12 @@ import { spawnPty, type Disposable, type Pty, type PtyExit, type PtyOptions } fr
 import {
   launchCode,
   launchOf,
+  markCode,
+  markedCode,
   osc7Directory,
   osc9Directory,
   takenMark,
+  withoutMarks,
   type Launch,
 } from "../shell/osc.js"
 import { splitReports } from "./reports.js"
@@ -154,6 +157,8 @@ type Listeners = {
   cwd: (cwd: string, run: Pty, taken: boolean) => void
   /** A program said it is starting another in the foreground (see `launchCode`). */
   launched: (launch: Launch, run: Pty) => void
+  /** A harness wrote a session's mark there, so it shows that session (see `markCode`). */
+  marked: (code: string) => void
   /** A full reset (ESC c) cleared the screen. */
   reset: () => void
   /** Keys that count as the person's, just before they are written (see `input`). */
@@ -314,6 +319,7 @@ export const createTerminal = (options: TerminalOptions): HostedTerminal => {
     title: new Set(),
     cwd: new Set(),
     launched: new Set(),
+    marked: new Set(),
     reset: new Set(),
     keys: new Set(),
     control: new Set(),
@@ -469,7 +475,7 @@ export const createTerminal = (options: TerminalOptions): HostedTerminal => {
       if (text === "") return
       await written(run.screen, text)
       fire("drawn")
-      emitOutput(text)
+      emitOutput(withoutMarks(text))
     }).finally(() => {
       pendingReads -= 1
       pendingOutput -= drawn
@@ -540,6 +546,13 @@ export const createTerminal = (options: TerminalOptions): HostedTerminal => {
         if (data === takenMark) taken = true
         const launch = launchOf(data)
         if (launch !== undefined) fire("launched", launch, pty)
+        return true
+      }),
+      // Novadeck's own mark is taken whole; another program's 777 is left to the screen.
+      screen.parser.registerOscHandler(markCode, (data) => {
+        const code = markedCode(data)
+        if (code === undefined) return false
+        fire("marked", code)
         return true
       }),
     ]
@@ -839,7 +852,7 @@ export const createTerminal = (options: TerminalOptions): HostedTerminal => {
         }
         await written(run.screen, text)
         fire("drawn")
-        emitOutput(text)
+        emitOutput(withoutMarks(text))
       }),
     gone: () => {
       gone = true

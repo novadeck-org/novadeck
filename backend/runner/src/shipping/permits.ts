@@ -92,6 +92,13 @@ export class Permits {
     return session === undefined || session === permit.sessionId
   }
 
+  /** The conversation the terminal's permits were given in went on as another session. */
+  follow(terminalId: string, from: string, to: string): void {
+    for (const [id, permit] of this.held)
+      if (permit.terminalId === terminalId && permit.sessionId === from)
+        this.held.set(id, { ...permit, sessionId: to })
+  }
+
   // Whether a permit covers a command now: it stands, and its own session is the one bound.
   private usable(permit: Permit): boolean {
     if (!this.options.session) return true
@@ -403,6 +410,12 @@ export class Quotes {
     return undefined
   }
 
+  /** The conversation went on as session `to` (see `Permits.follow`), and the person's words with it. */
+  follow(terminalId: string, from: string, to: string): void {
+    const ring = this.rings.get(terminalId)
+    if (ring?.sessionId === from) this.rings.set(terminalId, { ...ring, sessionId: to })
+  }
+
   forget(terminalId: string): void {
     this.rings.delete(terminalId)
   }
@@ -436,6 +449,12 @@ export class Declines {
       return undefined
     }
     return held.marks
+  }
+
+  /** The conversation went on as session `to` (see `Permits.follow`), and what they declined with it. */
+  follow(terminalId: string, from: string, to: string): void {
+    const held = this.held.get(terminalId)
+    if (held?.sessionId === from) this.held.set(terminalId, { ...held, sessionId: to })
   }
 
   /** The person declined these keys now. */

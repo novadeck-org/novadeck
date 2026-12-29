@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
 
-import { launchOf, osc7Directory, osc9Directory } from "./osc.js"
+import { launchOf, markedCode, markOf, osc7Directory, osc9Directory, withoutMarks } from "./osc.js"
 
 const posix = process.platform !== "win32"
 
@@ -36,6 +36,22 @@ describe("OSC 9;9 directory reports", () => {
     expect(osc9Directory("Build finished")).toBeUndefined()
     expect(osc9Directory("4;1;50")).toBeUndefined()
     expect(osc9Directory("9;relative\\path")).toBeUndefined()
+  })
+})
+
+describe("marks of the terminal showing a session", () => {
+  it("are read by their code, and another program's OSC 777 isn't", () => {
+    expect(markOf("AbC-_123")).toBe("\u001b]777;novadeck;AbC-_123\u0007")
+    expect(markedCode("novadeck;AbC-_123")).toBe("AbC-_123")
+    expect(markedCode("notify;Build;done")).toBeUndefined()
+    expect(markedCode("novadeck;short")).toBeUndefined()
+    expect(markedCode("novadeck;AbC-_123;more")).toBeUndefined()
+  })
+
+  it("are taken out of what is drawn again, and nothing else is", () => {
+    const other = "\u001b]777;notify;Build;done\u0007"
+    expect(withoutMarks(`one${markOf("AbC-_123")}two${other}`)).toBe(`onetwo${other}`)
+    expect(withoutMarks("\u001b]777;novadeck;AbC-_123\u001b\\end")).toBe("end")
   })
 })
 

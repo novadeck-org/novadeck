@@ -57,9 +57,14 @@ export class Sessions {
     return this.asleepIds.has(terminalId)
   }
 
-  /** Why the terminal asleep can't be woken now, while that holds; undefined for any other. */
+  /**
+   * Why the terminal asleep can't be woken now, or the one awake can't be rung (`Live.astray`),
+   * while that holds; undefined for any other.
+   */
   stuck(terminalId: string): string | undefined {
-    return this.asleepIds.has(terminalId) ? this.stuckWhy.get(terminalId) : undefined
+    return this.asleepIds.has(terminalId)
+      ? this.stuckWhy.get(terminalId)
+      : (this.live.get(terminalId)?.astray ?? undefined)
   }
 
   /** The terminal asleep can't be woken now, for `why`, or can again for null. */
@@ -254,6 +259,7 @@ export class Sessions {
     for (const change of changes) {
       // What one session holds in its context, another doesn't.
       live.held = {}
+      live.astray = null
       if (change.type === "ended") {
         if (!live.root) continue
         live.root = null

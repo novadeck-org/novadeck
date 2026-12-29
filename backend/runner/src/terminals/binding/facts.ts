@@ -20,7 +20,7 @@ import {
   withCards,
   withLimit,
 } from "../../harnesses/activity.js"
-import { withVersion } from "../../harnesses/bindings.js"
+import { holderOf, withVersion } from "../../harnesses/bindings.js"
 import { Captures } from "../../harnesses/captures.js"
 import { LimitsReadings } from "../../harnesses/limits-reading.js"
 import { harnesses } from "../../harnesses/registry.js"
@@ -145,7 +145,8 @@ export class Bindings {
   endExited(record: Record): boolean {
     const binding = record.bound?.binding
     // An agent stopped to rest is gone on purpose: its lead stands.
-    if (record.hibernating || !binding?.instance || this.host.alive(binding.instance)) return false
+    const holder = binding && holderOf(binding)
+    if (record.hibernating || !holder || this.host.alive(holder)) return false
     record.left = binding
     // The agent's process is gone: the lead it had ends with it.
     this.endLeadGone(record)

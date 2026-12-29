@@ -72,6 +72,11 @@ export type ShellPaths = ShellScriptPaths & {
   /** What the runner tells the relay about the agents, which the hook launcher names. */
   readonly relayConfig: string
   /**
+   * Where the relay finds the runner in a background session (`Sender.background`), whose
+   * environment may name one that is gone; written once the runner listens, for this person only.
+   */
+  readonly background: string
+  /**
    * The folder holding the cmd.exe pass-through alone (Windows), which Antigravity's shim puts
    * first on PATH where cmd's AutoRun prints, and the pass-through in it, named `cmd.exe`.
    */
@@ -114,6 +119,7 @@ export const shellPaths = (directory: string, platform = process.platform): Shel
   mcp: join(directory, platform === "win32" ? "mcp.cmd" : "mcp"),
   relay: join(directory, platform === "win32" ? "novadeck-relay.exe" : "novadeck-relay"),
   relayConfig: join(directory, "relay.json"),
+  background: join(directory, "background.json"),
   agyCmdDir: join(directory, "agy-cmd"),
   agyCmd: join(directory, "agy-cmd", "cmd.exe"),
   agyHooks: join(directory, "agy-hooks"),

@@ -1,6 +1,13 @@
 import type { AgentName } from "@novadeck/protocol"
 
 /**
+ * A session its harness runs apart from any terminal, in a service the person's terminals
+ * share, as Claude Code's background sessions: `job` is the folder the harness keeps it in,
+ * its own for as long as it lives, whatever session or process it runs.
+ */
+export type Background = { readonly job: string }
+
+/**
  * What an agent hook forwards: the event its agent reported in a terminal, with a
  * bounded copy of the agent's payload. The agent's harness decodes the payload (its
  * adapter's `decode.ts`); nothing here reads it.
@@ -32,6 +39,12 @@ export type Report = {
    * could read it (`instance` names it).
    */
   readonly processStart?: number
+  /**
+   * The background session the hook ran in, or an agent started from one: `terminalId` is then
+   * only the terminal whose environment that service was started with, never the one that shows
+   * the session, which the runner finds (`terminals/binding/moved.ts`).
+   */
+  readonly background?: Background
   /** What of the hook's environment tells nested agents apart. */
   readonly env: { readonly cursor: boolean; readonly codexThread?: string }
   readonly payload: { readonly [key: string]: unknown }

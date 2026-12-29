@@ -1,5 +1,5 @@
 import { randomBytes, randomUUID } from "node:crypto"
-import { constants, rmSync, writeFileSync } from "node:fs"
+import { constants, renameSync, rmSync, writeFileSync } from "node:fs"
 import { access, realpath, stat } from "node:fs/promises"
 import { delimiter, dirname, isAbsolute, join, resolve as resolvePath, win32 } from "node:path"
 
@@ -21,6 +21,7 @@ import { shellLaunch } from "../shell/integration.js"
 import { listenForReports, type ReportHandlers, type Reports } from "../shell/reports.js"
 import { failed } from "./failures.js"
 import type { Started } from "./record.js"
+import type { AgentReport } from "./saved-terminals.js"
 
 /** The runner's shell integration, once its files are written and reports are heard. */
 export type Integration = {
@@ -95,6 +96,8 @@ export type LauncherOptions = {
   readonly shims: () => Promise<readonly AgentName[]>
   /** Whether Novadeck's plugin is installed into the harness. */
   readonly connected: (agent: AgentName) => Promise<boolean>
+  /** Stops a harness's background session (see `TerminalOptions`). */
+  readonly stopBackground?: (agent: AgentName, job: string) => Promise<void>
   /** Where each harness lives, which says where its installer puts the program. */
   readonly install: (agent: AgentName) => Promise<Install | undefined>
 }
@@ -114,6 +117,8 @@ export type LauncherHost = {
  * and token its connected agents report with, and a command to run at its first prompt.
  */
 export class Launcher {
+  /** What background sessions' relays speak to this runner with, in place of a terminal's token. */
+  readonly background = randomBytes(24).toString("hex")
   /** The runner's shell integration, once listening; undefined without it. */
   private integration: Promise<Integration | undefined> = Promise.resolve(undefined)
 
@@ -146,12 +151,26 @@ export class Launcher {
           fetch: (name, progress) => nova.fetch(name, progress),
         }),
       })
-      if (!this.host.stopping()) return { paths, reports }
+      if (!this.host.stopping()) {
+        this.serveBackground(paths, reports)
+        return { paths, reports }
+      }
       await reports.close()
     } catch (error) {
       failed.integration(error)
     }
     return undefined
+  }
+
+  /** Says where background sessions reach this runner; without it, those of its own shells do. */
+  private serveBackground({ background }: InstalledShell, { endpoint }: Reports): void {
+    try {
+      const next = `${background}.${process.pid}`
+      writeFileSync(next, JSON.stringify({ endpoint, token: this.background }), { mode: 0o600 })
+      renameSync(next, background)
+    } catch (error) {
+      failed.integration(error)
+    }
   }
 
   /** The runner's shell integration, once listening; undefined without it. */
@@ -162,6 +181,20 @@ export class Launcher {
   /** Whether `agent` is connected; false without one, or when that cannot be told. */
   async connected(agent: AgentName | undefined): Promise<boolean> {
     return agent !== undefined && (await this.options.connected(agent).catch(() => false))
+  }
+
+  /**
+   * The same, for a terminal about to resume `agent`'s session: one that ran in the harness's
+   * background service (`AgentReport.job`) is stopped first, as it would refuse to resume.
+   */
+  async readied(
+    agent: AgentName | undefined,
+    sessions: { readonly [agent in AgentName]?: AgentReport } | undefined,
+  ): Promise<boolean> {
+    const connected = await this.connected(agent)
+    const job = agent && sessions?.[agent]?.job
+    if (connected && job !== undefined) await this.options.stopBackground?.(agent!, job)
+    return connected
   }
 
   /** The integration for a new shell, with the connected harnesses whose shims it gets. */
