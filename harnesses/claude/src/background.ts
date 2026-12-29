@@ -1,4 +1,4 @@
-import { readFile } from "node:fs/promises"
+import { readdir, readFile } from "node:fs/promises"
 import { basename, dirname, join } from "node:path"
 
 import type { ApartProcess, BackgroundSessions } from "@novadeck/harness-core/harness"
@@ -54,10 +54,36 @@ const parked: BackgroundSessions["parked"] = async (
     : undefined
 }
 
+/** The process of a session the service runs, by the job its own file names. */
+export const parseRunning = (raw: string, id: string): ApartProcess | undefined => {
+  let value: { pid?: unknown; jobId?: unknown; procStart?: unknown } | null
+  try {
+    value = JSON.parse(raw) as typeof value
+  } catch {
+    return undefined
+  }
+  const { pid, jobId, procStart } = value ?? {}
+  return typeof pid === "number" && jobId === id && typeof procStart === "string"
+    ? { pid, start: procStart }
+    : undefined
+}
+
+// A plain `--resume` refuses a session the service runs, and says to attach to it; once it
+// doesn't, an attach only says it has exited (probed 2.1.358).
+const running: BackgroundSessions["running"] = async (job) => {
+  const sessions = join(dirname(dirname(job)), "sessions")
+  const names = await readdir(sessions).catch(() => [])
+  const files = names.filter((name) => /^\d+\.json$/.test(name))
+  const read = (name: string) => readFile(join(sessions, name), "utf8").catch(() => "")
+  const all = await Promise.all(files.map(read))
+  return all.map((raw) => parseRunning(raw, basename(job))).find(Boolean)
+}
+
 /** Claude Code's background sessions (see above). */
 export const claudeBackground: BackgroundSessions = {
   parked,
-  stop: (job) => ["stop", basename(job)],
+  running,
+  attach: (job) => ["claude", "attach", basename(job)],
   showing: (stdout, terminalSequence) => {
     if (stdout.trim() === "") return JSON.stringify({ terminalSequence })
     try {

@@ -48,6 +48,7 @@ import type { HintFacts } from "../voice/hint.js"
 import { ownedWorktrees, worktreeHost, type WorktreesWiring } from "../worktrees/calls.js"
 import { Approvals } from "./approvals.js"
 import { Bindings } from "./binding/facts.js"
+import { resumeOf } from "./binding/moved-resume.js"
 import { Moved } from "./binding/moved.js"
 import { Reports, type ReportsHost } from "./binding/reports.js"
 import { Shown } from "./binding/shown.js"
@@ -339,7 +340,6 @@ export class Terminals {
       records: options.records,
       shims: options.shims ?? (() => Promise.resolve([])),
       connected: options.connected ?? (() => Promise.resolve(true)),
-      stopBackground: options.stopBackground ?? (() => Promise.resolve()),
       saveMs: positive(options.saveMs, 5000),
       transcriptChars: positive(options.transcriptChars, 256 * 1024),
       clients: options.clients,
@@ -874,7 +874,8 @@ export class Terminals {
       const cwd = own ? await this.launcher.directory(own).catch(last) : await last()
       const shell = await this.launcher.executable(cwd, environment)
       const integration = await this.launcher.shellIntegration()
-      const connected = await this.launcher.readied(input.resume, saved?.agents)
+      const connected = await this.launcher.connected(input.resume)
+      const goes = await resumeOf(input.resume, saved?.agents, this.options.platform)
       const env = await environment
       const opened = saved ? await this.saves.open(saved) : null
       if (this.stopping) throw new DomainError("CLOSING")
@@ -905,7 +906,7 @@ export class Terminals {
       const work = saved?.work ?? null
       const command = input.command ?? saved?.command ?? null
       const titled = summaryTitle(naming, { handle, command })
-      const judged = this.claims.judge(input, saved, connected)
+      const judged = this.claims.judge(input, saved, connected, goes)
       const resume = judged?.ok ? judged : undefined
       // Its agent sleeps: this create is its wake, and a plain shell it ends in keeps its lead.
       // Unseen, a wake that can't resume leaves it asleep, as it was.
@@ -1029,6 +1030,7 @@ export class Terminals {
         shown = showRestored(record.terminal, text, at, input.id, note)
       }
       this.listen(record)
+      this.moved.attached(record, input.resume, goes)
       this.announce(record)
       this.sampler.start()
       this.saves.save(record, false)
@@ -1298,10 +1300,16 @@ export class Terminals {
           const cwd = own ? await this.launcher.directory(own).catch(last) : await last()
           const shell = await this.launcher.executable(cwd, environment, record.shell, input.resume)
           const integration = await this.launcher.shellIntegration()
-          const connected = await this.launcher.readied(input.resume, record.agents)
+          const connected = await this.launcher.connected(input.resume)
+          const goes = await resumeOf(input.resume, record.agents, this.options.platform)
           const env = await environment
           return (restart) => {
-            const judged = this.claims.judge({ id: record.summary.id, ...input }, record, connected)
+            const judged = this.claims.judge(
+              { id: record.summary.id, ...input },
+              record,
+              connected,
+              goes,
+            )
             const resume = judged?.ok ? judged : undefined
             const { spec, started } = this.launcher.launch(
               shell,
@@ -1365,6 +1373,7 @@ export class Terminals {
             } catch (error) {
               throw startFailed(started, error)
             }
+            this.moved.attached(record, input.resume, goes)
             this.announce(record)
             this.sampler.start()
             // Saved at once, once the earlier screen is on it.

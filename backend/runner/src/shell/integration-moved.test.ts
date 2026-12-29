@@ -10,7 +10,14 @@ import type { Messaging } from "../messaging/messaging.js"
 import { Shipping } from "../shipping/service.js"
 import type { TerminalOptions } from "../terminals/options.js"
 import { describe, expect } from "../test.js"
-import { bash, create, fakeAgent, it as base, screen } from "./integration.test-support.js"
+import {
+  bash,
+  create,
+  fakeAgent,
+  type Fixture,
+  it as base,
+  screen,
+} from "./integration.test-support.js"
 import { context, driver, standIn, type Told } from "./stand-ins.test-support.js"
 
 // Claude Code's sessions in its background service (terminals/binding/moved.ts), whose hooks and
@@ -24,7 +31,9 @@ const markIn = (printed: string): string =>
     ? ""
     : ((JSON.parse(printed) as { terminalSequence?: string }).terminalSequence ?? "")
 
-const it = base.extend<{ deck: Awaited<ReturnType<typeof decked>> }>({
+type Deck = Awaited<ReturnType<typeof decked>>
+
+const it = base.extend<{ deck: Deck }>({
   deck: async ({ shell }, use) => {
     const processes: ReturnType<typeof spawn>[] = []
     await use(
@@ -93,7 +102,13 @@ const decked = async (shell: Parameters<typeof driver>[0], spawned: () => string
       /** The session's tool call, its relay started from the same environment. */
       // eslint-disable-next-line no-await-in-loop -- One step after another.
       call: async (of: Moving, type: string, request: object) =>
-        JSON.parse(await step(opened[0]!, { call: type, request, job: of.job })) as Told,
+        JSON.parse(
+          await step(opened[0]!, {
+            call: type,
+            request,
+            job: of.job,
+          }),
+        ) as Told,
       /** The hook, and the tool call, of a terminal's own session. */
       own: (id: string, event: string, payload: object = {}) => step(id, { hook: event, payload }),
       tool: async (id: string, type: string, request: object) =>
@@ -124,6 +139,16 @@ const decked = async (shell: Parameters<typeof driver>[0], spawned: () => string
         return nonce
       },
       // eslint-disable-next-line no-await-in-loop -- One step after another.
+      /** The harness's own file of the process its service runs the session as. */
+      runs: async (of: Moving) => {
+        const row = (await processListing()())!.find((each) => String(each.pid) === of.pid)!
+        writeFileSync(
+          join(claudeHome, "sessions", `${of.pid}.json`),
+          JSON.stringify({ pid: row.pid, procStart: row.started, jobId: of.id.slice(0, 8) }),
+        )
+      },
+      failed: (id: string, nonce: string) =>
+        (manager as unknown as { messaging: Messaging }).messaging.ringFailed(id, nonce),
       end: (of: Moving) => process.kill(Number(of.pid)),
     }
   }
@@ -218,6 +243,25 @@ describe.skipIf(process.platform === "win32" || !existsSync(bash))(
       await expect
         .poll(() => rig.manager.messages(second).threads[0]?.messages[0]?.state)
         .toBe("delivered")
+    })
+
+    it("is never bound by an old ring's line, as one submitted from another's history", async ({
+      deck,
+    }) => {
+      const rig = await deck.open(["a", "b"])
+      const [first, second] = rig.terminals
+      const other = rig.session()
+      await rig.hook(other, "UserPromptSubmit", { prompt: "go" })
+      await rig.tool(first, "send", { to: "fox", text: "Hello." })
+      const old = await rig.rung(second)
+      rig.failed(second, old)
+      const line = { prompt: doorbellLine(old, ["moth"]) }
+      const printed = await rig.hook(other, "UserPromptSubmit", line)
+      expect(printed).not.toContain("Hello.")
+      expect(rig.bound(second)).toBe("b")
+      // Should that terminal be the one showing it, its mark says so all the same.
+      await rig.shows(second, printed)
+      await expect.poll(() => rig.bound(second)).toBe(other.id)
     })
 
     it("binds to the terminal that shows its mark, once and only while it is new", async ({
@@ -335,6 +379,9 @@ describe.skipIf(process.platform === "win32" || !existsSync(bash))(
       expect(rig.bound(second)).toBe(moved.id)
       await rig.own(second, "UserPromptSubmit", { prompt: "back here" })
       expect(rig.bound(second)).toBe("b")
+      // What the moved one still does, no longer shown, takes nothing back.
+      await rig.hook(moved, "Stop")
+      expect(rig.bound(second)).toBe("b")
     })
 
     it("outlives its service's restart, and a run nested in it changes nothing", async ({
@@ -373,23 +420,54 @@ describe.skipIf(process.platform === "win32" || !existsSync(bash))(
       }
     })
 
-    it("is resumed by the next runner, stopped in its service first", async ({ deck, shell }) => {
-      const first = await deck.open(["a"])
-      const [id] = first.terminals
-      const moved = first.session()
-      await first.parks(id, moved)
-      await first.hook(moved, "SessionStart", { source: "fork" })
-      expect(first.bound(id)).toBe(moved.id)
-      await first.manager.shutdown()
+    // What the next runner's shell runs for a terminal whose session moved: `runs`, whether the
+    // service still runs it, and `saved`, whether it took a prompt since, so that it is saved.
+    const back = async (
+      { deck, shell }: { deck: Deck; shell: Fixture },
+      { runs, saved }: { readonly runs: boolean; readonly saved: boolean },
+    ) => {
+      const rig = await deck.open(["a"])
+      const [id] = rig.terminals
+      const moved = rig.session()
+      const transcript = join(shell.home, `${moved.id}.jsonl`)
+      await rig.parks(id, moved)
+      await rig.hook(moved, "SessionStart", { source: "fork", transcript_path: transcript })
+      expect(rig.bound(id)).toBe(moved.id)
+      if (saved) writeFileSync(transcript, "")
+      await rig.runs(moved)
+      if (!runs) rig.end(moved)
+      await rig.manager.shutdown()
       fakeAgent(shell.home, "claude")
-      const stopped: string[] = []
       const next = shell.manager({
         env: { HOME: shell.home, PS1: "$ ", PATH: `${shell.home}/bin:${process.env.PATH}` },
-        stopBackground: async (_agent, job) => void stopped.push(job),
       })
       await create(next, shell, { id, restore: true, resume: "claude" })
-      expect(stopped).toEqual([moved.job])
-      expect(await shell.until(next, id, "claude args:")).toContain(moved.id)
+      return { shown: await shell.until(next, id, /claude args: .*prompt=/), moved }
+    }
+
+    it("is shown again by the next runner while its service runs it, and never ended", async ({
+      deck,
+      shell,
+    }) => {
+      const { shown, moved } = await back({ deck, shell }, { runs: true, saved: true })
+      expect(shown).toContain(`claude args: attach ${moved.id.slice(0, 8)} `)
+      expect(() => process.kill(Number(moved.pid), 0)).not.toThrow()
+    })
+
+    it("is resumed by the next runner once its service runs it no more", async ({
+      deck,
+      shell,
+    }) => {
+      const { shown, moved } = await back({ deck, shell }, { runs: false, saved: true })
+      expect(shown).toContain(`--resume ${moved.id}`)
+    })
+
+    it("comes back as the session it was where nothing was said since it moved", async ({
+      deck,
+      shell,
+    }) => {
+      const { shown } = await back({ deck, shell }, { runs: false, saved: false })
+      expect(shown).toContain("--resume a ")
     })
 
     it("is no one's once its terminal closes", async ({ deck }) => {

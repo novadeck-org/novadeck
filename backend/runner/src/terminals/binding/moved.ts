@@ -3,7 +3,9 @@ import { randomBytes } from "node:crypto"
 import type { SessionObserved } from "@novadeck/harness-core/events"
 import { ringOf } from "@novadeck/harness-core/prompts"
 import type { Report } from "@novadeck/harness-core/report"
+import type { AgentName } from "@novadeck/protocol"
 import {
+  foregroundRuns,
   processListing,
   sameProcess,
   terminalForeground,
@@ -15,13 +17,17 @@ import { boundSince, started as fresh } from "../../harnesses/activity.js"
 import { holderOf, type Binding } from "../../harnesses/bindings.js"
 import { askOf, harnesses } from "../../harnesses/registry.js"
 import type { Root, RootChange } from "../../harnesses/roots.js"
+import { logs } from "../../log.js"
 import type { GateCall } from "../../shell/hook.js"
 import type { Ack, Call, HookAnswer, Sender } from "../../shell/reports.js"
 import { callerOf, sameToken } from "../callers.js"
 import { sessionBegan } from "../nudges.js"
 import type { Record } from "../record.js"
 import { alive } from "../sampling.js"
+import type { Resuming } from "./moved-resume.js"
 import { leftBehind, type Reports, type ReportsHost } from "./reports.js"
+
+const log = logs.for("terminals")
 
 /**
  * Sessions a harness runs in a background service that every terminal shares, as Claude Code's
@@ -69,6 +75,9 @@ export const ringAstray =
 // some 30 ms of the hook's answer (probed 2.1.358).
 const markMs = 5_000
 
+// How long a shell started to show a session is watched for it: its startup files may take a while.
+const attachMs = 60_000
+
 // The most background sessions known at once that no terminal shows, and of one's reports.
 const maxUnplaced = 64
 const maxKept = 64
@@ -102,6 +111,8 @@ export class Moved {
   private readonly marks = new Map<string, Mark>()
   /** The terminal each lease a background session's hook holds is of, for its acknowledgement. */
   private readonly leases = new Map<string, string>()
+  /** Each job once bound to a terminal, which what ← wrote no longer says anything new of. */
+  private readonly linked = new Set<string>()
   private readonly listing: Listing
   private readonly bothMs: number
   private readonly tellMs: number
@@ -184,6 +195,40 @@ export class Moved {
       if (now === record || (now && mark.seen!.has(now.summary.id))) return
       void this.show(record, mark.report)
     }, this.bothMs)
+  }
+
+  /**
+   * The terminal's shell was started to show a session the service still runs (`resumeOf`), which
+   * no hook tells of until its next prompt: it is bound once its agent holds the terminal.
+   */
+  attached(record: Record, agent: AgentName | undefined, { argv }: Resuming): void {
+    const report = agent && record.agents[agent]
+    if (!argv || !agent || !report?.job || record.resumeFile === undefined) return
+    const { job, sessionId, cwd, transcript } = report
+    const shell = record.terminal.pty
+    // The session wasn't cut short, as the notice a resumed one is given says.
+    record.resumeTurn = undefined
+    const { terminal } = record
+    const waits = () => terminal.pty === shell && !terminal.exiting && !record.bound
+    const bound = async () => {
+      if (!(await runsWhile(waits, shell.pid, agent))) return
+      const process = await harnesses[agent].background?.running(job)
+      if (!process || !waits()) return
+      const shown: Report = {
+        ...senderOf(record),
+        agent,
+        event: "SessionStart",
+        seq: Date.now(),
+        instance: String(process.pid),
+        env: { cursor: false },
+        background: { job },
+        payload: { session_id: sessionId, cwd, transcript_path: transcript },
+      }
+      await this.bind(record, shown, "shown")
+    }
+    bound().catch((error: unknown) =>
+      log.warn("terminals.attach", "A moved session's terminal couldn't be told.", { err: error }),
+    )
   }
 
   /** The terminal bound to the session kept as `job`. */
@@ -272,7 +317,11 @@ export class Moved {
       else return this.bind(rung, report, "rung")
     }
     if (known) return this.restarted(known, report)
-    const parked = await this.parked(report, sessionId)
+    // Where the conversation went, not what shows now: once bound and left since, as for another
+    // session picked in the view, only a ring or a mark says it shows again.
+    const parked = this.linked.has(background.job)
+      ? undefined
+      : await this.parked(report, sessionId)
     if (parked) return this.bind(parked, report, "parked")
     this.keep(report, prompt)
     return undefined
@@ -307,13 +356,15 @@ export class Moved {
     return record
   }
 
-  /** The terminal a doorbell ring was typed into, by its nonce. */
+  /**
+   * The terminal a doorbell ring is being typed into, by its nonce. An older ring's line, which a
+   * terminal may still have in its box, could as well be one the person submits from another
+   * session's history: the mark says where that shows.
+   */
   private rung(nonce: string): Record | undefined {
     const messaging = this.host.messaging()
-    for (const record of this.host.records().values()) {
-      const { id } = record.summary
-      if (messaging.ringing(id) === nonce || messaging.unconfirmed(id, nonce)) return record
-    }
+    for (const record of this.host.records().values())
+      if (messaging.ringing(record.summary.id) === nonce) return record
     return undefined
   }
 
@@ -419,8 +470,14 @@ export class Moved {
         instance,
         ...(background && { moved: { job: background.job, holder } }),
       }
-      const same = link === "parked"
-      const known = before && record.agents[before.agent]
+      const kept = record.agents[agent]
+      const known = before
+        ? record.agents[before.agent]
+        : kept?.sessionId === sessionId
+          ? kept
+          : undefined
+      // The same conversation, moved or shown again.
+      const same = link === "parked" || known?.sessionId === sessionId
       const cwd = text(payload.cwd)
       const transcript = text(payload.transcript_path)
       record.agents = {
@@ -432,6 +489,10 @@ export class Moved {
           ...((known?.cwd ?? cwd) && { cwd: known?.cwd ?? cwd }),
           ...(transcript && { transcript }),
           ...(known?.launch && { launch: known.launch }),
+          // Until its first prompt there, only the session it was is saved (`resumeOf`).
+          ...(link === "parked" && before
+            ? { before: before.sessionId }
+            : same && known?.before && { before: known.before }),
           // What it was told is in the conversation, which went on with it.
           ...(same && known?.told && { told: known.told }),
           ...(same && known?.knew && { knew: known.knew }),
@@ -469,6 +530,7 @@ export class Moved {
       const from = record.root
       const root: Root = { agent, sessionId, instance, source: "binding" }
       record.root = root
+      if (background) this.linked.add(background.job)
       const changes = changesTo(root, from, link)
       messaging().rooted(summary.id, changes, record.agents[agent]?.told?.notes ?? {})
       inbox().rooted(summary.id, same ? changes : changesTo(root, null, link))
@@ -484,6 +546,21 @@ export class Moved {
     }
     return this.reports.queue(record.summary.id, work, undefined)
   }
+}
+
+/** Waits until the terminal's foreground runs `agent`; false once it no longer `waits`, or too long. */
+const runsWhile = async (
+  waits: () => boolean,
+  shell: number | undefined,
+  agent: AgentName,
+): Promise<boolean> => {
+  for (const until = Date.now() + attachMs; waits() && Date.now() < until;) {
+    // eslint-disable-next-line no-await-in-loop -- Looked at again until it runs.
+    if (await foregroundRuns(shell, agent)) return true
+    // eslint-disable-next-line no-await-in-loop -- As above.
+    await new Promise((resolve) => setTimeout(resolve, 250).unref())
+  }
+  return false
 }
 
 /** Who a terminal's own reports and calls are from. */

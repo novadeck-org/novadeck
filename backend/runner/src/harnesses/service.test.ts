@@ -372,18 +372,6 @@ describe("agents Novadeck can connect", () => {
     ])
   })
 
-  it("stop a session Claude Code runs in the background by its job, whether or not it is there", async ({
-    fixture,
-  }) => {
-    installed(fixture.home, "claude")
-    const agents = fixture.agents()
-    await agents.stopBackground("claude", join(fixture.home, ".claude", "jobs", "ea447efb"))
-    expect(fixture.calls()).toEqual([["claude", "stop", "ea447efb"]])
-    // The other harnesses run none.
-    await agents.stopBackground("codex", "ea447efb")
-    expect(fixture.calls()).toHaveLength(1)
-  })
-
   it("connect Codex and Antigravity the same way", async ({ fixture }) => {
     installed(fixture.home, "codex", "agy")
     const agents = fixture.agents()

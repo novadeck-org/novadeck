@@ -78,6 +78,22 @@ describe("where Claude Code's ← moved a terminal's conversation", () => {
   })
 })
 
+describe("a session Claude Code's service may still run", () => {
+  it("is named by the session file of the process it runs as, by its job", async () => {
+    const { running, attach } = claudeBackground
+    const job = kept()
+    await expect(running(job)).resolves.toBeUndefined()
+    writeFileSync(
+      join(home!, "sessions", "537919.json"),
+      JSON.stringify({ pid: 537919, kind: "bg", jobId: "ea447efb", procStart: "24514902" }),
+    )
+    await expect(running(job)).resolves.toEqual({ pid: 537919, start: "24514902" })
+    await expect(running(join(home!, "jobs", "ffffffff"))).resolves.toBeUndefined()
+    await expect(running("/nowhere/jobs/ea447efb")).resolves.toBeUndefined()
+    expect(attach(job)).toEqual(["claude", "attach", "ea447efb"])
+  })
+})
+
 describe("a hook's answer that has Claude Code mark its terminal", () => {
   it("adds the sequence to what the hook says, and changes nothing else of it", () => {
     expect(JSON.parse(claudeBackground.showing("", "mark"))).toEqual({ terminalSequence: "mark" })

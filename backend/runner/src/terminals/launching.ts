@@ -21,7 +21,6 @@ import { shellLaunch } from "../shell/integration.js"
 import { listenForReports, type ReportHandlers, type Reports } from "../shell/reports.js"
 import { failed } from "./failures.js"
 import type { Started } from "./record.js"
-import type { AgentReport } from "./saved-terminals.js"
 
 /** The runner's shell integration, once its files are written and reports are heard. */
 export type Integration = {
@@ -96,8 +95,6 @@ export type LauncherOptions = {
   readonly shims: () => Promise<readonly AgentName[]>
   /** Whether Novadeck's plugin is installed into the harness. */
   readonly connected: (agent: AgentName) => Promise<boolean>
-  /** Stops a harness's background session (see `TerminalOptions`). */
-  readonly stopBackground?: (agent: AgentName, job: string) => Promise<void>
   /** Where each harness lives, which says where its installer puts the program. */
   readonly install: (agent: AgentName) => Promise<Install | undefined>
 }
@@ -181,20 +178,6 @@ export class Launcher {
   /** Whether `agent` is connected; false without one, or when that cannot be told. */
   async connected(agent: AgentName | undefined): Promise<boolean> {
     return agent !== undefined && (await this.options.connected(agent).catch(() => false))
-  }
-
-  /**
-   * The same, for a terminal about to resume `agent`'s session: one that ran in the harness's
-   * background service (`AgentReport.job`) is stopped first, as it would refuse to resume.
-   */
-  async readied(
-    agent: AgentName | undefined,
-    sessions: { readonly [agent in AgentName]?: AgentReport } | undefined,
-  ): Promise<boolean> {
-    const connected = await this.connected(agent)
-    const job = agent && sessions?.[agent]?.job
-    if (connected && job !== undefined) await this.options.stopBackground?.(agent!, job)
-    return connected
   }
 
   /** The integration for a new shell, with the connected harnesses whose shims it gets. */

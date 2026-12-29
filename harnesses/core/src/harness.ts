@@ -563,8 +563,14 @@ export type BackgroundSessions = {
     session: { readonly pid: string; readonly sessionId: string },
     next: string,
   ) => Promise<ApartProcess | undefined>
-  /** The words, after its program, of the command that stops it, as a resume needs first. */
-  readonly stop: (job: string) => readonly string[]
+  /**
+   * The process the service runs the session as now, as the harness's own files say, which are
+   * only read; the process is the caller's to check. Undefined where none is named: the session
+   * resumes in a terminal as any other.
+   */
+  readonly running: (job: string) => Promise<ApartProcess | undefined>
+  /** The words that show in a terminal the session the service runs, which runs on. */
+  readonly attach: (job: string) => readonly string[]
   /**
    * A hook's answer `stdout` with `sequence` added, for the harness to write to the terminal that
    * shows the session, and to no other; the agent never sees it.

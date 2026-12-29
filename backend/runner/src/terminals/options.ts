@@ -114,11 +114,6 @@ export type TerminalOptions = {
    * nothing and its reports are ignored. Every harness counts as connected when omitted.
    */
   connected?: (agent: AgentName) => Promise<boolean>
-  /**
-   * Stops the session the harness keeps running as `job` in its background service, which it
-   * won't resume in a terminal meanwhile; settles whether or not it could.
-   */
-  stopBackground?: (agent: AgentName, job: string) => Promise<void>
   /** How each harness's connection changes, which sleeping agents wait on (see `Connections`). */
   connections?: Connections
   /** Whether terminals' transcripts are kept, until `keepTranscripts` changes it. */

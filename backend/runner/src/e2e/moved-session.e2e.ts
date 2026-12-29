@@ -16,7 +16,11 @@ type Inside = {
     {
       readonly token: string
       readonly bound: {
-        readonly binding: { readonly sessionId: string; readonly moved?: { readonly job: string } }
+        readonly binding: {
+          readonly sessionId: string
+          readonly instance: string | null
+          readonly moved?: { readonly job: string }
+        }
       } | null
     }
   >
@@ -142,23 +146,27 @@ describe.skipIf(!supported)(`${setup.name}'s sessions its agents view moved`, ()
     await two.until("I am fox.", 30_000)
     expect(binding(run, two)?.sessionId).toBe(id)
   })
-  it("are what a restart resumes, not the chat as it was before", async ({ e2e: run }) => {
+  it("are shown again by a restart, running on, and get their messages there", async ({
+    e2e: run,
+  }) => {
     run.model.use(
       replies("Warm up", "Warmed up."),
       replies("Since the move", "Said since the move."),
+      sends("Tell moth", "moth", "The build is green."),
+      own((call) => (sent(call, "moth") ? { text: "Told moth." } : undefined)),
       own((call) =>
-        asked(call, "What was said")
+        delivered(call, "fox")
           ? { text: text(call).includes("Said since the move.") ? "All of it." : "Not all." }
           : undefined,
       ),
     )
     const terminal = await start(run, setup)
+    const peer = await start(run, setup)
     await turn(terminal, "Warm up", "Warmed up.")
     await leave(terminal)
     await terminal.submit("Since the move")
     await terminal.until("Said since the move.")
-    const { sessionId } = binding(run, terminal)!
-    // Its service still runs the session as the person leaves Claude Code and the shell.
+    const { sessionId, instance } = binding(run, terminal)!
     await quit(run, terminal)
     run.deck.terminals.write({ terminalId: terminal.id, data: "exit\r" }, "e2e")
     await expect.poll(() => run.deck.terminals.get(terminal.id).exit).not.toBeNull()
@@ -166,12 +174,11 @@ describe.skipIf(!supported)(`${setup.name}'s sessions its agents view moved`, ()
       { terminalId: terminal.id, cols: 120, rows: 30, resume: "claude" },
       "e2e",
     )
-    await expect
-      .poll(() => binding(run, terminal), { timeout: 30_000 })
-      .toEqual(expect.objectContaining({ sessionId }))
-    expect(binding(run, terminal)?.moved).toBeUndefined()
-    await terminal.submit("What was said")
-    await terminal.until("All of it.")
+    await terminal.until("Said since the move.")
+    // Its next prompt is a peer's ring, not the person's.
+    await peer.submit("Tell moth")
+    await terminal.until("All of it.", 60_000)
+    expect(binding(run, terminal)).toMatchObject({ sessionId, instance })
   })
 
   it("are rung once the person is back in one, never into the view's own field", async ({

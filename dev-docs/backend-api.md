@@ -1960,7 +1960,8 @@ the relay gets Novadeck's tools once it is connected again.
    under way, then closes, and the relay exits.
 
 **Background sessions.** With `CLAUDE_JOB_DIR` in its environment, a relay of either kind adds
-`"background":{"job":"<that folder>"}` to its first line. Claude Code's background service keeps
+`"background":{"job":"<that folder>"}` to its first line, and for an MCP session on Linux and
+macOS also `"pid"`, the agent process that started it. Claude Code's background service keeps
 the environment of the terminal that started it, which may be gone, or another runner's. So the
 relay then takes the endpoint and token from `background.json` beside itself, `{endpoint, token}`,
 which the runner writes for the person alone each time it listens, and falls back to its

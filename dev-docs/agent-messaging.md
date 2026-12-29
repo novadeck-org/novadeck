@@ -1659,7 +1659,7 @@ are that terminal's own, as if they came from its shell.
 A job no terminal is bound to is bound by the first of these that says where it shows:
 
 1. **A ring's nonce.** The session's prompt is a doorbell line whose nonce is one typed into
-   some terminal, compared across all of them. The terminal is bound to it in that same hook,
+   some terminal just now, compared across all of them. The terminal is bound to it in that same hook,
    which prints its messages. This holds even while the job is bound to another terminal, and
    frees one that an earlier version left stuck.
 2. **What ← wrote.** The session file of the terminal's first process
@@ -1667,9 +1667,10 @@ A job no terminal is bound to is bound by the first of these that says where it 
    It is read, never written, and believed only if its pid and start time are those of the
    running process, its session is the one bound there, and the job is the one reporting. The
    file isn't documented: `e2e/moved-session.e2e.ts` fails once a release drops the field. It
-   exists after ← alone, so a `/fork` copy never takes the terminal it was made in.
+   exists after ← alone, so a `/fork` copy never takes the terminal it was made in. It says where
+   the conversation went, not what shows now, so it counts only until the job is first bound.
 3. **The mark.** The answer to a background session's hook carries `terminalSequence` (Claude
-   Code 2.1.141), which Claude Code writes only to a terminal that shows the session: `OSC 777 ;
+   Code 2.1.141; 2.1.140 ignores the field without a warning), which Claude Code writes only to a terminal that shows the session: `OSC 777 ;
    novadeck ; <code>`. The code is random, given to one hook of one session, counts once and for
    5 s, and never reaches the model, the screen, the scrollback or the chat. It goes with each
    prompt and Stop, so a session opened in another terminal is followed at its next one, and
@@ -1677,7 +1678,8 @@ A job no terminal is bound to is bound by the first of these that says where it 
 
 An ordinary session's hooks go past all of this: they name no job, and what they print is
 unchanged. A run nested in a background session (`claude -p`) has the job but a process and
-session of its own, so it is treated as one nested in any terminal.
+session of its own, so it binds nothing; its tool calls pass as the terminal's, as those of any
+nested run do.
 
 **Until one of them says**, the session is no terminal's. Its hooks change nothing, and its tools
 are refused, saying that the person can open it in a Novadeck terminal and send it a prompt. Only
@@ -1705,8 +1707,14 @@ is one hook's.
 - **Whether the agent is alive** is judged by the process in the terminal (`holderOf`): the
   session itself outlives its terminal. A terminal showing one doesn't rest, since stopping its
   process would stop nothing.
-- **A restart or a wake** resumes the moved session, not the chat as it was before ←. Claude Code
-  refuses to resume one its service still runs, so it is stopped there first (`claude stop`).
+- **A restart or a wake** brings back the moved session, not the chat as it was before ←. While
+  the service still runs it, by the pid, start and job its session file names, the terminal shows
+  it again with `claude attach` and is bound as that shows. The session may be working, or be open
+  elsewhere, and Novadeck ends nothing of the harness's: `--resume` would need `claude stop`
+  first. Once the service doesn't run it, it resumes as any other (an attach then only says it
+  has exited). One that took no prompt since the move has nothing saved of its own, so the session
+  it was moved from resumes, which is the same conversation (`binding/moved-resume.ts`; all probed
+  on 2.1.358).
 
 |                            | Linux  | macOS                                                   | Windows                                                      |
 | -------------------------- | ------ | ------------------------------------------------------- | ------------------------------------------------------------ |
