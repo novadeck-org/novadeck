@@ -123,4 +123,19 @@ describe("checkouts' states as listings read them", () => {
     const states = new GitStates(() => Promise.reject(new Error("no git")))
     expect(await states.of("/w")).toBeNull()
   })
+
+  it("read a few checkouts at a time, however many are asked for at once", async () => {
+    let running = 0
+    let most = 0
+    const states = new GitStates(async () => {
+      running += 1
+      most = Math.max(most, running)
+      await new Promise((done) => setTimeout(done, 1))
+      running -= 1
+      return changed
+    })
+    const tops = Array.from({ length: 40 }, (_, at) => `/w${at}`)
+    expect(await Promise.all(tops.map((top) => states.of(top)))).toEqual(tops.map(() => changed))
+    expect(most).toBe(4)
+  })
 })

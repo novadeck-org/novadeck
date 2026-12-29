@@ -1,10 +1,11 @@
 import { execFileSync } from "node:child_process"
-import { mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs"
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 
-import { afterAll, describe, expect, it } from "vitest"
+import { afterAll, describe, expect, it, vi } from "vitest"
 
+import { timing } from "../checkouts/git.js"
 import { gitAncestry, stacksOf, type Ancestry, type StackTerminal } from "./stacks.js"
 
 const pull = (number: number, base: string) => ({
@@ -27,17 +28,14 @@ const terminal = (
 })
 
 /** Ancestry from a table: the commits each ref holds, and the default branch's refs. */
-const ancestry = (
-  holds: Record<string, readonly string[]>,
-  seen: { within: string[][]; defaults: string[] } = { within: [], defaults: [] },
-): Ancestry => ({
-  within: async (cwd, commit, ref) => {
-    seen.within.push([cwd, commit, ref])
-    return holds[ref]?.includes(commit) ?? false
-  },
-  defaults: async (cwd) => {
-    seen.defaults.push(cwd)
-    return ["refs/heads/main", "refs/remotes/origin/main"]
+const ancestry = (holds: Record<string, readonly string[]>, seen: string[][] = []): Ancestry => ({
+  holding: async ({ commonDir }, commit) => {
+    seen.push([commonDir ?? "", commit])
+    const refs = Object.keys(holds).filter((ref) => holds[ref]!.includes(commit))
+    return {
+      inDefault: refs.some((ref) => ref.startsWith("refs/")),
+      branches: new Set(refs.filter((ref) => !ref.startsWith("refs/"))),
+    }
   },
 })
 
@@ -122,21 +120,32 @@ describe("work based on another terminal's", () => {
     expect(found.size).toBe(0)
   })
 
-  it("asks whether a worktree's base is in the default branch once, then each other branch once", async () => {
-    const seen = { within: [] as string[][], defaults: [] as string[] }
+  it("asks where a worktree's base lies once, however many worktrees the others have", async () => {
+    const seen: string[][] = []
+    const many = terminal("fox", "feat/a", "c1")
     await stacksOf(
       [
-        terminal("fox", "feat/a", "c1"),
+        {
+          ...many,
+          worktrees: Array.from({ length: 40 }, (_, at) => ({
+            ...many.worktrees[0]!,
+            path: `/w/fox-${at}`,
+            branch: `feat/a${at}`,
+          })),
+        },
         terminal("owl", "feat/b", "c2"),
-        terminal("elk", "feat/c", "c2"),
       ],
-      ancestry({ "refs/heads/main": ["c1"], "feat/a": ["c1", "c2"] }, seen),
+      ancestry({ "feat/a1": ["c1", "c2"] }, seen),
     )
-    // Each worktree reads the default branch once (two refs), then one ancestry per other branch.
-    for (const path of ["/w/owl", "/w/elk"])
-      expect(seen.defaults.filter((cwd) => cwd === path)).toHaveLength(1)
-    const ofOwl = seen.within.filter(([, commit]) => commit === "c2")
-    expect(ofOwl.filter(([, , ref]) => ref?.startsWith("refs/"))).toHaveLength(4)
+    expect(seen.filter(([, commit]) => commit === "c2")).toEqual([["/repo/.git", "c2"]])
+  })
+
+  it("reads nothing where git can't say where a base lies", async () => {
+    const found = await stacksOf(
+      [terminal("fox", "feat/a", "c1"), terminal("owl", "feat/b", "c2")],
+      { holding: async () => undefined },
+    )
+    expect(found.size).toBe(0)
   })
 })
 
@@ -168,13 +177,66 @@ describe("git's ancestry of the default branch", () => {
     git("merge", "--no-edit", "main")
     const work = git("rev-parse", "feat/a")
     const reading = gitAncestry()
-    const refs = await reading.defaults(root)
-    expect(refs).toContain("refs/heads/main")
     // Newer main is in the branch that merged it, and in main: not work waiting on that branch.
-    expect(await reading.within(root, newer, "feat/a")).toBe(true)
-    expect(await reading.within(root, newer, "refs/heads/main")).toBe(true)
+    const worktree = { path: root, commonDir: join(root, ".git") }
+    expect(await reading.holding(worktree, newer)).toEqual({
+      inDefault: true,
+      branches: new Set(["feat/a", "main"]),
+    })
     // The branch's own commit is in the branch only.
-    expect(await reading.within(root, work, "feat/a")).toBe(true)
-    expect(await reading.within(root, work, "refs/heads/main")).toBe(false)
+    expect(await reading.holding(worktree, work)).toEqual({
+      inDefault: false,
+      branches: new Set(["feat/a"]),
+    })
+    expect(await reading.holding(worktree, "0".repeat(40))).toBeUndefined()
+    // A worktree whose folder is gone is read through its repository.
+    const gone = { path: join(root, "gone"), commonDir: join(root, ".git") }
+    expect((await gitAncestry().holding(gone, work))?.branches).toEqual(new Set(["feat/a"]))
+  })
+
+  it("reads a repository whose bare folder git may not run in", async () => {
+    git("worktree", "add", "--quiet", "-b", "feat/linked", join(root, "linked"))
+    // Of the person's own configuration: git takes this setting from nowhere in the repository.
+    const home = join(root, "home")
+    mkdirSync(home)
+    writeFileSync(join(home, ".gitconfig"), "[safe]\n\tbareRepository = explicit\n")
+    vi.stubEnv("HOME", home)
+    vi.stubEnv("XDG_CONFIG_HOME", home)
+    try {
+      const commonDir = join(root, ".git")
+      const reading = gitAncestry()
+      for (const path of [join(root, "linked"), join(root, "gone")])
+        // eslint-disable-next-line no-await-in-loop -- Two cases, one after the other.
+        expect(await reading.holding({ path, commonDir }, "main")).toMatchObject({
+          inDefault: true,
+        })
+    } finally {
+      vi.unstubAllEnvs()
+    }
+  })
+
+  it("runs git once for a commit asked about together, and a few times at once at most", async () => {
+    const commits = git("rev-list", "--all").split("\n")
+    const asked = [...commits, ...Array.from({ length: 12 }, (_, at) => `${at}`.padStart(40, "0"))]
+    const before = timing.saw
+    const runs: string[] = []
+    timing.saw = (args) => runs.push(args.join(" "))
+    const started = () => runs.filter((args) => args.includes("--contains=")).length
+    let atFirst: number | undefined
+    try {
+      const reading = gitAncestry()
+      await Promise.all(
+        [...asked, ...asked].map(async (commit) => {
+          await reading.holding({ path: root, commonDir: join(root, ".git") }, commit)
+          atFirst ??= started()
+        }),
+      )
+    } finally {
+      timing.saw = before
+    }
+    expect(started()).toBe(asked.length)
+    expect(runs.filter((args) => args.includes("symbolic-ref"))).toHaveLength(1)
+    // By the first answer: the four at once, and at most the four that take their places.
+    expect(atFirst).toBeLessThanOrEqual(8)
   })
 })
