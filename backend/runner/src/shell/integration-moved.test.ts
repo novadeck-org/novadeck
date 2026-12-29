@@ -152,17 +152,20 @@ const decked = async (shell: Parameters<typeof driver>[0], spawned: () => string
       ...options,
     })
     const { start, step } = driver(shell, manager)
+    const { records } = manager as unknown as { records: ReadonlyMap<string, Opened> }
+    const bound = (id: string) => records.get(id)?.bound?.binding.sessionId
     const opened: string[] = []
     for (const name of names) {
       // eslint-disable-next-line no-await-in-loop -- Handles are given in this order.
       const { id } = await create(manager, shell)
       // eslint-disable-next-line no-await-in-loop -- As above.
       await start(id, "claude", name)
+      // Its start hook waits for no answer, so it says it is ready before the runner has bound it.
+      // eslint-disable-next-line no-await-in-loop -- As above.
+      await expect.poll(() => bound(id)).toBe(name)
       opened.push(id)
     }
     const terminals = opened as unknown as { readonly [K in keyof N]: string }
-    const { records } = manager as unknown as { records: ReadonlyMap<string, Opened> }
-    const bound = (id: string) => records.get(id)?.bound?.binding.sessionId
     const pid = (id: string) => records.get(id)!.bound!.binding.instance
     return {
       manager,
