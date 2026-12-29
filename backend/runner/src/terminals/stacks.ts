@@ -15,57 +15,110 @@ export type StackTerminal = {
   }[]
 }
 
-/** What the stacks are read with: git's answers about ancestry, and which branch is the default. */
+/** Where a commit lies: in the default branch, and in which local branches, by short name. */
+export type Holding = {
+  readonly inDefault: boolean
+  readonly branches: ReadonlySet<string>
+}
+
+/** What the stacks are read with: git's answers about which branches hold a commit. */
 export type Ancestry = {
-  /** Whether `commit` is an ancestor of `ref` (or is it) in the repository at `cwd`. */
-  readonly within: (cwd: string, commit: string, ref: string) => Promise<boolean>
-  /** The repository's default branch as refs, local and remote-tracking: where finished work lies. */
-  readonly defaults: (cwd: string) => Promise<readonly string[]>
+  /** Where `commit` lies in the repository at `cwd`; undefined where git couldn't say. */
+  readonly holding: (cwd: string, commit: string) => Promise<Holding | undefined>
 }
 
 /** How long an answer is trusted once read, in milliseconds. */
 const trustedMs = 10_000
 
-/**
- * How many answers are kept: a session of about 20 terminals with 3 worktrees each asks of
- * about 60 worktrees, each against 60, so the cache holds more than one listing asks.
- */
-const keptAnswers = 8192
+/** How many answers are kept: more than the starting commits one listing asks about. */
+const keptAnswers = 1024
 
-/** Reads ancestry with git, remembering each answer briefly so a listing reads few. */
+/**
+ * How many commits git is asked about at once. Starting a program holds up the runner's thread,
+ * which also carries what the person types: started all at once, a project's worth would hold it
+ * for seconds.
+ */
+const atOnce = 4
+
+/** What one listing of a repository's branches may print: tens of thousands of names. */
+const listing = { cap: 4 * 1024 * 1024 }
+
+const headsPrefix = "refs/heads/"
+
+/** The repository's default branch as refs, local and remote-tracking: where finished work lies. */
+const defaultsOf = async (cwd: string): Promise<readonly string[]> => {
+  const head = await git(cwd, ["symbolic-ref", "-q", "refs/remotes/origin/HEAD"], { cap: 1024 })
+  const remote = head.ok ? head.out.trim() : ""
+  const name = remote.replace(/^refs\/remotes\/[^/]+\//, "")
+  return remote.startsWith("refs/remotes/") && name !== ""
+    ? [remote, `${headsPrefix}${name}`]
+    : [
+        "refs/heads/main",
+        "refs/heads/master",
+        "refs/remotes/origin/main",
+        "refs/remotes/origin/master",
+      ]
+}
+
+/**
+ * Reads ancestry with git, one run for a commit whatever the number of branches, a few at a time.
+ * Each answer is remembered briefly, from when it is asked, so listings asked for together share it.
+ */
 export const gitAncestry = (now: () => number = Date.now): Ancestry => {
-  const known = new Map<string, { readonly at: number; readonly answer: unknown }>()
-  const remembered = async <T>(key: string, read: () => Promise<T>): Promise<T> => {
+  const known = new Map<string, { readonly at: number; readonly answer: Promise<unknown> }>()
+  const remembered = <T>(key: string, read: () => Promise<T>): Promise<T> => {
     const seen = known.get(key)
-    if (seen && now() - seen.at < trustedMs) return seen.answer as T
-    const answer = await read()
+    if (seen && now() - seen.at < trustedMs) return seen.answer as Promise<T>
+    const answer = read()
+    known.delete(key)
     known.set(key, { at: now(), answer })
     // A repository with many worktrees asked of often should not grow this without end.
     if (known.size > keptAnswers) known.delete(known.keys().next().value!)
     return answer
   }
+  let running = 0
+  const waiting: (() => void)[] = []
+  const inTurn = async <T>(work: () => Promise<T>): Promise<T> => {
+    // One that ends hands its place to the next in line, so the count never passes the limit.
+    if (running < atOnce) running += 1
+    else await new Promise<void>((resolve) => waiting.push(resolve))
+    try {
+      return await work()
+    } finally {
+      const next = waiting.shift()
+      if (next) next()
+      else running -= 1
+    }
+  }
   return {
-    within: (cwd, commit, ref) =>
-      remembered(
-        `within\0${cwd}\0${commit}\0${ref}`,
-        async () =>
-          (await git(cwd, ["merge-base", "--is-ancestor", commit, ref], { cap: 1024 })).ok,
-      ),
-    defaults: (cwd) =>
-      remembered(`defaults\0${cwd}`, async () => {
-        const head = await git(cwd, ["symbolic-ref", "-q", "refs/remotes/origin/HEAD"], {
-          cap: 1024,
-        })
-        const remote = head.ok ? head.out.trim() : ""
-        const name = remote.replace(/^refs\/remotes\/[^/]+\//, "")
-        return remote.startsWith("refs/remotes/") && name !== ""
-          ? [remote, `refs/heads/${name}`]
-          : [
-              "refs/heads/main",
-              "refs/heads/master",
-              "refs/remotes/origin/main",
-              "refs/remotes/origin/master",
-            ]
+    holding: (cwd, commit) =>
+      remembered(`holding\0${cwd}\0${commit}`, async () => {
+        const defaults = await remembered(`defaults\0${cwd}`, () => inTurn(() => defaultsOf(cwd)))
+        const remotes = defaults.filter((ref) => !ref.startsWith(headsPrefix))
+        const run = await inTurn(() =>
+          git(
+            cwd,
+            [
+              "for-each-ref",
+              "--format=%(refname)",
+              `--contains=${commit}`,
+              "--",
+              headsPrefix,
+              ...remotes,
+            ],
+            listing,
+          ),
+        )
+        if (!run.ok) return undefined
+        const refs = run.out.split("\n").filter((ref) => ref !== "")
+        return {
+          inDefault: refs.some((ref) => defaults.includes(ref)),
+          branches: new Set(
+            refs
+              .filter((ref) => ref.startsWith(headsPrefix))
+              .map((ref) => ref.slice(headsPrefix.length)),
+          ),
+        }
       }),
   }
 }
@@ -92,15 +145,10 @@ export const stacksOf = async (
   const checks: Promise<void>[] = []
   for (const mine of terminals)
     for (const own of mine.worktrees) {
-      // Whether its base lies in the default branch, read once for it, and only when a pair asks.
-      let off: Promise<boolean> | undefined
-      const offDefault = (): Promise<boolean> =>
-        (off ??= ancestry.defaults(own.path).then(async (refs) => {
-          const inDefault = await Promise.all(
-            refs.map((ref) => ancestry.within(own.path, own.base!, ref)),
-          )
-          return !inDefault.some(Boolean)
-        }))
+      // Where its base lies, read once for it, and only when another worktree asks.
+      let base: Promise<Holding | undefined> | undefined
+      const baseHeld = (): Promise<Holding | undefined> =>
+        (base ??= ancestry.holding(own.commonDir ?? own.path, own.base!))
       for (const other of terminals) {
         if (other.terminalId === mine.terminalId) continue
         for (const there of other.worktrees) {
@@ -122,8 +170,8 @@ export const stacksOf = async (
           if (own.base === undefined || own.base === there.base) continue
           checks.push(
             (async () => {
-              if (!(await offDefault())) return
-              if (await ancestry.within(there.path, own.base!, there.branch))
+              const held = await baseHeld()
+              if (held && !held.inDefault && held.branches.has(there.branch))
                 note(mine.terminalId, {
                   onTerminalId: other.terminalId,
                   onHandle: other.handle,
