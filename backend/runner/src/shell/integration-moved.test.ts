@@ -4,7 +4,8 @@ import { existsSync, mkdirSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 
 import { doorbellLine } from "@novadeck/harness-core/prompts"
-import { processListing } from "@novadeck/terminal/pty"
+import { processListing, type ProcessTrees } from "@novadeck/terminal/pty"
+import { vi } from "vitest"
 
 import type { Messaging } from "../messaging/messaging.js"
 import { Shipping } from "../shipping/service.js"
@@ -457,11 +458,36 @@ describe.skipIf(process.platform === "win32" || !existsSync(bash))(
       }
     })
 
+    // Windows lists no processes: the tree read from the one the file names says when it began.
+    it.for([
+      { began: "before the terminal's agent last reported", after: -1_000, follows: true },
+      { began: "since, as one its pid was given to", after: 60_000, follows: false },
+    ])(
+      "is believed on Windows of a process that began $began: $follows",
+      async (given, { deck }) => {
+        const trees: ProcessTrees = {
+          read: async (root) => [{ pid: Number(root), startedAt: Date.now() + given.after }],
+          end: async () => {},
+        }
+        const rig = await deck.open(["a", "b"], { platform: "win32", pty: { trees } })
+        const second = rig.terminals[1]
+        const moved = rig.session()
+        await rig.parks(second, moved, { procStart: "134080000000000000" })
+        await rig.hook(moved, "SessionStart", { source: "fork" })
+        if (given.follows) await expect.poll(() => rig.bound(second)).toBe(moved.id)
+        else {
+          await rig.hook(moved, "UserPromptSubmit", { prompt: "go" })
+          expect(rig.bound(second)).toBe("b")
+        }
+      },
+    )
+
     // What the next runner's shell runs for a terminal whose session moved: `runs`, whether the
     // service still runs it, and `saved`, whether it took a prompt since, so that it is saved.
     const back = async (
       { deck, shell }: { deck: Deck; shell: Fixture },
       { runs, saved }: { readonly runs: boolean; readonly saved: boolean },
+      options: TerminalOptions = {},
     ) => {
       const rig = await deck.open(["a"])
       const [id] = rig.terminals
@@ -476,9 +502,12 @@ describe.skipIf(process.platform === "win32" || !existsSync(bash))(
       fakeAgent(shell.home, "claude")
       const next = shell.manager({
         env: { HOME: shell.home, PS1: "$ ", PATH: `${shell.home}/bin:${process.env.PATH}` },
+        ...options,
       })
       await create(next, shell, { id, restore: true, resume: "claude" })
-      return { shown: await shell.until(next, id, /claude args: .*prompt=/), moved }
+      const { records } = next as unknown as { records: ReadonlyMap<string, Opened> }
+      const binding = () => records.get(id)?.bound?.binding
+      return { shown: await shell.until(next, id, /claude args: .*prompt=/), moved, binding }
     }
 
     it("is shown again by the next runner while its service runs it, and never ended", async ({
@@ -488,6 +517,44 @@ describe.skipIf(process.platform === "win32" || !existsSync(bash))(
       const { shown, moved } = await back({ deck, shell }, { runs: true, saved: true })
       expect(shown).toContain(`claude args: attach ${moved.id.slice(0, 8)} `)
       expect(() => process.kill(Number(moved.pid), 0)).not.toThrow()
+    })
+
+    // Windows names no foreground program: only the shell's process tree says what runs in it.
+    it("is its terminal's again where only the shell's process tree tells, as on Windows", async ({
+      deck,
+      shell,
+    }) => {
+      const showing = 4242
+      const trees: ProcessTrees = {
+        read: async (root) => [
+          { pid: Number(root), startedAt: 1, name: "cmd.exe" },
+          { pid: showing, startedAt: 2, name: "claude.exe", parent: Number(root) },
+        ],
+        end: async () => {},
+      }
+      const windows: TerminalOptions = { platform: "win32", pty: { trees } }
+      const { moved, binding } = await back({ deck, shell }, { runs: true, saved: true }, windows)
+      await expect.poll(binding).toMatchObject({
+        sessionId: moved.id,
+        instance: moved.pid,
+        moved: { holder: String(showing) },
+      })
+    })
+
+    it("is no terminal's while the shell's process tree shows no agent in it", async ({
+      deck,
+      shell,
+    }) => {
+      const read = vi.fn<ProcessTrees["read"]>(async (root) => [
+        { pid: Number(root), startedAt: 1, name: "cmd.exe" },
+      ])
+      const windows: TerminalOptions = {
+        platform: "win32",
+        pty: { trees: { read, end: async () => {} } },
+      }
+      const { binding } = await back({ deck, shell }, { runs: true, saved: true }, windows)
+      await expect.poll(() => read.mock.calls.length).toBeGreaterThan(1)
+      expect(binding()).toBeUndefined()
     })
 
     it("is resumed by the next runner once its service runs it no more", async ({

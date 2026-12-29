@@ -51,6 +51,12 @@ const quit = async (run: E2E, terminal: DeckTerminal): Promise<void> => {
   await expect.poll(() => binding(run, terminal), { timeout: 10_000 }).toBeUndefined()
 }
 
+/** Starts Claude Code with none of Novadeck's variables, as another terminal app would. */
+const bareClaude =
+  process.platform === "win32"
+    ? `(for /f "delims==" %v in ('set NOVADECK_') do @set "%v=") & claude`
+    : "env $(env | sed -n 's/^\\(NOVADECK_[A-Z_]*\\)=.*/-u \\1/p') claude"
+
 const setup = setups.find(({ agent }) => agent === "claude")!
 
 describe.skipIf(!supported)(`${setup.name}'s sessions its agents view moved`, () => {
@@ -131,6 +137,7 @@ describe.skipIf(!supported)(`${setup.name}'s sessions its agents view moved`, ()
     const one = await start(run, setup)
     await turn(one, "Warm up", "Warmed up.")
     await leave(one)
+    await expect.poll(() => binding(run, one)?.moved, { timeout: 15_000 }).toBeDefined()
     const two = await start(run, setup)
     const id = binding(run, one)!.sessionId
     // The same session in another terminal: only its mark tells the two apart.
@@ -198,10 +205,8 @@ describe.skipIf(!supported)(`${setup.name}'s sessions its agents view moved`, ()
     )
     const one = await start(run, setup)
     const two = await start(run, setup)
-    // A Claude Code with none of Novadeck's variables, which starts the service.
-    const away = await run.deck.open(
-      "env $(env | sed -n 's/^\\(NOVADECK_[A-Z_]*\\)=.*/-u \\1/p') claude",
-    )
+    // The service is this one's, which starts it.
+    const away = await run.deck.open(bareClaude)
     await away.until("for shortcuts", 30_000)
     await away.submit("Warm up")
     await away.until("Warmed up.")

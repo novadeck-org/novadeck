@@ -1748,14 +1748,15 @@ is one hook's.
   it was moved from resumes, which is the same conversation (`binding/moved-resume.ts`; all probed
   on 2.1.358).
 
-|                                    | Linux  | macOS                                                   | Windows                                                      |
-| ---------------------------------- | ------ | ------------------------------------------------------- | ------------------------------------------------------------ |
-| The job (`CLAUDE_JOB_DIR`)         | probed | documented, not probed                                  | documented, not probed                                       |
-| The ring's nonce                   | probed | the same code, not probed                               | the same code, not probed                                    |
-| What ← wrote                       | probed | the start time is compared as `ps` gives it, not probed | not used to bind: no process listing to check it against     |
-| Hooks in a service started outside | probed | the same settings, not probed                           | the same settings, not probed                                |
-| The relay joining the next runner  | probed | the same code, not probed                               | the same code over a named pipe, not probed                  |
-| The mark                           | probed | not probed                                              | not probed: nobody has checked that ConPTY passes OSC 777 on |
+|                                    | Linux  | macOS                                                   | Windows                                                                                        |
+| ---------------------------------- | ------ | ------------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
+| The job (`CLAUDE_JOB_DIR`)         | probed | documented, not probed                                  | seen on CI (2.1.358)                                                                           |
+| The ring's nonce                   | probed | the same code, not probed                               | the same code, not probed                                                                      |
+| What ← wrote                       | probed | the start time is compared as `ps` gives it, not probed | the process counts if the relay's tree says it began before the terminal's agent last reported |
+| Shown again after a restart        | probed | the foreground program, not probed                      | `claude.exe` in the shell's process tree, read through the relay each second                   |
+| Hooks in a service started outside | probed | the same settings, not probed                           | the same settings, not probed                                                                  |
+| The relay joining the next runner  | probed | the same code, not probed                               | the same code over a named pipe, not probed                                                    |
+| The mark                           | probed | not probed                                              | seen on CI: ConPTY passes OSC 777 on                                                           |
 
 Where a signal can't be read, the next one says, and until then the tools are refused.
 

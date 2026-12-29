@@ -2,6 +2,7 @@ import { randomBytes } from "node:crypto"
 import { basename } from "node:path"
 
 import type { SessionObserved } from "@novadeck/harness-core/events"
+import type { ApartProcess } from "@novadeck/harness-core/harness"
 import { ringOf } from "@novadeck/harness-core/prompts"
 import type { Report } from "@novadeck/harness-core/report"
 import type { AgentName } from "@novadeck/protocol"
@@ -96,7 +97,9 @@ const againMs = 30_000
 const lateMs = 120_000
 
 // How long a shell started to show a session is watched for it: its startup files may take a while.
+// Windows is looked at less often, as each look runs the relay.
 const attachMs = 60_000
+const lookMs = (platform: NodeJS.Platform) => (platform === "win32" ? 1_000 : 250)
 
 // The most background sessions known at once that no terminal shows, and of one's reports.
 const maxUnplaced = 64
@@ -320,7 +323,7 @@ export class Moved {
     const { terminal } = record
     const waits = () => terminal.pty === shell && !terminal.exiting && !record.bound
     const bound = async () => {
-      if (!(await runsWhile(waits, shell.pid, agent))) return
+      if (!(await this.runsWhile(waits, record, agent))) return
       const process = await harnesses[agent].background?.running(job)
       if (!process || !waits()) return
       const shown: Report = {
@@ -509,11 +512,27 @@ export class Moved {
       )
       if (!process) continue
       // eslint-disable-next-line no-await-in-loop -- Read once, for the terminal it names.
-      const rows = await this.listing()
-      const same = rows?.some((row) => sameProcess(row, process, this.host.platform()))
+      const same = await this.stillRuns(record, process)
       return same && record.bound?.binding === binding ? record : undefined
     }
     return undefined
+  }
+
+  /**
+   * Whether the process bound in the terminal, which the harness's file names, still runs, and
+   * its pid is no other's by now. Windows lists no processes by their starts: there it is the
+   * bound one if it began no later than the terminal's agent last reported, as a process that
+   * took the pid since would have (give or take 50 ms, as clocks are rounded).
+   */
+  private async stillRuns(record: Record, process: ApartProcess): Promise<boolean> {
+    const platform = this.host.platform()
+    if (platform !== "win32")
+      return (await this.listing())?.some((row) => sameProcess(row, process, platform)) ?? false
+    const agent = record.bound?.binding.agent
+    const reported = agent && record.agents[agent]?.seq
+    const tree = await this.host.trees().read(process.pid, closeListMs)
+    const root = tree?.find(({ pid }) => pid === process.pid)
+    return root !== undefined && reported !== undefined && root.startedAt <= reported + 50
   }
 
   /** Keeps what a session no terminal shows reported since its latest prompt. */
@@ -603,7 +622,7 @@ export class Moved {
       // Two terminals are never one session's: the one it left waits for what it shows next.
       const other = background && this.showing(background.job)
       if (other && other !== record) bindings().endBinding(other)
-      const holder = before ? holderOf(before) : await foregroundOf(record)
+      const holder = before ? holderOf(before) : await this.showingIn(record, agent)
       if (terminal.exiting) return undefined
       const binding: Binding = {
         agent,
@@ -692,21 +711,42 @@ export class Moved {
     }
     return this.reports.queue(record.summary.id, work, undefined)
   }
-}
 
-/** Waits until the terminal's foreground runs `agent`; false once it no longer `waits`, or too long. */
-const runsWhile = async (
-  waits: () => boolean,
-  shell: number | undefined,
-  agent: AgentName,
-): Promise<boolean> => {
-  for (const until = Date.now() + attachMs; waits() && Date.now() < until;) {
-    // eslint-disable-next-line no-await-in-loop -- Looked at again until it runs.
-    if (await foregroundRuns(shell, agent)) return true
-    // eslint-disable-next-line no-await-in-loop -- As above.
-    await new Promise((resolve) => setTimeout(resolve, 250).unref())
+  /** Waits until `agent` runs in the terminal; false once it no longer `waits`, or too long. */
+  private async runsWhile(
+    waits: () => boolean,
+    record: Record,
+    agent: AgentName,
+  ): Promise<boolean> {
+    const platform = this.host.platform()
+    for (const until = Date.now() + attachMs; waits() && Date.now() < until;) {
+      const running =
+        platform === "win32"
+          ? this.showingIn(record, agent)
+          : foregroundRuns(record.terminal.pty.pid, agent)
+      // eslint-disable-next-line no-await-in-loop -- Looked at again until it runs.
+      if (await running) return true
+      // eslint-disable-next-line no-await-in-loop -- As above.
+      await new Promise((resolve) => setTimeout(resolve, lookMs(platform)).unref())
+    }
+    return false
   }
-  return false
+
+  /**
+   * The process that shows a session in the terminal: the one that holds it in front of its
+   * shell, or on Windows, which names none, the outermost `agent` in the shell's process tree.
+   */
+  private async showingIn({ terminal }: Record, agent: AgentName): Promise<string | null> {
+    const shell = terminal.pty.pid
+    if (this.host.platform() === "win32") {
+      const tree =
+        shell === undefined ? undefined : await this.host.trees().read(shell, closeListMs)
+      const found = tree?.find(({ name }) => name?.toLowerCase() === `${agent}.exe`)
+      return found ? String(found.pid) : null
+    }
+    const group = await terminalForeground(shell)
+    return group === undefined || group === shell ? null : String(group)
+  }
 }
 
 /** Who a terminal's own reports and calls are from. */
@@ -725,13 +765,6 @@ const starts = ({ seq, firedAt }: Report) => ({
   startedAt: seq,
   ...(firedAt !== undefined && { firedAt }),
 })
-
-/** The process that holds the terminal in front of its shell, as one showing a session does. */
-const foregroundOf = async ({ terminal }: Record): Promise<string | null> => {
-  const shell = terminal.pty.pid
-  const group = await terminalForeground(shell)
-  return group === undefined || group === shell ? null : String(group)
-}
 
 /**
  * How the terminal's root changed: what waited for the session it had waits for the one it
