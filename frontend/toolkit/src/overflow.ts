@@ -1,4 +1,4 @@
-import { useCallback, useLayoutEffect, useState } from "react"
+import { useLayoutEffect, useState } from "react"
 
 /**
  * Whether an element holds more than it shows, so it scrolls: only then is it made a Tab stop, for
@@ -8,15 +8,15 @@ import { useCallback, useLayoutEffect, useState } from "react"
 export const useOverflow = (): readonly [(element: HTMLElement | null) => void, boolean] => {
   const [element, setElement] = useState<HTMLElement | null>(null)
   const [scrolls, setScrolls] = useState(false)
-  const measure = useCallback((): void => {
-    if (element) setScrolls(element.scrollHeight > element.clientHeight)
-  }, [element])
-  useLayoutEffect(measure)
+  // After every draw: other content can overflow an element that keeps its size.
   useLayoutEffect(() => {
-    if (!element || typeof ResizeObserver === "undefined") return undefined
+    if (!element) return undefined
+    const measure = (): void => setScrolls(element.scrollHeight > element.clientHeight)
+    measure()
+    if (typeof ResizeObserver === "undefined") return undefined
     const observer = new ResizeObserver(measure)
     observer.observe(element)
     return () => observer.disconnect()
-  }, [element, measure])
+  })
   return [setElement, scrolls]
 }
