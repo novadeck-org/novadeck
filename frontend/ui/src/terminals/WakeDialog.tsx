@@ -2,6 +2,7 @@ import type { OwedWake } from "@novadeck/core/port"
 import type { TerminalMetadata, Workspace } from "@novadeck/core/types"
 import { Checkbox } from "@novadeck/toolkit/Checkbox"
 import { ConfirmDialog } from "@novadeck/toolkit/ConfirmDialog"
+import { ModalList } from "@novadeck/toolkit/ModalList"
 import { SubjectBar, SubjectDetail, SubjectName, SubjectSide } from "@novadeck/toolkit/SubjectBar"
 import { Moon } from "lucide-react"
 import { useState } from "react"
@@ -100,7 +101,7 @@ export const WakeDialog = ({
       return next
     })
   const list = (
-    <ul className="wake-list" aria-label="Agents">
+    <ModalList className="wake-list" label="Agents">
       {kept.map(({ terminal, project, why }) => (
         <li key={terminal.id}>
           <label className="wake-row">
@@ -119,7 +120,7 @@ export const WakeDialog = ({
           </label>
         </li>
       ))}
-    </ul>
+    </ModalList>
   )
   return (
     <ConfirmDialog

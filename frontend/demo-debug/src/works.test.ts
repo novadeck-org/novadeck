@@ -165,6 +165,14 @@ describe("the debug panel's Worktrees group", () => {
       expect(each).toMatchObject({ terminalId: key(1).terminalId, files: [], merged: false })
   })
 
+  it("piles up merged worktrees, each safe to trash", () => {
+    const { run, works } = setup([])
+    run("60 merged worktrees", 1)
+    const piled = works.state.getSnapshot().works
+    expect(new Set(piled.map((each) => each.root)).size).toBe(60)
+    for (const each of piled) expect(each).toMatchObject({ merged: true, safe: true })
+  })
+
   it("leaves a worktree with commits main lacks, or whose owner is in History", () => {
     const { run, work, works } = setup([])
     run("Commits main lacks", 1)

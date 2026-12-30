@@ -376,6 +376,7 @@ Terminals:
   Many files changed adds nine files; the conflict actions give the row a `!` whose tooltip says
   what it conflicts with; Work merged empties the row (a worktree with no files stays) and marks it
   ✓, its trash at full strength and counted in the header's Trash N;
+  60 merged worktrees piles up safe ones, for Trash N's dialog, whose list scrolls.
   Worktree just made empties it without that, marked ·. Commits main lacks gives a
   worktree with no changed files but two commits main lacks, not read as merged (its trash button asks,
   naming them); Owner in History shows it on the selected terminal's

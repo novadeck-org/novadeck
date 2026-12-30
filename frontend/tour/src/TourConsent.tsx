@@ -1,4 +1,4 @@
-import { Dialog, DialogDescription, DialogTitle } from "@novadeck/toolkit/Dialog"
+import { Dialog, DialogBody, DialogDescription, DialogTitle } from "@novadeck/toolkit/Dialog"
 import { Clock, Download, FolderLock, Globe } from "lucide-react"
 import { useState } from "react"
 
@@ -57,7 +57,7 @@ export const TourConsentDialog = ({
       initialFocusEl={() => document.querySelector<HTMLElement>("[data-tour-start]")}
       backdropClassName="overlay fixed inset-0 z-50"
       positionerClassName="fixed inset-0 z-50 flex items-center justify-center px-5"
-      className="modal tour-consent flex w-[min(520px,calc(100vw-32px))] flex-col gap-3 overflow-hidden p-5"
+      className="modal tour-consent flex max-h-[calc(100dvh-32px)] w-[min(520px,calc(100vw-32px))] flex-col gap-3 overflow-hidden p-5"
     >
       {shown && (
         <TourConsentBody
@@ -89,52 +89,59 @@ const TourConsentBody = ({
   const ready = agent.step === "ready"
   return (
     <>
-      <img
-        src={arena}
-        alt=""
-        width={1040}
-        height={456}
-        className="tour-consent-still -mx-5 -mt-5 mb-1 block h-[228px] w-[calc(100%+40px)] max-w-none object-cover"
-      />
-      <DialogTitle className="modal-title m-0 text-heading font-medium">{tourHeading}</DialogTitle>
-      <DialogDescription className="modal-description m-0 text-body leading-[1.6]">
-        Nova agents form a team and build a small browser game while you watch. You answer a
-        question or two, approve one command, and play it at the end.
-      </DialogDescription>
-      <ul className="tour-facts m-0 flex flex-col gap-1.5 p-0">
-        {facts.map(({ icon: Icon, text }) => (
-          <li key={text} className="tour-fact flex items-start gap-2.5 text-caption leading-[1.5]">
-            <Icon size={13} className="tour-fact-icon mt-0.5 shrink-0" aria-hidden="true" />
-            <span>{text}</span>
-          </li>
-        ))}
-      </ul>
-      {agent.step === "waiting" && (
-        <p className="tour-agent m-0 text-body leading-[1.5]" role="status">
-          {agent.text}
-        </p>
-      )}
-      {agent.step === "failed" && (
-        <div className="tour-agent flex items-start justify-between gap-3" role="alert">
-          <p className="tour-error m-0 min-w-0 text-body">{agent.text}</p>
-          <button
-            type="button"
-            className="button min-h-8 shrink-0 px-3 text-control"
-            aria-disabled={starting || undefined}
-            onClick={() => {
-              if (!starting) onRetry()
-            }}
-          >
-            Try again
-          </button>
-        </div>
-      )}
-      {consent.error && (
-        <div role="alert">
-          <p className="tour-error m-0 text-body">{consent.error}</p>
-        </div>
-      )}
-      <div className="mt-2 flex flex-wrap items-center justify-end gap-x-2 gap-y-3">
+      <DialogBody label={tourHeading} spacing="-mt-5 -mb-1 gap-3 pb-1">
+        <img
+          src={arena}
+          alt=""
+          width={1040}
+          height={456}
+          className="tour-consent-still -mx-5 mb-1 block h-[228px] w-[calc(100%+40px)] max-w-none object-cover"
+        />
+        <DialogTitle className="modal-title m-0 text-heading font-medium">
+          {tourHeading}
+        </DialogTitle>
+        <DialogDescription className="modal-description m-0 text-body leading-[1.6]">
+          Nova agents form a team and build a small browser game while you watch. You answer a
+          question or two, approve one command, and play it at the end.
+        </DialogDescription>
+        <ul className="tour-facts m-0 flex flex-col gap-1.5 p-0">
+          {facts.map(({ icon: Icon, text }) => (
+            <li
+              key={text}
+              className="tour-fact flex items-start gap-2.5 text-caption leading-[1.5]"
+            >
+              <Icon size={13} className="tour-fact-icon mt-0.5 shrink-0" aria-hidden="true" />
+              <span>{text}</span>
+            </li>
+          ))}
+        </ul>
+        {agent.step === "waiting" && (
+          <p className="tour-agent m-0 text-body leading-[1.5]" role="status">
+            {agent.text}
+          </p>
+        )}
+        {agent.step === "failed" && (
+          <div className="tour-agent flex items-start justify-between gap-3" role="alert">
+            <p className="tour-error m-0 min-w-0 text-body">{agent.text}</p>
+            <button
+              type="button"
+              className="button min-h-8 shrink-0 px-3 text-control"
+              aria-disabled={starting || undefined}
+              onClick={() => {
+                if (!starting) onRetry()
+              }}
+            >
+              Try again
+            </button>
+          </div>
+        )}
+        {consent.error && (
+          <div role="alert">
+            <p className="tour-error m-0 text-body">{consent.error}</p>
+          </div>
+        )}
+      </DialogBody>
+      <div className="mt-2 flex shrink-0 flex-wrap items-center justify-end gap-x-2 gap-y-3">
         <p className="tour-fact m-0 mr-auto text-caption">
           Close the tour's terminal to stop it any time.
         </p>

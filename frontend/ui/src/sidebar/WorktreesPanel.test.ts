@@ -536,6 +536,25 @@ describe("Trash N in the header", () => {
   })
 })
 
+describe("Trash N, of many", () => {
+  it("names two of those that stay and counts the rest", async () => {
+    const { page } = show(
+      ["a", "b", "c", "d", "e"].map((name, at) =>
+        clean(name, { firstSeenAt: 9 - at, merged: true, safe: true }),
+      ),
+      { close: async () => ({ closed: false, holds: "1 uncommitted or untracked path" }) },
+    )
+    act(() => page.container.querySelector<HTMLButtonElement>(".worktrees-sweep")!.click())
+    await eventually(() => expect(dialog()).not.toBeNull())
+    act(() => answer("Trash them").click())
+    await eventually(() =>
+      expect(page.container.querySelector("[role=alert]")?.textContent).toContain(
+        "feat/a, feat/b and 3 more stay: it holds 1 uncommitted or untracked path.",
+      ),
+    )
+  })
+})
+
 describe("Trash N, while it works", () => {
   const sweep = (page: Rendered) =>
     page.container.querySelector<HTMLButtonElement>(".worktrees-sweep")

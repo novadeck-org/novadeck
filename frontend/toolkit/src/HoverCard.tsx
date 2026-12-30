@@ -103,7 +103,9 @@ export const HoverCard = ({
       </ArkHoverCard.Trigger>
       <Portal>
         <ArkHoverCard.Positioner className="z-40">
-          <ArkHoverCard.Content className={`floating peek z-40 ${className ?? ""}`}>
+          <ArkHoverCard.Content
+            className={`floating peek z-40 max-h-(--available-height) overflow-y-auto ${className ?? ""}`}
+          >
             {children}
           </ArkHoverCard.Content>
         </ArkHoverCard.Positioner>

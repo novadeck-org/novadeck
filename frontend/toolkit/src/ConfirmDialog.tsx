@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react"
 
-import { Dialog, DialogDescription, DialogTitle } from "./Dialog"
+import { Dialog, DialogBody, DialogDescription, DialogTitle } from "./Dialog"
 
 export type ConfirmDialogProps<Subject> = {
   // What the dialog asks about; it is open while this is set, and keeps showing the
@@ -101,6 +101,15 @@ export const ConfirmDialog = <Subject,>({
   const armed = armMs === 0 || armedKey === armKey
   const heading = shown === null ? "" : title(shown)
   const words = shown === null ? null : description?.(shown)
+  const content = shown === null ? null : body?.(shown)
+  const said = (
+    <>
+      {words !== null && words !== undefined && (
+        <DialogDescription className="modal-description m-0 text-body">{words}</DialogDescription>
+      )}
+      {content}
+    </>
+  )
   return (
     <Dialog
       open={subject !== null}
@@ -118,18 +127,20 @@ export const ConfirmDialog = <Subject,>({
         : {})}
       backdropClassName="overlay fixed inset-0 z-50"
       positionerClassName={`fixed inset-0 z-50 flex items-center justify-center ${frame ? "px-3.5" : "px-5"}`}
-      className={`modal ${widthClassName} flex flex-col ${frame ? "" : "gap-2 p-5"}`}
+      className={`modal ${widthClassName} flex flex-col ${frame ? "" : "max-h-[calc(100dvh-32px)] gap-2 p-5"}`}
     >
       {shown !== null && bar?.(shown)}
       <DialogTitle className={`modal-title m-0 text-heading ${frame ? "" : "font-medium"}`}>
         {shown !== null && frame?.icon(shown)}
         {heading}
       </DialogTitle>
-      {words !== null && words !== undefined && (
-        <DialogDescription className="modal-description m-0 text-body">{words}</DialogDescription>
+      {frame ? (
+        said
+      ) : (
+        // However much it says, the dialog stays inside the window.
+        <DialogBody label={heading}>{said}</DialogBody>
       )}
-      {shown !== null && body?.(shown)}
-      <div className={`flex justify-end gap-2 ${frame ? "modal-answers" : "mt-3"}`}>
+      <div className={`flex shrink-0 justify-end gap-2 ${frame ? "modal-answers" : "mt-3"}`}>
         {shown !== null && frame?.note?.(shown)}
         <button
           ref={cancel}

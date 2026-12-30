@@ -47,7 +47,9 @@ export type ContextMenuItem = ContextMenuAction | ContextMenuSubmenu
 
 const itemClasses =
   "item flex min-h-8 cursor-pointer items-center gap-2 px-2 py-1.5 data-disabled:cursor-default"
-const contentClasses = "floating min-w-40 p-1 text-control"
+// A long one, as a stack's things to open, scrolls inside the window.
+const contentClasses =
+  "floating max-h-[calc(100dvh-24px)] min-w-40 overflow-y-auto p-1 text-control"
 
 // The menu's entries. Choosing an action keeps it to run once the whole menu has closed:
 // `choose` for one here, `chooseNested` for one in a submenu, which closes only itself.
