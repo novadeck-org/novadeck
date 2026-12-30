@@ -1,6 +1,7 @@
 import type { WhatsNew as Notes } from "@novadeck/core/desktop/update"
+import { useOverflow } from "@novadeck/toolkit/overflow"
 import { X } from "lucide-react"
-import { useEffect, useId, useLayoutEffect, useRef, useState } from "react"
+import { useEffect, useId, useRef, useState } from "react"
 
 import { highlightIcon } from "./highlight-icons"
 import { KeepFocus } from "./notice-focus"
@@ -55,24 +56,6 @@ export const Highlights = ({
     })}
   </>
 )
-
-// Whether the highlights' list overflows the card, in a short window: only then is it a Tab
-// stop, so the keyboard can scroll it. The setter goes on the list's `ref`.
-export const useOverflow = (): readonly [(list: HTMLUListElement | null) => void, boolean] => {
-  const [list, setList] = useState<HTMLUListElement | null>(null)
-  const [scrolls, setScrolls] = useState(false)
-  useLayoutEffect(() => {
-    const element = list
-    if (!element) return undefined
-    const measure = (): void => setScrolls(element.scrollHeight > element.clientHeight)
-    measure()
-    if (typeof ResizeObserver === "undefined") return undefined
-    const observer = new ResizeObserver(measure)
-    observer.observe(element)
-    return () => observer.disconnect()
-  }, [list])
-  return [setList, scrolls]
-}
 
 // What assistive technology hears when the card comes up, once: the version and the
 // titles, not their lines, which the card has for whoever goes to read it.

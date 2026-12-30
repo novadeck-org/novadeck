@@ -1,4 +1,5 @@
 import { HandleChip } from "@novadeck/toolkit/HandleChip"
+import { ModalList } from "@novadeck/toolkit/ModalList"
 import { NeedMark } from "@novadeck/toolkit/NeedMark"
 import { glyphDelay, PhaseGlyph } from "@novadeck/toolkit/PhaseGlyph"
 
@@ -51,9 +52,9 @@ const CloseTeamRowView = ({
 // The team a lead's close would take: a row each, nested under its own lead. No row for the
 // lead itself, which the dialog's bar names.
 export const CloseTeamRows = ({ rows }: { rows: readonly CloseTeamRow[] }): React.JSX.Element => (
-  <ul className="close-team" aria-label="Its team">
+  <ModalList className="close-team" label="Its team">
     {rows.map((row, index) => (
       <CloseTeamRowView key={row.id} row={row} index={index} />
     ))}
-  </ul>
+  </ModalList>
 )

@@ -11,7 +11,8 @@
    `.worktrees-route-mark` (the chevron) and `.worktrees-branch` ("main ‹ branch"). Its actions,
    a `.worktrees-slot` of `.worktrees-action`s (the pull request's page, `.worktrees-trash`),
    fade in over the handle as a tab's do. Above the list: `.worktrees-refusal`; in the header
-   `.worktrees-sweep` (Trash N); `.worktrees-kept` in the dialogs; `.worktrees-empty`.
+   `.worktrees-sweep` (Trash N); `.worktrees-safe` and `.worktrees-kept` in
+   the dialogs; `.worktrees-empty`.
 
    Hooks: on a row, data-state (changing | checks | empty | rest | dormant | landed | failed |
    over | unknown: its glyph, with data-ended on over), data-untitled (its name is its branch,
@@ -248,7 +249,25 @@
   overflow-wrap: anywhere;
 }
 
-/* What closing keeps, in the dialogs. */
+/* The worktrees Trash N closes, in the toolkit's `.modal-list`: each one's name, then its branch,
+   wrapping under it where both don't fit. */
+.worktrees-safe {
+  gap: 6px;
+}
+.worktrees-safe li {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  column-gap: 12px;
+  overflow-wrap: anywhere;
+}
+.worktrees-safe-branch {
+  min-width: 0;
+  color: var(--color-muted);
+  font-family: var(--window-metadata-font, var(--font-glyphs));
+}
+
+/* What closing keeps, in its dialog. */
 .worktrees-kept {
   margin: 0;
   padding-left: 1.2em;

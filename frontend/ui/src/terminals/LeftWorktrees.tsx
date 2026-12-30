@@ -1,5 +1,6 @@
 import type { Leaves } from "@novadeck/core/works"
 import { Checkbox } from "@novadeck/toolkit/Checkbox"
+import { ModalList } from "@novadeck/toolkit/ModalList"
 
 // The worktrees a close leaves, each with what it holds, and the choice to trash them too.
 // Nothing where there are none.
@@ -27,14 +28,14 @@ export const LeftWorktrees = ({
           ? "Its worktree has work that’s only there, so it stays."
           : "These worktrees have work that’s only there, so they stay."}
       </p>
-      <ul className="close-left-list">
+      <ModalList className="close-left-list" label="Worktrees that stay">
         {left.map((each) => (
           <li key={each.root}>
             <span className="close-left-name">{each.title ?? each.branch ?? each.root}</span>
             <span className="close-left-holds">{each.holds}</span>
           </li>
         ))}
-      </ul>
+      </ModalList>
       <label className="flex cursor-pointer items-center gap-2.5 text-body">
         <Checkbox checked={trash} onChange={onTrash} aria-describedby="close-left-kept" />
         {left.length === 1 ? "Trash it too" : "Trash them too"}

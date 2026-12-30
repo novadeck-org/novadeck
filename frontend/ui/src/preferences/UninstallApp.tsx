@@ -1,7 +1,7 @@
 import type { OfferedUninstall, UninstallResult } from "@novadeck/core/desktop/uninstall"
 import type { AgentName } from "@novadeck/core/harnesses"
 import { Checkbox } from "@novadeck/toolkit/Checkbox"
-import { Dialog, DialogDescription, DialogTitle } from "@novadeck/toolkit/Dialog"
+import { Dialog, DialogBody, DialogDescription, DialogTitle } from "@novadeck/toolkit/Dialog"
 import { brandName, NovaMark } from "@novadeck/toolkit/NovaLogo"
 import { SubjectBar, SubjectName, SubjectSide } from "@novadeck/toolkit/SubjectBar"
 import { useState } from "react"
@@ -111,7 +111,7 @@ export const UninstallApp = ({
         initialFocusEl={() => document.querySelector<HTMLElement>("[data-uninstall-focus]")}
         backdropClassName="overlay fixed inset-0 z-50"
         positionerClassName="fixed inset-0 z-50 flex items-center justify-center px-5"
-        className="modal flex w-[min(440px,calc(100vw-32px))] flex-col gap-2 p-5"
+        className="modal flex max-h-[calc(100dvh-32px)] w-[min(440px,calc(100vw-32px))] flex-col gap-2 p-5"
       >
         {shown && (
           <UninstallBody
@@ -205,42 +205,44 @@ const UninstallBody = ({
   return (
     <>
       {title}
-      <DialogDescription className="modal-description m-0 flex flex-col gap-2 text-body">
-        <span>
-          {removalText(namedAgents(dialog, connected))}
-          {plan.handoff === "uninstaller" ? " Windows' uninstaller finishes the job." : ""}
-        </span>
-        <span>Your running terminals close.</span>
-      </DialogDescription>
-      {plan.dataFolders.length > 0 && (
-        <div className="mt-2 flex flex-col gap-1.5">
-          <label className="flex cursor-pointer items-center gap-2.5 text-body">
-            <Checkbox
-              checked={keepData}
-              disabled={busy}
-              onChange={onKeepData}
-              aria-describedby="uninstall-folders"
-            />
-            Keep my projects and sessions
-          </label>
-          <div id="uninstall-folders" className="flex min-w-0 flex-col gap-1.5 pl-6.5">
-            <span className={addonNoteClasses}>
-              {keepData ? "Stays in" : "Deleted with Novadeck, from"}
-            </span>
-            {plan.dataFolders.map((folder) => (
-              <code key={folder} className="settings-command">
-                {folder}
-              </code>
-            ))}
+      <DialogBody label={heading(dialog)}>
+        <DialogDescription className="modal-description m-0 flex flex-col gap-2 text-body">
+          <span>
+            {removalText(namedAgents(dialog, connected))}
+            {plan.handoff === "uninstaller" ? " Windows' uninstaller finishes the job." : ""}
+          </span>
+          <span>Your running terminals close.</span>
+        </DialogDescription>
+        {plan.dataFolders.length > 0 && (
+          <div className="mt-2 flex flex-col gap-1.5">
+            <label className="flex cursor-pointer items-center gap-2.5 text-body">
+              <Checkbox
+                checked={keepData}
+                disabled={busy}
+                onChange={onKeepData}
+                aria-describedby="uninstall-folders"
+              />
+              Keep my projects and sessions
+            </label>
+            <div id="uninstall-folders" className="flex min-w-0 flex-col gap-1.5 pl-6.5">
+              <span className={addonNoteClasses}>
+                {keepData ? "Stays in" : "Deleted with Novadeck, from"}
+              </span>
+              {plan.dataFolders.map((folder) => (
+                <code key={folder} className="settings-command">
+                  {folder}
+                </code>
+              ))}
+            </div>
           </div>
-        </div>
-      )}
-      {error && (
-        <AddonFailure>
-          {[error, disconnectedNote(dialog.disconnected)].filter(Boolean).join(" ")}
-        </AddonFailure>
-      )}
-      <div className="mt-3 flex justify-end gap-2">
+        )}
+        {error && (
+          <AddonFailure>
+            {[error, disconnectedNote(dialog.disconnected)].filter(Boolean).join(" ")}
+          </AddonFailure>
+        )}
+      </DialogBody>
+      <div className="mt-3 flex shrink-0 justify-end gap-2">
         <button
           type="button"
           className="button"

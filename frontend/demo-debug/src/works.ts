@@ -113,6 +113,14 @@ export const worksGroups = (works: Backend["works"]): readonly DemoActionGroup[]
               },
             },
             {
+              label: "60 merged worktrees",
+              hint: "Open Worktrees: the selected terminal gets 60 more worktrees, each merged; the header's Trash N counts them, and its dialog lists them in a box that scrolls, its question and answers in sight",
+              run: ({ selected, workspace }) => {
+                const key = selected()
+                if (key) works.pileUp(placed(workspace(), key), 60)
+              },
+            },
+            {
               label: "Worktree with changes",
               hint: "Open Worktrees: the selected terminal's row has files; hover its trash for what it holds, and click it: a dialog says it holds changed files, committed work stays on the branch, uncommitted work (and commits only a detached HEAD reaches) is kept on a ref, and ignored files are not",
               run: ({ selected, workspace }) => {

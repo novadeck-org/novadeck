@@ -10,7 +10,8 @@
    path or count in the metadata voice; `[data-end]` pushes it to the end),
    `.modal-subject-arrow` (from an asking agent to what it acts on) and `.modal-subject-new`
    (a terminal that doesn't exist yet). `[data-terminal]` marks a terminal's, which carries
-   the focused window's indicator at its left edge.
+   the focused window's indicator at its left edge. A `.modal-list` is what a dialog lists,
+   in a hairline well that scrolls once it is long.
 
    Tokens, each optional (its fallback in brackets):
    --panel-bg (paper), --panel-fg (ink), --panel-border-color (line),
@@ -81,6 +82,22 @@
   border-top: var(--border-width) solid var(--modal-footer-border-color, var(--color-line));
   background-color: var(--modal-footer-bg, var(--color-shell));
   color: var(--modal-footer-fg, var(--color-muted));
+}
+/* What a dialog lists, however much there is of it: past its height it scrolls in its well,
+   so the question over it and the answers under it stay on screen. */
+.modal-list {
+  display: flex;
+  flex-direction: column;
+  margin: 6px 0 0;
+  padding: 8px 12px;
+  list-style: none;
+  border: var(--border-width) solid var(--color-line);
+  border-radius: var(--radius-control);
+  background: var(--color-shell);
+  font-size: var(--text-caption);
+  line-height: var(--text-caption--line-height);
+  max-height: min(320px, 40vh);
+  overflow-y: auto;
 }
 /* The subject strip runs edge to edge across the top of a dialog padded p-5 (20px), its
    corners the dialog's own. */

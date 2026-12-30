@@ -1,5 +1,6 @@
 import type { PortableInstall as InstallState } from "@novadeck/core/desktop/portable"
 import type { UpdateOffer, WhatsNew as Notes } from "@novadeck/core/desktop/update"
+import { useOverflow } from "@novadeck/toolkit/overflow"
 import { Progress } from "@novadeck/toolkit/Progress"
 import { Tooltip } from "@novadeck/toolkit/Tooltip"
 import { CircleArrowUp, Download, ExternalLink, FolderOpen, X } from "lucide-react"
@@ -9,7 +10,7 @@ import { currentPlatform, type Platform } from "../interaction/shortcuts"
 import { useLinger } from "./linger"
 import { KeepFocus, useOverlayOpen, useRecoverFocus } from "./notice-focus"
 import { readFoldedChip, writeFoldedChip } from "./shell-storage"
-import { Highlights, useOverflow } from "./WhatsNew"
+import { Highlights } from "./WhatsNew"
 
 // A portable copy, which never updates itself and is the way to install the app that does.
 export type PortableCopy = {

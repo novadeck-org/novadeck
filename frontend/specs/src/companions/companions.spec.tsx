@@ -849,6 +849,44 @@ describe("A stack's menu", () => {
   })
 })
 
+describe("A stack of more than fits a short window", () => {
+  const inWindow = (element: Element): boolean => {
+    const box = element.getBoundingClientRect()
+    return box.top >= 0 && box.bottom <= window.innerHeight
+  }
+  const openShort = async (): Promise<void> => {
+    onTestFinished(() => page.viewport(1440, 900))
+    await page.viewport(1440, 520)
+    await openShowcase()
+  }
+
+  it("scrolls its peek, wide enough for its cards", async () => {
+    await openShort()
+    await userEvent.hover(taskbarIcon("Dev server", "18 files"))
+    const peek = () => document.querySelector(".floating.peek[data-state=open]")
+    await expect.poll(peek).not.toBeNull()
+    await expect.poll(() => inWindow(peek()!)).toBe(true)
+    expect(peek()!.scrollHeight).toBeGreaterThan(peek()!.clientHeight)
+    expect(peek()!.scrollWidth).toBe(peek()!.clientWidth)
+  })
+
+  it("scrolls the list of things to open in its menu", async () => {
+    await openShort()
+    const menu = await iconMenu("Dev server", "18 files")
+    await menu.getByRole("menuitem", { name: "Open", exact: true }).click()
+    const file = page.getByRole("menuitem", { name: "notes.md", exact: true })
+    await expect.element(file).toBeInTheDocument()
+    const list = file.element().closest('[role="menu"]')!
+    await expect.poll(() => inWindow(list)).toBe(true)
+    expect(list.scrollHeight).toBeGreaterThan(list.clientHeight)
+
+    await userEvent.keyboard("{End}")
+    await expect
+      .poll(() => inWindow([...list.querySelectorAll('[role="menuitem"]')].at(-1)!))
+      .toBe(true)
+  })
+})
+
 describe("File manager actions in the pane", () => {
   const checkMenu = async (dismiss = false) => {
     const menu = page.getByRole("menu")

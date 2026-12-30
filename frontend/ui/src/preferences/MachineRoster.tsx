@@ -107,7 +107,7 @@ export const MachineDialog = ({
   readonly failure?: string | null
 }): React.JSX.Element => {
   const content = (
-    <div className="max-h-[max(5rem,calc(100dvh-14rem))] overflow-y-auto wrap-anywhere">
+    <div className="wrap-anywhere">
       {children}
       {failure && (
         <p

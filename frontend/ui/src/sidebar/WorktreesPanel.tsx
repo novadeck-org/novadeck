@@ -2,6 +2,7 @@ import type { LitTeams, Team } from "@novadeck/core/derivations"
 import type { Work, WorkClosing } from "@novadeck/core/works"
 import { ConfirmDialog } from "@novadeck/toolkit/ConfirmDialog"
 import { ContextMenu, type ContextMenuItem } from "@novadeck/toolkit/ContextMenu"
+import { ModalList } from "@novadeck/toolkit/ModalList"
 import { NeedMark } from "@novadeck/toolkit/NeedMark"
 import { PhaseGlyph } from "@novadeck/toolkit/PhaseGlyph"
 import { SidebarItem, SidebarItemHandle, sidebarListClasses } from "@novadeck/toolkit/SidebarItem"
@@ -373,12 +374,21 @@ const sweepDescription = (safe: readonly WorktreeRow[]): string => {
 const named = (row: WorktreeRow): string =>
   row.untitled ? row.branch : `${row.name} (${row.branch})`
 
+// Several rows, as a notice over the list names them: past three, by the first two and a count.
+const namedTogether = (rows: readonly WorktreeRow[]): string =>
+  rows.length > 3
+    ? `${rows.slice(0, 2).map(named).join(", ")} and ${rows.length - 2} more`
+    : rows.map(named).join(", ")
+
 const sweepBody = (safe: readonly WorktreeRow[]): React.JSX.Element => (
-  <ul className="worktrees-kept text-control">
+  <ModalList className="worktrees-safe" label="Safe worktrees">
     {safe.map((row) => (
-      <li key={row.work.root}>{named(row)}</li>
+      <li key={row.work.root}>
+        <span className="min-w-0">{row.name}</span>
+        {!row.untitled && <span className="worktrees-safe-branch">{row.branch}</span>}
+      </li>
     ))}
-  </ul>
+  </ModalList>
 )
 
 // What the dialog asks about: a worktree the runner said holds something, and what.
@@ -631,7 +641,7 @@ const WorktreesPanelView = ({
       if (stayed.length === 0) return
       setRefusal({
         root: stayed[0]!.row.work.root,
-        title: stayed.map(({ row }) => named(row)).join(", "),
+        title: namedTogether(stayed.map(({ row }) => row)),
         text: `${stayed.length === 1 ? "stays" : "stay"}: ${stayed[0]!.why}.`,
       })
     })

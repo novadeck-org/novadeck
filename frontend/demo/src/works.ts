@@ -668,6 +668,8 @@ export type DemoWorksControl = {
   readonly openClean: (at: Placed) => void
   // Another worktree of the terminal's, just made beside the ones it has: a new one each call.
   readonly makeAnother: (at: Placed) => void
+  // `count` more worktrees of the terminal's, each merged and safe to trash.
+  readonly pileUp: (at: Placed, count: number) => void
   // The work's pull request, found on the forge in this state (numbered 812 where it had none),
   // or none found.
   readonly setPullRequest: (root: string, state: PullRequest["state"] | undefined) => void
@@ -1101,6 +1103,15 @@ export const createDemoWorks = (
     makeAnother: (at) => {
       extras += 1
       make({ ...at, root: `${at.root}-${extras + 1}` }, `${slug(at.terminalId)}-${extras + 1}`)
+    },
+    pileUp: (at, count) => {
+      for (let left = count; left > 0; left -= 1) {
+        extras += 1
+        const name = `${slug(at.terminalId)}-${extras + 1}`
+        const root = `${at.root}-${extras + 1}`
+        make({ ...at, root }, name, `agent/${name}`, `Landed change ${extras + 1}`)
+        change(root, merged)
+      }
     },
     ownerClosed: (root) =>
       change(root, (work) => ({

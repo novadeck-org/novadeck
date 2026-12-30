@@ -621,6 +621,24 @@ export const worktreeHeadsTo = (branch: string, to: string): void => {
   }
 }
 
+/** The backend reports `count` more worktrees of the project of the one on `branch`, each merged
+ * and so safe to trash. */
+export const worktreesPileUp = (branch: string, count: number): void => {
+  // StrictMode's two backends can share one demo's works: each piles up once.
+  const piled = new Set<unknown>()
+  for (const { backend } of started) {
+    const { works } = backend
+    if (!works || !isDemoWorks(works) || piled.has(works.state)) continue
+    piled.add(works.state)
+    const beside = works.state.getSnapshot().works.find((work) => work.branch === branch)
+    if (beside && beside.terminalId !== null)
+      works.pileUp(
+        { projectId: beside.projectId, terminalId: beside.terminalId, root: beside.root },
+        count,
+      )
+  }
+}
+
 /** The demo's agent `from` messages the one `to`, by their handles, in the session that has the
  * receiver: it lands once the doorbell has rung it, as the demo's messages deliver. */
 export const agentWrites = (from: string, to: string, text: string): void => {

@@ -2,6 +2,8 @@ import { Dialog as ArkDialog } from "@ark-ui/react/dialog"
 import { Portal } from "@ark-ui/react/portal"
 import type { ReactNode, RefObject } from "react"
 
+import { useOverflow } from "./overflow"
+
 export type DialogProps = {
   readonly open: boolean
   readonly onOpenChange: (open: boolean) => void
@@ -29,6 +31,34 @@ export type DialogProps = {
 // Parts that name and describe a dialog; Ark wires their ids.
 export const DialogTitle = ArkDialog.Title
 export const DialogDescription = ArkDialog.Description
+
+/**
+ * What a dialog padded `p-5` says between its title and its answers. In a dialog with a
+ * `max-height` it scrolls once it doesn't fit, by the keyboard too, so both stay in sight. It
+ * reaches the dialog's edges, so no focus ring in it is cut.
+ */
+export const DialogBody = ({
+  label,
+  spacing = "-my-1 gap-2 py-1",
+  children,
+}: {
+  // Names it while it scrolls, as it is a Tab stop then.
+  readonly label: string
+  // Its margins, gap and padding up and down.
+  readonly spacing?: string
+  readonly children: ReactNode
+}): React.JSX.Element => {
+  const [setBody, scrolls] = useOverflow()
+  return (
+    <div
+      ref={setBody}
+      className={`-mx-5 flex min-h-0 flex-col overflow-y-auto px-5 *:shrink-0 empty:hidden ${spacing}`}
+      {...(scrolls ? { role: "group", "aria-label": label, tabIndex: 0 } : {})}
+    >
+      {children}
+    </div>
+  )
+}
 
 export const Dialog = ({
   open,

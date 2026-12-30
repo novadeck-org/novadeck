@@ -1,6 +1,7 @@
+import { afterEach } from "vitest"
 import { page, userEvent } from "vitest/browser"
 
-import { worktreeHeadsTo } from "../support/backend"
+import { worktreeHeadsTo, worktreesPileUp } from "../support/backend"
 import { taskbarIcons } from "../support/companions"
 import { workspaceSwitcher } from "../support/sessions"
 import { expectSelected, openWorkspace, sidebar, sidebarPanel } from "../support/workspace"
@@ -296,14 +297,63 @@ describe("The Worktrees panel", () => {
       await page.getByRole("button", { name: "Trash 2 safe worktrees" }).click()
       const sweep = page.getByRole("alertdialog", { name: /Trash 2 worktrees\?/ })
       await expect.element(sweep.getByText("agent/promo-banner")).toBeVisible()
-      await expect
-        .element(sweep.getByText("Lint fixes for the build (agent/build-lint)"))
-        .toBeVisible()
+      await expect.element(sweep.getByText("Lint fixes for the build")).toBeVisible()
+      await expect.element(sweep.getByText("agent/build-lint")).toBeVisible()
       await sweep.getByRole("button", { name: "Trash them" }).click()
 
       await expect.element(itemOf("agent/promo-banner")).not.toBeInTheDocument()
       await expect.element(itemOf("Lint fixes for the build")).not.toBeInTheDocument()
       await expect.element(page.getByRole("heading", { name: "Worktrees 5" })).toBeVisible()
+    })
+
+    describe("with more safe worktrees than fit the window", () => {
+      afterEach(() => page.viewport(1440, 900))
+
+      for (const [width, height] of [
+        [1440, 900],
+        [760, 520],
+        [900, 420],
+      ] as const)
+        it(`scrolls them, its question and answers in sight, at ${width} by ${height}`, async () => {
+          await page.viewport(width, height)
+          await openWorkspace(storefront)
+          await expect.element(rows().first()).toBeVisible()
+          worktreesPileUp("agent/build", 60)
+
+          await page.getByRole("button", { name: "Trash 62 safe worktrees" }).click()
+          const sweep = page.getByRole("alertdialog", { name: "Trash 62 worktrees?" })
+          await expect.element(sweep).toBeVisible()
+          const inSight = () => {
+            const box = sweep.element().getBoundingClientRect()
+            return box.top >= 0 && box.bottom <= window.innerHeight
+          }
+          await expect.poll(inSight).toBe(true)
+          for (const part of [
+            sweep.getByText("Trash 62 worktrees?"),
+            sweep.getByRole("button", { name: "Keep them" }),
+            sweep.getByRole("button", { name: "Trash them" }),
+          ])
+            // eslint-disable-next-line no-await-in-loop -- One after the other.
+            await expect.element(part).toBeInViewport({ ratio: 1 })
+
+          const safe = sweep.getByRole("list", { name: "Safe worktrees" })
+          expect(safe.element().scrollHeight).toBeGreaterThan(safe.element().clientHeight)
+          // By the keyboard too: the list is a Tab stop while it scrolls.
+          const reached = () => safe.element().contains(document.activeElement)
+          for (let tabs = 0; tabs < 4 && !reached(); tabs += 1)
+            // eslint-disable-next-line no-await-in-loop -- One after the other.
+            await userEvent.keyboard("{Shift>}{Tab}{/Shift}")
+          expect(reached()).toBe(true)
+          await userEvent.keyboard("{End}")
+          await expect.poll(() => safe.element().scrollTop).toBeGreaterThan(0)
+
+          const last = safe.getByRole("listitem").last()
+          last.element().scrollIntoView()
+          await expect.element(last).toBeInViewport({ ratio: 1 })
+          await expect
+            .element(sweep.getByRole("button", { name: "Trash them" }))
+            .toBeInViewport({ ratio: 1 })
+        })
     })
   })
 })
