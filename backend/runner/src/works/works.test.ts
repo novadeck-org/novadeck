@@ -385,6 +385,61 @@ describe.skipIf(!hasGit)("the works of tracked worktrees", () => {
     expect([...(await current(works)).keys()]).toEqual([main.root])
   })
 
+  it("reads a still worktree less often than one an agent works in, until a turn starts there", async ({
+    fixture,
+    resources,
+  }) => {
+    const still = fixture.worktree("still")
+    const busy = fixture.worktree("busy")
+    const snapshots = snapshotsFor()
+    const reads = new Map<string, number>()
+    const count = (each: Checkout): number => reads.get(each.root) ?? 0
+    const use = snapshots.use.bind(snapshots)
+    snapshots.use = (root, run) => {
+      reads.set(root, (reads.get(root) ?? 0) + 1)
+      return use(root, run)
+    }
+    let clock = 1_000_000
+    const working = new Set([busy.root])
+    const works = new Works({
+      tracked: () =>
+        [still, busy].map(({ root }, at) => tracked({ terminalId: terminal(at + 1), root })),
+      presences: async () =>
+        [still, busy].map(({ root }, at) => ({
+          terminalId: terminal(at + 1),
+          root,
+          working: working.has(root),
+        })),
+      show: async () => "item",
+      remove: async () => ({ ok: true, branchDeleted: false }),
+      everyMs: 20,
+      firstMs: everything,
+      // It stands still: each pass finds due what the usual wait makes due, and nothing later.
+      now: () => clock,
+      snapshots,
+    })
+    resources.defer(() => works.close())
+    following(works, (end) => resources.defer(end))
+    /** Until the busy one was read a few times more. */
+    const awhile = async () => {
+      const from = count(busy)
+      await vi.waitFor(() => expect(count(busy)).toBeGreaterThan(from + 3), { timeout: everything })
+    }
+    await awhile()
+    const settled = count(still)
+    await awhile()
+    expect(count(still)).toBe(settled)
+    // Its longer wait over, it is read again.
+    clock += 5 * 20
+    await vi.waitFor(() => expect(count(still)).toBeGreaterThan(settled), { timeout: everything })
+    await awhile()
+    const rested = count(still)
+    working.add(still.root)
+    await vi.waitFor(() => expect(count(still)).toBeGreaterThan(rested + 2), {
+      timeout: everything,
+    })
+  })
+
   it("says synced without a checkout git fails on every time, after a few reads of it alone", async ({
     fixture,
     resources,
@@ -1440,7 +1495,8 @@ describe.skipIf(!hasGit)("the works of tracked worktrees", () => {
       tracked: () => [tracked({ terminalId: terminal(1), root: main.root })],
       presences: async () => {
         passes.push(0)
-        return []
+        // An agent works there, so it is due again as soon as the usual wait is over.
+        return [{ terminalId: terminal(1), root: main.root, working: true }]
       },
       show: async () => "item",
       remove: async () => ({ ok: true, branchDeleted: false }),

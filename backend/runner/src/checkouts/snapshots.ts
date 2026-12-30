@@ -38,6 +38,11 @@ export type Checkout = {
   readonly take: (fresh?: boolean) => Promise<Snapshot | undefined>
   /** The last snapshot taken, while its objects are kept. */
   readonly latest: () => Snapshot | undefined
+  /**
+   * Says that objects were made for the last snapshot again, as for a merge with a main that moved:
+   * they count towards the folder's rebuild as a changed snapshot does.
+   */
+  readonly wrote: () => void
   /** The environment whose git runs write to the repository's object folder and read from it. */
   readonly objects: () => Promise<NodeJS.ProcessEnv | undefined>
 }
@@ -50,7 +55,10 @@ export type SnapshotsOptions = {
    * read works as are in them; without, in a folder of the run's own.
    */
   readonly home?: string
-  /** How many snapshots a repository's object folder takes before it is rebuilt. */
+  /**
+   * How many snapshots a repository's object folder takes before it is rebuilt, one that found its
+   * checkout as it was not counted: it wrote nothing.
+   */
   readonly repackAfter?: number
   /** How long a snapshot serves before another is taken, in milliseconds. */
   readonly freshMs?: number
@@ -92,6 +100,8 @@ export class Snapshots {
   /** Each checkout's object folder, found once. */
   private readonly placed = new Map<string, Promise<Folder>>()
   private readonly taken = new Map<string, Snapshot>()
+  /** What each checkout's last snapshot was of; a rebuild leaves it, or it would call for the next. */
+  private readonly counted = new Map<string, string>()
   private readonly envs = new Map<string, NodeJS.ProcessEnv>()
   private readonly keeps = new Set<(root: string) => readonly string[]>()
   private readonly now: () => number
@@ -143,6 +153,7 @@ export class Snapshots {
     if (this.closed) return
     void this.use(root, async () => {
       this.taken.delete(root)
+      this.counted.delete(root)
       const index = await this.indexOf(root)
       await rm(index, { force: true })
       await rm(`${index}.lock`, { force: true })
@@ -164,6 +175,7 @@ export class Snapshots {
       root,
       take: (fresh = false) => this.take(root, folder, fresh),
       latest: () => this.taken.get(root),
+      wrote: () => void (folder.written += 1),
       objects: () => this.objectsOf(root, folder),
     }
   }
@@ -173,14 +185,17 @@ export class Snapshots {
     if (!fresh && last && this.now() - last.at < (this.options.freshMs ?? freshMs)) return last
     if (this.closed) return undefined
     const at = this.now()
-    folder.written += 1
     const taken = await snapshotTree(
       root,
       await this.indexOf(root),
       folder.path,
       this.options.held(),
     )
-    if (!taken) return undefined
+    // One that failed may have written some of it.
+    const found = taken && `${taken.tree} ${taken.head}`
+    if (!found || this.counted.get(root) !== found) folder.written += 1
+    if (!taken || !found) return undefined
+    this.counted.set(root, found)
     const snapshot = { ...taken, at, generation: folder.generation }
     this.taken.set(root, snapshot)
     return snapshot

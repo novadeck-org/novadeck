@@ -108,6 +108,7 @@ describe.skipIf(!hasGit)("the snapshots of checkouts", () => {
     snapshots.keep(() => [kept.tree])
     writeFileSync(join(fixture.root, "a.txt"), "dropped\n")
     const dropped = (await take())!
+    writeFileSync(join(fixture.root, "a.txt"), "dropped too\n")
     await take()
     writeFileSync(join(fixture.root, "a.txt"), "after\n")
     // The next use waits for the rebuild.
@@ -115,6 +116,25 @@ describe.skipIf(!hasGit)("the snapshots of checkouts", () => {
     expect(after.generation).toBe(kept.generation + 1)
     expect(await treeGone(fixture.root, kept.tree, after.env)).toBe(false)
     expect(await treeGone(fixture.root, dropped.tree, after.env)).toBe(true)
+  })
+
+  it("rebuilds no folder for snapshots that found nothing new, also after a rebuild", async ({
+    fixture,
+    resources,
+  }) => {
+    const snapshots = new Snapshots({ held: () => none, freshMs: 0, repackAfter: 2 })
+    resources.defer(() => snapshots.close())
+    const take = async () => (await snapshots.use(fixture.root, (checkout) => checkout.take()))!
+    const first = await take()
+    await take()
+    await take()
+    expect((await take()).generation).toBe(first.generation)
+    // What is made for an unchanged snapshot again counts all the same.
+    await snapshots.use(fixture.root, async (checkout) => checkout.wrote())
+    expect((await take()).generation).toBe(first.generation + 1)
+    await take()
+    await take()
+    expect((await take()).generation).toBe(first.generation + 1)
   })
 
   it("rebuilds a folder in constant use: new uses wait for the ones under way to end", async ({
@@ -131,6 +151,7 @@ describe.skipIf(!hasGit)("the snapshots of checkouts", () => {
     await new Promise((resolve) => setTimeout(resolve, 50))
     // The folder comes due while that use is under way.
     await snapshots.use(other, (checkout) => checkout.take())
+    writeFileSync(join(other, "a.txt"), "changed\n")
     const before = (await snapshots.use(other, (checkout) => checkout.take()))!
     // The rebuild waits for the use under way; the next use waits for the rebuild.
     const after = snapshots.use(other, (checkout) => checkout.take())
