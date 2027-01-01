@@ -213,18 +213,18 @@ importers:
   apps/mobile:
     dependencies:
       '@capacitor/android':
-        specifier: 9.2.0
-        version: 9.2.0(@capacitor/core@9.2.0)
+        specifier: 9.2.1
+        version: 9.2.1(@capacitor/core@9.2.1)
       '@capacitor/core':
-        specifier: 9.2.0
-        version: 9.2.0
+        specifier: 9.2.1
+        version: 9.2.1
       '@capacitor/ios':
-        specifier: 9.2.0
-        version: 9.2.0(@capacitor/core@9.2.0)
+        specifier: 9.2.1
+        version: 9.2.1(@capacitor/core@9.2.1)
     devDependencies:
       '@capacitor/cli':
-        specifier: 9.2.0
-        version: 9.2.0(supports-color@11.0.0)
+        specifier: 9.2.1
+        version: 9.2.1(supports-color@11.0.0)
       '@types/node':
         specifier: ^26.6.12
         version: 26.6.12
@@ -1933,21 +1933,21 @@ packages:
   '@blazediff/core@1.10.0':
     resolution: {integrity: sha512-AOQff0zgR7cGsZL+4E7hVkmujoPUpm0J9xzWGWZj5wCjd3gmxESXAPfKyuzs93VdpQNFhHlBhfOjrcZ+XTERtQ==}
 
-  '@capacitor/android@9.2.0':
-    resolution: {integrity: sha512-vhBUIK8FPp2fMJdCUMoaEKw6Rc775360Jvyn8rUaY8HlB+sEdToPu1WHThWjivF4Xne7MkQigsMoQU+cZD+53w==}
+  '@capacitor/android@9.2.1':
+    resolution: {integrity: sha512-6U/jg0N04i8FUIYlUOOp6020K4jQm5d57Vv+cq45bdNlMtQ9EbtXBJ2Jt3N+FKMnujU85z1zvo5OReLCApoXmQ==}
     peerDependencies:
       '@capacitor/core': ^9.2.0
 
-  '@capacitor/cli@9.2.0':
-    resolution: {integrity: sha512-/TOfn66hinspi23kd/7+aVCDsW2R/SJ/J4Dm+sdhLPHx7GFEYePxwf3/BWsDHmIYlKNPbbke7AaZiQDaV5uzag==}
+  '@capacitor/cli@9.2.1':
+    resolution: {integrity: sha512-A/8/TcO5Syp3YIwsAat1/dpyokXT15We46xcNvgSaiEQzAFdkwh/kMIRAIsn2NfKUyDYlXcG+jjyOpKBJQI5hw==}
     engines: {node: '>=24.0.0'}
     hasBin: true
 
-  '@capacitor/core@9.2.0':
-    resolution: {integrity: sha512-9vQsUqeDrHHhfZPcqbgcg2X/0QEy3rzIlt6UxL2ozgSnET3ELJBDxJedMl9bHyfeCrOnEmdYBLDyuGPgEVUiWA==}
+  '@capacitor/core@9.2.1':
+    resolution: {integrity: sha512-yckk7ImcP0zO3Ic9bK1SMx32YN8l86Hkfd69a5jBYtwPjfjjsEWrk37vukJLw/15jrUyKkbSvEZ5IHxbXPO8+w==}
 
-  '@capacitor/ios@9.2.0':
-    resolution: {integrity: sha512-sX3RhBCYgggdPcHUkj/hmR23u47spBHZBOCUWDVKtJiFtLMvFye4aOBqx9rraeRcobfzn35Sr98QobsHA1aHqw==}
+  '@capacitor/ios@9.2.1':
+    resolution: {integrity: sha512-+BuxY5Q/N85J4MRp94SoUx8F9hjwgWWMLatb+x4Bk9ElEAOGTqsYrWTj8NI8nX5MzAYAbBK66+c4Hhce7p7pGg==}
     peerDependencies:
       '@capacitor/core': ^9.2.0
 
@@ -6559,11 +6559,11 @@ snapshots:
 
   '@blazediff/core@1.10.0': {}
 
-  '@capacitor/android@9.2.0(@capacitor/core@9.2.0)':
+  '@capacitor/android@9.2.1(@capacitor/core@9.2.1)':
     dependencies:
-      '@capacitor/core': 9.2.0
+      '@capacitor/core': 9.2.1
 
-  '@capacitor/cli@9.2.0(supports-color@11.0.0)':
+  '@capacitor/cli@9.2.1(supports-color@11.0.0)':
     dependencies:
       '@ionic/cli-framework-output': 2.2.8(supports-color@11.0.0)
       '@ionic/utils-subprocess': 3.0.1(supports-color@11.0.0)
@@ -6587,13 +6587,13 @@ snapshots:
     transitivePeerDependencies:
       - supports-color
 
-  '@capacitor/core@9.2.0':
+  '@capacitor/core@9.2.1':
     dependencies:
       tslib: 2.9.1
 
-  '@capacitor/ios@9.2.0(@capacitor/core@9.2.0)':
+  '@capacitor/ios@9.2.1(@capacitor/core@9.2.1)':
     dependencies:
-      '@capacitor/core': 9.2.0
+      '@capacitor/core': 9.2.1
 
   '@codemirror/commands@6.11.2':
     dependencies:
