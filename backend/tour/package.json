@@ -60,7 +60,7 @@
     "@novadeck/harness-nova": "workspace:*",
     "@novadeck/harness-pi": "workspace:*",
     "@novadeck/protocol": "workspace:*",
-    "three": "0.187.0",
+    "three": "0.188.0",
     "zod": "catalog:"
   },
   "devDependencies": {

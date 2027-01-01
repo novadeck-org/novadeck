@@ -143,16 +143,16 @@
     "@lezer/xml": "^1.0.7",
     "@lezer/yaml": "^1.1.0",
     "pdfjs-dist": "^6.5.438",
-    "three": "^0.187.0",
+    "three": "^0.188.0",
     "yaml": "^2.9.1"
   },
   "devDependencies": {
     "@codemirror/state": "^6.7.6",
-    "@codemirror/view": "^6.44.3",
+    "@codemirror/view": "^6.44.5",
     "@types/node": "^26.6.12",
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
-    "@types/three": "^0.187.0",
+    "@types/three": "^0.188.0",
     "@vitest/browser-playwright": "5.1.2",
     "electron": "catalog:",
     "playwright": "^1.66.1",
@@ -163,7 +163,7 @@
   },
   "peerDependencies": {
     "@codemirror/state": "^6.7.6",
-    "@codemirror/view": "^6.44.3",
+    "@codemirror/view": "^6.44.5",
     "electron": "catalog:",
     "react": "^19.3.1"
   },
